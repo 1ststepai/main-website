@@ -106,21 +106,21 @@ test("llms.txt names the owner offer, start paths, and canonical www host", asyn
   assert.match(llms, /does not guarantee billing or token savings/);
 });
 
-test("homepage first screen books the call beside the command center illustration", async () => {
+test("homepage first screen books the call beside a real client workflow", async () => {
   const html = await source("index.html");
   const heroStart = html.indexOf('<section class="hero');
   const hero = html.slice(heroStart, html.indexOf("</section>", heroStart));
   const work = await source("work/index.html");
-  assert.match(hero, /Get more from the business/);
+  assert.match(hero, /Websites, automations, and apps that take manual work off your plate/);
   assert.match(hero, /href="\/book\/"[^>]*>Free Bottleneck Call/);
-  assert.match(hero, /Custom websites, automation workflows, and app solutions/);
-  assert.doesNotMatch(hero, /See Our Work|Begin Your Journey/);
-  assert.match(hero, /Illustrative data/);
+  assert.match(hero, /Custom websites, automation workflows, and apps that stop leads/);
+  assert.match(hero, /See the work/);
+  assert.doesNotMatch(hero, /Begin Your Journey/);
+  assert.match(hero, /Fictional sample records/);
   assert.doesNotMatch(hero, /SIMULATED|EXAMPLE/);
-  assert.match(hero, /Business Command Center/);
-  assert.match(hero, /New leads/);
-  assert.match(hero, /Lead captured/);
-  assert.match(hero, /Booked &amp; tracked/);
+  assert.match(hero, /universal-relocations\.webp/);
+  assert.match(hero, /Universal Relocations Origin Service Portal/);
+  assert.doesNotMatch(hero, /Business Command Center|Lead captured|Booked &amp; tracked/);
   assert.doesNotMatch(hero, /SPY|AAPL|TSLA|NVDA|\+0\.|\$|\d+%/);
   assert.doesNotMatch(hero, /Tap for sound|poster_16x9|<video|Watch with sound|href="\/fit-check\//);
   assert.match(work, /Tap for sound/);

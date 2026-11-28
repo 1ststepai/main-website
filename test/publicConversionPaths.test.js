@@ -9,16 +9,16 @@ test("the homepage leads with the studio offer and keeps products distinct", asy
   const html = await source("index.html");
   const llms = await source("public/llms.txt");
   const work = await source("work/index.html");
-  assert.match(html, /Get more from the business <span class="hl"><span>you already have\.<\/span><\/span>/);
+  assert.match(html, /Websites, automations, and apps that take manual work off your plate\./);
   assert.match(work, /Node AI/);
   assert.doesNotMatch(work, /8,000\+|4,000\+|TradingView/);
   assert.match(html, /href="\/tools\/"/);
   assert.match(html, /href="\/journey\/"/);
   assert.match(html, /firststep-logo-transparent-cleaned\.png/);
-  assert.equal((html.match(/href="\/book\/"/g) || []).length, 10);
+  assert.equal((html.match(/href="\/book\/"/g) || []).length, 5);
   assert.match(html, /Free Bottleneck Call/);
   assert.doesNotMatch(html, /Book a 20-min call/);
-  assert.match(llms, /Get more from the business you already have/);
+  assert.match(llms, /Websites, automations, and apps that take manual work off your plate/);
   assert.match(llms, /1stStep OS/);
   assert.match(llms, /1stStep Job Agent/);
   assert.doesNotMatch(html, /TradingView|guaranteed revenue|A website that undersells the business|\$3,250&ndash;\$12,000|Watch with sound|TODO: connect the 20-minute booking link|Example makeover/);
@@ -36,26 +36,25 @@ test("the homepage leads with the studio offer and keeps products distinct", asy
 
 test("the homepage keeps a short section order and service pages keep their own destinations", async () => {
   const html = await source("index.html");
-  const order = ["problem", "work", "course", "pricing", "process", "quotes", "founder", "faq", "book"];
+  const order = ["work", "quotes", "founder", "pricing", "process", "faq", "book"];
   let at = -1;
   for (const anchor of order) {
     const next = html.indexOf('id="' + anchor + '"');
     assert.ok(next > at, anchor);
     at = next;
   }
-  assert.match(html, /<h2>Stop missed leads\.<\/h2>/);
-  assert.match(html, /<h2>Connect your tools\.<\/h2>/);
-  assert.match(html, /<h2>Get your time back\.<\/h2>/);
+  assert.match(html, /Lyons Life Command Center/);
+  assert.match(html, /Universal Relocations Origin Service Portal/);
   assert.match(html, /<h3>Audit<\/h3>/);
   assert.match(html, /<h3>Build<\/h3>/);
   assert.match(html, /<h3>Grow<\/h3>/);
   assert.match(html, /The audit is credited toward your build\./);
   assert.match(html, /Based in Morris Plains, NJ\./);
   assert.doesNotMatch(html, /id="quotes" hidden|data-testimonials="pending"/);
-  assert.ok(html.indexOf('id="quotes"') < html.indexOf('id="book"'));
+  assert.ok(html.indexOf('id="work"') < html.indexOf('id="quotes"') && html.indexOf('id="quotes"') < html.indexOf('id="founder"') && html.indexOf('id="founder"') < html.indexOf('id="pricing"'));
   assert.match(html, /class="book-bar"/);
   assert.doesNotMatch(html, /id="makeover"|id="flow"|id="paths"|id="works"|id="how"|id="example"|id="agents"/);
-  assert.equal((html.match(/href="\/book\/"/g) || []).length, 10);
+  assert.equal((html.match(/href="\/book\/"/g) || []).length, 5);
   assert.match(html, /Illustrative data/);
   assert.doesNotMatch(html, /Example console, simulated|SIMULATED|SAMPLE DEMO/);
   const demo = await source("public/work/lyons-life-demo/index.html");
@@ -110,7 +109,7 @@ test("selected work shows first-party products without invented metrics", async 
   assert.match(work, /Universal Relocations: Origin Service portal/);
   assert.match(work, /href="\/work\/universal-relocations\/"/);
   assert.match(work, /A staff workspace for quoting and preparing the U\.S\. origin leg of international moves\./);
-  assert.match(home, /Universal Relocations <br>Origin Service Portal/);
+  assert.match(home, /Universal Relocations Origin Service Portal/);
   assert.match(home, /href="\/work\/universal-relocations\/"/);
   assert.match(home, /Fictional sample records/);
   assert.match(home, /Try the demo/);
@@ -484,8 +483,8 @@ test("pricing publishes the approved starting ranges and books a call", async ()
     assert.match(section, pattern, line);
     assert.match(page, pattern, line);
   }
-  assert.equal((section.match(/Free Bottleneck Call/g) || []).length, 13);
-  assert.equal((section.match(/href="\/book\/"/g) || []).length, 6);
+  assert.equal((section.match(/Free Bottleneck Call/g) || []).length, 2);
+  assert.equal((section.match(/href="\/book\/"/g) || []).length, 1);
   assert.equal((page.match(/href="\/book\/"/g) || []).length, 7);
   assert.match(home, /<nav aria-label="Primary">[\s\S]*href="\/pricing\/">Pricing<\/a>/);
   assert.match(page, /aria-current="page">Pricing<\/a>/);
@@ -537,16 +536,11 @@ test("the redesigned homepage keeps the mockup's truth corrections", async () =>
   assert.doesNotMatch(html, /Skillsprout/);
   assert.match(html, /SkillSprout/);
   assert.doesNotMatch(visible, /\+37%|\+62%|\+28%|\+34%|Active Leads/);
-  const course = html.slice(html.indexOf('id="course"'), html.indexOf('id="pricing"'));
-  assert.match(course, /Practical AI for Business Beginners/);
-  assert.match(course, /\$297/);
-  assert.match(course, /Coming soon/);
-  assert.match(course, /Enrollment isn’t open yet|Enrollment not open yet/);
-  assert.match(course, /href="mailto:evan@1ststep\.ai\?subject=Course%20waitlist/);
-  assert.doesNotMatch(course, /Enroll now|Buy now|checkout|stripe|refund|certificate|bonus|seats left|limited/i);
+  assert.doesNotMatch(html, /id="course"|Practical AI for Business Beginners|Join the Waitlist/);
   const hero = html.slice(html.indexOf('<section class="hero"'), html.indexOf("</section>", html.indexOf('<section class="hero"')));
-  assert.match(hero, /Business Command Center/);
-  assert.match(hero, /Illustrative data/);
+  assert.match(hero, /universal-relocations\.webp/);
+  assert.match(hero, /Fictional sample records/);
+  assert.doesNotMatch(hero, /Business Command Center|Lead captured/);
   assert.doesNotMatch(hero, /\d+%/);
   assert.match(hero, /href="\/book\/"[^>]*>Free Bottleneck Call/);
   assert.equal((hero.match(/href="\/book\/"/g) || []).length, 1);
@@ -555,7 +549,7 @@ test("the redesigned homepage keeps the mockup's truth corrections", async () =>
   assert.match(html, /Morris Plains, NJ/);
   const copy = visible.replace(/<ul class="rv-list">[\s\S]*?<\/ul>/, "").replace(/<[^>]+>/g, " ");
   const aiWords = (copy.match(/\bAI\b/g) || []).length;
-  assert.equal(aiWords, (copy.match(/Practical AI for Business Beginners/g) || []).length, "AI only in the course name outside reviews");
+  assert.equal(aiWords, 0, "AI does not appear in homepage chrome outside reviews");
   const css = await source("src/home-v3.css");
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.doesNotMatch(css, /cursor:\s*none|backdrop-filter/);
