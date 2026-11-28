@@ -45,9 +45,14 @@ test("the homepage keeps a short section order and service pages keep their own 
   }
   assert.match(html, /Lyons Life Command Center/);
   assert.match(html, /Universal Relocations Origin Service Portal/);
-  assert.equal((html.match(/<dt>Bottleneck<\/dt>/g) || []).length, 2);
-  assert.equal((html.match(/<dt>What we built<\/dt>/g) || []).length, 2);
-  assert.equal((html.match(/<dt>Result<\/dt>/g) || []).length, 2);
+  assert.equal((html.match(/<dt>Bottleneck<\/dt>/g) || []).length, 3);
+  assert.equal((html.match(/<dt>What we built<\/dt>/g) || []).length, 3);
+  assert.equal((html.match(/<dt>Result<\/dt>/g) || []).length, 3);
+  assert.match(html, /Admin quote builder/);
+  assert.match(html, /Writing quotes by hand/);
+  assert.match(html, /Sample data/);
+  assert.match(html, /studio-quote-builder-home\.webp/);
+  assert.doesNotMatch(html, /href=\"\/admin|admin\/\?preview/);
   assert.match(html, /Outbound messages and CRM writes stay queued until approval/);
   assert.match(html, /The customer sees Origin Service\. The working file stays with the team\./);
   assert.match(html, /<h3>Audit<\/h3>/);
