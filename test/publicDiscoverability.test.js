@@ -118,7 +118,7 @@ test("homepage first screen books the call beside a real client workflow", async
   assert.doesNotMatch(hero, /Begin Your Journey/);
   assert.match(hero, /Fictional sample records/);
   assert.doesNotMatch(hero, /SIMULATED|EXAMPLE/);
-  assert.match(hero, /universal-relocations\.webp/);
+  assert.match(hero, /universal-relocations-home\.webp/);
   assert.match(hero, /Universal Relocations Origin Service Portal/);
   assert.doesNotMatch(hero, /Business Command Center|Lead captured|Booked &amp; tracked/);
   assert.doesNotMatch(hero, /SPY|AAPL|TSLA|NVDA|\+0\.|\$|\d+%/);

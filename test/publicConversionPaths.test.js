@@ -45,6 +45,11 @@ test("the homepage keeps a short section order and service pages keep their own 
   }
   assert.match(html, /Lyons Life Command Center/);
   assert.match(html, /Universal Relocations Origin Service Portal/);
+  assert.equal((html.match(/<dt>Bottleneck<\/dt>/g) || []).length, 2);
+  assert.equal((html.match(/<dt>What we built<\/dt>/g) || []).length, 2);
+  assert.equal((html.match(/<dt>Result<\/dt>/g) || []).length, 2);
+  assert.match(html, /Outbound messages and CRM writes stay queued until approval/);
+  assert.match(html, /The customer sees Origin Service\. The working file stays with the team\./);
   assert.match(html, /<h3>Audit<\/h3>/);
   assert.match(html, /<h3>Build<\/h3>/);
   assert.match(html, /<h3>Grow<\/h3>/);
@@ -220,7 +225,7 @@ test("commercial intake preserves intent and attribution without personal analyt
 test("the homepage has one real video testimonial and shows Evan's headshot", async () => {
   const html = await source("index.html");
   assert.doesNotMatch(html, /Real, named quotes go here|Needed from Evan|Client sample reel slot|Sara E Ford|Evan photo here/);
-  assert.equal((html.match(/<blockquote/g) || []).length, 7);
+  assert.equal((html.match(/<blockquote/g) || []).length, 4);
   assert.match(html, /He knows what he&rsquo;s doing&hellip; So, book a consult\./);
   assert.match(html, /Alon Bendory, <a href="https:\/\/yibble\.co\/"[^>]*>Yibble<\/a>/);
   assert.match(html, /<track kind="captions" src="\/testimonials\/alon-bendory\.en\.vtt"/);
@@ -505,18 +510,21 @@ test("pricing publishes the approved starting ranges and books a call", async ()
   assert.match(sitemap, /www\.1ststep\.ai\/work\//);
 });
 
-test("the homepage shows six verbatim Google reviews before the booking band", async () => {
+test("the homepage shows three verbatim Google reviews before the booking band", async () => {
   const html = await source("index.html");
   const start = html.indexOf('class="wrap rv"');
   assert.ok(start > html.indexOf('id="quotes"') && start < html.indexOf('id="book"'));
   assert.match(html, /href="https:\/\/www\.google\.com\/search\?kgmid=\/g\/11nbwvpwjm&amp;q=1ststep\.ai"/);
   assert.match(html, /<strong>5\.0<\/strong>/);
   assert.match(html, /9 Google reviews/);
-  assert.equal((html.match(/class="rv-card"/g) || []).length, 6);
-  for (const name of ["Steven Bunker", "Rob Green", "David Williams", "Shawon E", "Sazzad Hossain", "Alon Bendory"]) assert.match(html, new RegExp(name + " <span>· Google</span>"));
-  assert.match(html, /I tried other companies nd each one of them failed\./);
+  assert.equal((html.match(/class="rv-card"/g) || []).length, 3);
+  for (const name of ["Rob Green", "David Williams", "Shawon E"]) assert.match(html, new RegExp(name + " <span>· Google</span>"));
+  assert.match(html, /convert visitors into leads/);
+  assert.match(html, /positive feedback from visitors/);
   assert.match(html, /high-quality online store<\/p>/);
-  assert.match(html, /you just can’t figure out how to use it/);
+  assert.doesNotMatch(html, /Steven Bunker|Sazzad Hossain/);
+  assert.doesNotMatch(html, /I tried other companies nd each one of them failed\./);
+  assert.doesNotMatch(html, /you just can’t figure out how to use it/);
   assert.doesNotMatch(html, /burak|buys low, sells high|T Shares|1manshow|AggregateRating/);
 });
 
@@ -538,7 +546,7 @@ test("the redesigned homepage keeps the mockup's truth corrections", async () =>
   assert.doesNotMatch(visible, /\+37%|\+62%|\+28%|\+34%|Active Leads/);
   assert.doesNotMatch(html, /id="course"|Practical AI for Business Beginners|Join the Waitlist/);
   const hero = html.slice(html.indexOf('<section class="hero"'), html.indexOf("</section>", html.indexOf('<section class="hero"')));
-  assert.match(hero, /universal-relocations\.webp/);
+  assert.match(hero, /universal-relocations-home\.webp/);
   assert.match(hero, /Fictional sample records/);
   assert.doesNotMatch(hero, /Business Command Center|Lead captured/);
   assert.doesNotMatch(hero, /\d+%/);
