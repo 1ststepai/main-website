@@ -124,7 +124,12 @@ p{margin:0}
 .studio-showcase{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.75fr);gap:36px;align-items:stretch;margin-top:56px}
 .studio-showcase .studio-panel{margin:0;height:100%}
 .studio-shot{display:block;background:#0B1624}
-.studio-shot img{width:100%;height:100%;aspect-ratio:16/10;object-fit:cover;object-position:top left}
+.studio-vid,.studio-poster{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:center;background:#0B1624}
+.studio-poster{display:none}
+@media (prefers-reduced-motion:reduce){
+  .studio-vid{display:none}
+  .studio-poster{display:block}
+}
 .studio-showcase .case-copy{padding:8px 4px 8px 0;background:transparent;display:flex;flex-direction:column;justify-content:center}
 .studio-showcase h3{font-size:1.5rem;line-height:1.2;margin-bottom:4px;color:var(--ink)}
 .studio-showcase .hero-panel-bar span:last-child{font:600 12px/1 var(--disp);color:var(--mute);letter-spacing:.04em}

@@ -75,3 +75,36 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     sync();
   }).observe(band);
 })();
+
+// Muted Studio quote-builder demo: lazy-load and autoplay only when in view.
+// Prefers-reduced-motion keeps the poster and does not load the video.
+(() => {
+  const video = document.querySelector('.studio-vid');
+  if (!video || reduced) return;
+  const arm = () => {
+    let added = false;
+    video.querySelectorAll('source[data-src]').forEach((source) => {
+      if (!source.getAttribute('src')) {
+        source.src = source.dataset.src;
+        added = true;
+      }
+    });
+    if (added) video.load();
+  };
+  const play = () => {
+    arm();
+    video.muted = true;
+    video.play().catch(() => {});
+  };
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) {
+        if (!video.paused) video.pause();
+        return;
+      }
+      play();
+    }, { rootMargin: '240px 0px' }).observe(video);
+  } else {
+    play();
+  }
+})();
