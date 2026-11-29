@@ -38,10 +38,22 @@ function watchVideos(videos) {
 function setupReel() {
   const video = document.querySelector('.tour-reel');
   const button = document.querySelector('.tour-sound');
+  const poster = document.querySelector('.tour-reel-poster');
   if (!video) return;
   if (reduced) {
     if (button) button.hidden = true;
     return;
+  }
+  // Encoded frame 0 is a blank navy field; hold the collage poster until ~1s.
+  if (poster) {
+    const holdUntil = 0.9;
+    const syncPoster = () => {
+      poster.classList.toggle('is-off', video.currentTime >= holdUntil);
+    };
+    ['timeupdate', 'seeked', 'play', 'playing'].forEach((eventName) => {
+      video.addEventListener(eventName, syncPoster);
+    });
+    syncPoster();
   }
   watchVideos([video]);
   if (!button) return;

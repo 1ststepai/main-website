@@ -9,16 +9,16 @@ test("the homepage leads with the studio offer and keeps products distinct", asy
   const html = await source("index.html");
   const llms = await source("public/llms.txt");
   const work = await source("work/index.html");
-  assert.match(html, /Websites, automations, and apps that take manual work off your plate\./);
+  assert.match(html, /Take the manual work off your plate\./);
   assert.match(work, /Node AI/);
   assert.doesNotMatch(work, /8,000\+|4,000\+|TradingView/);
   assert.match(html, /href="\/tools\/"/);
   assert.match(html, /href="\/journey\/"/);
-  assert.match(html, /firststep-logo-transparent-cleaned\.png/);
+  assert.match(html, /firststep-logo\.webp/);
   assert.equal((html.match(/href="\/book\/"/g) || []).length, 6);
   assert.match(html, /Free Bottleneck Call/);
   assert.doesNotMatch(html, /Book a 20-min call/);
-  assert.match(llms, /Websites, automations, and apps that take manual work off your plate/);
+  assert.match(llms, /Take the manual work off your plate/);
   assert.match(llms, /1stStep OS/);
   assert.match(llms, /1stStep Job Agent/);
   assert.doesNotMatch(html, /TradingView|guaranteed revenue|A website that undersells the business|\$3,250&ndash;\$12,000|Watch with sound|TODO: connect the 20-minute booking link|Example makeover/);
@@ -596,7 +596,7 @@ test("the Meet Evan intro is hidden from the homepage but its assets are kept", 
 test("the redesigned homepage keeps the mockup's truth corrections", async () => {
   const html = await source("index.html");
   const visible = html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "");
-  assert.match(html, /<p class="eyebrow">Websites <b>•<\/b> Automation <b>•<\/b> Apps<\/p>/);
+  assert.doesNotMatch(html, /<p class="eyebrow">Websites <b>•<\/b> Automation <b>•<\/b> Apps<\/p>/);
   assert.doesNotMatch(html, /Mastering Business AI|THE PREMIUM COURSE|Explore the Course/i);
   assert.doesNotMatch(html, /See It In Action|\(2 min\)/);
   assert.doesNotMatch(html, /Skillsprout/);
@@ -604,8 +604,14 @@ test("the redesigned homepage keeps the mockup's truth corrections", async () =>
   assert.doesNotMatch(visible, /\+37%|\+62%|\+28%|\+34%|Active Leads/);
   assert.doesNotMatch(html, /id="course"|Practical AI for Business Beginners|Join the Waitlist/);
   const hero = html.slice(html.indexOf('<section class="hero"'), html.indexOf("</section>", html.indexOf('<section class="hero"')));
-  assert.match(hero, /universal-relocations-home\.webp/);
-  assert.match(hero, /Fictional sample records/);
+  assert.match(hero, /universal-relocations-queue\.webp/);
+  assert.match(hero, /Preview uses sample records/);
+  assert.match(hero, /Take the manual work off your plate/);
+  assert.match(hero, /tripled quoting volume, with about \$55K a month in revenue/);
+  assert.match(hero, /Evan Pancis · Morris Plains, NJ/);
+  assert.match(hero, /5\.0 · 9 Google reviews/);
+  assert.match(hero, /class="text-link" href="#tour">See the work/);
+  assert.match(hero, /30 minutes, no pitch deck/);
   assert.doesNotMatch(hero, /Business Command Center|Lead captured/);
   assert.doesNotMatch(hero, /\d+%/);
   assert.match(hero, /href="\/book\/"[^>]*>Free Bottleneck Call/);
@@ -644,4 +650,16 @@ test("the tour's sticky stages are not trapped by body overflow", async () => {
   // home-v3.css loads after tour.css in production; html body outranks its body{overflow-x:hidden}.
   assert.match(css, /@supports \(overflow:clip\)\{html body\{overflow-x:clip\}\}/);
   assert.match(css, /\.tour-stage\{[^}]*position:sticky/);
+});
+
+test("the tour reel holds the collage poster over the blank first frame", async () => {
+  const html = await source("index.html");
+  const js = await source("src/tour.js");
+  const css = await source("src/tour.css");
+  assert.match(html, /<img class="tour-reel-poster" src="\/showcase\/reel-poster\.webp"/);
+  assert.match(js, /tour-reel-poster/);
+  assert.match(js, /holdUntil = 0\.9/);
+  assert.match(js, /classList\.toggle\('is-off'/);
+  assert.match(css, /\.tour-reel-poster\.is-off\{opacity:0\}/);
+  assert.doesNotMatch(css, /\.tour-reel-poster\{display:none\}/);
 });

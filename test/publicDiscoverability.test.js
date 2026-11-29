@@ -111,17 +111,18 @@ test("homepage first screen books the call beside a real client workflow", async
   const heroStart = html.indexOf('<section class="hero');
   const hero = html.slice(heroStart, html.indexOf("</section>", heroStart));
   const work = await source("work/index.html");
-  assert.match(hero, /Websites, automations, and apps that take manual work off your plate/);
+  assert.match(hero, /Take the manual work off your plate/);
   assert.match(hero, /href="\/book\/"[^>]*>Free Bottleneck Call/);
-  assert.match(hero, /Custom websites, automation workflows, and apps that stop leads/);
+  assert.match(hero, /For Universal Relocations, a staff portal tripled quoting volume/);
   assert.match(hero, /See the work/);
   assert.doesNotMatch(hero, /Begin Your Journey/);
-  assert.match(hero, /Fictional sample records/);
+  assert.match(hero, /Preview uses sample records/);
   assert.doesNotMatch(hero, /SIMULATED|EXAMPLE/);
-  assert.match(hero, /universal-relocations-home\.webp/);
-  assert.match(hero, /Universal Relocations Origin Service Portal/);
+  assert.match(hero, /universal-relocations-queue\.webp/);
+  assert.match(hero, /<strong>Universal Relocations<\/strong>/);
+  assert.match(hero, /Evan Pancis · Morris Plains, NJ/);
   assert.doesNotMatch(hero, /Business Command Center|Lead captured|Booked &amp; tracked/);
-  assert.doesNotMatch(hero, /SPY|AAPL|TSLA|NVDA|\+0\.|\$|\d+%/);
+  assert.doesNotMatch(hero, /SPY|AAPL|TSLA|NVDA|\+0\.|\d+%/);
   assert.doesNotMatch(hero, /Tap for sound|poster_16x9|<video|Watch with sound|href="\/fit-check\//);
   assert.match(work, /Tap for sound/);
   assert.match(work, /poster="\/home-v2\/poster_16x9\.webp"/);
@@ -180,7 +181,7 @@ test("public subpages use the v2 chrome and drop the navy and lavender theme", a
     const html = await source(file);
     assert.match(html, /class="v2/, file);
     assert.match(html, /href="\/src\/v2-site\.css"/, file);
-    assert.match(html, /firststep-logo-transparent-cleaned\.png/, file);
+    assert.match(html, /firststep-logo\.webp/, file);
     assert.doesNotMatch(html, /fonts\.googleapis\.com|Space Grotesk|#070912|#6d5efc|#8b7cff/, file);
   }
   const home = await source("index.html");
