@@ -1,6 +1,6 @@
 /* Scroll-driven project tour. Navy, cream, logo blue. System cursor. No lime. */
 /* body overflow-x:hidden makes body a scroll container and breaks position:sticky; clip keeps the crop without that. */
-@supports (overflow:clip){body{overflow-x:clip}}
+@supports (overflow:clip){html body{overflow-x:clip}}
 .tour{position:relative;background:var(--bg);padding:var(--section) 0 0;overflow:clip}
 .tour-intro{display:grid;gap:18px}
 .tour-intro h2{font-size:clamp(2.15rem,4.6vw,3.6rem);font-weight:600;line-height:1.04;letter-spacing:-.045em;max-width:15ch}

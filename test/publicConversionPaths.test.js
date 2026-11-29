@@ -638,3 +638,10 @@ test("public conversion pages share one named offer and preserve the calendar de
   assert.match(home, /href="\/card\/?"/);
   assert.match(home, /assets\/og-home-v3.png/);
 });
+
+test("the tour's sticky stages are not trapped by body overflow", async () => {
+  const css = await source("src/tour.css");
+  // home-v3.css loads after tour.css in production; html body outranks its body{overflow-x:hidden}.
+  assert.match(css, /@supports \(overflow:clip\)\{html body\{overflow-x:clip\}\}/);
+  assert.match(css, /\.tour-stage\{[^}]*position:sticky/);
+});
