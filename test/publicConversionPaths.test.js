@@ -29,6 +29,9 @@ test("the homepage leads with the studio offer and keeps products distinct", asy
   assert.match(html, /Kevin MacLeod/);
   assert.match(html, /https:\/\/creativecommons\.org\/licenses\/by\/4\.0\//);
   assert.match(html, /BigSoundBank\.com/);
+  assert.match(html, /Brainiac/);
+  assert.match(html, /Alejandro Magaña/);
+  assert.match(html, /Mixkit Stock Music Free License/);
   const reel = await readFile(new URL("public/home-v2/1ststep-reel-v4.mp4", root));
   assert.ok(reel.includes(Buffer.from("mp4a")));
   assert.doesNotMatch(html, /<a\b[^>]*\bhref=(?:""|'')/i);
@@ -61,7 +64,15 @@ test("the homepage keeps a short section order and service pages keep their own 
   assert.match(html, /<video[^>]*\bplaysinline\b[^>]*>/);
   assert.match(html, /<video[^>]*preload="none"[^>]*>/);
   assert.match(html, /<video[^>]*poster="\/home-v2\/studio-quote-builder-demo-poster\.webp"/);
+  assert.match(html, /<button class="studio-sound" type="button" aria-pressed="false" aria-label="Play sound">/);
+  assert.doesNotMatch(html, /class="reel-sound"|class="sound"/);
   assert.doesNotMatch(html, /quote-builder-demo-music/);
+  const studioMp4 = await readFile(new URL("public/home-v2/studio-quote-builder-demo.mp4", root));
+  const studioWebm = await readFile(new URL("public/home-v2/studio-quote-builder-demo.webm", root));
+  assert.ok(studioMp4.includes(Buffer.from("mp4a")));
+  assert.ok(studioWebm.includes(Buffer.from("A_OPUS")));
+  assert.ok(studioMp4.byteLength < 3_500_000);
+  assert.ok(studioWebm.byteLength < 2_500_000);
   assert.doesNotMatch(html, /href=\"\/admin|admin\/\?preview/);
   assert.match(html, /Outbound messages and CRM writes stay queued until approval/);
   assert.match(html, /The customer sees Origin Service\. The working file stays with the team\./);
@@ -97,6 +108,33 @@ test("the homepage keeps a short section order and service pages keep their own 
   for (const path of ["websites", "internal-tools", "revenue-systems", "mvp-builds"]) {
     assert.match(await source(`services/${path}.html`), /<h1/);
   }
+});
+
+test("the Studio demo loop stays muted until a tap and respects reduced motion", async () => {
+  const html = await source("index.html");
+  const js = await source("src/home-v3.js");
+  const css = await source("src/home-v3.css");
+  assert.match(html, /<video[^>]*class="studio-vid"[^>]*\bautoplay\b[^>]*\bmuted\b[^>]*\bloop\b[^>]*\bplaysinline\b[^>]*preload="none"/);
+  assert.match(html, /source data-src="\/home-v2\/studio-quote-builder-demo\.webm"/);
+  assert.match(html, /source data-src="\/home-v2\/studio-quote-builder-demo\.mp4"/);
+  assert.match(html, /aria-label="Play sound"/);
+  assert.match(js, /querySelector\('\.studio-vid'\)/);
+  assert.match(js, /querySelector\('\.studio-sound'\)/);
+  assert.match(js, /source\[data-src\]/);
+  assert.match(js, /if \(added\) video\.load\(\)/);
+  assert.match(js, /IntersectionObserver/);
+  assert.match(js, /rootMargin: '240px 0px'/);
+  assert.match(js, /if \(reduced\) \{[\s\S]*button\.hidden = true/);
+  assert.match(js, /video\.muted = true/);
+  assert.match(js, /video\.muted = false/);
+  assert.match(js, /removeAttribute\('muted'\)/);
+  assert.match(js, /currentTime = 0/);
+  assert.match(js, /setAttribute\('aria-label', on \? 'Mute' : 'Play sound'\)/);
+  const soundRule = css.slice(css.indexOf('.studio-sound{'), css.indexOf('.studio-sound svg'));
+  assert.match(soundRule, /cursor:pointer/);
+  assert.doesNotMatch(soundRule, /#32CD32|#22c55e|cursor:\s*none/);
+  assert.match(css, /\.studio-sound:hover,\.studio-sound:focus-visible\{[^}]*#007BF8/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\s*\.studio-vid,\.studio-sound\{display:none\}\s*\.studio-poster\{display:block\}/);
 });
 
 test("the journey gives a local diagnosis and only opens email by choice", async () => {
