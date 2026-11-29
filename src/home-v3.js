@@ -78,9 +78,20 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Muted Studio quote-builder demo: lazy-load and autoplay only when in view.
 // Prefers-reduced-motion keeps the poster and does not load the video.
+// Sound stays off until a user gesture unmutes (required on iOS Safari).
 (() => {
   const video = document.querySelector('.studio-vid');
-  if (!video || reduced) return;
+  const button = document.querySelector('.studio-sound');
+  if (!video) return;
+  if (reduced) {
+    if (button) button.hidden = true;
+    return;
+  }
+  const paintSound = (on) => {
+    if (!button) return;
+    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+    button.setAttribute('aria-label', on ? 'Mute' : 'Play sound');
+  };
   const arm = () => {
     let added = false;
     video.querySelectorAll('source[data-src]').forEach((source) => {
@@ -91,10 +102,22 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     });
     if (added) video.load();
   };
-  const play = () => {
+  const playMuted = () => {
     arm();
     video.muted = true;
     video.play().catch(() => {});
+  };
+  const play = () => {
+    if (!video.muted) {
+      video.play().catch(() => {
+        video.muted = true;
+        video.setAttribute('muted', '');
+        paintSound(false);
+        video.play().catch(() => {});
+      });
+      return;
+    }
+    playMuted();
   };
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {
@@ -105,6 +128,28 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
       play();
     }, { rootMargin: '240px 0px' }).observe(video);
   } else {
-    play();
+    playMuted();
   }
+  if (!button) return;
+  button.addEventListener('click', () => {
+    const armed = [...video.querySelectorAll('source')].some((source) => source.getAttribute('src'));
+    if (armed && !video.muted) {
+      video.muted = true;
+      video.setAttribute('muted', '');
+      paintSound(false);
+      return;
+    }
+    arm();
+    video.playsInline = true;
+    video.volume = 1;
+    video.muted = false;
+    video.removeAttribute('muted');
+    const restart = () => {
+      try { video.currentTime = 0; } catch {}
+    };
+    if (video.readyState >= 1) restart();
+    else video.addEventListener('loadedmetadata', restart, { once: true });
+    video.play().catch(() => {});
+    paintSound(true);
+  });
 })();
