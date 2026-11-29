@@ -14,7 +14,7 @@ test("the homepage leads with the studio offer and keeps products distinct", asy
   assert.doesNotMatch(work, /8,000\+|4,000\+|TradingView/);
   assert.match(html, /href="\/tools\/"/);
   assert.match(html, /href="\/journey\/"/);
-  assert.match(html, /firststep-logo\.webp/);
+  assert.match(html, /data-fsai-logo/);
   assert.equal((html.match(/href="\/book\/"/g) || []).length, 6);
   assert.match(html, /Free Bottleneck Call/);
   assert.doesNotMatch(html, /Book a 20-min call/);
@@ -608,6 +608,8 @@ test("the redesigned homepage keeps the mockup's truth corrections", async () =>
   assert.match(hero, /Preview uses sample records/);
   assert.match(hero, /Take the manual work off your plate/);
   assert.match(hero, /tripled quoting volume, with about \$55K a month in revenue/);
+  assert.equal((hero.match(/\$55K/g) || []).length, 1);
+  assert.doesNotMatch(hero, /class="hero-result"/);
   assert.match(hero, /Evan Pancis · Morris Plains, NJ/);
   assert.match(hero, /5\.0 · 9 Google reviews/);
   assert.match(hero, /class="text-link" href="#tour">See the work/);

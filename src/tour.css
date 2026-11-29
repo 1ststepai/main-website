@@ -2,6 +2,7 @@
 /* body overflow-x:hidden makes body a scroll container and breaks position:sticky; clip keeps the crop without that. */
 @supports (overflow:clip){html body{overflow-x:clip}}
 .tour{position:relative;background:var(--bg);padding:var(--section) 0 0;overflow:clip}
+@media (min-width:901px){.tour{padding-top:28px}}
 .tour-intro{display:grid;gap:18px}
 .tour-intro h2{font-size:clamp(2.15rem,4.6vw,3.6rem);font-weight:600;line-height:1.04;letter-spacing:-.045em;max-width:15ch}
 .tour-lede{color:var(--soft);font-size:1.1rem;max-width:34em}

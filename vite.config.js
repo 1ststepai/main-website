@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { firststepLogoPlugin } from "./src/brand/logo.js";
 
 const repoRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -76,7 +77,7 @@ function serveExactIndexPaths(server) {
 
 export default defineConfig({
   define: { __FOUNDRY_RD__: JSON.stringify(process.env.VERCEL_ENV !== "production") },
-  plugins: [react(), courseArticleChrome, siteAnalytics, motion, {
+  plugins: [react(), courseArticleChrome, firststepLogoPlugin(), siteAnalytics, motion, {
     name: "firststep-exact-index-paths",
     configureServer: serveExactIndexPaths,
     configurePreviewServer: serveExactIndexPaths,

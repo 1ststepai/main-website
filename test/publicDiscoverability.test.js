@@ -114,6 +114,8 @@ test("homepage first screen books the call beside a real client workflow", async
   assert.match(hero, /Take the manual work off your plate/);
   assert.match(hero, /href="\/book\/"[^>]*>Free Bottleneck Call/);
   assert.match(hero, /For Universal Relocations, a staff portal tripled quoting volume/);
+  assert.equal((hero.match(/\$55K/g) || []).length, 1);
+  assert.doesNotMatch(hero, /class="hero-result"/);
   assert.match(hero, /See the work/);
   assert.doesNotMatch(hero, /Begin Your Journey/);
   assert.match(hero, /Preview uses sample records/);
@@ -181,7 +183,7 @@ test("public subpages use the v2 chrome and drop the navy and lavender theme", a
     const html = await source(file);
     assert.match(html, /class="v2/, file);
     assert.match(html, /href="\/src\/v2-site\.css"/, file);
-    assert.match(html, /firststep-logo\.webp/, file);
+    assert.match(html, /data-fsai-logo/, file);
     assert.doesNotMatch(html, /fonts\.googleapis\.com|Space Grotesk|#070912|#6d5efc|#8b7cff/, file);
   }
   const home = await source("index.html");
