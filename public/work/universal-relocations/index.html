@@ -11,13 +11,14 @@
   <style>
     @font-face{font-family:"Archivo";font-style:normal;font-weight:300 900;font-display:swap;src:url("/fonts/archivo-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
     :root {
-      --ink: #0D0C0A;
-      --ink2: #171512;
-      --cream: #F1EADB;
+      --ink: #0B1624;
+      --ink2: #122033;
+      --cream: #F6F1E8;
       --soft: #D6CEBE;
       --muted: #A39B8C;
       --line: rgba(241,234,219,.14);
-      --lime: #D4FF3A;
+      --accent: #007BF8;
+      --accent-text: #6DB5FF;
       --blue: #007BF8;
     }
     * { box-sizing: border-box; }
@@ -30,13 +31,13 @@
     }
     button, a { font: inherit; }
     button { cursor: pointer; }
-    :focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
-    .topline { height: 1px; background: linear-gradient(90deg, transparent, rgba(212,255,58,.7), rgba(0,123,248,.55), transparent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .topline { height: 1px; background: linear-gradient(90deg, transparent, rgba(0,123,248,.7), rgba(0,123,248,.55), transparent); }
     .wrap { max-width: 1080px; margin: 0 auto; padding: 0 22px 72px; }
     header { padding: 36px 0 6px; }
     .eyebrow {
       margin: 0;
-      color: var(--lime);
+      color: var(--accent-text);
       font-size: 12px;
       font-weight: 700;
       letter-spacing: .14em;
@@ -53,7 +54,7 @@
     .lede { max-width: 66ch; margin: 0; color: var(--soft); font-size: 18px; }
     .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 6px; }
     .primary, .secondary, .desk { border-radius: 999px; border: 1px solid transparent; }
-    .primary { background: var(--lime); color: var(--ink); padding: 12px 18px; font-weight: 700; }
+    .primary { background: #006EEC; color: #F6F1E8; padding: 12px 18px; font-weight: 700; }
     .secondary { background: transparent; color: var(--cream); border-color: rgba(241,234,219,.4); padding: 12px 16px; text-decoration: none; }
     .section-label {
       margin: 28px 0 10px;
@@ -72,44 +73,44 @@
       border-radius: 20px;
       overflow: hidden;
     }
-    .nav { background: #0D0C0A; color: var(--soft); padding: 18px 12px; border-right: 1px solid var(--line); }
+    .nav { background: #070E18; color: var(--soft); padding: 18px 12px; border-right: 1px solid var(--line); }
     .brand { display: flex; gap: 10px; align-items: center; padding: 4px 8px 16px; color: var(--cream); font-weight: 700; }
     .mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--blue); color: white; font-size: 12px; }
     .brand small { display: block; color: var(--muted); font-weight: 600; font-size: 12px; }
     .desk { display: block; width: 100%; text-align: left; color: var(--soft); background: transparent; padding: 9px 10px; margin: 2px 0; }
-    .desk[aria-current="page"] { background: rgba(212,255,58,.14); color: var(--lime); }
+    .desk[aria-current="page"] { background: rgba(0,123,248,.14); color: var(--accent-text); }
     .stage { padding: 22px; }
     .stage h2 { margin: 0 0 6px; font-size: 26px; font-weight: 560; letter-spacing: -.03em; }
     .stage p { margin: 0 0 14px; color: var(--muted); }
     .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
     .chip { border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; background: rgba(241,234,219,.08); color: var(--soft); }
-    .chip.ok { background: rgba(212,255,58,.14); color: var(--lime); }
+    .chip.ok { background: rgba(0,123,248,.16); color: var(--accent-text); }
     .chip.wait { background: rgba(242,170,61,.16); color: #f2c56b; }
     .chip.info { background: rgba(0,123,248,.16); color: #8ec4ff; }
     .steps { display: flex; gap: 6px; margin: 4px 0 16px; }
     .step-dot { flex: 1; height: 6px; border: 0; border-radius: 99px; background: rgba(241,234,219,.16); padding: 0; }
-    .step-dot.on { background: var(--lime); }
-    .step-dot.done { background: rgba(0,123,248,.7); }
+    .step-dot.on { background: var(--accent); }
+    .step-dot.done { background: rgba(246,241,232,.55); }
     .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
-    .facts div, .card { background: #0D0C0A; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .facts div, .card { background: #070E18; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
     .facts dt { color: var(--muted); font-size: 12px; }
     .facts dd { margin: 2px 0 0; font-weight: 700; color: var(--cream); }
     .grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 12px; }
     .card h3 { margin: 0 0 8px; font-size: 15px; }
     .card p { margin: 0 0 10px; color: var(--soft); }
     .choice { display: flex; flex-direction: column; gap: 8px; }
-    .choice button { text-align: left; background: #0D0C0A; color: var(--cream); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+    .choice button { text-align: left; background: #070E18; color: var(--cream); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
     .choice button span { color: var(--muted); }
-    .choice button[aria-pressed="true"] { border-color: var(--lime); background: rgba(212,255,58,.08); }
+    .choice button[aria-pressed="true"] { border-color: var(--accent); background: rgba(0,123,248,.08); }
     .locked {
       border: 1px dashed rgba(241,234,219,.28);
       border-radius: 12px;
       padding: 14px;
       color: var(--muted);
-      background: repeating-linear-gradient(-45deg, #12110f, #12110f 8px, #171512 8px, #171512 16px);
+      background: repeating-linear-gradient(-45deg, #0E1A2A, #0E1A2A 8px, #122033 8px, #122033 16px);
     }
     .actions { display: flex; gap: 8px; align-items: center; margin-top: 16px; }
-    .done-box { padding: 16px; border-radius: 14px; background: rgba(212,255,58,.1); color: var(--cream); border: 1px solid rgba(212,255,58,.28); }
+    .done-box { padding: 16px; border-radius: 14px; background: rgba(0,123,248,.1); color: var(--cream); border: 1px solid rgba(0,123,248,.28); }
     .done-box strong { display: block; font-size: 18px; margin-bottom: 4px; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
@@ -125,6 +126,9 @@
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
     }
+    .ur-loop { margin: 26px 0 0; }
+    .ur-loop .show-loop { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; border-radius: 16px; border: 1px solid var(--line); background: #070E18; }
+    .ur-loop figcaption { margin-top: 8px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
@@ -140,6 +144,10 @@
         <button class="primary" id="start" type="button">Walk a sample origin quote</button>
       </div>
     </header>
+    <figure class="ur-loop">
+      <video class="show-loop" muted loop playsinline preload="none" poster="/showcase/loops/universal-relocations-poster.webp" width="1280" height="720" aria-label="Sample walkthrough of the Origin Service portal"><source data-src="/showcase/loops/universal-relocations.webm" type="video/webm" /><source data-src="/showcase/loops/universal-relocations.mp4" type="video/mp4" /></video>
+      <figcaption>Sample walkthrough. Fictional records. Result: Quoting volume tripled, with about $55K a month in revenue.</figcaption>
+    </figure>
     <p class="section-label" id="demo">Sample workspace</p>
     <div class="portal">
       <nav class="nav" aria-label="Origin Service US">
@@ -316,5 +324,17 @@
 
     render();
   </script>
+<script>
+(() => {
+  const v = document.querySelector('.ur-loop .show-loop');
+  if (!v || matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+  new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) { v.pause(); return; }
+    v.querySelectorAll('source[data-src]').forEach((s) => { if (!s.getAttribute('src')) { s.src = s.dataset.src; v.dataset.armed = '1'; } });
+    if (v.dataset.armed === '1') { v.dataset.armed = '2'; v.load(); }
+    v.play().catch(() => {});
+  }, { rootMargin: '200px 0px' }).observe(v);
+})();
+</script>
 </body>
 </html>

@@ -15,7 +15,7 @@ test("the homepage leads with the studio offer and keeps products distinct", asy
   assert.match(html, /href="\/tools\/"/);
   assert.match(html, /href="\/journey\/"/);
   assert.match(html, /firststep-logo-transparent-cleaned\.png/);
-  assert.equal((html.match(/href="\/book\/"/g) || []).length, 5);
+  assert.equal((html.match(/href="\/book\/"/g) || []).length, 6);
   assert.match(html, /Free Bottleneck Call/);
   assert.doesNotMatch(html, /Book a 20-min call/);
   assert.match(llms, /Websites, automations, and apps that take manual work off your plate/);
@@ -85,7 +85,7 @@ test("the homepage keeps a short section order and service pages keep their own 
   assert.ok(html.indexOf('id="work"') < html.indexOf('id="quotes"') && html.indexOf('id="quotes"') < html.indexOf('id="founder"') && html.indexOf('id="founder"') < html.indexOf('id="pricing"'));
   assert.match(html, /class="book-bar"/);
   assert.doesNotMatch(html, /id="makeover"|id="flow"|id="paths"|id="works"|id="how"|id="example"|id="agents"/);
-  assert.equal((html.match(/href="\/book\/"/g) || []).length, 5);
+  assert.equal((html.match(/href="\/book\/"/g) || []).length, 6);
   assert.match(html, /Illustrative data/);
   assert.doesNotMatch(html, /Example console, simulated|SIMULATED|SAMPLE DEMO/);
   const demo = await source("public/work/lyons-life-demo/index.html");
@@ -155,7 +155,7 @@ test("the journey gives a local diagnosis and only opens email by choice", async
 test("selected work shows first-party products without invented metrics", async () => {
   const home = await source("index.html");
   const work = await source("work/index.html");
-  assert.equal((work.match(/class="piece"/g)||[]).length, 5);
+  assert.equal((work.match(/class="piece"/g)||[]).length, 8);
   assert.equal((work.match(/class="piece piece-reel"/g)||[]).length, 1);
   assert.equal((work.match(/class="piece piece-lyons"/g)||[]).length, 1);
   assert.equal((work.match(/class="piece piece-universal"/g)||[]).length, 1);
@@ -180,7 +180,10 @@ test("selected work shows first-party products without invented metrics", async 
   assert.match(universal, /data-view="queue"/);
   assert.match(universal, /data-view="quote"/);
   const universalVisible = universal.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<script[\s\S]*?<\/script>/gi, "");
-  assert.doesNotMatch(universalVisible, /\$\d|%|\d[\d,]*\+/);
+  // The only outcome Evan approved for the site (Nov 29, 2026, from his resume).
+  const approvedOutcome = /Quoting volume tripled, with about \$55K a month in revenue\./g;
+  assert.equal((universalVisible.match(approvedOutcome) || []).length, 1);
+  assert.doesNotMatch(universalVisible.replace(approvedOutcome, ""), /\$\d|%|\d[\d,]*\+/);
   const lyons = work.slice(work.indexOf("Lyons Life Command Center"), work.indexOf("Studio reel"));
   assert.doesNotMatch(lyons, /\$|%|\d[\d,]*\+|clients say|revenue|Lions Life/);
   let at = 0;
