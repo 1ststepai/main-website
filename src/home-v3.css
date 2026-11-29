@@ -85,7 +85,7 @@ p{margin:0}
 .hero{padding:40px 0 64px;background:var(--bg)}
 @media (min-width:901px){
   .hero{min-height:min(calc(100svh - 80px - 112px),820px);display:flex;align-items:center;box-sizing:border-box;padding:28px 0 32px}
-  .hero-grid{width:100%}
+  .hero-grid{width:min(var(--wrap),calc(100% - 48px));margin-inline:auto}
   .hero h1{font-size:clamp(2.5rem,4.8vw,3.6rem)}
 }
 @media (min-width:901px) and (max-height:760px){
