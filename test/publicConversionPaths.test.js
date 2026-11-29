@@ -604,11 +604,12 @@ test("the redesigned homepage keeps the mockup's truth corrections", async () =>
   assert.doesNotMatch(visible, /\+37%|\+62%|\+28%|\+34%|Active Leads/);
   assert.doesNotMatch(html, /id="course"|Practical AI for Business Beginners|Join the Waitlist/);
   const hero = html.slice(html.indexOf('<section class="hero"'), html.indexOf("</section>", html.indexOf('<section class="hero"')));
-  assert.match(hero, /steve-dressler-fold\.webp/);
+  assert.match(hero, /steve-dressler-site\.webp/);
   assert.match(hero, /Take the manual work off your plate/);
-  assert.match(hero, /For Steve Dressler, a New York City composer and guitarist/);
-  assert.match(hero, /68 original tracks across five albums/);
-  assert.match(hero, /Nature Plays/);
+  assert.match(hero, /Custom websites, automation workflows, and apps that stop leads from slipping through the cracks/);
+  assert.match(hero, /Something I built/);
+  assert.match(hero, /Steve Dressler · music licensing site/);
+  assert.doesNotMatch(hero, /68 original tracks|Nature Plays|RTL and VOX/);
   assert.equal((hero.match(/\$55K/g) || []).length, 0);
   assert.doesNotMatch(hero, /class="hero-result"|Universal Relocations|Preview uses sample records/);
   assert.match(html, /Quoting volume tripled, with about \$55K a month in revenue/);
