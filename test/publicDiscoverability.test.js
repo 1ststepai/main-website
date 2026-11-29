@@ -183,7 +183,7 @@ test("public subpages use the v2 chrome and drop the navy and lavender theme", a
     const html = await source(file);
     assert.match(html, /class="v2/, file);
     assert.match(html, /href="\/src\/v2-site\.css"/, file);
-    assert.match(html, /data-fsai-logo/, file);
+    assert.match(html, /firststep-logo-transparent-cleaned\.png/, file);
     assert.doesNotMatch(html, /fonts\.googleapis\.com|Space Grotesk|#070912|#6d5efc|#8b7cff/, file);
   }
   const home = await source("index.html");

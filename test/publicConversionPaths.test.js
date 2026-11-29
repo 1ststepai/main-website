@@ -14,7 +14,7 @@ test("the homepage leads with the studio offer and keeps products distinct", asy
   assert.doesNotMatch(work, /8,000\+|4,000\+|TradingView/);
   assert.match(html, /href="\/tools\/"/);
   assert.match(html, /href="\/journey\/"/);
-  assert.match(html, /data-fsai-logo/);
+  assert.match(html, /firststep-logo-transparent-cleaned\.png/);
   assert.equal((html.match(/href="\/book\/"/g) || []).length, 6);
   assert.match(html, /Free Bottleneck Call/);
   assert.doesNotMatch(html, /Book a 20-min call/);

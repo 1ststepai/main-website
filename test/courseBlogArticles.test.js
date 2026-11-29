@@ -17,7 +17,7 @@ for (const slug of slugs) {
     assert.ok(html.includes("<!--course-article-chrome:footer-->"));
     const header = await source("src/partials/course-article-header.html");
     const footer = await source("src/partials/course-article-footer.html");
-    assert.match(header, /<a class="brand" href="\/"[^>]*>[\s\S]*?<img[^>]+data-fsai-logo[\s\S]*?class="wordmark">1ststep<i>\.ai<\/i><\/span><\/a>/);
+    assert.match(header, /<a class="brand" href="\/"[^>]*>[\s\S]*?<img[^>]+firststep-logo-transparent-cleaned\.png[\s\S]*?class="wordmark">1ststep<i>\.ai<\/i><\/span><\/a>/);
     assert.match(header, /<a class="back-home" href="\/">Back to 1ststep\.ai<\/a>/);
     for (const [href, label] of [["/privacy.html", "Privacy"], ["/", "Back to 1ststep.ai"], ["/course/", "Course"], ["/course/library/", "Prompt library"]]) {
       assert.ok(footer.includes(`<a href="${href}">${label}</a>`));

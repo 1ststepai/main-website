@@ -46,19 +46,22 @@ export function logoImg({
 }
 
 const MARK_RE = /<img\b([^>]*?)\bdata-fsai-logo\b([^>/]*)\/?\s*>/gi;
+const PNG_RE = /<img\b([^>]*?)\bsrc="\/assets\/firststep-logo-transparent-cleaned\.png"([^>]*)\/?\s*>/gi;
+
+function replaceMark(_full, pre, post) {
+  const attrs = `${pre} ${post}`;
+  return logoImg({
+    className: readAttr(attrs, "class"),
+    alt: readAttr(attrs, "alt") ?? "",
+    width: readAttr(attrs, "width"),
+    height: readAttr(attrs, "height"),
+    decoding: readAttr(attrs, "decoding") ?? "async",
+    extra: leftoverAttrs(attrs).replace(/\/$/, "").trim(),
+  });
+}
 
 export function expandLogoMarks(html) {
-  return html.replace(MARK_RE, (_full, pre, post) => {
-    const attrs = `${pre} ${post}`;
-    return logoImg({
-      className: readAttr(attrs, "class"),
-      alt: readAttr(attrs, "alt") ?? "",
-      width: readAttr(attrs, "width"),
-      height: readAttr(attrs, "height"),
-      decoding: readAttr(attrs, "decoding") ?? "async",
-      extra: leftoverAttrs(attrs).replace(/\/$/, "").trim(),
-    });
-  });
+  return html.replace(MARK_RE, replaceMark).replace(PNG_RE, replaceMark);
 }
 
 export function firststepLogoPlugin() {

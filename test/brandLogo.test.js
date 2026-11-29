@@ -22,19 +22,21 @@ test("the nav logo lives in one module and expands to a crisp 2x mark", () => {
   assert.match(mark, /srcset="\/assets\/firststep-logo\.webp 1x, \/assets\/firststep-logo@2x\.webp 2x"/);
   assert.match(mark, new RegExp(`width="${LOGO_WIDTH}"`));
   assert.match(mark, new RegExp(`height="${LOGO_HEIGHT}"`));
-  const compact = expandLogoMarks('<img data-fsai-logo alt="" width="72" height="60">');
+  const fromPng = expandLogoMarks('<img src="/assets/firststep-logo-transparent-cleaned.png" width="1147" height="946" alt="" decoding="async" />');
+  assert.match(fromPng, /src="\/assets\/firststep-logo\.webp"/);
+  assert.match(fromPng, /srcset="\/assets\/firststep-logo\.webp 1x, \/assets\/firststep-logo@2x\.webp 2x"/);
+  assert.match(fromPng, /width="1147"/);
+  assert.match(fromPng, /height="946"/);
+  assert.doesNotMatch(fromPng, /\/\s*\/>/);
+  const compact = expandLogoMarks('<img src="/assets/firststep-logo-transparent-cleaned.png" alt="" width="72" height="60">');
   assert.match(compact, /width="72"/);
   assert.match(compact, /height="60"/);
-  assert.match(compact, /src="\/assets\/firststep-logo\.webp"/);
-  const branded = expandLogoMarks('<img class="aivc-brand-mark" data-fsai-logo alt="1stStep.ai" />');
+  const branded = expandLogoMarks('<img class="aivc-brand-mark" src="/assets/firststep-logo-transparent-cleaned.png" alt="1stStep.ai" />');
   assert.match(branded, /class="aivc-brand-mark"/);
   assert.match(branded, /alt="1stStep.ai"/);
-  const closed = expandLogoMarks('<img data-fsai-logo alt="" width="72" height="60" />');
-  assert.doesNotMatch(closed, /\/\s*\/>/);
-  assert.match(closed, /width="72"/);
 });
 
-test("public pages reference the logo token instead of repeating the asset path", async () => {
+test("public pages keep one canonical logo path and the plugin is wired once", async () => {
   const skip = new Set([".git", "node_modules", "dist"]);
   const files = [];
   async function walk(dir) {
@@ -46,14 +48,13 @@ test("public pages reference the logo token instead of repeating the asset path"
     }
   }
   await walk(new URL(".", root).pathname);
-  let tokens = 0;
+  let pngHits = 0;
   for (const file of files) {
     const html = await readFile(file, "utf8");
-    const srcHits = (html.match(/src="\/assets\/firststep-logo\.webp"/g) || []).length;
-    assert.equal(srcHits, 0, file);
-    tokens += (html.match(/data-fsai-logo/g) || []).length;
+    assert.equal((html.match(/src="\/assets\/firststep-logo\.webp"/g) || []).length, 0, file);
+    pngHits += (html.match(/src="\/assets\/firststep-logo-transparent-cleaned\.png"/g) || []).length;
   }
-  assert.ok(tokens >= 30, `expected logo tokens across pages, found ${tokens}`);
+  assert.ok(pngHits >= 30, `expected canonical logo marks across pages, found ${pngHits}`);
   const moduleSource = await source("src/brand/logo.js");
   assert.equal((moduleSource.match(/\/assets\/firststep-logo\.webp/g) || []).length, 1);
   assert.match(await source("vite.config.js"), /firststepLogoPlugin/);
