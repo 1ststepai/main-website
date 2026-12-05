@@ -572,9 +572,9 @@ test("the homepage shows three verbatim Google reviews before the booking band",
   const html = await source("index.html");
   const start = html.indexOf('class="wrap rv"');
   assert.ok(start > html.indexOf('id="quotes"') && start < html.indexOf('id="book"'));
-  assert.match(html, /href="https:\/\/www\.google\.com\/search\?kgmid=\/g\/11nbwvpwjm&amp;q=1ststep\.ai"/);
-  assert.match(html, /<strong>5\.0<\/strong>/);
-  assert.match(html, /9 Google reviews/);
+  assert.doesNotMatch(html, /5\.0 · 9 Google reviews/);
+  assert.doesNotMatch(html, /<strong>5\.0<\/strong>/);
+  assert.doesNotMatch(html, /9 Google reviews/);
   assert.equal((html.match(/class="rv-card"/g) || []).length, 3);
   for (const name of ["Rob Green", "David Williams", "Shawon E"]) assert.match(html, new RegExp(name + " <span>· Google</span>"));
   assert.match(html, /convert visitors into leads/);
@@ -614,7 +614,8 @@ test("the redesigned homepage keeps the mockup's truth corrections", async () =>
   assert.doesNotMatch(hero, /class="hero-result"|Universal Relocations|Preview uses sample records/);
   assert.match(html, /Quoting volume tripled, with about \$55K a month in revenue/);
   assert.match(hero, /Evan Pancis · Morris Plains, NJ/);
-  assert.match(hero, /5\.0 · 9 Google reviews/);
+  assert.doesNotMatch(hero, /5\.0 · 9 Google reviews/);
+  assert.doesNotMatch(hero, /hero-reviews/);
   assert.match(hero, /class="text-link" href="#tour">See the work/);
   assert.match(hero, /30 minutes, no pitch deck/);
   assert.doesNotMatch(hero, /Business Command Center|Lead captured/);
