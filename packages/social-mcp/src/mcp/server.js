@@ -15,6 +15,9 @@ import { assertOwnerPin, ownerPinConfigured } from "../pilot/ownerAuth.js";
 import { getBrandContext, saveBrandContext } from "../brand/context.js";
 import { OWNER_ONLY_NOTE, autoPostAllows, logAutoPostActivity, publishRefusalMessage } from "../autoPost.js";
 import { postingPermissions } from "../postingPermissions.js";
+import { oauthConfig } from "../oauth/providers.js";
+import { createInsights } from "../insights/service.js";
+import { createBatchScheduler } from "../insights/batch.js";
 import { listGrants, listPats } from "./auth.js";
 import { isPilotMode } from "../pilot/config.js";
 
@@ -686,6 +689,80 @@ export function createSocialMcpServer({ engine, auth, env = process.env } = {}) 
       vidiq_score: z.number().min(0).max(100).optional().describe("A score the user got from their own vidIQ account."),
     },
     async ({ interest, ...args }) => eng.score(args, { interest: interest || "off" }),
+  );
+
+  const insights = createInsights({
+    store: eng.store,
+    env,
+    fetchImpl: eng.fetchImpl || fetch,
+    getConfig: () => oauthConfig(env, eng.oauth?.redirectUri),
+  });
+  const batch = createBatchScheduler({ store: eng.store, engine: eng, insights });
+  const analyticsShape = {
+    profile_id: z.string().min(2).max(64).describe("Brand profile id."),
+    platform: z.enum(PLATFORMS).describe("Network to read."),
+    start_date: z.string().max(40).optional().describe("ISO date (YYYY-MM-DD). Defaults to 28 days before end_date."),
+    end_date: z.string().max(40).optional().describe("ISO date (YYYY-MM-DD). Defaults to today."),
+    refresh: z.boolean().optional().describe("Bypass the 30-minute local cache."),
+  };
+  add(
+    "get_analytics",
+    "Account analytics",
+    "Read-only account analytics for one brand and network (YouTube, Instagram, Facebook) from the official APIs. Results are cached locally for 30 minutes. Disconnected accounts or missing permissions return a structured status naming the missing scopes; numbers are never estimated.",
+    "posts:read",
+    { read: true, idempotent: true },
+    analyticsShape,
+    async (args) => insights.getAnalytics(args),
+  );
+  add(
+    "get_post_metrics",
+    "Post metrics",
+    "Read-only per-post metrics (views, reach, likes/reactions, comments, shares, saves where the API provides them) for one brand and network. Cached locally; refresh: true refetches.",
+    "posts:read",
+    { read: true, idempotent: true },
+    {
+      ...analyticsShape,
+      limit: z.number().int().min(1).max(50).optional().describe("Maximum posts to return (default 25)."),
+      content_type: z.string().max(40).optional().describe("Filter by content type, such as short, video, reels, image."),
+    },
+    async (args) => insights.getPostMetrics(args),
+  );
+  add(
+    "get_best_time_to_post",
+    "Best time to post",
+    "Rank posting windows by day of week and hour from this brand's stored post metrics. With fewer than 5 posts with metrics, returns clearly labeled fallback windows (source: fallback, confidence: low).",
+    "posts:read",
+    { read: true, idempotent: true },
+    {
+      profile_id: z.string().min(2).max(64).describe("Brand profile id."),
+      platform: z.enum(PLATFORMS).describe("Network."),
+      timezone: z.string().max(64).optional().describe("IANA timezone. Defaults to America/New_York."),
+      limit: z.number().int().min(1).max(20).optional().describe("How many windows to return (default 5)."),
+      lookback_days: z.number().int().min(1).max(1095).optional().describe("Only use posts published within this many days (default 365)."),
+      refresh: z.boolean().optional().describe("Refetch post metrics first."),
+    },
+    async (args) => insights.getBestTime(args),
+  );
+  add(
+    "batch_schedule_folder",
+    "Batch schedule folder",
+    "Stage every supported media file (mp4, mov, webm, jpg, jpeg, png, webp) in a local folder and create drafts across networks at computed time slots, reading optional <name>.json or <name>.txt sidecars. Networks in review mode (the default) get drafts in the approval queue with a proposed time; only networks where the owner turned auto-post on are scheduled. Re-running skips files already staged unless force: true. dry_run: true only returns the plan.",
+    "drafts:write",
+    {},
+    {
+      profile_id: z.string().min(2).max(64).describe("Brand profile id."),
+      folder_path: z.string().min(1).max(1000).describe("Absolute path of the local folder of clips."),
+      platforms: z.array(z.enum(PLATFORMS)).min(1).max(8).optional().describe("Networks. Defaults to the brand's preset networks."),
+      start_date: z.string().max(10).optional().describe("First day for slots, YYYY-MM-DD in the timezone. Defaults to tomorrow."),
+      posts_per_day: z.number().int().min(1).max(10).optional().describe("Slots per day. Defaults to 1."),
+      timezone: z.string().max(64).optional().describe("IANA timezone. Defaults to America/New_York."),
+      use_best_times: z.boolean().optional().describe("Use get_best_time_to_post for slot hours. Defaults to true."),
+      caption_template: z.string().max(2200).optional().describe("Template with {title}, {caption}, {filename}, {basename}, {index}."),
+      hashtags: z.array(z.string().max(100)).max(30).optional().describe("Hashtags added to every item."),
+      dry_run: z.boolean().optional().describe("Plan only; write nothing. Defaults to false."),
+      force: z.boolean().optional().describe("Stage files again even if already staged. Defaults to false."),
+    },
+    async (args) => batch.batchScheduleFolder({ ...args, drafted_by: draftedBy() }),
   );
 
   registerSeoTools(server, { engine: eng, gated, scopeAllowed });
