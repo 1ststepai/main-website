@@ -2,7 +2,8 @@
 // creates drafts. Review-mode networks (the default) only ever get drafts with a proposed time.
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, extname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, delimiter, extname, isAbsolute, join, resolve, sep } from "node:path";
+import { homedir, tmpdir } from "node:os";
 import { mcpError } from "../errors.js";
 import { PLATFORMS } from "../home.js";
 import { networkMode } from "../autoPost.js";
@@ -21,40 +22,102 @@ const MAX_FILE_BYTES = 1024 * 1024 * 1024;
 const MAX_FILES = 200;
 const MEDIA_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/;
 
-function resolveFolder(folderPath, mediaRoot) {
+function isInside(candidate, root) {
+  const prefix = root.endsWith(sep) ? root : root + sep;
+  return candidate === root || candidate.startsWith(prefix);
+}
+
+/**
+ * Folders a batch may read. Defaults to /workspace, the user's home, and the OS temp dir
+ * (tests). Override with POSTPATH_BATCH_ROOTS (delimiter-separated absolute paths).
+ */
+export function allowedBatchRoots(env = process.env) {
+  const raw = String(env.POSTPATH_BATCH_ROOTS || "").trim();
+  const list = raw ? raw.split(delimiter) : ["/workspace", homedir(), tmpdir()];
+  const roots = [];
+  for (const item of list.map((x) => x.trim()).filter(Boolean)) {
+    if (!isAbsolute(item)) continue;
+    try {
+      roots.push(realpathSync(resolve(item)));
+    } catch {
+      // A configured root that does not exist cannot contain anything.
+    }
+  }
+  return [...new Set(roots)];
+}
+
+function resolveFolder(folderPath, mediaRoot, roots) {
   const raw = String(folderPath || "");
   if (!raw || raw.includes("\0")) throw mcpError("invalid_folder", "folder_path is required.", 400);
   if (raw.split(/[/\\]+/).includes("..")) throw mcpError("invalid_folder", "folder_path must not contain parent (..) segments.", 400);
   if (!isAbsolute(raw)) throw mcpError("invalid_folder", "folder_path must be an absolute path.", 400);
+  const requested = resolve(raw);
+  // Containment on the requested path first, then again on the canonical path so a
+  // symlink inside an allowed root cannot point outside it.
+  if (!roots.some((root) => isInside(requested, root))) {
+    throw mcpError("folder_not_allowed", "folder_path must be inside an allowed folder (" + roots.join(", ") + ").", 403);
+  }
   let real;
   try {
-    real = realpathSync(resolve(raw));
+    real = realpathSync(requested);
   } catch {
     throw mcpError("folder_missing", "folder_path does not exist.", 404);
   }
+  if (!roots.some((root) => isInside(real, root))) {
+    throw mcpError("folder_not_allowed", "folder_path resolves outside the allowed folders.", 403);
+  }
   if (!statSync(real).isDirectory()) throw mcpError("invalid_folder", "folder_path must be a folder.", 400);
-  const root = resolve(mediaRoot);
-  if (real === root || real.startsWith(root.endsWith(sep) ? root : root + sep)) {
+  let root;
+  try {
+    root = realpathSync(resolve(mediaRoot));
+  } catch {
+    root = resolve(mediaRoot);
+  }
+  if (isInside(real, root)) {
     throw mcpError("invalid_folder", "folder_path must be outside the PostPath media folder.", 400);
   }
   return real;
+}
+
+/** Canonical path of one plain file directly inside folder, or null if it is unsafe. */
+function containedFile(folder, name) {
+  if (typeof name !== "string" || !name || name !== basename(name) || name === "." || name === ".." || name.includes("\0") || /[/\\]/.test(name)) return null;
+  const candidate = join(folder, name);
+  try {
+    if (!lstatSync(candidate).isFile()) return null; // no symlinks, dirs, or devices
+    const real = realpathSync(candidate);
+    if (!isInside(real, folder) || real === folder) return null;
+    return real;
+  } catch {
+    return null;
+  }
 }
 
 function readSidecar(folder, base) {
   const jsonPath = join(folder, base + ".json");
   const txtPath = join(folder, base + ".txt");
   try {
-    if (existsSync(jsonPath) && lstatSync(jsonPath).isFile()) {
-      const data = JSON.parse(readFileSync(jsonPath, "utf8"));
+    const jsonReal = containedFile(folder, base + ".json");
+    if (jsonReal) {
+      const data = JSON.parse(readFileSync(jsonReal, "utf8"));
       if (data && typeof data === "object") return { kind: "json", data };
     }
   } catch {
     return { kind: "json", error: "Sidecar " + base + ".json is not valid JSON." };
   }
-  if (existsSync(txtPath) && lstatSync(txtPath).isFile()) {
-    return { kind: "txt", data: { caption: readFileSync(txtPath, "utf8").trim() } };
+  const txtReal = containedFile(folder, base + ".txt");
+  if (txtReal) {
+    return { kind: "txt", data: { caption: readFileSync(txtReal, "utf8").trim() } };
   }
   return null;
+}
+
+function containedDest(mediaRoot, mediaName) {
+  if (mediaName !== basename(mediaName) || !MEDIA_NAME.test(mediaName)) throw mcpError("invalid_media", "Could not build a safe media name.");
+  const root = resolve(mediaRoot);
+  const dest = resolve(root, mediaName);
+  if (!isInside(dest, root) || dest === root) throw mcpError("invalid_media", "Media destination escaped the PostPath media folder.");
+  return dest;
 }
 
 function hashFile(path) {
@@ -108,7 +171,7 @@ export function computeSlots({ count, startDate, postsPerDay, timezone, bestTime
   return slots;
 }
 
-export function createBatchScheduler({ store, engine, insights, now = () => Date.now() }) {
+export function createBatchScheduler({ store, engine, insights, now = () => Date.now(), env = process.env }) {
   const mediaRoot = store.homePaths.mediaDir;
 
   function ledger() {
@@ -127,7 +190,7 @@ export function createBatchScheduler({ store, engine, insights, now = () => Date
   async function batchScheduleFolder(input = {}) {
     const profile = store.getProfile(String(input.profile_id || ""));
     if (!profile) throw mcpError("unknown_profile", "Unknown profile. Call upsert_profile first.", 404);
-    const folder = resolveFolder(input.folder_path, mediaRoot);
+    const folder = resolveFolder(input.folder_path, mediaRoot, allowedBatchRoots(env));
     const timezone = assertTimezone(input.timezone);
     const dryRun = input.dry_run === true;
     const force = input.force === true;
@@ -150,6 +213,7 @@ export function createBatchScheduler({ store, engine, insights, now = () => Date
     const entries = readdirSync(folder, { withFileTypes: true })
       .filter((d) => d.isFile() && SUPPORTED_MEDIA[extname(d.name).toLowerCase()] && !d.name.startsWith("."))
       .map((d) => d.name)
+      .filter((name) => containedFile(folder, name) !== null)
       .sort((a, b) => a.localeCompare(b, "en"));
     if (entries.length > MAX_FILES) throw mcpError("too_many_files", "A batch can hold at most " + MAX_FILES + " media files.", 400);
 
@@ -159,7 +223,11 @@ export function createBatchScheduler({ store, engine, insights, now = () => Date
     const candidates = [];
     const seenInRun = new Set();
     for (const name of entries) {
-      const path = join(folder, name);
+      const path = containedFile(folder, name);
+      if (!path) {
+        errored.push({ file: name, reason: "file is not a plain file inside the folder" });
+        continue;
+      }
       const st = statSync(path);
       if (st.size < 1) {
         errored.push({ file: name, reason: "empty file" });
@@ -246,7 +314,7 @@ export function createBatchScheduler({ store, engine, insights, now = () => Date
         const safeBase = item.base.replace(/[^A-Za-z0-9._-]/g, "").replace(/^\.+/, "").slice(0, 60) || "clip";
         const mediaName = "batch-" + item.hash.slice(0, 12) + "-" + safeBase + ext;
         if (!MEDIA_NAME.test(mediaName)) throw mcpError("invalid_media", "Could not build a safe media name.");
-        const dest = join(mediaRoot, mediaName);
+        const dest = containedDest(mediaRoot, mediaName);
         if (!existsSync(dest)) copyFileSync(item.path, dest);
 
         const draftInput = {

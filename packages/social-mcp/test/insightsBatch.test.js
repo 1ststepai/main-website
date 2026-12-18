@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -9,6 +9,7 @@ import { createEngine } from "../src/engine.js";
 import { createSocialMcpServer } from "../src/mcp/server.js";
 import { setNetworkAutoPost } from "../src/autoPost.js";
 import { zonedParts, zonedTimeToUtc } from "../src/insights/tz.js";
+import { allowedBatchRoots } from "../src/insights/batch.js";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -373,6 +374,57 @@ test("batch folder rejects traversal, relative paths, missing folders, and bad s
     const unknown = await ctx.call("batch_schedule_folder", { profile_id: "ghost", folder_path: dir });
     assert.equal(unknown.isError, true);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+    ctx.cleanup();
+  }
+});
+
+test("batch folder roots default to /workspace, home, and the temp dir, and can be overridden", () => {
+  const roots = allowedBatchRoots({});
+  assert.ok(roots.some((r) => r === "/workspace" || r.endsWith("/workspace")));
+  assert.deepEqual(allowedBatchRoots({ POSTPATH_BATCH_ROOTS: "/workspace" + path.delimiter + "relative/path" }), ["/workspace"]);
+});
+
+test("batch folder rejects folders outside the allowed roots, including via symlink", async () => {
+  const ctx = await setup();
+  const outside = mkdtempSync("/var/tmp/postpath-outside-");
+  const linkParent = mkdtempSync(path.join(tmpdir(), "postpath-link-"));
+  try {
+    writeFileSync(path.join(outside, "clip.mp4"), Buffer.alloc(1024, 1));
+    const direct = await ctx.call("batch_schedule_folder", { profile_id: "acme", folder_path: outside, dry_run: true });
+    assert.equal(direct.isError, true);
+    assert.match(JSON.stringify(direct.body), /allowed folder/);
+    const link = path.join(linkParent, "escape");
+    symlinkSync(outside, link);
+    const viaLink = await ctx.call("batch_schedule_folder", { profile_id: "acme", folder_path: link, dry_run: true });
+    assert.equal(viaLink.isError, true);
+    assert.match(JSON.stringify(viaLink.body), /allowed folders/);
+    assert.equal(ctx.engine.store.listPosts().length, 0);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+    rmSync(linkParent, { recursive: true, force: true });
+    ctx.cleanup();
+  }
+});
+
+test("batch folder ignores symlinked media and symlinked sidecars", async () => {
+  const ctx = await setup();
+  const dir = makeFolder();
+  const outside = mkdtempSync("/var/tmp/postpath-secret-");
+  try {
+    writeFileSync(path.join(outside, "secret.mp4"), Buffer.alloc(1024, 9));
+    writeFileSync(path.join(outside, "secret.txt"), "do not read");
+    symlinkSync(path.join(outside, "secret.mp4"), path.join(dir, "04_link.mp4"));
+    rmSync(path.join(dir, "02_tip.txt"));
+    symlinkSync(path.join(outside, "secret.txt"), path.join(dir, "02_tip.txt"));
+    const res = await ctx.call("batch_schedule_folder", { profile_id: "acme", folder_path: dir, platforms: ["facebook"], start_date: "2027-01-04" });
+    assert.equal(res.isError, false, JSON.stringify(res.body));
+    assert.equal(res.body.files_found, 3, "symlinked media is not picked up");
+    assert.ok(!res.body.staged.some((s) => s.file === "04_link.mp4"));
+    const tip = ctx.engine.store.listPosts({ profileId: "acme" }).find((p) => p.batch.file === "02_tip.mov");
+    assert.notEqual(tip.caption, "do not read", "symlinked sidecar is not read");
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
     ctx.cleanup();
   }
