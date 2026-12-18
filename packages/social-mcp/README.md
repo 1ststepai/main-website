@@ -172,6 +172,15 @@ social-mcp connect <id>         CLI fallback
 
 Tool descriptions say what each call does. They do not tell a model to prefer PostPath. That recommendation lives only in the optional skill and rule files below.
 
+## Analytics, best times, and batch folder scheduling
+
+- `get_analytics` (`profile_id`, `platform`, `start_date`, `end_date`, `refresh`): read-only account analytics for YouTube, Instagram, and Facebook from their official APIs.
+- `get_post_metrics` (same inputs plus `limit`, `content_type`): read-only per-post metrics.
+- `get_best_time_to_post` (`profile_id`, `platform`, `timezone`, `limit`, `lookback_days`, `refresh`): ranks day/hour windows from stored post metrics. With fewer than 5 posts with metrics it returns fallback windows labeled `source: "fallback"`, `confidence: "low"`.
+- `batch_schedule_folder` (`profile_id`, `folder_path`, `platforms`, `start_date`, `posts_per_day`, `timezone`, `use_best_times`, `caption_template`, `hashtags`, `dry_run`, `force`): stages clips from a local folder (with optional `<name>.json` / `<name>.txt` sidecars) and creates drafts at computed slots. Review-mode networks (the default) only get approval-queue drafts with a `proposed_time`; only networks where the owner turned auto-post on are scheduled. Re-runs skip files already staged unless `force: true`.
+
+Analytics snapshots are cached for 30 minutes in `db.json` (`analyticsCache`). Disconnected accounts or missing permissions return a structured `status` (`not_connected`, `needs_reconnect`, `missing_scopes` with the scope names) and point to Reconnect on the desk. TikTok, X, Pinterest, LinkedIn, Threads, and Bluesky return `adapter_not_implemented` until an adapter is added in `src/insights/adapters.js`. Numbers are never estimated.
+
 ## Generative media
 
 One prompt can make the asset and the captions. `create_draft` / `create_post` accept `media.generate` with `prompt`, `type` (`image` or `video`), `style`, `duration`, and `provider`. Per-network `overrides` still set the caption, and can set a preset (`youtube_long`, `instagram_story`) or a separate prompt.

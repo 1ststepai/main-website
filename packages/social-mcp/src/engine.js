@@ -1436,6 +1436,7 @@ export function createEngine({
     saveVidiqUpsell,
     store,
     oauth,
+    fetchImpl,
     events,
     emit,
     manage,
