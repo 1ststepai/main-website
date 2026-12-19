@@ -32,6 +32,11 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /PostPath vs\. Traditional Social Schedulers/);
   assert.doesNotMatch(html, new RegExp(["metri", "cool"].join(""), "i"));
   assert.match(html, /Roadmap — Coming Soon/);
+  assert.match(html, /Auto-post is live/);
+  assert.match(html, /per-brand Auto-post/);
+  assert.match(html, /href="\/postpath\/privacy\/"/);
+  assert.match(html, /href="\/postpath\/terms\/"/);
+  assert.doesNotMatch(html, /Auto-post[\s\S]{0,80}Roadmap — Coming Soon/);
   assert.match(html, /Illustrative/);
   assert.match(html, /mailto:evan@1ststep\.ai/);
   assert.match(html, /assets\/postpath\/postpath-mark-3d\.png|assets\/postpath\/postpath-mark\.svg/);
@@ -98,6 +103,9 @@ test("PostPath discovery files describe the hosted MCP server without competitor
   assert.match(llms, /https:\/\/postpath-mcp\.1ststep\.ai\/mcp/);
   assert.match(llms, /OAuth 2\.1/);
   assert.match(llms, /connect_socials/);
+  assert.match(llms, /per-brand Auto-post/);
+  assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
+  assert.match(llms, /https:\/\/postpath\.dev\/terms/);
   assert.match(llms, /Roadmap, coming soon/);
   assert.doesNotMatch(llms, banned);
   assert.equal(card.websiteUrl, "https://postpath.dev/");
@@ -143,6 +151,44 @@ test("PostPath FAQ JSON-LD matches the visible FAQ answers", async () => {
   }
 });
 
+test("PostPath privacy and terms pages name the operator and live controls", async () => {
+  const privacy = await source("postpath/privacy/index.html");
+  const terms = await source("postpath/terms/index.html");
+  const header = await source("src/partials/postpath-legal-header.html");
+  const footer = await source("src/partials/postpath-legal-footer.html");
+  const banned = new RegExp(["metri", "cool"].join(""), "i");
+  for (const html of [privacy, terms]) {
+    assert.match(html, /Pancis Financial Consulting LLC/);
+    assert.match(html, /Morris Plains, NJ/);
+    assert.match(html, /evan@1ststep\.ai/);
+    assert.match(html, /<!--postpath-legal:header-->/);
+    assert.match(html, /<!--postpath-legal:footer-->/);
+    assert.match(html, /Review/);
+    assert.match(html, /Auto-post/);
+    assert.match(html, /href="\/postpath\/postpath\.css"/);
+    assert.doesNotMatch(html, banned);
+    assert.doesNotMatch(html, /privacy\.html|terms\.html/);
+  }
+  assert.match(header, /href="https:\/\/postpath\.dev\/"/);
+  assert.match(header, /postpath-mark-3d\.png/);
+  assert.match(header, /Back to PostPath/);
+  assert.match(footer, /href="https:\/\/postpath\.dev\/"/);
+  assert.match(footer, /href="\/postpath\/privacy\/"/);
+  assert.match(footer, /href="\/postpath\/terms\/"/);
+  assert.match(await source("vite.config.js"), /postpath-legal-chrome/);
+  assert.match(privacy, /rel="canonical" href="https:\/\/postpath\.dev\/privacy"/);
+  assert.match(privacy, /OAuth tokens/);
+  assert.match(privacy, /media metadata/);
+  assert.match(privacy, /audit and approval logs/i);
+  assert.match(privacy, /does not sell user data/i);
+  assert.match(privacy, /browser-bot/);
+  assert.match(privacy, /data deletion|delete/i);
+  assert.match(terms, /rel="canonical" href="https:\/\/postpath\.dev\/terms"/);
+  assert.match(terms, /official platform APIs/);
+  assert.equal(await exists("privacy.html"), true);
+  assert.equal(await exists("terms.html"), true);
+});
+
 test("Vercel maps postpath host and www path", async () => {
   const vercel = JSON.parse(await source("vercel.json"));
   const rewrites = vercel.rewrites.map((row) => JSON.stringify(row));
@@ -155,4 +201,20 @@ test("Vercel maps postpath host and www path", async () => {
   assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath")));
   assert.ok(rewrites.some((row) => row.includes("www.postpath.dev") && row.includes("/postpath")));
   assert.ok(rewrites.some((row) => row.includes('"/postpath/"')));
+  for (const host of ["postpath.dev", "www.postpath.dev"]) {
+    assert.ok(
+      vercel.rewrites.some((row) => row.source === "/privacy" && row.has?.[0]?.value === host && row.destination === "/postpath/privacy/index.html"),
+      `${host} /privacy should serve the PostPath privacy page`,
+    );
+    assert.ok(
+      vercel.rewrites.some((row) => row.source === "/terms" && row.has?.[0]?.value === host && row.destination === "/postpath/terms/index.html"),
+      `${host} /terms should serve the PostPath terms page`,
+    );
+  }
+  assert.ok(rewrites.some((row) => row.includes('"/postpath/privacy/"')));
+  assert.ok(rewrites.some((row) => row.includes('"/postpath/terms/"')));
+  const oneStStepPrivacy = await source("privacy.html");
+  const oneStStepTerms = await source("terms.html");
+  assert.match(oneStStepPrivacy, /Privacy Policy \| 1stStep\.ai/);
+  assert.match(oneStStepTerms, /Terms of Service \| 1stStep\.ai/);
 });
