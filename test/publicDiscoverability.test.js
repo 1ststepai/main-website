@@ -53,8 +53,10 @@ test("sitemaps use www, stay complete, and refresh lastmod on converted URLs", a
     assert.match(publicMap, new RegExp(`https://www\\.1ststep\\.ai${path.replaceAll("/", "\\/")}`));
     assert.match(rootMap, new RegExp(`https://www\\.1ststep\\.ai${path.replaceAll("/", "\\/")}`));
   }
-  assert.match(publicMap, /https:\/\/postpath\.1ststep\.ai\//);
-  assert.match(rootMap, /https:\/\/postpath\.1ststep\.ai\//);
+  assert.match(publicMap, /https:\/\/postpath\.dev\//);
+  assert.match(rootMap, /https:\/\/postpath\.dev\//);
+  assert.doesNotMatch(publicMap, /https:\/\/postpath\.1ststep\.ai\//);
+  assert.doesNotMatch(rootMap, /https:\/\/postpath\.1ststep\.ai\//);
   for (const path of ["/", "/book/", "/fit-check/", "/services/websites.html", "/services/mvp-builds.html", "/services/internal-tools.html", "/services/revenue-systems.html"]) {
     assert.match(publicMap, new RegExp(`${path.replaceAll("/", "\\/")}[\\s\\S]*?<lastmod>2026-09-20</lastmod>`));
   }

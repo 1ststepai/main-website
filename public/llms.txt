@@ -39,10 +39,11 @@ Products and paths:
 
 Official profiles:
 - LinkedIn: https://www.linkedin.com/company/1ststep-ai/
-- Facebook: https://www.facebook.com/profile.php?id=61566833623507
+- Facebook: https://www.facebook.com/472124739310907
 - Instagram: https://www.instagram.com/1ststepdotai/
+- X: https://x.com/1ststepai
 - Google Business Profile: https://maps.app.goo.gl/x7XKauoXUwi2qfNdA
-- YouTube: https://www.youtube.com/channel/UCynvog-XB0oFBigcrBvmxOg
+- YouTube: https://www.youtube.com/@1ststepdotai
 - GitHub: https://github.com/1ststepai
 
 Current design direction:
@@ -51,6 +52,7 @@ Current design direction:
 - Important external actions require appropriate authorization; evidence and assumptions are kept distinct.
 
 1stStep product/project examples (not automatically verified client work):
+- SkillSprout — printable K–6 worksheets; https://skillsproutworksheets.com/
 - DaySetGo — family activity discovery and planning; https://daysetgo.ai/
 - SwingTradePros — trading education, tools, and Nova AI market context; https://swingtradepros.com/
 - Real-Rank.ai — Google visibility monitoring for real estate agents; https://real-rank.ai/
