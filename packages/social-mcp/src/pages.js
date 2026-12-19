@@ -33,7 +33,31 @@ ${boxes}
   );
 }
 
-export function approvalPage({ post, connections, pinRequired, token, error }) {
+function ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) {
+  if (ownerSignedIn) return "";
+  if (pinRequired) return `<label>Owner PIN <input type="password" name="owner_pin" required /></label>`;
+  if (needsOwnerConfirm) {
+    return `<label class="card"><input type="checkbox" name="owner_confirm" value="1" required /> I am the PostPath owner on this browser</label>`;
+  }
+  return "";
+}
+
+export function ownerSignInPage({ pinRequired = false, next = "/", csrf = "", error = "" } = {}) {
+  return htmlShell(
+    "Owner sign-in",
+    `<h1>Owner sign-in</h1>
+<p>Confirm you are the PostPath owner on this browser. Assistants cannot complete this step or use an MCP access token here.</p>
+${error ? `<p>${esc(error)}</p>` : ""}
+<form method="post" action="/owner/session">
+<input type="hidden" name="next" value="${esc(next)}" />
+<input type="hidden" name="csrf" value="${esc(csrf)}" />
+${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<label class="card"><input type="checkbox" name="owner_confirm" value="1" required /> I am the PostPath owner on this browser</label>`}
+<p><button class="yes" type="submit">Continue as owner</button></p>
+</form>`,
+  );
+}
+
+export function approvalPage({ post, connections, pinRequired, token, error, ownerSignedIn = false, needsOwnerConfirm = false }) {
   const media = Array.isArray(post.media) && post.media.length ? post.media.join(", ") : post.media_path || post.media_url || "None";
   const accounts = (connections || []).map((row) => `${row.platform}: ${row.account_label || "connected"}`).join("<br>") || "No connected account for this brand yet.";
   return htmlShell(
@@ -46,7 +70,7 @@ ${error ? `<p>${esc(error)}</p>` : ""}
 <div class="card"><strong>Target accounts</strong><p>${accounts}</p></div>
 <div class="card"><strong>Schedule</strong><p>${esc(post.scheduled_at || "Publish after approval")}</p></div>
 <form method="post" action="/approve/${encodeURIComponent(token)}">
-${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p>No owner PIN is configured. Confirm below as the owner.</p>`}
+${ownerSignedIn ? `<p>This browser is signed in as the PostPath owner.</p>` : pinRequired ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : needsOwnerConfirm ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : `<p>No owner PIN is configured. Confirm below as the owner.</p>`}
 <p>
 <button class="yes" name="decision" value="approve">Approve</button>
 <button class="no" name="decision" value="reject">Reject</button>
@@ -56,7 +80,7 @@ ${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" requir
   );
 }
 
-export function connectPage({ discovery, profiles, pinRequired }) {
+export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false }) {
   const accounts = discovery?.accounts || [];
   const profileOptions = (profiles || [])
     .map((profile) => `<option value="${esc(profile.id)}">${esc(profile.name || profile.id)}</option>`)
@@ -79,7 +103,7 @@ ${account.page_id ? `<label><input type="checkbox" name="facebook_${index}" valu
     .join("");
   const start = discovery?.status === "discovered"
     ? `<form method="post" action="/connect/${esc(discovery.id)}/link">${rows || "<p>No accounts were discovered.</p>"}
-${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : ""}
+${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <p><button class="yes" type="submit">Link selected</button></p></form>`
     : `<p>Connect a network. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
 <p><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Meta</a>

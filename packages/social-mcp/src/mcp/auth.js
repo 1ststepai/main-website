@@ -270,7 +270,14 @@ export function authenticateBearer(store, presented, resource) {
   const grant = token ? auth.grants?.[token.grant_id] : null;
   if (!token || token.kind !== "access" || !grant || grant.revoked || token.expires_at < Date.now()) return null;
   if (grant.resource !== resource) return null;
-  return { kind: "oauth", clientId: grant.client_id, scopes: grant.scope, tokenHash: hash, resource: grant.resource };
+  return {
+    kind: "oauth",
+    clientId: grant.client_id,
+    grantId: token.grant_id,
+    scopes: grant.scope,
+    tokenHash: hash,
+    resource: grant.resource,
+  };
 }
 
 export { SCOPES, DEFAULT_SCOPES };
