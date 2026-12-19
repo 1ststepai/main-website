@@ -235,6 +235,9 @@ p{margin:0}
 .foot-brand p{margin-top:8px}
 .foot a{text-decoration:none}
 .foot a:hover{color:var(--text)}
+.foot-social{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:16px}
+.foot-social a{display:inline-flex;align-items:center;min-height:44px;color:var(--soft);font-weight:650}
+.foot-social a:hover,.foot-social a:focus-visible{color:var(--accent)}
 .fine{color:var(--mute)!important}
 .foot nav{display:grid;grid-template-columns:1fr 1fr;gap:8px 32px}
 .music-credit{margin-top:28px;font-size:12px;color:var(--mute);max-width:80em}

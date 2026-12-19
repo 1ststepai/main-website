@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0B1020" />
+  <meta name="robots" content="index, follow" />
   <meta name="description" content="Don't get banned running browser bots on your socials. Connect PostPath via MCP to any AI — Grok Bot, Claude, ChatGPT, Gemini, or Muse — and publish safely across every network through official APIs." />
   <link rel="canonical" href="https://postpath.dev/" />
   <meta property="og:type" content="website" />
@@ -11,11 +12,13 @@
   <meta property="og:title" content="PostPath — Publish safely with any AI, through official APIs." />
   <meta property="og:description" content="Don't get banned running browser bots on your socials. Connect PostPath via MCP to any AI and publish across every network through official APIs, with owner-only approvals." />
   <meta property="og:url" content="https://postpath.dev/" />
-  <meta property="og:image" content="https://www.1ststep.ai/assets/postpath/postpath-hero-banner.png" />
+  <meta property="og:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="PostPath — Publish safely with any AI, through official APIs." />
   <meta name="twitter:description" content="Don't get banned running browser bots on your socials. Connect PostPath via MCP to any AI and publish across every network through official APIs, with owner-only approvals." />
-  <meta name="twitter:image" content="https://www.1ststep.ai/assets/postpath/postpath-hero-banner.png" />
+  <meta name="twitter:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms.txt" title="PostPath LLM Documentation" />
   <link rel="alternate" type="application/json" href="/.well-known/mcp/server-card.json" title="PostPath MCP Server Card" />
   <link rel="alternate" type="application/json" href="/postpath/server.json" title="PostPath MCP Registry Manifest" />
@@ -28,7 +31,10 @@
   <link rel="stylesheet" href="/postpath/postpath.css" />
   <meta name="firststep-no-motion" content="1" />
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","applicationSubCategory":"MCP Server / AI Social Media Publishing","operatingSystem":"Windows, macOS, Linux, Web","description":"MCP-first social publishing from 1stStep.ai. Connect an MCP AI client with OAuth 2.1, draft and stage posts, approve as the owner, and publish through official social APIs.","url":"https://postpath.dev/","installUrl":"https://mcp.postpath.dev/mcp","featureList":["Streamable HTTP MCP server","OAuth 2.1 with dynamic client registration and PKCE","Owner-only approval desk","Official social APIs"],"creator":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"publisher":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Self-hosted PostPath. Unlimited brands while license enforcement is off."}}
+  {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://postpath.dev/#organization","name":"PostPath","url":"https://postpath.dev/","logo":"https://postpath.dev/assets/postpath/postpath-mark-512.png","parentOrganization":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"sameAs":["https://www.facebook.com/profile.php?id=61597651775266"]},{"@type":"WebSite","@id":"https://postpath.dev/#website","name":"PostPath","url":"https://postpath.dev/","publisher":{"@id":"https://postpath.dev/#organization"}}]}
+  </script>
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","applicationSubCategory":"MCP Server / AI Social Media Publishing","operatingSystem":"Windows, macOS, Linux, Web","description":"MCP-first social publishing from 1stStep.ai. Connect an MCP AI client with OAuth 2.1, draft and stage posts, approve as the owner, and publish through official social APIs.","url":"https://postpath.dev/","installUrl":"https://mcp.postpath.dev/mcp","featureList":["Streamable HTTP MCP server","OAuth 2.1 with dynamic client registration and PKCE","Owner-only approval desk","Official social APIs"],"creator":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"publisher":{"@id":"https://postpath.dev/#organization"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Self-hosted PostPath. Unlimited brands while license enforcement is off."}}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
@@ -327,7 +333,7 @@
 
     <section class="agent-view wrap" id="agent-view" hidden>
       <p class="eyebrow">Agent spec</p>
-      <h1>PostPath machine-readable setup</h1>
+      <h2>PostPath machine-readable setup</h2>
       <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Live fallback until that host serves HTTPS: <code>https://postpath-mcp.1ststep.ai/mcp</code>.</p>
       <ul class="checks">
         <li><a href="https://postpath.dev/llms.txt">https://postpath.dev/llms.txt</a> · preview <a href="/postpath/llms.txt">/postpath/llms.txt</a></li>

@@ -147,12 +147,16 @@ test("Vercel maps postpath host and www path", async () => {
   const vercel = JSON.parse(await source("vercel.json"));
   const rewrites = vercel.rewrites.map((row) => JSON.stringify(row));
   const redirects = (vercel.redirects || []).map((row) => JSON.stringify(row));
-  assert.ok(
-    redirects.some((row) => row.includes("postpath.1ststep.ai") && row.includes("/postpath/")),
-    "host root should redirect to /postpath/ before filesystem index.html",
+  assert.equal(
+    redirects.some((row) => row.includes("postpath.dev") && row.includes("/postpath/")),
+    false,
+    "postpath.dev root should rewrite to the landing page instead of a temporary redirect",
   );
   assert.ok(rewrites.some((row) => row.includes("postpath.1ststep.ai") && row.includes("/postpath")));
   assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath")));
   assert.ok(rewrites.some((row) => row.includes("www.postpath.dev") && row.includes("/postpath")));
   assert.ok(rewrites.some((row) => row.includes('"/postpath/"')));
+  assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath/index.html")));
+  assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath/sitemap.xml")));
+  assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath/robots.txt")));
 });

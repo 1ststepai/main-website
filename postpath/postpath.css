@@ -811,6 +811,7 @@ details p {
 }
 .persona-tabs { justify-content: center; }
 .agent-view { margin: 2rem auto 4rem; }
+.agent-view > h2:first-of-type { font-family: var(--display); font-size: clamp(1.7rem, 3vw, 2.2rem); letter-spacing: -0.03em; margin: 0.4rem 0 1rem; }
 .agent-view pre {
   white-space: pre-wrap;
   background: #0B1020;

@@ -1,26 +1,96 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "redirects": [
+  "rewrites": [
     {
       "source": "/",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
-      "destination": "/postpath/",
-      "permanent": false
+      "destination": "/postpath/index.html"
+    },
+    {
+      "source": "/sitemap.xml",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/sitemap.xml"
+    },
+    {
+      "source": "/robots.txt",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/robots.txt"
+    },
+    {
+      "source": "/llms.txt",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/llms.txt"
+    },
+    {
+      "source": "/server.json",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/server.json"
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/:path*"
     },
     {
       "source": "/",
       "has": [{ "type": "host", "value": "postpath.dev" }],
-      "destination": "/postpath/",
-      "permanent": false
+      "destination": "/postpath/index.html"
+    },
+    {
+      "source": "/sitemap.xml",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/sitemap.xml"
+    },
+    {
+      "source": "/robots.txt",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/robots.txt"
+    },
+    {
+      "source": "/llms.txt",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/llms.txt"
+    },
+    {
+      "source": "/server.json",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/server.json"
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/:path*"
     },
     {
       "source": "/",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
-      "destination": "/postpath/",
-      "permanent": false
-    }
-  ],
-  "rewrites": [
+      "destination": "/postpath/index.html"
+    },
+    {
+      "source": "/sitemap.xml",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/sitemap.xml"
+    },
+    {
+      "source": "/robots.txt",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/robots.txt"
+    },
+    {
+      "source": "/llms.txt",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/llms.txt"
+    },
+    {
+      "source": "/server.json",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/server.json"
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/:path*"
+    },
     {"source": "/blog/how-to-start-using-ai-in-your-small-business", "destination": "/blog/how-to-start-using-ai-in-your-small-business/index.html"},
     {"source": "/blog/ai-for-business-privacy-and-checking-answers", "destination": "/blog/ai-for-business-privacy-and-checking-answers/index.html"},
 
@@ -35,51 +105,6 @@
     {"source": "/blog/how-to-choose-a-web-designer", "destination": "/blog/how-to-choose-a-web-designer/index.html"},
     {"source": "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "destination": "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/index.html"},
 
-    {
-      "source": "/llms.txt",
-      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
-      "destination": "/postpath/llms.txt"
-    },
-    {
-      "source": "/server.json",
-      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
-      "destination": "/postpath/server.json"
-    },
-    {
-      "source": "/:path*",
-      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
-      "destination": "/postpath/:path*"
-    },
-    {
-      "source": "/llms.txt",
-      "has": [{ "type": "host", "value": "postpath.dev" }],
-      "destination": "/postpath/llms.txt"
-    },
-    {
-      "source": "/server.json",
-      "has": [{ "type": "host", "value": "postpath.dev" }],
-      "destination": "/postpath/server.json"
-    },
-    {
-      "source": "/:path*",
-      "has": [{ "type": "host", "value": "postpath.dev" }],
-      "destination": "/postpath/:path*"
-    },
-    {
-      "source": "/llms.txt",
-      "has": [{ "type": "host", "value": "www.postpath.dev" }],
-      "destination": "/postpath/llms.txt"
-    },
-    {
-      "source": "/server.json",
-      "has": [{ "type": "host", "value": "www.postpath.dev" }],
-      "destination": "/postpath/server.json"
-    },
-    {
-      "source": "/:path*",
-      "has": [{ "type": "host", "value": "www.postpath.dev" }],
-      "destination": "/postpath/:path*"
-    },
     { "source": "/postpath", "destination": "/postpath/index.html" },
     { "source": "/postpath/", "destination": "/postpath/index.html" },
     { "source": "/card", "destination": "/card/index.html" },

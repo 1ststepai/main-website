@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PostPath Open Graph</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      width: 1200px;
+      height: 630px;
+      margin: 0;
+      overflow: hidden;
+    }
+    body {
+      position: relative;
+      color: #F8FAFC;
+      background:
+        radial-gradient(520px 340px at 88% 12%, rgba(139, 92, 246, 0.28), transparent 68%),
+        radial-gradient(480px 320px at 8% 88%, rgba(59, 130, 246, 0.24), transparent 70%),
+        linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px),
+        #0B1020;
+      background-size: auto, auto, 42px 42px, 42px 42px, auto;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+    }
+    .frame {
+      position: absolute;
+      inset: 28px;
+      border: 1px solid rgba(248, 250, 252, 0.12);
+      border-radius: 28px;
+      padding: 36px 44px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .brand img {
+      width: 72px;
+      height: 72px;
+      object-fit: contain;
+    }
+    .brand strong {
+      display: block;
+      font-family: Sora, Inter, sans-serif;
+      font-size: 34px;
+      letter-spacing: -0.04em;
+    }
+    .brand span {
+      color: #94A3B8;
+      font-size: 16px;
+    }
+    .eyebrow {
+      margin: 0;
+      color: #60A5FA;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 10px 0 0;
+      font-family: Sora, Inter, sans-serif;
+      font-size: 54px;
+      line-height: 1.05;
+      letter-spacing: -0.045em;
+    }
+    .banner-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 250px;
+    }
+    .banner-wrap img {
+      width: 980px;
+      height: auto;
+      object-fit: contain;
+    }
+    .foot {
+      display: flex;
+      justify-content: space-between;
+      color: #94A3B8;
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="top">
+      <div class="brand">
+        <img src="../../public/assets/postpath/postpath-mark-3d.png" width="512" height="512" alt="" />
+        <div>
+          <strong>PostPath</strong>
+          <span>by 1stStep.ai</span>
+        </div>
+      </div>
+      <p class="eyebrow">MCP-first social publishing</p>
+    </div>
+    <h1>Ask your AI. Approve the post.</h1>
+    <div class="banner-wrap">
+      <img src="../../public/assets/postpath/postpath-hero-banner.png" width="981" height="259" alt="" />
+    </div>
+    <div class="foot">
+      <span>Owner approval. Official APIs.</span>
+      <span>postpath.dev</span>
+    </div>
+  </div>
+</body>
+</html>
