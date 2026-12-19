@@ -10,6 +10,10 @@ button,.btn{font:inherit;border-radius:999px;padding:10px 16px;border:0;cursor:p
 .yes{background:#3b82f6;color:#eff6ff;font-weight:700} .no{background:transparent;color:#f8fafc;border:1px solid rgba(148,163,184,.4)}
 .card{border:1px solid rgba(148,163,184,.2);border-radius:12px;padding:12px;margin:10px 0}
 img,video{max-width:100%;border-radius:12px}
+.trust{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
+.trust form{display:flex;gap:6px;align-items:center}
+details.setup{margin-top:22px;border-top:1px solid rgba(148,163,184,.2);padding-top:12px}
+details.setup summary{cursor:pointer;color:#93c5fd}
 `;
 
 export function htmlShell(title, body) {
@@ -33,30 +37,147 @@ ${boxes}
   );
 }
 
-export function approvalPage({ post, connections, pinRequired, token, error }) {
+function ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) {
+  if (ownerSignedIn) return "";
+  if (pinRequired) return `<label>Owner PIN <input type="password" name="owner_pin" required /></label>`;
+  if (needsOwnerConfirm) {
+    return `<label class="card"><input type="checkbox" name="owner_confirm" value="1" required /> I am the PostPath owner on this browser</label>`;
+  }
+  return "";
+}
+
+export function ownerSignInPage({ pinRequired = false, next = "/", csrf = "", error = "" } = {}) {
+  return htmlShell(
+    "Owner sign-in",
+    `<h1>Owner sign-in</h1>
+<p>Confirm you are the PostPath owner on this browser. Assistants cannot complete this step or use an MCP access token here.</p>
+${error ? `<p>${esc(error)}</p>` : ""}
+<form method="post" action="/owner/session">
+<input type="hidden" name="next" value="${esc(next)}" />
+<input type="hidden" name="csrf" value="${esc(csrf)}" />
+${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<label class="card"><input type="checkbox" name="owner_confirm" value="1" required /> I am the PostPath owner on this browser</label>`}
+<p><button class="yes" type="submit">Continue as owner</button></p>
+</form>`,
+  );
+}
+
+function trustControls(profiles, { pinRequired, ownerSignedIn, needsOwnerConfirm }) {
+  const rows = (profiles || [])
+    .map((profile) => {
+      const mode = profile.trust_mode === "review" ? "review" : "auto_post";
+      return `<form method="post" action="/owner/trust">
+<input type="hidden" name="profile_id" value="${esc(profile.id)}" />
+<span>${esc(profile.name || profile.id)}</span>
+<button class="${mode === "review" ? "yes" : "no"}" name="mode" value="review">Review</button>
+<button class="${mode === "auto_post" ? "yes" : "no"}" name="mode" value="auto_post">Auto-post</button>
+${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
+</form>`;
+    })
+    .join("");
+  return rows ? `<div class="trust"><strong>Trust</strong>${rows}</div>` : "";
+}
+
+function inboxItemsHtml(items) {
+  if (!items?.length) return `<p>No pending approvals.</p>`;
+  return items
+    .map((item, index) => {
+      const label = item.kind === "account_action" ? "Account action" : "Post";
+      return `<div class="card">
+<input type="hidden" name="kind_${index}" value="${esc(item.kind)}" />
+<input type="hidden" name="id_${index}" value="${esc(item.id)}" />
+<input type="hidden" name="hash_${index}" value="${esc(item.content_hash)}" />
+<strong>${esc(label)}</strong>
+<p>${esc(item.profile_id)} · ${esc(item.platform || "")}</p>
+<p>${esc(item.title || "")}</p>
+${item.approval_url ? `<p><a href="${esc(item.approval_url)}">Open approval card</a></p>` : ""}
+</div>`;
+    })
+    .join("");
+}
+
+function approveAllForm(items, gate) {
+  if (!items?.length) return "";
+  return `<form method="post" action="/owner/approve-all">
+<input type="hidden" name="item_count" value="${items.length}" />
+${inboxItemsHtml(items)}
+${gate}
+<p><button class="yes" type="submit">Approve all</button></p>
+</form>`;
+}
+
+function setupDrawer() {
+  return `<details class="setup"><summary>Setup</summary>
+<p>Connect networks from a connect link, then approve posts here. Assistants cannot approve, raise trust, or publish without the owner.</p>
+<p>Need a new connection? Ask the assistant for a connect link, or open the PostPath desk on this machine.</p>
+</details>`;
+}
+
+export function ownerInboxPage({
+  profiles = [],
+  items = [],
+  pinRequired = false,
+  ownerSignedIn = false,
+  needsOwnerConfirm = false,
+  error = "",
+} = {}) {
+  const gate = ownerSignedIn
+    ? ""
+    : pinRequired
+      ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })
+      : needsOwnerConfirm
+        ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })
+        : "";
+  return htmlShell(
+    "Pending approvals",
+    `${trustControls(profiles, { pinRequired, ownerSignedIn, needsOwnerConfirm })}
+<h1>Pending approvals</h1>
+${error ? `<p>${esc(error)}</p>` : ""}
+${approveAllForm(items, gate) || inboxItemsHtml(items)}
+${setupDrawer()}`,
+  );
+}
+
+export function approvalPage({
+  post,
+  connections,
+  pinRequired,
+  token,
+  error,
+  ownerSignedIn = false,
+  needsOwnerConfirm = false,
+  profiles = [],
+  pendingItems = [],
+  privacyStatus = "",
+}) {
   const media = Array.isArray(post.media) && post.media.length ? post.media.join(", ") : post.media_path || post.media_url || "None";
   const accounts = (connections || []).map((row) => `${row.platform}: ${row.account_label || "connected"}`).join("<br>") || "No connected account for this brand yet.";
+  const others = (pendingItems || []).filter((item) => !(item.kind === "post" && item.id === post.id));
   return htmlShell(
     "Approve post",
-    `<h1>Review this post</h1>
+    `${trustControls(profiles, { pinRequired, ownerSignedIn, needsOwnerConfirm })}
+<h1>Review this post</h1>
 ${error ? `<p>${esc(error)}</p>` : ""}
 <div class="card"><strong>Brand</strong><p>${esc(post.profile_id)} · ${esc(post.platform)}</p></div>
 <div class="card"><strong>Caption</strong><p>${esc(post.caption || post.description || post.title || "")}</p></div>
 <div class="card"><strong>Media</strong><p>${esc(media)}</p>${post.media_url ? `<p><a href="${esc(post.media_url)}">${esc(post.media_url)}</a></p>` : ""}</div>
 <div class="card"><strong>Target accounts</strong><p>${accounts}</p></div>
+<div class="card"><strong>Privacy</strong><p>${esc(privacyStatus || post.privacy_status || "public")}</p></div>
 <div class="card"><strong>Schedule</strong><p>${esc(post.scheduled_at || "Publish after approval")}</p></div>
 <form method="post" action="/approve/${encodeURIComponent(token)}">
-${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p>No owner PIN is configured. Confirm below as the owner.</p>`}
+${ownerSignedIn ? `<p>This browser is signed in as the PostPath owner.</p>` : pinRequired ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : needsOwnerConfirm ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : `<p>No owner PIN is configured. Confirm below as the owner.</p>`}
 <p>
 <button class="yes" name="decision" value="approve">Approve</button>
 <button class="no" name="decision" value="reject">Reject</button>
 </p>
 </form>
-<p>Need changes? Edit the draft in chat, then request a new approval link. Any edit voids this approval.</p>`,
+<p>Need changes? Edit the draft in chat, then request a new approval link. Any edit voids this approval.</p>
+<h2>Pending approvals</h2>
+${approveAllForm(pendingItems, ownerSignedIn ? "" : ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })) || inboxItemsHtml(others)}
+${setupDrawer()}`,
   );
 }
 
-export function connectPage({ discovery, profiles, pinRequired }) {
+export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false }) {
   const accounts = discovery?.accounts || [];
   const profileOptions = (profiles || [])
     .map((profile) => `<option value="${esc(profile.id)}">${esc(profile.name || profile.id)}</option>`)
@@ -79,7 +200,7 @@ ${account.page_id ? `<label><input type="checkbox" name="facebook_${index}" valu
     .join("");
   const start = discovery?.status === "discovered"
     ? `<form method="post" action="/connect/${esc(discovery.id)}/link">${rows || "<p>No accounts were discovered.</p>"}
-${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : ""}
+${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <p><button class="yes" type="submit">Link selected</button></p></form>`
     : `<p>Connect a network. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
 <p><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Meta</a>

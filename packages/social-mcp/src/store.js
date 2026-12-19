@@ -16,6 +16,7 @@ function emptyDb() {
     posts: {},
     assets: {},
     discoveries: {},
+    accountActions: {},
     mcpAuth: emptyMcpAuth(),
     audit: [],
   };
@@ -210,6 +211,26 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     return db.discoveries[String(id || "")] || null;
   }
 
+  function listAccountActions({ status } = {}) {
+    reload();
+    return Object.values(db.accountActions || {})
+      .filter((row) => !status || row.status === status)
+      .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  }
+
+  function getAccountAction(id) {
+    reload();
+    return (db.accountActions || {})[String(id || "")] || null;
+  }
+
+  function saveAccountAction(action) {
+    reload();
+    if (!db.accountActions) db.accountActions = {};
+    db.accountActions[action.id] = action;
+    persist();
+    return action;
+  }
+
   function setTrustMode(profileId, mode) {
     const profile = getProfile(profileId);
     if (!profile) throw mcpError("unknown_profile", "Unknown profile.", 404);
@@ -239,6 +260,9 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     getAsset,
     saveDiscovery,
     getDiscovery,
+    listAccountActions,
+    getAccountAction,
+    saveAccountAction,
     readMcpAuth,
     withMcpAuth,
     appendAudit,
@@ -259,6 +283,7 @@ function loadDb(file) {
       posts: parsed.posts || {},
       assets: parsed.assets || {},
       discoveries: parsed.discoveries || {},
+      accountActions: parsed.accountActions || {},
       mcpAuth: { ...emptyMcpAuth(), ...(parsed.mcpAuth || {}) },
       audit: Array.isArray(parsed.audit) ? parsed.audit : [],
     };

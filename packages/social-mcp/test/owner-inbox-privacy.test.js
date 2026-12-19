@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { createEngine } from "../src/engine.js";
+import { createDeskServer } from "../src/desk/server.js";
+import { createSocialMcpServer } from "../src/mcp/tools.js";
+import { draftContentHash } from "../src/approval.js";
+
+function tempHome() {
+  return mkdtempSync(join(tmpdir(), "postpath-inbox-"));
+}
+
+test("Facebook and Instagram drafts default to public and coerce private", async () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
+  try {
+    await engine.upsertProfile({ id: "skillsprout", name: "SkillSprout" });
+    const ig = await engine.createDraft({
+      profile_id: "skillsprout",
+      platform: "instagram",
+      caption: "First Meta post",
+      media_url: "https://cdn.example.com/reel.mp4",
+    });
+    assert.equal(ig.post.privacy_status, "public");
+
+    const fb = await engine.createDraft({
+      profile_id: "skillsprout",
+      platform: "facebook",
+      caption: "First Meta post",
+      media_url: "https://cdn.example.com/reel.mp4",
+      privacy_status: "private",
+    });
+    assert.equal(fb.post.privacy_status, "public");
+    assert.match(fb.privacy_note, /public/);
+
+    const yt = await engine.createDraft({
+      profile_id: "skillsprout",
+      platform: "youtube",
+      title: "Private cut",
+      privacy_status: "private",
+    });
+    assert.equal(yt.post.privacy_status, "private");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("approving a coerced Instagram draft does not hit the private publish trap", async () => {
+  const home = tempHome();
+  const calls = [];
+  const engine = createEngine({
+    home,
+    env: { POSTPATH_NO_BROWSER: "1" },
+    fetchImpl: async (url, options = {}) => {
+      calls.push({ url: String(url), body: String(options.body || "") });
+      if (String(url).includes("/media_publish")) {
+        return { ok: true, text: async () => JSON.stringify({ id: "ig_pub_1" }) };
+      }
+      return { ok: true, text: async () => JSON.stringify({ id: "ig_container_1" }) };
+    },
+  });
+  try {
+    await engine.upsertProfile({ id: "skillsprout", name: "SkillSprout" });
+    engine.store.saveConnection(
+      {
+        profile_id: "skillsprout",
+        platform: "instagram",
+        account_label: "@skillsprout",
+        instagram_id: "1789",
+        page_id: "page1",
+      },
+      { page_access_token: "token" },
+    );
+    const created = await engine.createDraft({
+      profile_id: "skillsprout",
+      platform: "instagram",
+      caption: "Public by default",
+      media_url: "https://cdn.example.com/reel.mp4",
+      privacy_status: "private",
+    });
+    assert.equal(created.post.privacy_status, "public");
+    await engine.ownerDecide({ post_id: created.post.id, decision: "approve" });
+    const published = await engine.publishPost({ post_id: created.post.id, force: true });
+    assert.equal(published.post.status, "published");
+    assert.equal(published.post.platform_post_id, "ig_pub_1");
+    assert.ok(calls.some((call) => call.url.includes("/media_publish")));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("unified pending inbox approve-all skips items whose hash changed", async () => {
+  const home = tempHome();
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48311", SOCIAL_MCP_OAUTH_PORT: "48312" };
+  const engine = createEngine({ home, env });
+  const desk = createDeskServer({ engine, env, port: 48311 });
+  try {
+    await desk.start({ open: false });
+    await engine.upsertProfile({ id: "skillsprout", name: "SkillSprout" });
+    const first = await engine.createDraft({
+      profile_id: "skillsprout",
+      platform: "instagram",
+      caption: "One",
+      media_url: "https://cdn.example.com/one.mp4",
+    });
+    const second = await engine.createDraft({
+      profile_id: "skillsprout",
+      platform: "facebook",
+      caption: "Two",
+      media_url: "https://cdn.example.com/two.mp4",
+    });
+    const action = await engine.queueAccountAction({
+      profile_id: "skillsprout",
+      platform: "facebook",
+      kind: "page_update",
+      summary: "Update Page bio",
+      payload: { bio: "SkillSprout helps learners." },
+    });
+
+    const inbox = await fetch("http://127.0.0.1:48311/owner").then((res) => res.text());
+    assert.match(inbox, /Pending approvals/);
+    assert.match(inbox, /Approve all/);
+    assert.match(inbox, /Update Page bio/);
+    assert.match(inbox, /<details class="setup">/);
+    assert.ok(inbox.indexOf("Pending approvals") < inbox.indexOf("Setup"));
+
+    const listed = engine.listPendingApprovals().items;
+    assert.equal(listed.length, 3);
+    await engine.updateDraft({ post_id: second.post.id, caption: "Two edited" });
+
+    const body = new URLSearchParams({ item_count: String(listed.length) });
+    listed.forEach((item, index) => {
+      body.set(`kind_${index}`, item.kind);
+      body.set(`id_${index}`, item.id);
+      body.set(`hash_${index}`, item.content_hash);
+    });
+    const approveAll = await fetch("http://127.0.0.1:48311/owner/approve-all", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    assert.equal(approveAll.status, 409);
+    const html = await approveAll.text();
+    assert.match(html, /changed and were not approved/);
+
+    const firstPost = engine.store.getPost(first.post.id);
+    const secondPost = engine.store.getPost(second.post.id);
+    const savedAction = engine.store.getAccountAction(action.action.id);
+    assert.equal(firstPost.approval?.status, "approved");
+    assert.equal(firstPost.approval.content_hash, draftContentHash(firstPost));
+    assert.equal(secondPost.approval, null);
+    assert.equal(savedAction.status, "approved");
+  } finally {
+    await desk.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("owner trust toggle stays owner-only and MCP cannot escalate", async () => {
+  const home = tempHome();
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48321", SOCIAL_MCP_OAUTH_PORT: "48322" };
+  const engine = createEngine({ home, env });
+  const desk = createDeskServer({ engine, env, port: 48321 });
+  try {
+    await desk.start({ open: false });
+    await engine.upsertProfile({ id: "skillsprout", name: "SkillSprout" });
+    const created = await engine.createDraft({
+      profile_id: "skillsprout",
+      platform: "instagram",
+      caption: "Needs review",
+      media_url: "https://cdn.example.com/reel.mp4",
+    });
+    const approvePath = new URL(created.approval_url).pathname;
+    const page = await fetch(`http://127.0.0.1:48321${approvePath}`).then((res) => res.text());
+    assert.match(page, /Auto-post/);
+    assert.match(page, /Review/);
+    assert.ok(page.indexOf("Trust") < page.indexOf("Review this post"));
+
+    const raised = await fetch("http://127.0.0.1:48321/owner/trust", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ profile_id: "skillsprout", mode: "auto_post" }),
+    });
+    assert.equal(raised.status, 200);
+    assert.equal(engine.store.getProfile("skillsprout").trust_mode, "full_auto_post");
+
+    const bearer = await fetch("http://127.0.0.1:48321/owner/trust", {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        authorization: "Bearer pp_at_fake",
+      },
+      body: new URLSearchParams({ profile_id: "skillsprout", mode: "review" }),
+    });
+    assert.equal(bearer.status, 403);
+    assert.equal(engine.store.getProfile("skillsprout").trust_mode, "full_auto_post");
+
+    const { server } = createSocialMcpServer({ engine });
+    const tools = server._registeredTools || {};
+    assert.equal(tools.set_trust_mode, undefined);
+    assert.equal(tools.approve_post, undefined);
+    assert.equal(tools.approve_all, undefined);
+  } finally {
+    await desk.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

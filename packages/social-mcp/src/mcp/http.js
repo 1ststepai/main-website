@@ -17,7 +17,13 @@ import {
   validVerifier,
 } from "./auth.js";
 import { mcpResourceUrl, originAllowed, publicBase } from "../publicUrl.js";
-import { pinRequired, unauthorizedMessage, verifyOwnerPin } from "../ownerAuth.js";
+import {
+  assertOwnerBrowserRequest,
+  ownerSessionCookie,
+  pinRequired,
+  unauthorizedMessage,
+  verifyOwnerPin,
+} from "../ownerAuth.js";
 import { consentPage } from "../pages.js";
 
 const sessions = new Map();
@@ -145,7 +151,16 @@ async function handleAuthorize(req, res, ctx) {
   sendHtml(res, 200, consentPage(consent, client, { pinRequired: pinRequired(ctx.env) }));
 }
 
+function ownerDecisionCookie(ctx) {
+  return ownerSessionCookie(ctx.store.key, ctx.env, { pinOk: true });
+}
+
 async function handleDecision(req, res, ctx) {
+  try {
+    assertOwnerBrowserRequest(req, { env: ctx.env, port: ctx.port });
+  } catch (error) {
+    return oauthError(res, error.statusCode || 403, error.code || "forbidden", error.message);
+  }
   const body = formOrJson(await readBody(req), req.headers["content-type"]);
   if (pinRequired(ctx.env) && !verifyOwnerPin(body.owner_pin, ctx.env)) {
     return oauthError(res, 401, "owner_auth", "Owner PIN required.");
@@ -154,10 +169,11 @@ async function handleDecision(req, res, ctx) {
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));
   if (!consent) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.");
   const back = new URL(consent.redirect_uri);
+  const cookie = ownerDecisionCookie(ctx);
   if (body.decision !== "approve") {
     back.searchParams.set("error", "access_denied");
     back.searchParams.set("state", consent.state || "");
-    res.writeHead(302, { location: back.toString() });
+    res.writeHead(302, { location: back.toString(), "set-cookie": cookie });
     res.end();
     return;
   }
@@ -166,7 +182,7 @@ async function handleDecision(req, res, ctx) {
   const code = issueCode(ctx.store, consent, granted);
   back.searchParams.set("code", code);
   if (consent.state) back.searchParams.set("state", consent.state);
-  res.writeHead(302, { location: back.toString() });
+  res.writeHead(302, { location: back.toString(), "set-cookie": cookie });
   res.end();
 }
 
@@ -222,12 +238,20 @@ async function handleMcp(req, res, ctx, parsedBody) {
   const auth = presented ? authenticateBearer(ctx.store, presented, ctx.resource) : null;
   if (!auth) return unauthorized(res, ctx);
   const sid = String(req.headers["mcp-session-id"] || "");
-  if (sid && sessions.has(sid)) {
+  if (sid) {
     const session = sessions.get(sid);
-    if (session.tokenHash !== auth.tokenHash) {
+    if (!session) {
+      sendJson(res, 404, {
+        error: "session_not_found",
+        message: "Unknown or expired MCP session. Initialize a new session.",
+      });
+      return;
+    }
+    if (session.grantId !== auth.grantId || session.clientId !== auth.clientId) {
       sendJson(res, 403, { error: "forbidden", message: "This session belongs to a different token." });
       return;
     }
+    session.tokenHash = auth.tokenHash;
     await session.transport.handleRequest(req, res, parsedBody);
     return;
   }
@@ -236,7 +260,13 @@ async function handleMcp(req, res, ctx, parsedBody) {
   await server.connect(transport);
   await transport.handleRequest(req, res, parsedBody);
   if (transport.sessionId) {
-    sessions.set(transport.sessionId, { transport, server, tokenHash: auth.tokenHash });
+    sessions.set(transport.sessionId, {
+      transport,
+      server,
+      tokenHash: auth.tokenHash,
+      grantId: auth.grantId,
+      clientId: auth.clientId,
+    });
     transport.onclose = () => sessions.delete(transport.sessionId);
   }
 }

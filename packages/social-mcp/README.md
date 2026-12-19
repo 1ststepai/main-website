@@ -125,6 +125,8 @@ social-mcp connect <id>         CLI fallback
 
 - Local desk and OAuth bind to `127.0.0.1` unless `POSTPATH_PUBLIC_BASE_URL` is set
 - Hosted mode: set `POSTPATH_PUBLIC_BASE_URL=https://mcp.postpath.ai` (or your HTTPS origin). MCP discovery, DCR, CIMD, `/mcp`, approval links, connect links, and social OAuth callbacks then use that origin. Optional `POSTPATH_OWNER_PIN`, `POSTPATH_BIND_HOST`, `POSTPATH_NO_BROWSER`
+- MCP sessions bind to the OAuth grant/client, so a refreshed access token can continue the same session. Unknown or expired `mcp-session-id` returns HTTP 404 so the client can re-initialize.
+- Owner actions stay in the browser. `/oauth/authorize`, `/owner`, `/connect/:id/link`, and `/approve/:token` can set the HttpOnly `postpath_owner` cookie. An MCP bearer token cannot mint that cookie or complete owner actions.
 - Desk and OAuth bind to `127.0.0.1` only in local mode
 - Secrets in `~/.social-mcp/oauth.env` (mode 0600) and encrypted connection envelopes
 - Media paths must stay under `~/.social-mcp/media`

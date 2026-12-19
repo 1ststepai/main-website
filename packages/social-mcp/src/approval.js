@@ -65,6 +65,18 @@ export function approvalIsValid(post) {
   return post.approval.content_hash === draftContentHash(post);
 }
 
+export function accountActionHash(action) {
+  const payload = {
+    id: action?.id || "",
+    profile_id: action?.profile_id || "",
+    platform: action?.platform || "",
+    kind: action?.kind || "",
+    summary: action?.summary || "",
+    payload: action?.payload || {},
+  };
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+}
+
 export function approvalUrl(base, token) {
   return `${String(base).replace(/\/$/, "")}/approve/${encodeURIComponent(token)}`;
 }
