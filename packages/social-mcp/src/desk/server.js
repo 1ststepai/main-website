@@ -10,7 +10,8 @@ import { mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
-import { approvalPage, connectPage, htmlShell, ownerSignInPage } from "../pages.js";
+import { approvalPage, connectPage, htmlShell, ownerInboxPage, ownerSignInPage } from "../pages.js";
+import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
 import {
   assertOwnerBrowserRequest,
@@ -83,8 +84,14 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
+function localOwnerBrowser(req, env) {
+  if (isHostedMode(env) || pinRequired(env)) return false;
+  const host = String(req.headers.host || "");
+  return host.startsWith("127.0.0.1:") || host.startsWith("localhost:");
+}
+
 function ownerPageState(req, engine, env) {
-  const ownerSignedIn = Boolean(currentOwnerSession(req, engine.store.key, env));
+  const ownerSignedIn = Boolean(currentOwnerSession(req, engine.store.key, env) || localOwnerBrowser(req, env));
   return {
     ownerSignedIn,
     needsOwnerConfirm: isHostedMode(env) && !pinRequired(env) && !ownerSignedIn,
@@ -100,6 +107,26 @@ function attachOwnerCookie(res, engine, env, session) {
 
 function ownerConfirmFlag(body) {
   return body?.owner_confirm === "1" || body?.owner_confirm === "on" || body?.owner_confirm === true;
+}
+
+function listedApprovalItems(body) {
+  const count = Math.max(0, Math.min(100, Number(body.item_count || 0)));
+  const items = [];
+  for (let i = 0; i < count; i += 1) {
+    items.push({
+      kind: body[`kind_${i}`],
+      id: body[`id_${i}`],
+      content_hash: body[`hash_${i}`],
+    });
+  }
+  return items;
+}
+
+function ownerInboxPayload(engine) {
+  return {
+    profiles: engine.store.listProfiles(),
+    items: engine.listPendingApprovals().items,
+  };
 }
 
 function sendText(res, status, text, type = "text/plain; charset=utf-8") {
@@ -247,7 +274,21 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       }
 
       if (req.method === "GET" && (url.pathname === "/owner" || url.pathname === "/owner/session")) {
-        const next = safeOwnerReturnPath(url.searchParams.get("next") || "/");
+        const signedIn = Boolean(currentOwnerSession(req, engine.store.key, env) || localOwnerBrowser(req, env));
+        if (signedIn && url.pathname === "/owner" && !url.searchParams.get("next")) {
+          sendText(
+            res,
+            200,
+            ownerInboxPage({
+              ...ownerInboxPayload(engine),
+              pinRequired: pinRequired(env),
+              ...ownerPageState(req, engine, env),
+            }),
+            "text/html; charset=utf-8",
+          );
+          return;
+        }
+        const next = safeOwnerReturnPath(url.searchParams.get("next") || "/owner");
         sendText(
           res,
           200,
@@ -256,6 +297,56 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
             next,
             csrf: issueOwnerCsrf(engine.store.key, next),
           }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/owner/trust") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = assertOwnerSession(req, {
+          key: engine.store.key,
+          env,
+          pin: body.owner_pin,
+          confirm: ownerConfirmFlag(body),
+        });
+        attachOwnerCookie(res, engine, env, session);
+        await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
+        sendText(
+          res,
+          200,
+          ownerInboxPage({
+            ...ownerInboxPayload(engine),
+            pinRequired: pinRequired(env),
+            ownerSignedIn: true,
+          }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/owner/approve-all") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = assertOwnerSession(req, {
+          key: engine.store.key,
+          env,
+          pin: body.owner_pin,
+          confirm: ownerConfirmFlag(body),
+        });
+        attachOwnerCookie(res, engine, env, session);
+        const result = await engine.ownerApproveAll({ items: listedApprovalItems(body) });
+        const skipped = result.skipped.length
+          ? `<p>${result.skipped.length} item(s) changed and were not approved.</p>`
+          : "";
+        sendText(
+          res,
+          result.skipped.length ? 409 : 200,
+          htmlShell(
+            "Approve all",
+            `<h1>${result.approved.length} approved</h1>${skipped}<p><a href="/owner">Back to pending approvals</a></p>`,
+          ),
           "text/html; charset=utf-8",
         );
         return;
@@ -295,6 +386,9 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
             connections: engine.store.listConnections(post.profile_id),
             pinRequired: pinRequired(env),
             token,
+            profiles: engine.store.listProfiles(),
+            pendingItems: engine.listPendingApprovals().items,
+            privacyStatus: normalizePrivacyStatus(post.platform, post.privacy_status),
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
