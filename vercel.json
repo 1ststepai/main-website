@@ -6,6 +6,18 @@
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/",
       "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/",
+      "permanent": false
     }
   ],
   "rewrites": [
@@ -24,8 +36,48 @@
     {"source": "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "destination": "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/index.html"},
 
     {
+      "source": "/llms.txt",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/llms.txt"
+    },
+    {
+      "source": "/server.json",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/server.json"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/:path*"
+    },
+    {
+      "source": "/llms.txt",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/llms.txt"
+    },
+    {
+      "source": "/server.json",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/server.json"
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/:path*"
+    },
+    {
+      "source": "/llms.txt",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/llms.txt"
+    },
+    {
+      "source": "/server.json",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/server.json"
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/:path*"
     },
     { "source": "/postpath", "destination": "/postpath/index.html" },
