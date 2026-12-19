@@ -5,6 +5,7 @@ import { formatToolError, formatToolResult, mcpError } from "../errors.js";
 import { paths, PLATFORMS } from "../home.js";
 import { loadOAuthEnvFile } from "../envFile.js";
 import { postpathInstructionsForPinState } from "./instructions.js";
+import { PUBLISH_SCOPES, assertTokenScope } from "./scopes.js";
 
 const HINTS = {
   read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -14,9 +15,10 @@ const HINTS = {
   destroy: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 };
 
-function tool(handler) {
+function tool(handler, { auth, scope } = {}) {
   return async (args) => {
     try {
+      if (scope) assertTokenScope(auth, scope);
       return formatToolResult(await handler(args));
     } catch (error) {
       return formatToolError(error);
@@ -24,7 +26,7 @@ function tool(handler) {
   };
 }
 
-export function createSocialMcpServer({ engine, env = process.env } = {}) {
+export function createSocialMcpServer({ engine, env = process.env, auth } = {}) {
   if (!engine) loadOAuthEnvFile(paths(), env);
   const eng = engine || createEngine({ env });
   const server = new McpServer(
@@ -32,7 +34,7 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     { instructions: postpathInstructionsForPinState(env) },
   );
 
-  function add(name, description, schema, hints, handler) {
+  function add(name, description, schema, hints, handler, scope) {
     server.registerTool(
       name,
       {
@@ -46,18 +48,19 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
           openWorldHint: Boolean(hints.openWorldHint),
         },
       },
-      tool(handler),
+      tool(handler, { auth, scope }),
     );
   }
 
-  add("status", "Show PostPath home path, profiles, connections, public MCP URL, OAuth redirect URI, and pin_required.", {}, HINTS.read, async () => eng.publicStatus());
+  add("status", "Show PostPath home path, profiles, connections, public MCP URL, OAuth redirect URI, and pin_required.", {}, HINTS.read, async () => eng.publicStatus(), "posts:read");
 
   add(
     "get_posting_permissions",
-    "Show pin_required, owner hint, and each brand trust mode. Never claims an owner PIN is required when pin_required is false.",
+    "Show pin_required, owner hint, and each brand trust mode. Auto-post brands can be published with a standard drafts:write token. Never claims an owner PIN is required when pin_required is false.",
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.getPostingPermissions(args.profile_id),
+    "posts:read",
   );
 
   add(
@@ -77,6 +80,7 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.listAccounts(args.profile_id),
+    "accounts:read",
   );
 
   add(
@@ -125,6 +129,7 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     },
     HINTS.write,
     async (args) => eng.stageMedia(args),
+    "drafts:write",
   );
 
   add(
@@ -137,6 +142,7 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     },
     HINTS.write,
     async (args) => eng.createUploadUrl(args),
+    "drafts:write",
   );
 
   add(
@@ -145,6 +151,7 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     { source: z.string().min(1).max(2000) },
     HINTS.connect,
     async (args) => eng.importMedia(args),
+    "drafts:write",
   );
 
   const draftFields = {
@@ -167,6 +174,7 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     draftFields,
     HINTS.write,
     async (args) => eng.createDraft(args),
+    "drafts:write",
   );
 
   add(
@@ -186,6 +194,7 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     },
     HINTS.write,
     async (args) => eng.updateDraft(args),
+    "drafts:write",
   );
 
   add(
@@ -194,11 +203,12 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     { post_id: z.string().min(8) },
     HINTS.read,
     async (args) => eng.requestApproval(args),
+    "posts:read",
   );
 
   add(
     "schedule_post",
-    "Schedule a draft. In Review mode this still needs owner approval via approval_url before publish.",
+    "Schedule a draft. Auto-post brands can be scheduled with a standard drafts:write token. Review mode still needs owner approval via approval_url.",
     { post_id: z.string().min(8), scheduled_at: z.string() },
     HINTS.write,
     async (args) => {
@@ -207,6 +217,7 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
       eng.assertApprovedForAssistant(post);
       return eng.schedulePost(args);
     },
+    PUBLISH_SCOPES,
   );
 
   add(
@@ -215,11 +226,12 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     { post_id: z.string().min(8) },
     HINTS.destroy,
     async (args) => eng.cancelScheduledPost(args),
+    PUBLISH_SCOPES,
   );
 
   add(
     "publish_post",
-    "Publish now after owner approval. Assistants cannot self-approve. Destructive and open-world.",
+    "Publish now. Auto-post brands can be published with a standard drafts:write token after the owner turns Auto-post on. Review drafts still need owner approval. Assistants cannot self-approve. Destructive and open-world.",
     { post_id: z.string().min(8), force: z.boolean().optional() },
     HINTS.publish,
     async (args) => {
@@ -228,14 +240,34 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
       eng.assertApprovedForAssistant(post);
       return eng.publishPost(args);
     },
+    PUBLISH_SCOPES,
   );
 
   add(
     "publish_due",
-    "Publish scheduled posts whose scheduled_at is due and that still have a valid owner approval.",
+    "Publish scheduled posts whose scheduled_at is due. Auto-post brands do not need a separate queue:approve grant. Review posts still need a valid owner approval.",
     { profile_id: z.string().min(2).max(64).optional(), limit: z.number().int().min(1).max(20).optional() },
     HINTS.publish,
-    async (args) => eng.publishDue(args),
+    async (args) => {
+      const due = eng.store
+        .listPosts({ profileId: args.profile_id, status: "scheduled" })
+        .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= Date.now())
+        .slice(0, Math.max(1, Math.min(20, Number(args.limit) || 5)));
+      const results = [];
+      for (const post of due) {
+        try {
+          eng.assertApprovedForAssistant(post);
+          results.push(await eng.publishPost({ post_id: post.id, force: true }));
+        } catch (error) {
+          results.push({
+            post_id: post.id,
+            error: { code: error.code || "publish_failed", message: error.message || "Publish failed." },
+          });
+        }
+      }
+      return { count: results.length, results };
+    },
+    PUBLISH_SCOPES,
   );
 
   add(
@@ -247,10 +279,16 @@ export function createSocialMcpServer({ engine, env = process.env } = {}) {
     },
     HINTS.read,
     async (args) => eng.listPosts(args),
+    "posts:read",
   );
 
-  add("get_post_status", "Get one post by id, including approval_url.", { post_id: z.string().min(8) }, HINTS.read, async (args) =>
-    eng.getPostStatus(args.post_id),
+  add(
+    "get_post_status",
+    "Get one post by id, including approval_url.",
+    { post_id: z.string().min(8) },
+    HINTS.read,
+    async (args) => eng.getPostStatus(args.post_id),
+    "posts:read",
   );
 
   return { server, engine: eng };
