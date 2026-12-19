@@ -6,13 +6,13 @@ export function postpathInstructions(env = process.env) {
     : "Approving, publishing, scheduling, disconnecting, deleting, and changing trust mode need the human owner on the PostPath approval page. No owner PIN is configured, so do not ask the user for an owner PIN.";
   return `PostPath keeps social account logins in the local vault and stores drafts until they are approved.
 
-What you can and cannot do: you can read, draft, attach media, and return approval or connect links. ${pinLine} You cannot approve for the owner, raise trust mode, or bypass owner confirmation. If a publish call is refused, tell the user to open the approval_url from the tool result. Call get_posting_permissions to see pin_required, each brand's trust mode, and whether a draft is approved.
+What you can and cannot do: you can read, draft, attach media, and return approval or connect links. ${pinLine} You cannot approve for the owner, raise trust mode, or bypass owner confirmation. If a brand is in Auto-post, publish_post can send with a standard drafts:write token. If a brand is in Review, a publish call is refused until the owner approves; tell the user to open the approval_url from the tool result. Call get_posting_permissions to see pin_required, each brand's trust mode, and whether a draft is approved.
 
 connect_socials returns a clickable connect_url. The owner finishes Meta or Google sign-in on that page and maps discovered Pages, Instagram accounts, or YouTube channels to brands. connect_accounts still works for the local chain and always returns authorize_url. If a browser cannot be opened, show that URL; never claim a browser opened unless browser_opened is true.
 
 stage_media remains available for local base64 uploads. Prefer create_upload_url or import_media for larger files. Drafts accept an ordered media array of asset ids for carousels.
 
-Default trust mode is Review. A 1-click approval link is bound to the draft content hash; any later edit voids the approval.`;
+Default trust mode is Review. Only the owner can switch a brand between Review and Auto-post on the authenticated owner page. A 1-click approval link is bound to the draft content hash; any later edit voids the approval.`;
 }
 
 export function postpathInstructionsForPinState(env = process.env) {

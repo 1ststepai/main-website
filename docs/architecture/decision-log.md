@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath Auto-post publish uses owner trust, not a hidden queue:approve gate
+
+- **Owner / status:** Evan reported a live PostPath UX bug: after turning Auto-post on, `publish_post` still failed unless the MCP token had `queue:approve`. Implemented on `cursor/postpath-autopost-publish-scope-61d6` as a draft PR targeting `main`. No merge and no deploy.
+- **Decision:** The authenticated owner page is the only place that can switch a brand between Review and Auto-post. When Auto-post is on, `publish_post` accepts a standard MCP token with `drafts:write`. `queue:approve` is not required for that path. Review drafts still need owner approval. Assistants cannot self-approve, approve-all, or raise trust mode. Hosted MCP now enforces token scopes; local stdio stays ungated.
+- **Rationale:** Auto-post is an owner trust decision. A second buried OAuth checkbox made that click look successful while publish still failed. Scope `queue:approve` must never become assistant self-approval.
+- **Affected systems:** `packages/social-mcp` MCP tools, OAuth consent copy, owner trust UI, posting-permissions payload, tests.
+- **Rollback:** Revert this branch. Brands stay in their stored trust mode; Review remains the default.
+
 ## 2026-12-19: PostPath P0 hosted MCP, approval links, and media uploads
 
 - **Owner / status:** Evan requested P0 of the PostPath Universal AI-Client Full-Automation Blueprint. Implemented on `cursor/postpath-p0-universal-mcp-b193` as a draft PR targeting `main`. No merge and no public deploy.

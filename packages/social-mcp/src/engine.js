@@ -459,12 +459,19 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     return {
       pin_required: pinRequired(env),
       owner_hint: ownerApprovalHint(env),
-      brands: profiles.filter(Boolean).map((profile) => ({
-        profile_id: profile.id,
-        name: profile.name,
-        trust_mode: profileTrust(profile).mode,
-        trust_label: profileTrust(profile).label,
-      })),
+      brands: profiles.filter(Boolean).map((profile) => {
+        const trust = profileTrust(profile);
+        const auto = trust.mode === "full_auto_post" || trust.mode === "scheduled_auto_post";
+        return {
+          profile_id: profile.id,
+          name: profile.name,
+          trust_mode: trust.mode,
+          trust_label: trust.label,
+          assistant_publish_allowed: auto,
+          required_mcp_scope: "drafts:write",
+          queue_approve_required: false,
+        };
+      }),
     };
   }
 

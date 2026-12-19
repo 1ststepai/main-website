@@ -22,7 +22,14 @@ export function htmlShell(title, body) {
 
 export function consentPage(consent, client, { pinRequired = false } = {}) {
   const boxes = (consent.requested_scopes || [])
-    .map((scope) => `<label class="card"><input type="checkbox" name="scope" value="${esc(scope)}" checked /> ${esc(scope)}</label>`)
+    .map((scope) => {
+      const checked = scope !== "queue:approve" && scope !== "owner" ? " checked" : "";
+      const note =
+        scope === "queue:approve"
+          ? " Optional. Auto-post is turned on from the owner page, and Review drafts still need owner approval."
+          : "";
+      return `<label class="card"><input type="checkbox" name="scope" value="${esc(scope)}"${checked} /> ${esc(scope)}${esc(note)}</label>`;
+    })
     .join("");
   return htmlShell(
     "Approve PostPath access",
@@ -30,7 +37,7 @@ export function consentPage(consent, client, { pinRequired = false } = {}) {
 <p><strong>${esc(client.client_name)}</strong> is asking to use PostPath.</p>
 <form method="post" action="/oauth/authorize/decision">
 <input type="hidden" name="consent_id" value="${esc(consent.id)}" />
-${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p>No owner PIN is configured. Approving this connection does not publish posts.</p>`}
+${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p>No owner PIN is configured. Approving this connection lets the assistant draft. Publishing follows each brand's Review or Auto-post setting on the owner page.</p>`}
 ${boxes}
 <p><button class="yes" name="decision" value="approve">Allow</button><button class="no" name="decision" value="deny">Deny</button></p>
 </form>`,
@@ -74,7 +81,9 @@ ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 </form>`;
     })
     .join("");
-  return rows ? `<div class="trust"><strong>Trust</strong>${rows}</div>` : "";
+  return rows
+    ? `<div class="trust"><strong>Trust</strong>${rows}</div><p>Auto-post lets a connected assistant publish for that brand with its normal draft permission. Review still needs your approval on this page. Assistants cannot change this setting.</p>`
+    : "";
 }
 
 function inboxItemsHtml(items) {
