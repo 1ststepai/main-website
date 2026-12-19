@@ -9,6 +9,7 @@ import { createDeskServer } from "../src/desk/server.js";
 import { encryptJson } from "../src/crypto.js";
 import { resetMcpSessions } from "../src/mcp/http.js";
 import { OWNER_COOKIE } from "../src/ownerAuth.js";
+import { mcpInitialize } from "./helpers/mcpHttp.js";
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-hosted-auth-"));
@@ -86,37 +87,6 @@ async function authorizeAndToken(base, { resource, origin, pin, clientName = "Gr
   assert.ok(tokens.access_token);
   assert.ok(tokens.refresh_token);
   return { client, tokens, decision };
-}
-
-async function mcpInitialize(base, accessToken) {
-  const init = await fetch(`${base}/mcp`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "0" } },
-    }),
-  });
-  assert.equal(init.status, 200);
-  const sid = init.headers.get("mcp-session-id");
-  assert.ok(sid);
-  await fetch(`${base}/mcp`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-session-id": sid,
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-  });
-  return sid;
 }
 
 async function mcpToolsList(base, accessToken, sid) {
