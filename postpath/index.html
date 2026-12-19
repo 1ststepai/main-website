@@ -89,9 +89,9 @@
         <p class="hero-lede">No clunky schedulers. No browser-bot ban risk. Connect PostPath like vidIQ, draft from ChatGPT, Claude, Grok, Gemini, or Cursor, approve in one click, and publish safely across every network.</p>
         <form class="waitlist-form" id="waitlist" data-waitlist-form data-placement="hero" novalidate>
           <p class="waitlist-kicker">Get Early Access / Connect Free</p>
-          <div class="intent-block">
-            <p class="intent-label" id="hero-ai-label">Primary AI client</p>
-            <div class="intent-pills" data-intent-group="primary_ai_client" role="group" aria-labelledby="hero-ai-label">
+          <fieldset class="intent-block">
+            <legend class="intent-label">Primary AI client</legend>
+            <div class="intent-pills" data-intent-group="primary_ai_client">
               <button type="button" data-value="ChatGPT">ChatGPT</button>
               <button type="button" data-value="Claude">Claude</button>
               <button type="button" data-value="Grok">Grok</button>
@@ -100,22 +100,22 @@
               <button type="button" data-value="Other">Other</button>
             </div>
             <input type="hidden" name="primary_ai_client" />
-          </div>
-          <div class="intent-block">
-            <p class="intent-label" id="hero-use-label">Use case</p>
-            <div class="intent-pills" data-intent-group="use_case" role="group" aria-labelledby="hero-use-label">
+          </fieldset>
+          <fieldset class="intent-block">
+            <legend class="intent-label">Use case</legend>
+            <div class="intent-pills" data-intent-group="use_case">
               <button type="button" data-value="Solo creator">Solo creator</button>
               <button type="button" data-value="Small business">Small business</button>
               <button type="button" data-value="Agency managing multiple brands">Agency managing multiple brands</button>
             </div>
             <input type="hidden" name="use_case" />
-          </div>
+          </fieldset>
           <div class="waitlist-row">
             <label class="sr-only" for="hero-email">Email</label>
             <input id="hero-email" name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
             <button class="btn" type="submit" data-cta="Connect Free" data-placement="hero">Connect Free</button>
           </div>
-          <p class="waitlist-status" data-waitlist-status role="status"></p>
+          <output class="waitlist-status" data-waitlist-status></output>
         </form>
       </div>
 
@@ -130,10 +130,10 @@
           <span class="manage-pill">Manage</span>
         </div>
         <div class="demo-showcase">
-          <div class="demo-steps" role="tablist" aria-label="Product flow">
-            <button type="button" class="demo-step active" data-demo-step="chat" aria-selected="true">1 · AI chat</button>
-            <button type="button" class="demo-step" data-demo-step="approve" aria-selected="false">2 · 1-click approve</button>
-            <button type="button" class="demo-step" data-demo-step="live" aria-selected="false">3 · Live across brands</button>
+          <div class="demo-steps" aria-label="Product flow">
+            <button type="button" class="demo-step active" data-demo-step="chat" aria-pressed="true">1 · AI chat</button>
+            <button type="button" class="demo-step" data-demo-step="approve" aria-pressed="false">2 · 1-click approve</button>
+            <button type="button" class="demo-step" data-demo-step="live" aria-pressed="false">3 · Live across brands</button>
           </div>
           <article class="app-window demo-pane" data-demo-pane="chat">
             <div class="app-chrome"><i></i><i></i><i></i><span>ChatGPT</span></div>
@@ -313,9 +313,9 @@
     </div>
     <form class="waitlist-form footer-waitlist" data-waitlist-form data-placement="footer" novalidate>
       <p class="waitlist-kicker">Get Early Access / Connect Free</p>
-      <div class="intent-block">
-        <p class="intent-label" id="footer-ai-label">Primary AI client</p>
-        <div class="intent-pills" data-intent-group="primary_ai_client" role="group" aria-labelledby="footer-ai-label">
+      <fieldset class="intent-block">
+        <legend class="intent-label">Primary AI client</legend>
+        <div class="intent-pills" data-intent-group="primary_ai_client">
           <button type="button" data-value="ChatGPT">ChatGPT</button>
           <button type="button" data-value="Claude">Claude</button>
           <button type="button" data-value="Grok">Grok</button>
@@ -324,22 +324,22 @@
           <button type="button" data-value="Other">Other</button>
         </div>
         <input type="hidden" name="primary_ai_client" />
-      </div>
-      <div class="intent-block">
-        <p class="intent-label" id="footer-use-label">Use case</p>
-        <div class="intent-pills" data-intent-group="use_case" role="group" aria-labelledby="footer-use-label">
+      </fieldset>
+      <fieldset class="intent-block">
+        <legend class="intent-label">Use case</legend>
+        <div class="intent-pills" data-intent-group="use_case">
           <button type="button" data-value="Solo creator">Solo creator</button>
           <button type="button" data-value="Small business">Small business</button>
           <button type="button" data-value="Agency managing multiple brands">Agency managing multiple brands</button>
         </div>
         <input type="hidden" name="use_case" />
-      </div>
+      </fieldset>
       <div class="waitlist-row">
         <label class="sr-only" for="footer-email">Email</label>
         <input id="footer-email" name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
         <button class="btn" type="submit" data-cta="Connect Free" data-placement="footer">Connect Free</button>
       </div>
-      <p class="waitlist-status" data-waitlist-status role="status"></p>
+      <output class="waitlist-status" data-waitlist-status></output>
     </form>
   </footer>
   <script type="module" src="/src/analytics.js"></script>

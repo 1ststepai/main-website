@@ -75,7 +75,7 @@ function setDemoStep(step) {
   document.querySelectorAll("[data-demo-step]").forEach((button) => {
     const on = button.dataset.demoStep === step;
     button.classList.toggle("active", on);
-    button.setAttribute("aria-selected", on ? "true" : "false");
+    button.setAttribute("aria-pressed", on ? "true" : "false");
   });
   document.querySelectorAll("[data-demo-pane]").forEach((pane) => {
     pane.hidden = pane.dataset.demoPane !== step;
@@ -202,6 +202,6 @@ async function submitWaitlist(form) {
 document.querySelectorAll("[data-waitlist-form]").forEach((form) => {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    submitWaitlist(form);
+    void submitWaitlist(form);
   });
 });

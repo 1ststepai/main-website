@@ -83,10 +83,15 @@ function loadPostHog() {
   const queue = window.posthog;
   queue._i = queue._i || [];
   queue.init = function init(token, config, name) {
-    const instance = name ? (queue[name] = []) : queue;
+    let instance = queue;
+    if (name) {
+      queue[name] = [];
+      instance = queue[name];
+    }
     instance.people = instance.people || [];
     instance.toString = function toString(stub) {
-      return name ? `posthog.${name}` : stub ? "posthog" : "posthog (stub)";
+      if (name) return `posthog.${name}`;
+      return stub ? "posthog" : "posthog (stub)";
     };
     instance.people.toString = function peopleToString() {
       return `${instance.toString(1)}.people (stub)`;
@@ -126,7 +131,7 @@ function loadCloudflareAnalytics() {
   const script = document.createElement("script");
   script.defer = true;
   script.src = "https://static.cloudflareinsights.com/beacon.min.js";
-  script.setAttribute("data-cf-beacon", JSON.stringify({ token }));
+  script.dataset.cfBeacon = JSON.stringify({ token });
   document.head.appendChild(script);
   return true;
 }

@@ -245,7 +245,7 @@ code {
   font-family: var(--display);
   font-weight: 700;
   letter-spacing: -0.04em;
-  font-size: clamp(2.2rem, 4.6vw, 3.55rem);
+  font-size: clamp(1.85rem, 3.5vw, 2.85rem);
   line-height: 1.08;
   margin: 0.7rem 0 1rem;
 }
@@ -692,13 +692,12 @@ details p {
 
 .footer {
   padding: 1.75rem 0 2.5rem;
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+  align-items: start;
+  gap: 1.5rem;
   color: #94A3B8;
   font-size: 0.82rem;
-  align-items: center;
   border-top: 1px solid var(--line);
 }
 .footer .brand img { width: 32px; height: 32px; }
@@ -980,7 +979,6 @@ details p {
   .add-account { margin-left: 0; }
 }
 
-.hero h1 { font-size: clamp(1.85rem, 3.5vw, 2.85rem); }
 .waitlist-form {
   margin-top: 1.25rem;
   padding: 1rem;
@@ -993,7 +991,12 @@ details p {
   font-family: var(--display);
   font-weight: 700;
 }
-.intent-block { margin-bottom: 0.75rem; }
+.intent-block {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
 .intent-label {
   margin: 0 0 0.4rem;
   color: #93C5FD;
@@ -1028,7 +1031,7 @@ details p {
   color: var(--cloud);
   padding: 0.8rem 1rem;
 }
-.waitlist-status { min-height: 1.2rem; margin: 0.55rem 0 0; color: #BFDBFE; font-size: 0.85rem; }
+.waitlist-status { display: block; min-height: 1.2rem; margin: 0.55rem 0 0; color: #BFDBFE; font-size: 0.85rem; }
 .demo-showcase { display: grid; gap: 0.75rem; }
 .demo-steps { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .demo-step {
@@ -1091,16 +1094,10 @@ details p {
   margin: 0;
   padding: 0.2rem 0.5rem;
   border-radius: 999px;
-  background: rgba(139, 92, 246, 0.25);
-  color: #E9D5FF;
+  background: rgba(139, 92, 246, 0.35);
+  color: #F5F3FF;
   font-size: 0.7rem;
   font-weight: 700;
-}
-.footer {
-  display: grid;
-  grid-template-columns: 0.8fr 1.2fr;
-  align-items: start;
-  gap: 1.5rem;
 }
 .footer-brand { display: grid; gap: 0.7rem; }
 .docs-main { padding: 2.4rem 0 3rem; }
