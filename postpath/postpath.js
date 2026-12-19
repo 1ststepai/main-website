@@ -2,7 +2,10 @@ const menuBtn = document.querySelector(".menu-btn");
 const menu = document.getElementById("site-menu");
 const humanView = document.getElementById("human-view");
 const agentView = document.getElementById("agent-view");
-const setupPrompt = "Connect PostPath MCP at https://mcp.postpath.dev/mcp and list my connected social profiles.";
+
+function analytics() {
+  return window.postpathAnalytics || { track() {}, getAttribution() { return {}; } };
+}
 
 function closeMenu() {
   menu?.classList.remove("open");
@@ -17,6 +20,15 @@ menuBtn?.addEventListener("click", () => {
 
 menu?.querySelectorAll("a").forEach((link) => {
   link.addEventListener("click", closeMenu);
+});
+
+const postpathHost = /(^|\.)postpath\.dev$|(^|\.)postpath\.1ststep\.ai$/.test(window.location.hostname);
+document.querySelectorAll("[data-docs-link]").forEach((link) => {
+  link.setAttribute("href", postpathHost ? "/docs" : "/postpath/docs/");
+});
+document.querySelectorAll("[data-home-link]").forEach((link) => {
+  const hash = link.dataset.homeHash || "";
+  link.setAttribute("href", `${postpathHost ? "/" : "/postpath/"}${hash}`);
 });
 
 function setMode(mode) {
@@ -47,19 +59,9 @@ async function copyText(value, button, idle) {
   }, 1600);
 }
 
-document.querySelectorAll("[data-copy]").forEach((button) => {
-  button.addEventListener("click", async () => {
-    await copyText(button.dataset.copy, button, button.textContent);
-  });
-});
-
 document.getElementById("copy-mcp")?.addEventListener("click", async (event) => {
   const value = document.getElementById("mcp-url")?.textContent?.trim() || "";
   await copyText(value, event.currentTarget, "Copy URL");
-});
-
-document.getElementById("copy-setup")?.addEventListener("click", async (event) => {
-  await copyText(setupPrompt, event.currentTarget, "Copy setup prompt for your agent");
 });
 
 document.querySelectorAll("[data-copy-target]").forEach((button) => {
@@ -69,57 +71,137 @@ document.querySelectorAll("[data-copy-target]").forEach((button) => {
   });
 });
 
-document.querySelectorAll(".client-tab[data-client]").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll(".client-tab[data-client]").forEach((item) => item.classList.toggle("active", item === tab));
-    const label = document.getElementById("sim-client-label");
-    if (label) label.textContent = tab.dataset.client;
+function setDemoStep(step) {
+  document.querySelectorAll("[data-demo-step]").forEach((button) => {
+    const on = button.dataset.demoStep === step;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-selected", on ? "true" : "false");
   });
+  document.querySelectorAll("[data-demo-pane]").forEach((pane) => {
+    pane.hidden = pane.dataset.demoPane !== step;
+  });
+}
+
+document.querySelectorAll("[data-demo-step]").forEach((button) => {
+  button.addEventListener("click", () => setDemoStep(button.dataset.demoStep));
 });
 
-const receipt = document.getElementById("publish-receipt");
 document.getElementById("approve-demo")?.addEventListener("click", () => {
-  if (!receipt) return;
-  receipt.hidden = false;
-});
-document.getElementById("reset-demo")?.addEventListener("click", () => {
-  if (!receipt) return;
-  receipt.hidden = true;
+  setDemoStep("live");
 });
 
-const trustCopy = {
-  review: "Review is the default. You approve before publish.",
-  hold: "Hold waits for the owner. Assistants cannot switch it on.",
-  auto: "Auto-post is owner-only. Review stays the safe default.",
-};
+function selectIntent(form, group, value) {
+  const pills = form.querySelector(`[data-intent-group="${group}"]`);
+  const input = form.querySelector(`input[name="${group}"]`);
+  if (!pills || !input) return;
+  input.value = value;
+  pills.querySelectorAll("button").forEach((button) => {
+    button.classList.toggle("active", button.dataset.value === value);
+    button.setAttribute("aria-pressed", button.dataset.value === value ? "true" : "false");
+  });
+}
 
-document.querySelectorAll("[data-walk]").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll("[data-walk]").forEach((item) => item.classList.toggle("active", item === tab));
-    document.querySelectorAll("[data-walk-label]").forEach((label) => {
-      label.textContent = tab.dataset.walk;
+document.querySelectorAll("[data-waitlist-form]").forEach((form) => {
+  form.querySelectorAll("[data-intent-group]").forEach((group) => {
+    group.querySelectorAll("button").forEach((button) => {
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => {
+        selectIntent(form, group.dataset.intentGroup, button.dataset.value);
+      });
     });
   });
 });
 
-document.querySelectorAll("[data-trust]").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll("[data-trust]").forEach((item) => item.classList.toggle("active", item === tab));
-    const copy = document.getElementById("trust-copy");
-    if (copy) copy.textContent = trustCopy[tab.dataset.trust] || trustCopy.review;
+function focusWaitlist(useCase) {
+  const form = document.getElementById("waitlist");
+  if (!form) return;
+  if (useCase) {
+    document.querySelectorAll("[data-waitlist-form]").forEach((item) => {
+      selectIntent(item, "use_case", useCase);
+    });
+  }
+  form.scrollIntoView({ behavior: "smooth", block: "center" });
+  form.querySelector('input[name="email"]')?.focus();
+}
+
+document.querySelectorAll("[data-use-case]").forEach((link) => {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    focusWaitlist(link.dataset.useCase);
   });
 });
 
-document.getElementById("kill-preview")?.addEventListener("click", () => {
-  const note = document.getElementById("kill-note");
-  if (note) note.textContent = "Preview only. A live kill switch is not a shipped PostPath control on this page.";
+document.querySelectorAll('a[href="#waitlist"]').forEach((link) => {
+  if (link.dataset.useCase) return;
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    focusWaitlist();
+  });
 });
 
-document.querySelectorAll("[data-persona]").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll("[data-persona]").forEach((item) => item.classList.toggle("active", item === tab));
-    document.querySelectorAll("[data-persona-pane]").forEach((pane) => {
-      pane.hidden = pane.dataset.personaPane !== tab.dataset.persona;
+async function submitWaitlist(form) {
+  const status = form.querySelector("[data-waitlist-status]");
+  const email = String(form.email?.value || "").trim();
+  const primaryAiClient = String(form.primary_ai_client?.value || "").trim();
+  const useCase = String(form.use_case?.value || "").trim();
+  const placement = form.dataset.placement || "page";
+
+  analytics().track("waitlist_started", { placement });
+
+  if (!email || !primaryAiClient || !useCase) {
+    if (status) status.textContent = "Choose an AI client, a use case, and enter your email.";
+    analytics().track("waitlist_error", { placement, code: "invalid_request" });
+    return;
+  }
+
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = true;
+  if (status) status.textContent = "Saving your spot…";
+
+  try {
+    const attribution = analytics().getAttribution();
+    const response = await fetch("/api/postpath-waitlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        brand: "postpath",
+        email,
+        primary_ai_client: primaryAiClient,
+        use_case: useCase,
+        referrer: attribution.referrer || document.referrer || "",
+        utm_source: attribution.utm_source || "",
+        utm_medium: attribution.utm_medium || "",
+        utm_campaign: attribution.utm_campaign || "",
+        utm_content: attribution.utm_content || "",
+      }),
     });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok) {
+      throw Object.assign(new Error(payload.message || "Could not save"), { code: payload.code });
+    }
+    if (status) status.textContent = payload.message || "You are on the list.";
+    analytics().track("waitlist_submitted", {
+      placement,
+      duplicate: Boolean(payload.duplicate),
+      primary_ai_client: primaryAiClient,
+      use_case: useCase,
+    });
+    form.reset();
+    form.querySelectorAll("[data-intent-group] button").forEach((button) => {
+      button.classList.remove("active");
+      button.setAttribute("aria-pressed", "false");
+    });
+  } catch (error) {
+    if (status) status.textContent = error.message || "Early access could not be saved. Please try again.";
+    analytics().track("waitlist_error", { placement, code: error.code || "network_error" });
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+}
+
+document.querySelectorAll("[data-waitlist-form]").forEach((form) => {
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitWaitlist(form);
   });
 });
