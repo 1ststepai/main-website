@@ -35,3 +35,4 @@ Disallow: /demos/
 Disallow: /book/confirmed/
 
 Sitemap: https://www.1ststep.ai/sitemap.xml
+Sitemap: https://postpath.dev/sitemap.xml

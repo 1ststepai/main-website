@@ -16,7 +16,7 @@ const exists = async (path) => {
 
 test("PostPath marketing page carries product identity and conversion hooks", async () => {
   const html = await source("postpath/index.html");
-  assert.match(html, /rel="canonical" href="https:\/\/postpath\.1ststep\.ai\/"/);
+  assert.match(html, /rel="canonical" href="https:\/\/postpath\.dev\/"/);
   assert.match(html, /PostPath/);
   assert.match(html, /1stStep\.ai/);
   assert.match(html, /Don’t get banned running browser bots on your socials/);
@@ -41,7 +41,15 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /BreadcrumbList/);
   assert.match(html, /rel="alternate" type="text\/markdown" href="\/postpath\/llms\.txt"/);
   assert.match(html, /\/\.well-known\/mcp\/server-card\.json/);
+  assert.match(html, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(html, /https:\/\/postpath-mcp\.1ststep\.ai\/mcp/);
+  assert.match(html, /data-mode="agent"/);
+  assert.match(html, /Copy setup prompt for your agent/);
+  assert.match(html, /Connect PostPath MCP at https:\/\/mcp\.postpath\.dev\/mcp and list my connected social profiles\./);
+  assert.match(html, /Approve &amp; Publish/);
+  assert.match(html, /Assistants can never raise their own trust level/);
+  assert.match(html, /Multi-Brand Founders/);
+  assert.match(html, /WebAPI/);
   assert.match(html, /Connect in any AI/);
   assert.match(html, /name="twitter:title"/);
   assert.match(html, /name="twitter:description"/);
@@ -79,14 +87,18 @@ test("PostPath discovery files describe the hosted MCP server without competitor
   const card = JSON.parse(await source("public/.well-known/mcp/server-card.json"));
   const manifest = JSON.parse(await source("public/postpath/server.json"));
   const banned = new RegExp(["metri", "cool"].join(""), "i");
+  assert.match(llms, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(llms, /https:\/\/postpath-mcp\.1ststep\.ai\/mcp/);
   assert.match(llms, /OAuth 2\.1/);
   assert.match(llms, /connect_socials/);
   assert.match(llms, /Roadmap, coming soon/);
   assert.doesNotMatch(llms, banned);
-  assert.equal(card.transport.url, "https://postpath-mcp.1ststep.ai/mcp");
+  assert.equal(card.websiteUrl, "https://postpath.dev/");
+  assert.equal(card.transport.url, "https://mcp.postpath.dev/mcp");
+  assert.equal(card.transport.liveFallbackUrl, "https://postpath-mcp.1ststep.ai/mcp");
   assert.equal(card.authentication.pkce, "S256");
-  assert.equal(manifest.remotes[0].url, "https://postpath-mcp.1ststep.ai/mcp");
+  assert.equal(manifest.websiteUrl, "https://postpath.dev/");
+  assert.equal(manifest.remotes[0].url, "https://mcp.postpath.dev/mcp");
   assert.equal(manifest.remotes[0].type, "streamable-http");
   assert.doesNotMatch(JSON.stringify(card), banned);
   assert.doesNotMatch(JSON.stringify(manifest), banned);
@@ -133,5 +145,7 @@ test("Vercel maps postpath host and www path", async () => {
     "host root should redirect to /postpath/ before filesystem index.html",
   );
   assert.ok(rewrites.some((row) => row.includes("postpath.1ststep.ai") && row.includes("/postpath")));
+  assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath")));
+  assert.ok(rewrites.some((row) => row.includes("www.postpath.dev") && row.includes("/postpath")));
   assert.ok(rewrites.some((row) => row.includes('"/postpath/"')));
 });

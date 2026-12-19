@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath canonical domain and landing controls
+
+- **Owner / status:** Evan purchased `postpath.dev` and approved folding domain wiring and landing upgrades into draft PR #102. No merge and no public deploy.
+- **Decision:** Treat `https://postpath.dev/` as the canonical PostPath site and `https://mcp.postpath.dev/mcp` as the canonical MCP URL. Keep `postpath.1ststep.ai`, `/postpath/`, and the currently responding MCP host `https://postpath-mcp.1ststep.ai/mcp` working and disclosed, because `postpath.dev` and `mcp.postpath.dev` resolved in DNS but did not complete HTTPS when checked. Add a Human/Agent view, an illustrative approval sandbox, a security strip, and buyer tabs. Agency Brand Firewall, GoHighLevel webhooks, and an Agency Partner program stay labeled not live. The approval sandbox is a browser demo and does not publish.
+- **Rationale:** The purchased domain should be the public canonical once attached, without sending agents only to a host that is not yet serving TLS, and without claiming unshipped agency features.
+- **Affected systems:** `postpath/`, discovery files, robots, sitemaps, `vercel.json` host rewrites, tests, marketplace checklist.
+- **Rollback:** Revert this commit on the draft branch.
+
 ## 2026-12-19: PostPath AI search and MCP discovery files
 
 - **Owner / status:** Evan asked to make `postpath.1ststep.ai` and the PostPath MCP tool easier for AI search, agents, and MCP directories to discover. Implemented on `cursor/postpath-landing-rebuild-8104` as part of draft PR #102. No merge and no public deploy.

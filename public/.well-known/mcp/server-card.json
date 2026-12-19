@@ -3,21 +3,23 @@
   "title": "PostPath by 1stStep.ai",
   "description": "MCP-first social publishing. An AI assistant drafts, the owner approves, and official APIs publish.",
   "version": "0.1.0",
-  "websiteUrl": "https://postpath.1ststep.ai/",
-  "documentationUrl": "https://www.1ststep.ai/postpath/llms.txt",
+  "websiteUrl": "https://postpath.dev/",
+  "documentationUrl": "https://postpath.dev/llms.txt",
   "publisher": {
     "name": "1stStep.ai",
     "url": "https://www.1ststep.ai/"
   },
   "transport": {
     "type": "streamable-http",
-    "url": "https://postpath-mcp.1ststep.ai/mcp"
+    "url": "https://mcp.postpath.dev/mcp",
+    "liveFallbackUrl": "https://postpath-mcp.1ststep.ai/mcp"
   },
   "authentication": {
     "type": "oauth2.1",
-    "authorizationServer": "https://postpath-mcp.1ststep.ai",
-    "resourceMetadata": "https://postpath-mcp.1ststep.ai/.well-known/oauth-protected-resource",
-    "authorizationServerMetadata": "https://postpath-mcp.1ststep.ai/.well-known/oauth-authorization-server",
+    "authorizationServer": "https://mcp.postpath.dev",
+    "resourceMetadata": "https://mcp.postpath.dev/.well-known/oauth-protected-resource",
+    "authorizationServerMetadata": "https://mcp.postpath.dev/.well-known/oauth-authorization-server",
+    "liveFallbackAuthorizationServer": "https://postpath-mcp.1ststep.ai",
     "dynamicClientRegistration": true,
     "pkce": "S256"
   },
