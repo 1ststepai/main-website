@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath landing page conversion rebuild
+
+- **Owner / status:** Evan requested a PostPath landing rebuild modeled on Metricool’s lead flow, then clarified: keep PostPath’s own color scheme and brand identity; copy conversion flow only. Implemented on `cursor/postpath-landing-rebuild-8104` as a draft PR targeting `main`. No merge and no public deploy.
+- **Decision:** Rebuild `/postpath/` with Metricool’s conversion cadence: strong above-the-fold headline and CTA, value band, alternating feature showcases, honest PostPath vs Metricool comparison, numbered steps, FAQ, and closing CTA. Keep the existing PostPath kit: Midnight `#0B1020`, Electric `#3B82F6`, Violet `#8B5CF6`, Sunrise `#FF6B6B`, Sora + Inter, and the 3D P+play mark. Do not adopt Metricool colors, copy, or assets. Roadmap items stay labeled Coming Soon. No fake metrics, testimonials, or partner claims.
+- **Rationale:** The previous page sold a local connector demo. The current product is MCP-first publishing with owner approvals. The page needs a clearer lead path without changing PostPath identity or `packages/social-mcp`.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`. Host rewrites, logo assets, and the social MCP package stay unchanged.
+- **Rollback:** Revert this branch; production `/postpath/` remains the previous marketing page until a later approved deploy.
+
 ## 2026-12-19: PostPath P0 hosted MCP, approval links, and media uploads
 
 - **Owner / status:** Evan requested P0 of the PostPath Universal AI-Client Full-Automation Blueprint. Implemented on `cursor/postpath-p0-universal-mcp-b193` as a draft PR targeting `main`. No merge and no public deploy.

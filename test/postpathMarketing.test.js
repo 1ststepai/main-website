@@ -19,18 +19,34 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /rel="canonical" href="https:\/\/postpath\.1ststep\.ai\/"/);
   assert.match(html, /PostPath/);
   assert.match(html, /1stStep\.ai/);
-  assert.match(html, /Any AI can post/);
-  assert.match(html, /Get PostPath/);
-  assert.match(html, /id="demo"/);
-  assert.match(html, /simulation|Illustrative only/i);
+  assert.match(html, /Don’t get banned running browser bots on your socials/);
+  assert.match(html, /Connect PostPath via MCP to any AI/);
+  assert.match(html, /Grok Bot, Claude, ChatGPT, Gemini, or Muse/);
+  assert.match(html, /Connect via MCP/);
+  assert.match(html, /https:\/\/www\.1ststep\.ai\/book\//);
+  assert.match(html, /id="features"/);
+  assert.match(html, /id="compare"/);
+  assert.match(html, /id="how"/);
+  assert.match(html, /id="roadmap"/);
+  assert.match(html, /id="faq"/);
+  assert.match(html, /PostPath vs\. Metricool/);
+  assert.match(html, /Roadmap — Coming Soon/);
+  assert.match(html, /Illustrative/);
   assert.match(html, /mailto:evan@1ststep\.ai/);
   assert.match(html, /assets\/postpath\/postpath-mark-3d\.png|assets\/postpath\/postpath-mark\.svg/);
-  assert.match(html, /postpath-hero-banner\.png/);
-  assert.match(html, /Download for Mac/);
   assert.match(html, /SoftwareApplication/);
   assert.match(html, /FAQPage/);
   assert.doesNotMatch(html, /epancis12@gmail\.com/);
   assert.doesNotMatch(html, /guaranteed revenue|fake review|#1 social tool/i);
+  assert.doesNotMatch(html, /#D4FF3A|#d4ff3a/);
+});
+
+test("PostPath landing keeps the product palette and avoids Metricool colors", async () => {
+  const css = await source("postpath/postpath.css");
+  assert.match(css, /#0B1020/);
+  assert.match(css, /#3B82F6/);
+  assert.match(css, /#8B5CF6/);
+  assert.doesNotMatch(css, /#D4FF3A|#d4ff3a/);
 });
 
 test("PostPath logo assets exist", async () => {
