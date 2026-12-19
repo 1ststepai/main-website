@@ -9,11 +9,13 @@ Ready-to-submit metadata for directories. This file is an internal checklist. Th
 - Website: https://postpath.dev/
 - Also: https://postpath.1ststep.ai/
 - Short description: MCP social publishing with owner-only approvals and official APIs.
-- Long description: PostPath is an MCP server for social publishing. Connect a compatible AI client, sign in with OAuth 2.1, link brands, draft posts, and publish through official APIs only after the owner approves. Default mode is review. Assistants cannot self-approve.
+- Long description: PostPath is an MCP server for social publishing. Connect a compatible AI client, sign in with OAuth 2.1, link brands, draft posts, and publish through official APIs. Default mode is Review, so the owner approves before publish. The owner can turn on per-brand Auto-post. Assistants cannot self-approve or raise trust mode.
 - MCP URL: https://mcp.postpath.dev/mcp
 - Transport: Streamable HTTP
 - Auth: OAuth 2.1, dynamic client registration, PKCE S256
 - Docs: https://postpath.dev/llms.txt
+- Privacy Policy: https://postpath.dev/privacy
+- Terms of Service: https://postpath.dev/terms
 - Server card: https://postpath.dev/.well-known/mcp/server-card.json
 - Registry manifest: https://postpath.dev/server.json
 - Live fallback MCP URL until mcp.postpath.dev serves HTTPS: https://postpath-mcp.1ststep.ai/mcp
