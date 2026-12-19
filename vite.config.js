@@ -25,6 +25,22 @@ const courseArticleChrome = {
   },
 };
 
+const postpathLegalChrome = {
+  name: "postpath-legal-chrome",
+  transformIndexHtml: {
+    order: "pre",
+    handler(html, ctx) {
+      const file = `${ctx?.path || ""} ${ctx?.filename || ""}`;
+      if (!/postpath\/(privacy|terms)/.test(file)) return html;
+      const header = readFileSync(join(repoRoot, "src/partials/postpath-legal-header.html"), "utf8").trim();
+      const footer = readFileSync(join(repoRoot, "src/partials/postpath-legal-footer.html"), "utf8").trim();
+      return html
+        .replace("<!--postpath-legal:header-->", header)
+        .replace("<!--postpath-legal:footer-->", footer);
+    },
+  },
+};
+
 const motion = {
   name: "firststep-motion",
   transformIndexHtml: {
@@ -77,7 +93,7 @@ function serveExactIndexPaths(server) {
 
 export default defineConfig({
   define: { __FOUNDRY_RD__: JSON.stringify(process.env.VERCEL_ENV !== "production") },
-  plugins: [react(), courseArticleChrome, firststepLogoPlugin(), siteAnalytics, motion, {
+  plugins: [react(), courseArticleChrome, postpathLegalChrome, firststepLogoPlugin(), siteAnalytics, motion, {
     name: "firststep-exact-index-paths",
     configureServer: serveExactIndexPaths,
     configurePreviewServer: serveExactIndexPaths,

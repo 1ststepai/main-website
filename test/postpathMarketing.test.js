@@ -154,19 +154,28 @@ test("PostPath FAQ JSON-LD matches the visible FAQ answers", async () => {
 test("PostPath privacy and terms pages name the operator and live controls", async () => {
   const privacy = await source("postpath/privacy/index.html");
   const terms = await source("postpath/terms/index.html");
+  const header = await source("src/partials/postpath-legal-header.html");
+  const footer = await source("src/partials/postpath-legal-footer.html");
   const banned = new RegExp(["metri", "cool"].join(""), "i");
   for (const html of [privacy, terms]) {
     assert.match(html, /Pancis Financial Consulting LLC/);
     assert.match(html, /Morris Plains, NJ/);
     assert.match(html, /evan@1ststep\.ai/);
-    assert.match(html, /href="https:\/\/postpath\.dev\/"/);
+    assert.match(html, /<!--postpath-legal:header-->/);
+    assert.match(html, /<!--postpath-legal:footer-->/);
     assert.match(html, /Review/);
     assert.match(html, /Auto-post/);
     assert.match(html, /href="\/postpath\/postpath\.css"/);
-    assert.match(html, /postpath-mark-3d\.png/);
     assert.doesNotMatch(html, banned);
     assert.doesNotMatch(html, /privacy\.html|terms\.html/);
   }
+  assert.match(header, /href="https:\/\/postpath\.dev\/"/);
+  assert.match(header, /postpath-mark-3d\.png/);
+  assert.match(header, /Back to PostPath/);
+  assert.match(footer, /href="https:\/\/postpath\.dev\/"/);
+  assert.match(footer, /href="\/postpath\/privacy\/"/);
+  assert.match(footer, /href="\/postpath\/terms\/"/);
+  assert.match(await source("vite.config.js"), /postpath-legal-chrome/);
   assert.match(privacy, /rel="canonical" href="https:\/\/postpath\.dev\/privacy"/);
   assert.match(privacy, /OAuth tokens/);
   assert.match(privacy, /media metadata/);
