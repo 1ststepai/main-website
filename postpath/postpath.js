@@ -1,99 +1,125 @@
-const channels = [...document.querySelectorAll(".account")];
-const runBtn = document.getElementById("run-demo");
-const result = document.getElementById("result");
-const timeline = document.getElementById("timeline");
-const promptEl = document.getElementById("prompt");
-const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const menuBtn = document.querySelector(".menu-btn");
+const menu = document.getElementById("site-menu");
+const humanView = document.getElementById("human-view");
+const agentView = document.getElementById("agent-view");
+const setupPrompt = "Connect PostPath MCP at https://mcp.postpath.dev/mcp and list my connected social profiles.";
 
-channels.forEach((button) => {
-  button.addEventListener("click", () => {
-    button.classList.toggle("active");
-    button.setAttribute("aria-pressed", button.classList.contains("active") ? "true" : "false");
+function closeMenu() {
+  menu?.classList.remove("open");
+  menuBtn?.setAttribute("aria-expanded", "false");
+}
+
+menuBtn?.addEventListener("click", () => {
+  const open = !menu?.classList.contains("open");
+  menu?.classList.toggle("open", open);
+  menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+});
+
+menu?.querySelectorAll("a").forEach((link) => {
+  link.addEventListener("click", closeMenu);
+});
+
+function setMode(mode) {
+  const agent = mode === "agent";
+  if (humanView) humanView.hidden = agent;
+  if (agentView) agentView.hidden = !agent;
+  document.querySelectorAll(".mode-btn").forEach((button) => {
+    const on = button.dataset.mode === mode;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  window.scrollTo(0, 0);
+}
+
+document.querySelectorAll(".mode-btn").forEach((button) => {
+  button.addEventListener("click", () => setMode(button.dataset.mode));
+});
+
+async function copyText(value, button, idle) {
+  try {
+    await navigator.clipboard.writeText(value);
+    button.textContent = "Copied";
+  } catch {
+    button.textContent = "Copy failed";
+  }
+  window.setTimeout(() => {
+    button.textContent = idle;
+  }, 1600);
+}
+
+document.querySelectorAll("[data-copy]").forEach((button) => {
+  button.addEventListener("click", async () => {
+    await copyText(button.dataset.copy, button, button.textContent);
   });
 });
 
-function sleep(ms) {
-  if (reduceMotion) return Promise.resolve();
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+document.getElementById("copy-mcp")?.addEventListener("click", async (event) => {
+  const value = document.getElementById("mcp-url")?.textContent?.trim() || "";
+  await copyText(value, event.currentTarget, "Copy URL");
+});
 
-function setStep(name, state) {
-  const row = timeline?.querySelector(`[data-step="${name}"]`);
-  if (!row) return;
-  row.classList.remove("on", "run");
-  if (state) row.classList.add(state);
-}
+document.getElementById("copy-setup")?.addEventListener("click", async (event) => {
+  await copyText(setupPrompt, event.currentTarget, "Copy setup prompt for your agent");
+});
 
-async function runDemo() {
-  const chosen = channels.filter((b) => b.classList.contains("active")).map((b) => b.dataset.channel);
-  const prompt = String(promptEl?.value || "").trim();
-  result.classList.remove("show");
-  result.textContent = "";
-
-  if (!chosen.length) {
-    result.classList.add("show");
-    result.textContent = "Select at least one channel to preview your workflow.";
-    return;
-  }
-  if (!prompt) {
-    result.classList.add("show");
-    result.textContent = "Add a prompt to preview your workflow.";
-    return;
-  }
-
-  runBtn.disabled = true;
-  timeline.hidden = false;
-  ["connect", "create", "distribute", "review"].forEach((step) => setStep(step, null));
-
-  setStep("connect", "run");
-  await sleep(500);
-  setStep("connect", "on");
-
-  setStep("create", "run");
-  await sleep(650);
-  setStep("create", "on");
-
-  setStep("distribute", "run");
-  await sleep(700);
-  setStep("distribute", "on");
-
-  setStep("review", "run");
-  await sleep(500);
-  setStep("review", "on");
-
-  result.classList.add("show");
-  result.textContent = [
-    "WORKFLOW PREVIEW",
-    "",
-    `1. Your AI receives: “${prompt}”`,
-    `2. PostPath routes drafts toward: ${chosen.join(", ")}.`,
-    "3. You review before any intended publishing action.",
-    "",
-    "Simulation only — nothing was sent or published.",
-  ].join("\n");
-
-  runBtn.disabled = false;
-}
-
-runBtn?.addEventListener("click", () => {
-  runDemo().catch(() => {
-    runBtn.disabled = false;
-    result.classList.add("show");
-    result.textContent = "Demo hit a snag. Refresh and try again.";
+document.querySelectorAll("[data-copy-target]").forEach((button) => {
+  button.addEventListener("click", async () => {
+    const value = document.getElementById(button.dataset.copyTarget)?.textContent?.trim() || "";
+    await copyText(value, button, "Copy JSON");
   });
 });
 
-document.getElementById("access-form")?.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const data = new FormData(event.currentTarget);
-  const name = String(data.get("name") || "").trim();
-  const email = String(data.get("email") || "").trim();
-  const need = String(data.get("need") || "").trim() || "Early access";
-  const subject = encodeURIComponent(`PostPath early access — ${name}`);
-  const body = encodeURIComponent(
-    `Name: ${name}\nEmail: ${email}\nNeed: ${need}\n\nSource: postpath.1ststep.ai`,
-  );
-  const note = document.getElementById("access-note");
-  if (note) note.textContent = "Email draft opened. Send it to join early access—we reply from 1stStep.ai.";
-  window.location.href = `mailto:evan@1ststep.ai?subject=${subject}&body=${body}`;
+document.querySelectorAll(".client-tab[data-client]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".client-tab[data-client]").forEach((item) => item.classList.toggle("active", item === tab));
+    const label = document.getElementById("sim-client-label");
+    if (label) label.textContent = tab.dataset.client;
+  });
+});
+
+const receipt = document.getElementById("publish-receipt");
+document.getElementById("approve-demo")?.addEventListener("click", () => {
+  if (!receipt) return;
+  receipt.hidden = false;
+});
+document.getElementById("reset-demo")?.addEventListener("click", () => {
+  if (!receipt) return;
+  receipt.hidden = true;
+});
+
+const trustCopy = {
+  review: "Review is the default. You approve before publish.",
+  hold: "Hold waits for the owner. Assistants cannot switch it on.",
+  auto: "Auto-post is owner-only. Review stays the safe default.",
+};
+
+document.querySelectorAll("[data-walk]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-walk]").forEach((item) => item.classList.toggle("active", item === tab));
+    document.querySelectorAll("[data-walk-label]").forEach((label) => {
+      label.textContent = tab.dataset.walk;
+    });
+  });
+});
+
+document.querySelectorAll("[data-trust]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-trust]").forEach((item) => item.classList.toggle("active", item === tab));
+    const copy = document.getElementById("trust-copy");
+    if (copy) copy.textContent = trustCopy[tab.dataset.trust] || trustCopy.review;
+  });
+});
+
+document.getElementById("kill-preview")?.addEventListener("click", () => {
+  const note = document.getElementById("kill-note");
+  if (note) note.textContent = "Preview only. A live kill switch is not a shipped PostPath control on this page.";
+});
+
+document.querySelectorAll("[data-persona]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-persona]").forEach((item) => item.classList.toggle("active", item === tab));
+    document.querySelectorAll("[data-persona-pane]").forEach((pane) => {
+      pane.hidden = pane.dataset.personaPane !== tab.dataset.persona;
+    });
+  });
 });

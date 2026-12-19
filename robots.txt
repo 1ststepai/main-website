@@ -21,6 +21,11 @@ User-agent: Claude-SearchBot
 User-agent: Claude-User
 User-agent: Perplexity-User
 User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Google-Extended
+User-agent: anthropic-ai
+User-agent: GrokBot
+User-agent: xAI-Bot
 User-agent: Bingbot
 User-agent: DuckAssistBot
 User-agent: MistralAI-User
@@ -30,3 +35,4 @@ Disallow: /demos/
 Disallow: /book/confirmed/
 
 Sitemap: https://www.1ststep.ai/sitemap.xml
+Sitemap: https://postpath.dev/sitemap.xml

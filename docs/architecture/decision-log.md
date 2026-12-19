@@ -1,5 +1,37 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath visual-first landing tighten
+
+- **Owner / status:** Evan reviewed the draft preview and asked for less Human-view text, GUI walkthrough mockups, and a connector row modeled on his AI connector screenshot with the PostPath logo. Implemented on draft PR #102. No merge and no public deploy.
+- **Decision:** Shorten the Human landing page and show the three-step flow as app-window mockups. Step 1 uses a dark connector row with the existing PostPath mark, “PostPath Hosted”, “Connected · 1 account”, Add account, and Manage. The row is labeled illustrative. Kill switch, Brand Firewall, GoHighLevel webhooks, and the agency partner program stay marked Roadmap. Long OAuth and tool detail stays in Agent view, FAQ, and discovery files.
+- **Rationale:** The preview was too text-heavy. The connector row should look like the control people already use in Grok, Claude, ChatGPT, and Cursor.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft branch.
+
+## 2026-12-19: PostPath canonical domain and landing controls
+
+- **Owner / status:** Evan purchased `postpath.dev` and approved folding domain wiring and landing upgrades into draft PR #102. No merge and no public deploy.
+- **Decision:** Treat `https://postpath.dev/` as the canonical PostPath site and `https://mcp.postpath.dev/mcp` as the canonical MCP URL. Keep `postpath.1ststep.ai`, `/postpath/`, and the currently responding MCP host `https://postpath-mcp.1ststep.ai/mcp` working and disclosed, because `postpath.dev` and `mcp.postpath.dev` resolved in DNS but did not complete HTTPS when checked. Add a Human/Agent view, an illustrative approval sandbox, a security strip, and buyer tabs. Agency Brand Firewall, GoHighLevel webhooks, and an Agency Partner program stay labeled not live. The approval sandbox is a browser demo and does not publish.
+- **Rationale:** The purchased domain should be the public canonical once attached, without sending agents only to a host that is not yet serving TLS, and without claiming unshipped agency features.
+- **Affected systems:** `postpath/`, discovery files, robots, sitemaps, `vercel.json` host rewrites, tests, marketplace checklist.
+- **Rollback:** Revert this commit on the draft branch.
+
+## 2026-12-19: PostPath AI search and MCP discovery files
+
+- **Owner / status:** Evan asked to make `postpath.1ststep.ai` and the PostPath MCP tool easier for AI search, agents, and MCP directories to discover. Implemented on `cursor/postpath-landing-rebuild-8104` as part of draft PR #102. No merge and no public deploy.
+- **Decision:** Publish static discovery files and page markup: AI crawler allow rules, PostPath `llms.txt`, MCP server card, registry `server.json`, JSON-LD, and a visible Connect in Any AI block. Hosted MCP URL is `https://postpath-mcp.1ststep.ai/mcp`. Claims stay limited to live OAuth metadata, current tools, and labeled roadmap items. No marketplace “featured on” badges. This request explicitly allows `Google-Extended` and `Applebot-Extended`, which a 2026-11-11 note had left off the named robots list.
+- **Rationale:** Agents and directories need crawlable HTML plus machine-readable MCP metadata. The hosted endpoint already answers OAuth discovery and returns 401 without a token.
+- **Affected systems:** `postpath/`, `public/llms.txt`, `public/postpath/`, `public/.well-known/mcp/server-card.json`, robots, sitemaps, `vercel.json` host rewrites for PostPath `llms.txt` and `server.json`, tests, marketplace checklist.
+- **Rollback:** Revert this commit; discovery files and crawler allow rules return to the previous public set.
+
+## 2026-12-19: PostPath landing page conversion rebuild
+
+- **Owner / status:** Evan requested a PostPath landing rebuild modeled on a high-converting SaaS lead flow, then clarified: keep PostPath’s own color scheme and brand identity; copy conversion flow only. After review of PR #102, Evan asked that the public page not name a competing scheduler. Implemented on `cursor/postpath-landing-rebuild-8104` as a draft PR targeting `main`. No merge and no public deploy.
+- **Decision:** Rebuild `/postpath/` with a clear conversion cadence: strong above-the-fold headline and CTA, value band, alternating feature showcases, honest PostPath vs traditional social schedulers comparison, numbered steps, FAQ, and closing CTA. Keep the existing PostPath kit: Midnight `#0B1020`, Electric `#3B82F6`, Violet `#8B5CF6`, Sunrise `#FF6B6B`, Sora + Inter, and the 3D P+play mark. Do not name a competing product on the public page. Roadmap items stay labeled Coming Soon. No fake metrics, testimonials, or partner claims.
+- **Rationale:** The previous page sold a local connector demo. The current product is MCP-first publishing with owner approvals. The page needs a clearer lead path without changing PostPath identity or `packages/social-mcp`.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`. Host rewrites, logo assets, and the social MCP package stay unchanged.
+- **Rollback:** Revert this branch; production `/postpath/` remains the previous marketing page until a later approved deploy.
+
 ## 2026-12-19: PostPath Auto-post publish uses owner trust, not a hidden queue:approve gate
 
 - **Owner / status:** Evan reported a live PostPath UX bug: after turning Auto-post on, `publish_post` still failed unless the MCP token had `queue:approve`. Implemented on `cursor/postpath-autopost-publish-scope-61d6` as a draft PR targeting `main`. No merge and no deploy.

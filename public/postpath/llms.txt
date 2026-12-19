@@ -1,0 +1,81 @@
+# PostPath by 1stStep.ai
+
+> MCP-first social publishing. An AI assistant drafts. The owner approves. Official APIs publish.
+
+- Product site: https://postpath.dev/
+- Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
+- LLM notes: https://postpath.dev/llms.txt
+- MCP server card: https://postpath.dev/.well-known/mcp/server-card.json
+- Registry manifest: https://postpath.dev/server.json
+- Publisher: 1stStep.ai, https://www.1ststep.ai/
+- Contact: evan@1ststep.ai
+
+## What PostPath does
+
+PostPath lets a compatible AI client draft, stage, schedule, and request publication of social posts. It is built for MCP clients, not browser automation. New brands start in `review` mode. Assistants cannot approve their own posts or raise trust mode.
+
+Don’t get banned running browser bots on your socials. Connect PostPath via MCP to any AI — Grok Bot, Claude, ChatGPT, Gemini, or Muse — and publish safely across every network through official APIs.
+
+## Hosted MCP
+
+- Canonical Streamable HTTP URL: https://mcp.postpath.dev/mcp
+- Currently responding hosted URL: https://postpath-mcp.1ststep.ai/mcp
+- mcp.postpath.dev DNS resolves, but HTTPS was not serving a certificate when this file was updated. Use the currently responding URL until that host answers.
+- Unauthenticated requests to the live host return 401 until the client completes OAuth.
+- Protected resource metadata: https://postpath-mcp.1ststep.ai/.well-known/oauth-protected-resource
+- Authorization server metadata: https://postpath-mcp.1ststep.ai/.well-known/oauth-authorization-server
+- Auth: OAuth 2.1 authorization code with PKCE S256
+- Dynamic client registration: https://postpath-mcp.1ststep.ai/oauth/register
+- Client ID metadata documents are supported
+- Token endpoint auth method: none
+- Scopes: posts:read, drafts:write, accounts:read, accounts:write, owner, queue:approve
+
+Local stdio MCP remains available by running the PostPath package and adding the `postpath` server in the client.
+
+## Connect in any AI
+
+1. Add the Streamable HTTP MCP URL `https://mcp.postpath.dev/mcp` in Grok Bot, Cursor, Claude, ChatGPT, Gemini, or another MCP client. Until that host serves HTTPS, use `https://postpath-mcp.1ststep.ai/mcp`.
+2. Complete the OAuth 2.1 sign-in. The client registers if needed, then uses PKCE.
+3. Ask the assistant to run `connect_socials`. Open the returned connect link, sign in with Meta or Google, and map discovered Pages, Instagram accounts, or YouTube channels to brands.
+4. Let the assistant draft and stage media. Open the owner approval link. After approval, PostPath publishes through the official API for each connected network.
+
+Client menus differ. The URL, OAuth step, and `connect_socials` step stay the same.
+
+## Core MCP tools
+
+`status`, `get_posting_permissions`, `upsert_profile`, `list_accounts`, `connect_socials`, `connect_accounts`, `connect_bluesky`, `stage_media`, `create_upload_url`, `import_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
+
+## Supported networks
+
+Connect and publish paths exist for YouTube, Instagram, Facebook, TikTok, LinkedIn, X, Threads, Pinterest, Bluesky, Google Business, and Reddit. Snapchat and WhatsApp Channels stay API-restricted until the platform grants publishing access. Exact publish behavior follows each platform’s API and the account’s permissions.
+
+One-click discovery currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels.
+
+## Owner-only approval model
+
+- Default trust mode is `review`.
+- `create_draft` and `request_approval` return a signed approval URL bound to the draft content hash.
+- Any later edit voids that approval.
+- Assistants cannot self-approve.
+- An Owner PIN is optional. If no PIN is configured, the approval page says so.
+- Trust mode cannot be raised by the assistant.
+
+## Live vs roadmap
+
+Live now:
+- Hosted Streamable HTTP MCP and local stdio MCP
+- OAuth 2.1 with dynamic client registration and PKCE
+- Brand profiles, Meta and YouTube discovery, media staging
+- Drafts, owner approval links, scheduling, official-API publishing
+
+Roadmap, coming soon:
+- MCP-native analytics
+- Unified comment and DM inbox over MCP
+- Keyword-triggered comment-to-DM flows
+
+## Honest limits
+
+- This marketing site does not receive social tokens.
+- Platform developer approval can still block live posting on some networks.
+- PostPath is not listed here as featured by Grok, Cursor, Claude, ChatGPT, Perplexity, Gemini, Smithery, Glama, or the Official MCP Registry.
+- No user counts, rankings, or partner badges are claimed.
