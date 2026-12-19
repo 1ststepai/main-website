@@ -30,7 +30,10 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.doesNotMatch(html, /publish everywhere through official APIs/);
   assert.doesNotMatch(html, /LinkedIn · scheduled/);
   assert.doesNotMatch(html, /One approval\. Every connected brand\./);
-  assert.doesNotMatch(html, /<video/);
+  assert.match(html, /<video\b[^>]*\bcontrols\b[^>]*\bplaysinline\b[^>]*\bpreload="metadata"[^>]*\bposter="\/assets\/postpath\/postpath-walkthrough-poster\.png"/);
+  assert.match(html, /<source src="\/assets\/postpath\/postpath-walkthrough\.mp4" type="video\/mp4" \/>/);
+  assert.match(html, /aria-labelledby="walkthrough-label"/);
+  assert.match(html, /Download the PostPath walkthrough video/);
   assert.doesNotMatch(html, /Your browser can play the PostPath walkthrough here/);
   assert.doesNotMatch(html, /postpath-hero-banner\.png/);
   assert.match(html, /data-waitlist-form/);
@@ -136,6 +139,28 @@ test("PostPath landing keeps the product palette", async () => {
   assert.match(js, /sessionStorage|getAttribution/);
 });
 
+test("PostPath walkthrough video and poster are published with the landing player", async () => {
+  const html = await source("postpath/index.html");
+  const css = await source("postpath/postpath.css");
+  const video = html.match(/<video\b[\s\S]*?<\/video>/);
+  assert.ok(video, "landing page should embed the walkthrough video");
+  assert.match(video[0], /\bcontrols\b/);
+  assert.match(video[0], /\bplaysinline\b/);
+  assert.match(video[0], /\bpreload="metadata"/);
+  assert.match(video[0], /\bposter="\/assets\/postpath\/postpath-walkthrough-poster\.png"/);
+  assert.match(video[0], /<source src="\/assets\/postpath\/postpath-walkthrough\.mp4" type="video\/mp4" \/>/);
+  assert.doesNotMatch(html, /Your browser can play the PostPath walkthrough here/);
+  assert.match(css, /\.demo-video-frame[\s\S]*aspect-ratio:\s*16\s*\/\s*9/);
+  assert.equal(await exists("public/assets/postpath/postpath-walkthrough.mp4"), true);
+  assert.equal(await exists("public/assets/postpath/postpath-walkthrough-poster.png"), true);
+  const mp4 = await readFile(new URL("public/assets/postpath/postpath-walkthrough.mp4", root));
+  const poster = await readFile(new URL("public/assets/postpath/postpath-walkthrough-poster.png", root));
+  assert.ok(mp4.length > 1_000_000, "walkthrough MP4 should be the real recording, not an empty placeholder");
+  assert.equal(poster.subarray(0, 8).toString("binary"), "\x89PNG\r\n\x1a\n");
+  assert.equal(poster.readUInt32BE(16), 1920);
+  assert.equal(poster.readUInt32BE(20), 1080);
+});
+
 test("PostPath logo assets exist", async () => {
   assert.equal(await exists("public/assets/postpath/postpath-mark.svg"), true);
   assert.equal(await exists("public/assets/postpath/postpath-mark-on-dark.svg"), true);
@@ -143,6 +168,8 @@ test("PostPath logo assets exist", async () => {
   assert.equal(await exists("public/assets/postpath/postpath-mark-3d.png"), true);
   assert.equal(await exists("public/assets/postpath/postpath-hero-banner.png"), true);
   assert.equal(await exists("public/assets/postpath/postpath-brand-board.png"), true);
+  assert.equal(await exists("public/assets/postpath/postpath-walkthrough.mp4"), true);
+  assert.equal(await exists("public/assets/postpath/postpath-walkthrough-poster.png"), true);
   const mark = await source("public/assets/postpath/postpath-mark.svg");
   assert.match(mark, /#3b82f6|#8b5cf6/i);
   assert.match(mark, /PostPath/);
