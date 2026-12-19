@@ -1,0 +1,64 @@
+{
+  "name": "PostPath",
+  "title": "PostPath by 1stStep.ai",
+  "description": "MCP-first social publishing. An AI assistant drafts, the owner approves, and official APIs publish.",
+  "version": "0.1.0",
+  "websiteUrl": "https://postpath.1ststep.ai/",
+  "documentationUrl": "https://www.1ststep.ai/postpath/llms.txt",
+  "publisher": {
+    "name": "1stStep.ai",
+    "url": "https://www.1ststep.ai/"
+  },
+  "transport": {
+    "type": "streamable-http",
+    "url": "https://postpath-mcp.1ststep.ai/mcp"
+  },
+  "authentication": {
+    "type": "oauth2.1",
+    "authorizationServer": "https://postpath-mcp.1ststep.ai",
+    "resourceMetadata": "https://postpath-mcp.1ststep.ai/.well-known/oauth-protected-resource",
+    "authorizationServerMetadata": "https://postpath-mcp.1ststep.ai/.well-known/oauth-authorization-server",
+    "dynamicClientRegistration": true,
+    "pkce": "S256"
+  },
+  "capabilities": {
+    "tools": true,
+    "ownerApproval": true,
+    "officialApis": true
+  },
+  "categories": ["mcp", "social-publishing", "approvals"],
+  "keywords": [
+    "PostPath",
+    "MCP",
+    "social publishing",
+    "owner approval",
+    "official APIs",
+    "OAuth 2.1"
+  ],
+  "tools": [
+    "status",
+    "get_posting_permissions",
+    "upsert_profile",
+    "list_accounts",
+    "connect_socials",
+    "connect_accounts",
+    "connect_bluesky",
+    "stage_media",
+    "create_upload_url",
+    "import_media",
+    "create_draft",
+    "update_draft",
+    "request_approval",
+    "schedule_post",
+    "cancel_scheduled_post",
+    "publish_post",
+    "publish_due",
+    "list_posts",
+    "get_post_status"
+  ],
+  "roadmap": [
+    "MCP-native analytics",
+    "Unified comment and DM inbox",
+    "Keyword-triggered comment-to-DM flows"
+  ]
+}

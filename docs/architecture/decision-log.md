@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath AI search and MCP discovery files
+
+- **Owner / status:** Evan asked to make `postpath.1ststep.ai` and the PostPath MCP tool easier for AI search, agents, and MCP directories to discover. Implemented on `cursor/postpath-landing-rebuild-8104` as part of draft PR #102. No merge and no public deploy.
+- **Decision:** Publish static discovery files and page markup: AI crawler allow rules, PostPath `llms.txt`, MCP server card, registry `server.json`, JSON-LD, and a visible Connect in Any AI block. Hosted MCP URL is `https://postpath-mcp.1ststep.ai/mcp`. Claims stay limited to live OAuth metadata, current tools, and labeled roadmap items. No marketplace “featured on” badges. This request explicitly allows `Google-Extended` and `Applebot-Extended`, which a 2026-11-11 note had left off the named robots list.
+- **Rationale:** Agents and directories need crawlable HTML plus machine-readable MCP metadata. The hosted endpoint already answers OAuth discovery and returns 401 without a token.
+- **Affected systems:** `postpath/`, `public/llms.txt`, `public/postpath/`, `public/.well-known/mcp/server-card.json`, robots, sitemaps, `vercel.json` host rewrites for PostPath `llms.txt` and `server.json`, tests, marketplace checklist.
+- **Rollback:** Revert this commit; discovery files and crawler allow rules return to the previous public set.
+
 ## 2026-12-19: PostPath landing page conversion rebuild
 
 - **Owner / status:** Evan requested a PostPath landing rebuild modeled on a high-converting SaaS lead flow, then clarified: keep PostPath’s own color scheme and brand identity; copy conversion flow only. After review of PR #102, Evan asked that the public page not name a competing scheduler. Implemented on `cursor/postpath-landing-rebuild-8104` as a draft PR targeting `main`. No merge and no public deploy.

@@ -36,6 +36,20 @@ tabs.forEach((tab) => {
   tab.addEventListener("click", () => showFlow(tab.dataset.flow));
 });
 
+document.getElementById("copy-mcp")?.addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  const value = document.getElementById("mcp-url")?.textContent?.trim() || "";
+  try {
+    await navigator.clipboard.writeText(value);
+    button.textContent = "Copied";
+  } catch {
+    button.textContent = "Copy failed";
+  }
+  window.setTimeout(() => {
+    button.textContent = "Copy URL";
+  }, 1600);
+});
+
 if (!reduceMotion && tabs.length) {
   const order = ["draft", "approve", "publish"];
   let index = 0;
