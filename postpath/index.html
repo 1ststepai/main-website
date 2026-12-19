@@ -4,22 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0B1020" />
-  <meta name="description" content="Don't get banned running browser bots on your socials. Connect PostPath via MCP to any AI — Grok Bot, Claude, ChatGPT, Gemini, or Muse — and publish safely across every network through official APIs." />
+  <meta name="description" content="Connect your brands once to any AI and publish everywhere through official APIs. Draft from ChatGPT, Claude, Grok, Gemini, or Cursor, approve in one click, and publish safely across every network." />
   <link rel="canonical" href="https://postpath.dev/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="PostPath by 1stStep.ai" />
-  <meta property="og:title" content="PostPath — Publish safely with any AI, through official APIs." />
-  <meta property="og:description" content="Don't get banned running browser bots on your socials. Connect PostPath via MCP to any AI and publish across every network through official APIs, with owner-only approvals." />
+  <meta property="og:title" content="PostPath — Connect once. Publish everywhere." />
+  <meta property="og:description" content="Connect your brands once to any AI and publish everywhere through official APIs. Approve in one click. No browser-bot ban risk." />
   <meta property="og:url" content="https://postpath.dev/" />
   <meta property="og:image" content="https://www.1ststep.ai/assets/postpath/postpath-hero-banner.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="PostPath — Publish safely with any AI, through official APIs." />
-  <meta name="twitter:description" content="Don't get banned running browser bots on your socials. Connect PostPath via MCP to any AI and publish across every network through official APIs, with owner-only approvals." />
+  <meta name="twitter:title" content="PostPath — Connect once. Publish everywhere." />
+  <meta name="twitter:description" content="Connect your brands once to any AI and publish everywhere through official APIs. Approve in one click." />
   <meta name="twitter:image" content="https://www.1ststep.ai/assets/postpath/postpath-hero-banner.png" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms.txt" title="PostPath LLM Documentation" />
   <link rel="alternate" type="application/json" href="/.well-known/mcp/server-card.json" title="PostPath MCP Server Card" />
   <link rel="alternate" type="application/json" href="/postpath/server.json" title="PostPath MCP Registry Manifest" />
-  <title>PostPath by 1stStep.ai — Publish safely with any AI</title>
+  <title>PostPath by 1stStep.ai — Connect once. Publish everywhere.</title>
   <link rel="icon" href="/assets/postpath/postpath-mark-512.png" type="image/png" />
   <link rel="apple-touch-icon" href="/assets/postpath/postpath-mark-512.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -28,26 +28,21 @@
   <link rel="stylesheet" href="/postpath/postpath.css" />
   <meta name="firststep-no-motion" content="1" />
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","applicationSubCategory":"MCP Server / AI Social Media Publishing","operatingSystem":"Windows, macOS, Linux, Web","description":"MCP-first social publishing from 1stStep.ai. Connect an MCP AI client with OAuth 2.1, draft and stage posts, approve as the owner, and publish through official social APIs.","url":"https://postpath.dev/","installUrl":"https://mcp.postpath.dev/mcp","featureList":["Streamable HTTP MCP server","OAuth 2.1 with dynamic client registration and PKCE","Owner-only approval desk","Official social APIs"],"creator":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"publisher":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Self-hosted PostPath. Unlimited brands while license enforcement is off."}}
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Windows, macOS, Linux, Web","description":"Connect your brands once to any AI and publish everywhere through official APIs. Draft from ChatGPT, Claude, Grok, Gemini, or Cursor, approve in one click, and publish safely.","url":"https://postpath.dev/","creator":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","price":"29","priceCurrency":"USD"},{"@type":"Offer","name":"Agency","price":"79","priceCurrency":"USD"},{"@type":"Offer","name":"Scale","price":"199","priceCurrency":"USD"}]}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
-    {"@type":"Question","name":"How does connecting PostPath over MCP work?","acceptedAnswer":{"@type":"Answer","text":"Add the Streamable HTTP MCP URL https://mcp.postpath.dev/mcp in a compatible AI client, or add the local postpath server. Complete OAuth 2.1 sign-in with PKCE. The assistant can then list brands, run connect_socials, stage media, create drafts, and request approval. Review is the default: publishing waits for owner approval. The owner can turn on per-brand Auto-post from the owner page."}},
-    {"@type":"Question","name":"Why do official APIs beat browser bots?","acceptedAnswer":{"@type":"Answer","text":"Don’t get banned running browser bots on your socials. Connect PostPath via MCP to any AI — Grok Bot, Claude, ChatGPT, Gemini, or Muse — and publish safely across every network through official APIs. Browser bots drive a logged-in social session and can trip platform enforcement. PostPath publishes through official APIs for networks you connect. Each platform’s permissions and developer approvals still apply."}},
-    {"@type":"Question","name":"How do owner approvals prevent runaway AI posting?","acceptedAnswer":{"@type":"Answer","text":"New brands start in Review mode. The assistant can draft and request a 1-click approval link. Only the owner can approve Review drafts. Any later edit voids that approval. The owner can switch a brand to Auto-post; assistants still cannot raise trust mode or approve their own Review posts. An Owner PIN is optional."}},
-    {"@type":"Question","name":"How does PostPath compare to traditional social schedulers?","acceptedAnswer":{"@type":"Answer","text":"Traditional schedulers are dashboard-first, often with brand caps, plan ladders, and a mature analytics suite. Browser bots drive a logged-in session and can trip platform enforcement. PostPath is MCP-first, with owner-only approval links included by default, official APIs, and self-hosted brand limits. Choose a traditional scheduler if reporting is the main job. Choose PostPath if the job is letting your AI draft while you approve."}},
-    {"@type":"Question","name":"Is PostPath self-hosted or hosted?","acceptedAnswer":{"@type":"Answer","text":"Both paths exist. The canonical hosted MCP URL is https://mcp.postpath.dev/mcp and uses OAuth 2.1. Until that host serves HTTPS, the live endpoint is https://postpath-mcp.1ststep.ai/mcp. Local self-host keeps the desk, encrypted vault, and MCP server on your machine. This marketing site does not host your tokens."}},
-    {"@type":"Question","name":"What is on the roadmap?","acceptedAnswer":{"@type":"Answer","text":"Live now: MCP drafting, media staging, owner approval links, per-brand Auto-post, Meta and YouTube discovery, and official-API publishing. Coming soon: MCP-native analytics, a unified comment and DM inbox, and keyword-triggered comment-to-DM flows. Those items are labeled Roadmap until they ship."}}
+    {"@type":"Question","name":"What is PostPath?","acceptedAnswer":{"@type":"Answer","text":"PostPath connects your brands once so ChatGPT, Claude, Grok, Gemini, Cursor, or another AI can draft posts. You approve in one click, then PostPath publishes through official APIs."}},
+    {"@type":"Question","name":"Why official APIs instead of browser bots?","acceptedAnswer":{"@type":"Answer","text":"Browser bots drive a logged-in social session and can trip platform enforcement. PostPath publishes through official APIs for the networks you connect."}},
+    {"@type":"Question","name":"Do I stay in control of publishing?","acceptedAnswer":{"@type":"Answer","text":"Yes. New brands start in Review. Your AI can draft, and you approve before anything goes live. Auto-post is live and owner-only: the owner can turn on per-brand Auto-post from the owner page."}},
+    {"@type":"Question","name":"How much does PostPath cost?","acceptedAnswer":{"@type":"Answer","text":"Free is $0 for one brand. Pro is $29–$39/mo, Agency is $79–$99/mo, and Scale is $199–$299/mo. Join early access and we will open checkout when billing is switched on."}}
   ]}
   </script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"HowTo","name":"Connect PostPath in any AI","description":"Four steps from AI chat to a live post.","step":[{"@type":"HowToStep","position":1,"name":"Connect PostPath to your AI via MCP","text":"Add https://mcp.postpath.dev/mcp in your AI client and complete OAuth 2.1 sign-in, or add the local postpath MCP server."},{"@type":"HowToStep","position":2,"name":"Link your brands in one OAuth checklist","text":"Run connect_socials, open the connect link, sign in with Meta or Google, then map discovered Pages, Instagram accounts, and YouTube channels to brands."},{"@type":"HowToStep","position":3,"name":"Let your AI draft and stage posts","text":"The assistant writes captions, stages media, and saves drafts. Default Review mode keeps those drafts unpublished until the owner approves, unless the owner has turned on Auto-post for that brand."},{"@type":"HowToStep","position":4,"name":"Approve in one click or publish with Auto-post","text":"In Review, open the approval link and confirm as the owner. If the owner turned on Auto-post for that brand, a connected assistant can publish with its normal draft permission. PostPath publishes through the official API for each connected network."}]}
+  {"@context":"https://schema.org","@type":"HowTo","name":"Publish with PostPath","description":"Three steps from AI chat to a live scheduled post.","step":[{"@type":"HowToStep","position":1,"name":"Ask your AI","text":"Draft the post in ChatGPT, Claude, Grok, Gemini, or Cursor."},{"@type":"HowToStep","position":2,"name":"Approve in one click","text":"Review the draft and approve it."},{"@type":"HowToStep","position":3,"name":"Publish across brands","text":"PostPath schedules and publishes through official APIs."}]}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"1stStep.ai","item":"https://www.1ststep.ai/"},{"@type":"ListItem","position":2,"name":"PostPath","item":"https://postpath.dev/"}]}
-  </script>
-  <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"WebAPI","name":"PostPath MCP","description":"Streamable HTTP MCP API for PostPath social publishing. Canonical URL https://mcp.postpath.dev/mcp. The currently responding hosted endpoint is https://postpath-mcp.1ststep.ai/mcp until mcp.postpath.dev serves HTTPS.","url":"https://mcp.postpath.dev/mcp","documentation":"https://postpath.dev/llms.txt","provider":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"}}
   </script>
 </head>
 <body data-fsai-page-event="postpath_page_view" data-fsai-audience="product">
@@ -68,51 +63,67 @@
           <em>by 1stStep.ai</em>
         </span>
       </a>
-      <fieldset class="mode-switch">
-        <legend class="sr-only">View mode</legend>
-        <button type="button" class="mode-btn active" data-mode="human" aria-pressed="true">Human</button>
-        <button type="button" class="mode-btn" data-mode="agent" aria-pressed="false">Agent</button>
-      </fieldset>
       <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-menu">
         <span class="sr-only">Menu</span>
         <i></i><i></i><i></i>
       </button>
       <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
-          <a href="#features">Features</a>
-          <a href="#compare">Compare</a>
           <a href="#how">How it works</a>
-          <a href="#roadmap">Roadmap</a>
+          <a href="#pricing">Pricing</a>
           <a href="#faq">FAQ</a>
+          <a href="/docs" data-docs-link>Docs</a>
         </nav>
         <div class="nav-actions">
-          <a class="btn ghost tiny" href="https://www.1ststep.ai/book/" data-fsai-event="postpath_book_click" data-fsai-placement="nav">Book a call</a>
-          <a class="btn tiny" href="#connect" data-fsai-event="postpath_connect_click" data-fsai-placement="nav">Connect Free</a>
+          <a class="btn tiny" href="#waitlist" data-cta="Get Early Access" data-placement="nav">Get Early Access</a>
         </div>
       </div>
     </div>
   </header>
 
   <main id="main">
-    <div id="human-view">
     <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow">MCP-first social publishing</p>
-        <h1 id="hero-title">Ask your AI. Approve the post.</h1>
-        <p class="hero-lede">Paste one URL, draft in your AI, then approve.</p>
-        <div class="actions">
-          <a class="btn" href="#connect" data-fsai-event="postpath_connect_click" data-fsai-placement="hero">Connect Free</a>
-          <a class="btn secondary" href="https://www.1ststep.ai/book/" data-fsai-event="postpath_book_click" data-fsai-placement="hero">Book a call</a>
-        </div>
-        <div class="pill-row">
-          <button class="copy-pill" type="button" data-copy="https://mcp.postpath.dev/mcp">Copy MCP URL</button>
-          <button class="copy-pill" type="button" id="copy-setup">Copy prompt</button>
-        </div>
-        <p class="fine">Illustrative demo. Live MCP host until mcp.postpath.dev serves HTTPS: postpath-mcp.1ststep.ai.</p>
+        <p class="eyebrow">Connect like vidIQ, done</p>
+        <h1 id="hero-title">Connect your brands once to any AI and publish everywhere through official APIs</h1>
+        <p class="hero-lede">No clunky schedulers. No browser-bot ban risk. Connect PostPath like vidIQ, draft from ChatGPT, Claude, Grok, Gemini, or Cursor, approve in one click, and publish safely across every network.</p>
+        <div data-waitlist-mount="hero"></div>
+        <template id="waitlist-template">
+          <form class="waitlist-form" data-waitlist-form novalidate>
+            <p class="waitlist-kicker">Get Early Access / Connect Free</p>
+            <fieldset class="intent-block">
+              <legend class="intent-label">Primary AI client</legend>
+              <div class="intent-pills" data-intent-group="primary_ai_client">
+                <button type="button" data-value="ChatGPT">ChatGPT</button>
+                <button type="button" data-value="Claude">Claude</button>
+                <button type="button" data-value="Grok">Grok</button>
+                <button type="button" data-value="Gemini">Gemini</button>
+                <button type="button" data-value="Cursor">Cursor</button>
+                <button type="button" data-value="Other">Other</button>
+              </div>
+              <input type="hidden" name="primary_ai_client" />
+            </fieldset>
+            <fieldset class="intent-block">
+              <legend class="intent-label">Use case</legend>
+              <div class="intent-pills" data-intent-group="use_case">
+                <button type="button" data-value="Solo creator">Solo creator</button>
+                <button type="button" data-value="Small business">Small business</button>
+                <button type="button" data-value="Agency managing multiple brands">Agency managing multiple brands</button>
+              </div>
+              <input type="hidden" name="use_case" />
+            </fieldset>
+            <div class="waitlist-row">
+              <label class="sr-only" for="waitlist-email">Email</label>
+              <input id="waitlist-email" name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
+              <button class="btn" type="submit" data-cta="Connect Free">Connect Free</button>
+            </div>
+            <output class="waitlist-status" data-waitlist-status></output>
+          </form>
+        </template>
       </div>
 
-      <div class="hero-visual" id="demo" aria-label="Illustrative PostPath approval sandbox">
-        <div class="connector-row" aria-label="Illustrative connector row">
+      <div class="hero-visual" id="demo">
+        <div class="connector-row" aria-label="PostPath connector">
           <img src="/assets/postpath/postpath-mark-on-dark.svg" width="40" height="40" alt="" />
           <div>
             <strong>PostPath Hosted</strong>
@@ -121,81 +132,76 @@
           <span class="add-account">Add account</span>
           <span class="manage-pill">Manage</span>
         </div>
-        <div class="app-window">
-          <div class="app-chrome"><i></i><i></i><i></i><span id="sim-client-label">Grok</span></div>
-          <div class="client-tabs" role="tablist" aria-label="AI client">
-            <button type="button" class="client-tab active" data-client="Grok">Grok</button>
-            <button type="button" class="client-tab" data-client="Claude">Claude</button>
-            <button type="button" class="client-tab" data-client="Codex">Codex</button>
-            <button type="button" class="client-tab" data-client="ChatGPT">ChatGPT</button>
+        <div class="demo-showcase">
+          <div class="demo-steps" aria-label="Product flow">
+            <button type="button" class="demo-step active" data-demo-step="chat" aria-pressed="true">1 · AI chat</button>
+            <button type="button" class="demo-step" data-demo-step="approve" aria-pressed="false">2 · 1-click approve</button>
+            <button type="button" class="demo-step" data-demo-step="live" aria-pressed="false">3 · Live across brands</button>
           </div>
-          <p class="bubble user">Draft a launch post for Instagram, Facebook, and LinkedIn</p>
-          <p class="tool-pill">postpath · create_draft ✓</p>
-          <article class="approve-card" id="approval-card">
-            <div class="thumb" aria-hidden="true"></div>
-            <div>
-              <strong>Maple Street Bakery</strong>
-              <span class="ok-pill">Official API ✓</span>
-            </div>
+          <article class="app-window demo-pane" data-demo-pane="chat">
+            <div class="app-chrome"><i></i><i></i><i></i><span>ChatGPT</span></div>
+            <p class="bubble user">Draft a launch post for Instagram, Facebook, and LinkedIn.</p>
+            <p class="bubble ai">Three brand-ready drafts are staged. Approve when you are ready.</p>
+            <p class="tool-pill">Draft ready for Maple Street Bakery</p>
+          </article>
+          <article class="app-window demo-pane" data-demo-pane="approve" hidden>
+            <div class="app-chrome"><i></i><i></i><i></i><span>PostPath</span></div>
+            <div class="thumb wide" aria-hidden="true"></div>
+            <p class="brand-badge">Maple Street Bakery</p>
+            <span class="ok-pill">Official API</span>
             <div class="approve-actions">
               <button class="btn tiny" type="button" id="approve-demo">Approve &amp; Publish</button>
-              <button class="btn secondary tiny" type="button" id="reset-demo">Reset</button>
-            </div>
-            <div class="live-pills" id="publish-receipt" hidden>
-              <span>Instagram · 200 OK</span>
-              <span>Facebook · 200 OK</span>
-              <span>LinkedIn · 200 OK</span>
             </div>
           </article>
+          <article class="app-window demo-pane" data-demo-pane="live" hidden>
+            <div class="app-chrome"><i></i><i></i><i></i><span>Scheduled</span></div>
+            <div class="live-pills" id="publish-receipt">
+              <span>Instagram · scheduled</span>
+              <span>Facebook · scheduled</span>
+              <span>LinkedIn · scheduled</span>
+            </div>
+            <p class="fine demo-caption">One approval. Every connected brand.</p>
+          </article>
+          <div class="video-slot">
+            <p class="intent-label">Walkthrough</p>
+            <video class="demo-video" controls playsinline preload="metadata" poster="/assets/postpath/postpath-hero-banner.png">
+              Your browser can play the PostPath walkthrough here.
+            </video>
+            <p class="fine">AI chat, one-click approve, then a live scheduled post across brands.</p>
+          </div>
         </div>
       </div>
     </section>
 
     <section class="section wrap" id="how" aria-labelledby="how-title">
       <div class="section-head center">
-        <p class="eyebrow">Inside your AI</p>
-        <h2 class="section-title" id="how-title">Three steps. Then you approve.</h2>
+        <p class="eyebrow">How it works</p>
+        <h2 class="section-title" id="how-title">Ask. Approve. Publish.</h2>
+        <p class="section-sub">Connect once, keep creating in the AI you already use, and stay the person who says yes.</p>
       </div>
-      <div class="client-tabs walk-tabs" role="tablist" aria-label="AI GUI">
-        <button type="button" class="client-tab active" data-walk="Grok">Grok</button>
-        <button type="button" class="client-tab" data-walk="Claude">Claude</button>
-        <button type="button" class="client-tab" data-walk="Codex / Cursor">Codex / Cursor</button>
-        <button type="button" class="client-tab" data-walk="ChatGPT">ChatGPT</button>
-      </div>
-      <div class="walk-grid">
-        <article class="app-window step-connect">
-          <div class="app-chrome"><i></i><i></i><i></i><span data-walk-label>Grok</span><b>1 · Connect Once</b></div>
-          <div class="connector-row">
-            <img src="/assets/postpath/postpath-mark-on-dark.svg" width="40" height="40" alt="" />
-            <div>
-              <strong>PostPath Hosted</strong>
-              <span><i class="status-dot"></i> Connected · 1 account</span>
-            </div>
-            <span class="add-account">Add account</span>
-            <span class="manage-pill">Manage</span>
-          </div>
+      <div class="value-grid">
+        <article class="value-card">
+          <div class="num">01</div>
+          <h3>Connect your brands</h3>
+          <p>Link the networks you already run. PostPath keeps the connection ready for every AI client.</p>
         </article>
-        <article class="app-window">
-          <div class="app-chrome"><i></i><i></i><i></i><span data-walk-label>Grok</span><b>2 · Just ask</b></div>
-          <p class="bubble user">Draft a launch post for Instagram, Facebook, and LinkedIn</p>
-          <p class="tool-pill">postpath · create_draft ✓</p>
-          <a class="approval-link" href="#demo">Approval link ready</a>
+        <article class="value-card">
+          <div class="num">02</div>
+          <h3>Draft in your AI</h3>
+          <p>Ask ChatGPT, Claude, Grok, Gemini, or Cursor. The draft comes back ready for your review.</p>
         </article>
-        <article class="app-window" id="features">
-          <div class="app-chrome"><i></i><i></i><i></i><span>PostPath</span><b>3 · Approve</b></div>
-          <div class="thumb wide" aria-hidden="true"></div>
-          <p class="brand-badge">Maple Street Bakery</p>
-          <span class="ok-pill">Official API ✓</span>
-          <p class="fine">Use the hero card to preview Approve &amp; Publish.</p>
+        <article class="value-card">
+          <div class="num">03</div>
+          <h3>Approve and publish</h3>
+          <p>One click sends the approved post through official APIs to every selected brand.</p>
         </article>
       </div>
-      <p class="fine">Illustrative GUI. Menus differ by client. The MCP URL stays the same.</p>
     </section>
 
     <section class="section wrap" id="compare" aria-labelledby="compare-title">
       <div class="section-head center">
-        <p class="eyebrow">Head to head</p>
-        <h2 class="section-title" id="compare-title">PostPath vs. Traditional Social Schedulers</h2>
+        <p class="eyebrow">Why PostPath</p>
+        <h2 class="section-title" id="compare-title">Official APIs. Owner approval. Any AI.</h2>
       </div>
       <div class="vs-grid">
         <article class="vs-card bad">
@@ -207,172 +213,113 @@
         <article class="vs-card good">
           <h3>PostPath</h3>
           <p><span>✓</span> Official APIs</p>
-          <p><span>✓</span> Owner approval</p>
-          <p><span>✓</span> Any MCP client</p>
+          <p><span>✓</span> You approve first</p>
+          <p><span>✓</span> Works with the AI you already use</p>
         </article>
       </div>
     </section>
 
-    <section class="section wrap" id="security" aria-labelledby="security-title">
+    <section class="section wrap" id="pricing" aria-labelledby="pricing-title">
       <div class="section-head center">
-        <p class="eyebrow">Control</p>
-        <h2 class="section-title" id="security-title">You stay the approver.</h2>
+        <p class="eyebrow">Pricing</p>
+        <h2 class="section-title" id="pricing-title">Start free. Grow when the brands do.</h2>
+        <p class="section-sub">Every plan joins the founder waitlist until checkout is switched on.</p>
       </div>
-      <div class="badge-grid">
-        <article class="icon-badge"><b>OAuth 2.1</b><span>PKCE sign-in</span></article>
-        <article class="icon-badge"><b>No passwords</b><span>No browser bots</span></article>
-        <article class="icon-badge"><b>Hash-locked</b><span>Edits void approval</span></article>
-        <article class="icon-badge"><b>Kill switch</b><span>Roadmap — Coming Soon</span></article>
+      <div class="price-grid">
+        <article class="price-card">
+          <p class="eyebrow">Free</p>
+          <h3>$0<span>/mo</span></h3>
+          <p>Get started with one brand.</p>
+          <ul>
+            <li>1 brand</li>
+            <li>Connect any AI</li>
+            <li>Official API publishing</li>
+            <li>1-click approval</li>
+          </ul>
+          <a class="btn secondary" href="#waitlist" data-plan="free" data-use-case="Solo creator" data-cta="Free waitlist" data-placement="pricing">Get Early Access</a>
+        </article>
+        <article class="price-card featured">
+          <p class="price-flag">Popular</p>
+          <p class="eyebrow">Pro</p>
+          <h3>$29–$39<span>/mo</span></h3>
+          <p>For solo creators and small businesses.</p>
+          <ul>
+            <li>Multiple brands</li>
+            <li>Auto-post toggle</li>
+            <li>Priority scheduling</li>
+            <li>Official API publishing</li>
+          </ul>
+          <a class="btn" href="#waitlist" data-plan="pro" data-use-case="Small business" data-cta="Pro waitlist" data-placement="pricing">Get Early Access</a>
+        </article>
+        <article class="price-card">
+          <p class="eyebrow">Agency</p>
+          <h3>$79–$99<span>/mo</span></h3>
+          <p>For teams managing client brands.</p>
+          <ul>
+            <li>Multi-client workspaces</li>
+            <li>Per-brand approval rules</li>
+            <li>Team and client review links</li>
+          </ul>
+          <a class="btn secondary" href="#waitlist" data-plan="agency" data-use-case="Agency managing multiple brands" data-cta="Agency waitlist" data-placement="pricing">Get Early Access</a>
+        </article>
+        <article class="price-card">
+          <p class="eyebrow">Scale</p>
+          <h3>$199–$299<span>/mo</span></h3>
+          <p>For high-volume agencies.</p>
+          <ul>
+            <li>Custom limits</li>
+            <li>Dedicated onboarding</li>
+            <li>High-volume publishing</li>
+          </ul>
+          <a class="btn secondary" href="#waitlist" data-plan="scale" data-use-case="Agency managing multiple brands" data-cta="Scale waitlist" data-placement="pricing">Get Early Access</a>
+        </article>
       </div>
-      <div class="client-tabs" role="tablist" aria-label="Trust mode preview">
-        <button type="button" class="client-tab active" data-trust="review">Review</button>
-        <button type="button" class="client-tab" data-trust="hold">Hold</button>
-        <button type="button" class="client-tab" data-trust="auto">Auto-post</button>
-      </div>
-      <p id="trust-copy">Review is the default. You approve before publish.</p>
-      <p class="fine">Auto-post is live. Only the owner can turn it on per brand.</p>
-      <p class="lock-badge">Assistants can never raise their own trust level</p>
-    </section>
-
-    <section class="section wrap" id="personas" aria-labelledby="personas-title">
-      <div class="section-head center">
-        <h2 class="section-title" id="personas-title">Built for three buyers.</h2>
-      </div>
-      <div class="client-tabs persona-tabs" role="tablist" aria-label="Buyer">
-        <button type="button" class="client-tab active" data-persona="creators">Creators</button>
-        <button type="button" class="client-tab" data-persona="founders">Founders</button>
-        <button type="button" class="client-tab" data-persona="agencies">Agencies</button>
-      </div>
-      <article class="persona-pane persona-visual" data-persona-pane="creators">
-        <div class="phone-card"><b>Creator desk</b><span>1 brand · review on</span></div>
-        <ul class="checks"><li>Draft in your AI</li><li>Approve from a link</li><li>Official APIs</li></ul>
-      </article>
-      <article class="persona-pane persona-visual" data-persona-pane="founders" hidden>
-        <div class="phone-card"><b>Multi-Brand Founders</b><span>Brand A · Brand B · Brand C</span></div>
-        <ul class="checks"><li>One profile per brand</li><li>Meta and YouTube mapping</li><li>Unlimited while unlicensed</li></ul>
-      </article>
-      <article class="persona-pane persona-visual" data-persona-pane="agencies" hidden>
-        <div class="phone-card"><b>Client approval</b><span>No PostPath login</span><em>Approve</em></div>
-        <ul class="checks">
-          <li>Separate client brands</li>
-          <li>Approve or reject by link</li>
-          <li>Firewall, GHL webhooks, partner program: Roadmap — Coming Soon</li>
-        </ul>
-      </article>
-    </section>
-
-    <section class="section wrap" id="roadmap" aria-labelledby="roadmap-title">
-      <p class="badge">Roadmap — Coming Soon</p>
-      <h2 class="section-title" id="roadmap-title">Inbox and analytics come later.</h2>
-    </section>
-
-    <section class="section wrap" id="connect" aria-labelledby="connect-title">
-      <div class="connect-card">
-        <p class="eyebrow">Connect in any AI</p>
-        <h2 class="section-title" id="connect-title">Paste the URL. Sign in.</h2>
-        <div class="mcp-url">
-          <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
-          <button class="btn tiny" type="button" id="copy-mcp" data-fsai-event="postpath_copy_mcp_click" data-fsai-placement="connect">Copy URL</button>
-        </div>
-        <p class="fine">Connect PostPath MCP at https://mcp.postpath.dev/mcp and list my connected social profiles.</p>
-        <div class="actions">
-          <a class="btn" href="mailto:evan@1ststep.ai?subject=PostPath%20MCP%20connect">Email to connect</a>
-          <a class="btn secondary" href="#how">Connect via MCP</a>
-        </div>
-      </div>
+      <p class="fine">Auto-post is live. Only the owner can turn on per-brand Auto-post.</p>
     </section>
 
     <section class="section wrap faq" id="faq" aria-labelledby="faq-title">
       <p class="eyebrow">FAQ</p>
       <h2 class="section-title" id="faq-title">Straight answers before you connect.</h2>
       <details>
-        <summary>How does connecting PostPath over MCP work?</summary>
-        <p>Add the Streamable HTTP MCP URL https://mcp.postpath.dev/mcp in a compatible AI client, or add the local postpath server. Complete OAuth 2.1 sign-in with PKCE. The assistant can then list brands, run connect_socials, stage media, create drafts, and request approval. Review is the default: publishing waits for owner approval. The owner can turn on per-brand Auto-post from the owner page.</p>
+        <summary>What is PostPath?</summary>
+        <p>PostPath connects your brands once so ChatGPT, Claude, Grok, Gemini, Cursor, or another AI can draft posts. You approve in one click, then PostPath publishes through official APIs.</p>
       </details>
       <details>
-        <summary>Why do official APIs beat browser bots?</summary>
-        <p>Don’t get banned running browser bots on your socials. Connect PostPath via MCP to any AI — Grok Bot, Claude, ChatGPT, Gemini, or Muse — and publish safely across every network through official APIs. Browser bots drive a logged-in social session and can trip platform enforcement. PostPath publishes through official APIs for networks you connect. Each platform’s permissions and developer approvals still apply.</p>
+        <summary>Why official APIs instead of browser bots?</summary>
+        <p>Browser bots drive a logged-in social session and can trip platform enforcement. PostPath publishes through official APIs for the networks you connect.</p>
       </details>
       <details>
-        <summary>How do owner approvals prevent runaway AI posting?</summary>
-        <p>New brands start in Review mode. The assistant can draft and request a 1-click approval link. Only the owner can approve Review drafts. Any later edit voids that approval. The owner can switch a brand to Auto-post; assistants still cannot raise trust mode or approve their own Review posts. An Owner PIN is optional.</p>
+        <summary>Do I stay in control of publishing?</summary>
+        <p>Yes. New brands start in Review. Your AI can draft, and you approve before anything goes live. Auto-post is live and owner-only: the owner can turn on per-brand Auto-post from the owner page.</p>
       </details>
       <details>
-        <summary>How does PostPath compare to traditional social schedulers?</summary>
-        <p>Traditional schedulers are dashboard-first, often with brand caps, plan ladders, and a mature analytics suite. Browser bots drive a logged-in session and can trip platform enforcement. PostPath is MCP-first, with owner-only approval links included by default, official APIs, and self-hosted brand limits. Choose a traditional scheduler if reporting is the main job. Choose PostPath if the job is letting your AI draft while you approve.</p>
+        <summary>How much does PostPath cost?</summary>
+        <p>Free is $0 for one brand. Pro is $29–$39/mo, Agency is $79–$99/mo, and Scale is $199–$299/mo. Join early access and we will open checkout when billing is switched on.</p>
       </details>
-      <details>
-        <summary>Is PostPath self-hosted or hosted?</summary>
-        <p>Both paths exist. The canonical hosted MCP URL is https://mcp.postpath.dev/mcp and uses OAuth 2.1. Until that host serves HTTPS, the live endpoint is https://postpath-mcp.1ststep.ai/mcp. Local self-host keeps the desk, encrypted vault, and MCP server on your machine. This marketing site does not host your tokens.</p>
-      </details>
-      <details>
-        <summary>What is on the roadmap?</summary>
-        <p>Live now: MCP drafting, media staging, owner approval links, per-brand Auto-post, Meta and YouTube discovery, and official-API publishing. Coming soon: MCP-native analytics, a unified comment and DM inbox, and keyword-triggered comment-to-DM flows. Those items are labeled Roadmap until they ship.</p>
-      </details>
-    </section>
-
-    <section class="section wrap final-sec" aria-labelledby="final-title">
-      <div class="end">
-        <div>
-          <p class="eyebrow">Next step</p>
-          <h2 class="section-title" id="final-title">Connect, then approve.</h2>
-          <p>Your AI drafts. You publish.</p>
-        </div>
-        <div class="actions">
-          <a class="btn" href="#how">Connect via MCP</a>
-          <a class="btn secondary" href="https://www.1ststep.ai/book/">Book a call</a>
-        </div>
-      </div>
-    </section>
-    </div>
-
-    <section class="agent-view wrap" id="agent-view" hidden>
-      <p class="eyebrow">Agent spec</p>
-      <h1>PostPath machine-readable setup</h1>
-      <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Live fallback until that host serves HTTPS: <code>https://postpath-mcp.1ststep.ai/mcp</code>.</p>
-      <ul class="checks">
-        <li><a href="https://postpath.dev/llms.txt">https://postpath.dev/llms.txt</a> · preview <a href="/postpath/llms.txt">/postpath/llms.txt</a></li>
-        <li><a href="/.well-known/mcp/server-card.json">/.well-known/mcp/server-card.json</a></li>
-        <li><a href="https://postpath.dev/server.json">https://postpath.dev/server.json</a> · preview <a href="/postpath/server.json">/postpath/server.json</a></li>
-      </ul>
-      <h2>OAuth 2.1</h2>
-      <p>Authorization code with PKCE S256 and dynamic client registration. Unauthenticated MCP calls return 401. Assistants cannot approve posts or raise trust mode.</p>
-      <h2>Supported platforms</h2>
-      <p>YouTube, Instagram, Facebook, TikTok, LinkedIn, X, Threads, Pinterest, Bluesky, Google Business, and Reddit. Snapchat and WhatsApp Channels stay API-restricted. Discovery currently covers Meta and YouTube.</p>
-      <h2>Trust and approval</h2>
-      <p>Default mode is Review. The owner can switch a brand to Auto-post on the owner page. Approval links are content-hash bound and void if the draft changes. Optional Owner PIN. Assistants can never raise their own trust level.</p>
-      <p>Privacy: <a href="/postpath/privacy/">/postpath/privacy/</a> · Terms: <a href="/postpath/terms/">/postpath/terms/</a></p>
-      <h2>MCP tools</h2>
-      <p><code>status</code>, <code>get_posting_permissions</code>, <code>upsert_profile</code>, <code>list_accounts</code>, <code>connect_socials</code>, <code>connect_accounts</code>, <code>connect_bluesky</code>, <code>stage_media</code>, <code>create_upload_url</code>, <code>import_media</code>, <code>create_draft</code>, <code>update_draft</code>, <code>request_approval</code>, <code>schedule_post</code>, <code>cancel_scheduled_post</code>, <code>publish_post</code>, <code>publish_due</code>, <code>list_posts</code>, <code>get_post_status</code></p>
-      <h2>Copyable client config</h2>
-      <div class="snippet-grid">
-        <article class="mini-panel"><h3>Grok</h3><pre id="snip-grok">{ "mcpServers": { "postpath": { "url": "https://mcp.postpath.dev/mcp" } } }</pre><button class="btn tiny" type="button" data-copy-target="snip-grok">Copy JSON</button></article>
-        <article class="mini-panel"><h3>Claude</h3><pre id="snip-claude">{ "mcpServers": { "postpath": { "type": "http", "url": "https://mcp.postpath.dev/mcp" } } }</pre><button class="btn tiny" type="button" data-copy-target="snip-claude">Copy JSON</button></article>
-        <article class="mini-panel"><h3>ChatGPT</h3><pre id="snip-chatgpt">{ "type": "mcp", "server_label": "postpath", "server_url": "https://mcp.postpath.dev/mcp" }</pre><button class="btn tiny" type="button" data-copy-target="snip-chatgpt">Copy JSON</button></article>
-        <article class="mini-panel"><h3>Cursor</h3><pre id="snip-cursor">{ "mcpServers": { "postpath": { "url": "https://mcp.postpath.dev/mcp" } } }</pre><button class="btn tiny" type="button" data-copy-target="snip-cursor">Copy JSON</button></article>
-        <article class="mini-panel"><h3>Gemini</h3><pre id="snip-gemini">{ "mcpServers": { "postpath": { "httpUrl": "https://mcp.postpath.dev/mcp" } } }</pre><button class="btn tiny" type="button" data-copy-target="snip-gemini">Copy JSON</button></article>
-      </div>
-      <p class="fine">Client config shapes vary by product version. The MCP URL and OAuth step are the stable parts. No marketplace listing is claimed.</p>
     </section>
   </main>
 
-  <footer class="footer wrap">
-    <a class="brand" href="#top">
-      <img src="/assets/postpath/postpath-mark-3d.png" width="30" height="30" alt="" />
-      <span class="brand-text">
-        <strong>Post<span>Path</span></strong>
-        <em>by 1stStep.ai</em>
-      </span>
-    </a>
-    <div>MCP-first publishing. Owner approval. Official APIs.</div>
-    <div class="footer-links">
-      <a href="https://www.1ststep.ai/">1stStep.ai</a>
-      <a href="https://www.1ststep.ai/book/">Book a call</a>
-      <a href="/postpath/privacy/">Privacy</a>
-      <a href="/postpath/terms/">Terms</a>
-      <a href="mailto:evan@1ststep.ai?subject=PostPath%20inquiry">Contact →</a>
+  <footer class="footer wrap" id="footer-waitlist">
+    <div class="footer-brand">
+      <a class="brand" href="#top">
+        <img src="/assets/postpath/postpath-mark-3d.png" width="30" height="30" alt="" />
+        <span class="brand-text">
+          <strong>Post<span>Path</span></strong>
+          <em>by 1stStep.ai</em>
+        </span>
+      </a>
+      <p>Connect once. Publish everywhere.</p>
+      <div class="footer-links">
+        <a href="/docs" data-docs-link>Docs</a>
+        <a href="/postpath/privacy/">Privacy</a>
+        <a href="/postpath/terms/">Terms</a>
+        <a href="https://www.1ststep.ai/">1stStep.ai</a>
+        <a href="mailto:evan@1ststep.ai?subject=PostPath%20inquiry">Contact →</a>
+      </div>
     </div>
+    <div data-waitlist-mount="footer"></div>
   </footer>
+  <script type="module" src="/src/analytics.js"></script>
   <script type="module" src="/postpath/postpath.js"></script>
   <script type="module" src="/src/site-analytics.js"></script>
 </body>
