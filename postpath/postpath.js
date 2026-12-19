@@ -90,7 +90,7 @@ document.getElementById("reset-demo")?.addEventListener("click", () => {
 const trustCopy = {
   review: "Review is the default. You approve before publish.",
   hold: "Hold waits for the owner. Assistants cannot switch it on.",
-  auto: "Auto-post is owner-only. Review stays the safe default.",
+  auto: "Auto-post is live and owner-only. A connected assistant can publish for that brand. Review stays the default.",
 };
 
 document.querySelectorAll("[data-walk]").forEach((tab) => {

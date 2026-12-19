@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0B1020" />
+  <meta name="description" content="Privacy Policy for PostPath by 1stStep.ai. Official OAuth and API integrations, owner-controlled Review and Auto-post, and how to revoke tokens or request deletion." />
+  <link rel="canonical" href="https://postpath.dev/privacy" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="PostPath by 1stStep.ai" />
+  <meta property="og:title" content="Privacy Policy | PostPath" />
+  <meta property="og:description" content="How PostPath processes drafts, media metadata, OAuth tokens, and approval logs. No social passwords. No selling of user data." />
+  <meta property="og:url" content="https://postpath.dev/privacy" />
+  <meta name="robots" content="index,follow" />
+  <title>Privacy Policy | PostPath by 1stStep.ai</title>
+  <link rel="icon" href="/assets/postpath/postpath-mark-512.png" type="image/png" />
+  <link rel="apple-touch-icon" href="/assets/postpath/postpath-mark-512.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/postpath/postpath.css" />
+  <meta name="firststep-no-motion" content="1" />
+</head>
+<body data-fsai-page-event="postpath_privacy_view" data-fsai-audience="product">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="bg" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="bg-glow g1"></div>
+    <div class="bg-glow g2"></div>
+    <div class="bg-glow g3"></div>
+  </div>
+
+  <header class="nav legal-nav" id="top">
+    <div class="nav-in">
+      <a class="brand" href="https://postpath.dev/" aria-label="PostPath home">
+        <img src="/assets/postpath/postpath-mark-3d.png" width="512" height="512" alt="" />
+        <span class="brand-text">
+          <strong>Post<span>Path</span></strong>
+          <em>by 1stStep.ai</em>
+        </span>
+      </a>
+      <a class="btn ghost tiny" href="https://postpath.dev/">Back to PostPath</a>
+    </div>
+  </header>
+
+  <main id="main" class="legal-main wrap">
+    <p class="eyebrow">Legal</p>
+    <h1>Privacy Policy</h1>
+    <p class="updated">Last updated: December 19, 2026</p>
+    <p class="legal-lede">This policy covers PostPath, the MCP social publishing product operated with 1stStep.ai. It describes what the hosted service and local desk process, and how you stay in control.</p>
+
+    <section class="legal-card">
+      <h2>Who operates PostPath</h2>
+      <p>PostPath is operated by <strong>Pancis Financial Consulting LLC</strong>, which operates 1stStep.ai and PostPath, from Morris Plains, NJ. Contact: <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>
+      <p>The public marketing site at <a href="https://postpath.dev/">https://postpath.dev/</a> does not receive social-network tokens. Hosted PostPath MCP and the local desk are separate from that marketing site.</p>
+    </section>
+
+    <section class="legal-card">
+      <h2>Official APIs only</h2>
+      <p>PostPath connects through official platform OAuth and APIs. It does not store social-network login passwords, and it does not run browser-bot automation against a logged-in social session.</p>
+      <p>Most networks use OAuth. Bluesky currently connects with a Bluesky <em>app password</em>, which is not the account login password. That app password is stored encrypted in the PostPath vault for the connected brand. You can revoke it in Bluesky at any time.</p>
+    </section>
+
+    <section class="legal-card">
+      <h2>What data is processed</h2>
+      <p>Depending on whether you use hosted MCP or the local desk, PostPath may process:</p>
+      <ul>
+        <li><strong>Drafts and post content</strong> you or a connected assistant create, including captions, titles, schedule times, and publish status.</li>
+        <li><strong>Media metadata</strong> for staged images or video, such as file name, type, size, and storage location. Hosted media bytes are stored so a post can be published through the official API.</li>
+        <li><strong>OAuth tokens</strong> for connected social accounts and for MCP client authorization. Tokens are stored encrypted. They are used only to call the official APIs you connected.</li>
+        <li><strong>Brand and account mapping</strong>, including profile names and which Pages, Instagram accounts, or YouTube channels belong to a brand.</li>
+        <li><strong>Audit and approval logs</strong>, including approval-link use, trust-mode changes, publish attempts, and related timestamps.</li>
+        <li><strong>Owner session data</strong> needed to keep the approval desk signed in, such as an HttpOnly owner cookie. An optional Owner PIN is stored only as configured for that deployment.</li>
+        <li><strong>Support email</strong> if you write to <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</li>
+      </ul>
+      <p>The marketing site may record anonymous product analytics events such as page views. Those events are not used to collect social tokens or draft text.</p>
+    </section>
+
+    <section class="legal-card">
+      <h2>How the data is used</h2>
+      <ul>
+        <li>To connect accounts you authorize and publish through official APIs.</li>
+        <li>To let a compatible AI client draft, stage media, schedule, and request publication.</li>
+        <li>To enforce owner Review approvals and per-brand Auto-post settings.</li>
+        <li>To keep an audit trail of approvals, trust changes, and publish results.</li>
+        <li>To respond to support, revocation, or deletion requests.</li>
+      </ul>
+      <p>PostPath does not sell user data. It does not use connected social content to build advertising profiles.</p>
+    </section>
+
+    <section class="legal-card">
+      <h2>Review mode and Auto-post</h2>
+      <p>New brands start in <strong>Review</strong>. In Review, an assistant can draft and request approval, and publishing waits for the owner. Approval links are bound to the draft content hash; a later edit voids that approval.</p>
+      <p>The owner can turn on per-brand <strong>Auto-post</strong> from the authenticated owner page. Auto-post is an owner trust setting. Assistants cannot raise their own trust mode, approve Review drafts, or switch Auto-post on.</p>
+    </section>
+
+    <section class="legal-card">
+      <h2>Hosted service and local desk</h2>
+      <p>Hosted PostPath stores the vault, drafts, media, OAuth tokens, and audit logs on the hosted PostPath service so MCP clients can reach it over HTTPS. Local self-host keeps the desk, encrypted vault, and MCP server on your machine.</p>
+      <p>Service providers that help operate the hosted product, such as hosting and storage, may process data only to run PostPath. Platform companies receive the content you publish through their official APIs, under those platforms’ own terms.</p>
+    </section>
+
+    <section class="legal-card">
+      <h2>Revoking tokens and deleting data</h2>
+      <p>You can disconnect a social account in PostPath, revoke PostPath’s access in the social network’s own security settings, and revoke an MCP client grant from the owner or OAuth flow where that control is offered.</p>
+      <p>To request deletion of hosted PostPath data, or to ask what is stored for your brands, email <a href="mailto:evan@1ststep.ai?subject=PostPath%20data%20deletion">evan@1ststep.ai</a>. Include the brand names and the email or account you used to connect. We will delete or return hosted drafts, media, tokens, and related logs unless we must keep a limited record for security, abuse prevention, or law.</p>
+      <p>Local-desk data lives on your machine. Deleting the local vault removes that copy.</p>
+    </section>
+
+    <section class="legal-card">
+      <h2>Retention and security</h2>
+      <p>Hosted records are kept while the connected workspace is active, then deleted after a verified deletion request or when the workspace is closed, subject to short backup windows and legal holds. Audit logs are operational records, not a public feed.</p>
+      <p>We use reasonable safeguards, including encrypted token storage and owner-only approval controls. No method of storage or transmission is completely secure.</p>
+    </section>
+
+    <section class="legal-card">
+      <h2>Children</h2>
+      <p>PostPath is a business publishing tool. It is not directed at children under 13, and we do not knowingly collect their personal information.</p>
+    </section>
+
+    <section class="legal-card">
+      <h2>Changes and contact</h2>
+      <p>We may update this policy. The date at the top is the latest revision. Questions, token revocation help, and deletion requests go to <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>
+      <p>See also the <a href="/postpath/terms/">PostPath Terms of Service</a>.</p>
+    </section>
+  </main>
+
+  <footer class="footer wrap">
+    <a class="brand" href="https://postpath.dev/">
+      <img src="/assets/postpath/postpath-mark-3d.png" width="30" height="30" alt="" />
+      <span class="brand-text">
+        <strong>Post<span>Path</span></strong>
+        <em>by 1stStep.ai</em>
+      </span>
+    </a>
+    <div>Pancis Financial Consulting LLC · Morris Plains, NJ</div>
+    <div class="footer-links">
+      <a href="https://postpath.dev/">PostPath home</a>
+      <a href="/postpath/privacy/">Privacy</a>
+      <a href="/postpath/terms/">Terms</a>
+      <a href="mailto:evan@1ststep.ai?subject=PostPath%20privacy">Contact →</a>
+    </div>
+  </footer>
+  <script type="module" src="/src/site-analytics.js"></script>
+</body>
+</html>

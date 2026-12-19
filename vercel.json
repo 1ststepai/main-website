@@ -51,6 +51,26 @@
       "destination": "/postpath/:path*"
     },
     {
+      "source": "/privacy",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/privacy/index.html"
+    },
+    {
+      "source": "/privacy/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/privacy/index.html"
+    },
+    {
+      "source": "/terms",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/terms/index.html"
+    },
+    {
+      "source": "/terms/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/terms/index.html"
+    },
+    {
       "source": "/llms.txt",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/llms.txt"
@@ -64,6 +84,26 @@
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/:path*"
+    },
+    {
+      "source": "/privacy",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/privacy/index.html"
+    },
+    {
+      "source": "/privacy/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/privacy/index.html"
+    },
+    {
+      "source": "/terms",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/terms/index.html"
+    },
+    {
+      "source": "/terms/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/terms/index.html"
     },
     {
       "source": "/llms.txt",
@@ -82,6 +122,10 @@
     },
     { "source": "/postpath", "destination": "/postpath/index.html" },
     { "source": "/postpath/", "destination": "/postpath/index.html" },
+    { "source": "/postpath/privacy", "destination": "/postpath/privacy/index.html" },
+    { "source": "/postpath/privacy/", "destination": "/postpath/privacy/index.html" },
+    { "source": "/postpath/terms", "destination": "/postpath/terms/index.html" },
+    { "source": "/postpath/terms/", "destination": "/postpath/terms/index.html" },
     { "source": "/card", "destination": "/card/index.html" },
     { "source": "/card/", "destination": "/card/index.html" },
     { "source": "/os", "destination": "/os/index.html" },
