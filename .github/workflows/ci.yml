@@ -20,6 +20,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm ci --prefix packages/social-mcp
       - run: npm test
+      - run: npm --prefix packages/social-mcp test
       - run: npm run build
       - run: npm audit --audit-level=high
