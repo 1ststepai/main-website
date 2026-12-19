@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath teardown copy, waitlist CTA, and locked pricing
+
+- **Owner / status:** Evan requested seven PostPath teardown fixes as a draft PR off current `main`. No merge and no public deploy.
+- **Decision:** Remove the empty walkthrough `<video>` player until a real recording exists. Replace waitlist “Connect Free” CTAs with “Join Early Access”. State live networks as Facebook Pages, Instagram, and YouTube, with LinkedIn and TikTok on the waitlist. Replace the agency cross-post line with strict brand-isolation copy. Lock public pricing at Free `$0/mo` (1 brand, 1 seat), Pro `$29/mo` (up to 3 brands, 2 seats), Agency `$89/mo` (up to 15 client brands, 10 seats), and Scale `$199/mo` (up to 50 client brands, unlimited seats, custom over 50). Remove the vidIQ comparison. Add a Security, Specs & Builder section above FAQ using only verified `packages/social-mcp` behavior.
+- **Rationale:** The live landing over-claimed networks, called a waitlist a free connect, showed a broken player, used price ranges, and compared PostPath to vidIQ.
+- **Affected systems:** `postpath/index.html`, `postpath/docs/index.html`, `postpath/postpath.css`, `public/postpath/llms.txt`, `test/postpathMarketing.test.js`.
+- **Rollback:** Close the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-19: SEO, AEO, and social-link audit fixes for 1stStep.ai and PostPath
 
 - **Owner / status:** Evan requested a draft preview of the Dec 19 SEO, AI-search, and social-link audit. Implemented on `cursor/seo-aeo-social-audit-0fd7` as a draft PR targeting `main`. No merge and no public deploy.

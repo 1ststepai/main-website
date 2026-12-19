@@ -1054,12 +1054,46 @@ details p {
   padding: 0.8rem;
   background: rgba(17, 24, 39, 0.7);
 }
-.demo-video {
-  width: 100%;
+.showcase-flow {
+  margin: 0.4rem 0 0;
+  padding: 0.9rem 0.9rem 0.9rem 1.6rem;
+  display: grid;
+  gap: 0.45rem;
   border-radius: 12px;
   background: #0B1020;
-  min-height: 140px;
+  color: #E2E8F0;
 }
+.specs { max-width: 980px; }
+.specs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem;
+}
+.spec-card {
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  padding: 1.2rem 1.15rem;
+  background: rgba(17, 24, 39, 0.72);
+}
+.spec-card-wide { grid-column: 1 / -1; }
+.spec-card h3 {
+  margin: 0 0 0.7rem;
+  font-family: var(--display);
+  font-size: 1.05rem;
+}
+.spec-card ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.55rem;
+}
+.spec-card li,
+.spec-card p {
+  color: #CBD5E1;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+.spec-card a { color: #93C5FD; }
 .demo-caption { margin-top: 0.7rem; }
 .price-grid {
   display: grid;
@@ -1108,7 +1142,8 @@ details p {
   letter-spacing: -0.035em;
 }
 @media (max-width: 980px) {
-  .price-grid, .footer, .waitlist-row { grid-template-columns: 1fr; }
+  .price-grid, .footer, .waitlist-row, .specs-grid { grid-template-columns: 1fr; }
+  .spec-card-wide { grid-column: auto; }
 }
 .legal-nav .nav-in {
   display: flex;
