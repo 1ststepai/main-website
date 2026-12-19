@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: Remove passed Dec 13, 2026 course start-date vote option
+
+- **Owner / status:** Requested as a draft PR against `main` on 2026-12-19. Locally verified with `npm test` and `npm run build`. No merge and no production deploy authorized.
+- **Decision:** Remove the passed Sunday, Dec 13, 2026 start-date vote option from `/course/` copy, reminder links, waitlist checkboxes, and the shared `startDates` allowlist. Keep Sunday, Jan 3, 2027; Sunday, Jan 10, 2027; and none. Reject `dec13` as `invalid-request` on new waitlist submissions.
+- **Rationale:** Dec 13, 2026 is already past, so leaving it as a vote option would collect unusable scheduling preferences.
+- **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
+- **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
+
 ## 2026-12-19: SEO, AEO, and social-link audit fixes for 1stStep.ai and PostPath
 
 - **Owner / status:** Evan requested a draft preview of the Dec 19 SEO, AI-search, and social-link audit. Implemented on `cursor/seo-aeo-social-audit-0fd7` as a draft PR targeting `main`. No merge and no public deploy.
