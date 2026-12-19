@@ -8,6 +8,22 @@
 - **Affected systems:** homepage, work page, about JSON-LD, `public/llms.txt`, `public/llms-full.txt`, sitemaps, PostPath landing, `vercel.json`, `middleware.js`, tests.
 - **Rollback:** Revert this draft branch. Production stays unchanged until a later approved deploy.
 
+## 2026-12-19: PostPath conversion, waitlist, docs, and pricing overhaul
+
+- **Owner / status:** Evan requested a PostPath conversion overhaul as a draft PR only. No merge and no public deploy.
+- **Decision:** Keep the PostPath midnight/electric/violet identity, dark connector bar, and existing logo. Rewrite the public landing around early-access capture, a plain-English hero, a 3-step product showcase, and four pricing tiers that scroll to the waitlist. Move OAuth 2.1, PKCE, Human/Agent view, MCP tool tables, and client JSON to `/docs`. Store leads in shared `waitlist_leads` through a service-role API. Analytics read `VITE_POSTHOG_KEY` and `VITE_CF_ANALYTICS_TOKEN` and no-op when unset.
+- **Rationale:** The previous page mixed buyer conversion with developer setup and self-limiting demo labels. Creators and agencies need a clear waitlist path; developers still need the MCP setup on `/docs`.
+- **Affected systems:** `postpath/`, `api/postpath-waitlist.js`, `src/analytics.js`, `supabase/migrations/20261219_create_waitlist_leads.sql`, host-scoped `vercel.json` docs rewrites, tests. `1ststep.ai` pages, discovery files, and lockfiles stay unchanged.
+- **Rollback:** Close the draft PR. Production PostPath remains the previous landing until a later approved deploy.
+
+## 2026-12-19: PostPath privacy, terms, and live Auto-post copy
+
+- **Owner / status:** Evan asked to prepare `postpath.dev` for AI/MCP marketplace submissions and to update Auto-post copy after PR #101 and PR #104. Implemented on `cursor/postpath-legal-marketplace-5b54` as a draft PR targeting `main`. No merge and no public deploy.
+- **Decision:** Publish PostPath-specific Privacy Policy and Terms of Service at `postpath/privacy/index.html` and `postpath/terms/index.html`. Host-scoped Vercel rewrites serve `https://postpath.dev/privacy` and `https://postpath.dev/terms` (and the `www` hosts) from those files. `1ststep.ai` keeps `/privacy.html` and `/terms.html`. Landing-page Auto-post copy now describes the live owner-only per-brand toggle beside default Review. Unshipped inbox, analytics, comment-to-DM, kill switch, Brand Firewall, GoHighLevel webhooks, and the agency partner program stay labeled Roadmap.
+- **Rationale:** Marketplace listings need crawlable product legal pages and honest live-versus-roadmap copy. Auto-post shipped; the public page should say so without claiming unshipped inbox or attribution features.
+- **Affected systems:** `postpath/`, `vercel.json`, `vite.config.js`, discovery files, sitemaps, marketplace checklist, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath pages until a later approved deploy.
+
 ## 2026-12-19: PostPath visual-first landing tighten
 
 - **Owner / status:** Evan reviewed the draft preview and asked for less Human-view text, GUI walkthrough mockups, and a connector row modeled on his AI connector screenshot with the PostPath logo. Implemented on draft PR #102. No merge and no public deploy.
