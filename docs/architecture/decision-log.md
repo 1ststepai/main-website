@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-19: SEO, AEO, and social-link audit fixes for 1stStep.ai and PostPath
+
+- **Owner / status:** Evan requested a draft preview of the Dec 19 SEO, AI-search, and social-link audit. Implemented on `cursor/seo-aeo-social-audit-0fd7` as a draft PR targeting `main`. No merge and no public deploy.
+- **Decision:** Point SkillSprout at `https://skillsproutworksheets.com/`. Add visible homepage social links and expand 1stStep.ai Organization `sameAs`. Shorten the homepage title and description. Publish `/llms-full.txt`. Give PostPath its own `llms.txt`, `sitemap.xml`, and `robots.txt`, serve `https://postpath.dev/` as a 200 rewrite, keep a single PostPath `<h1>`, add PostPath Organization/WebSite JSON-LD, and ship a 1200×630 Open Graph image. Host-scoped `vercel.json` rewrites are not enough when the 1stStep files already exist on disk, so Routing Middleware rewrites those PostPath host paths before the filesystem. The apex `1ststep.ai` → `www.1ststep.ai` 307 is a Vercel Domain setting, not a `vercel.json` redirect.
+- **Rationale:** Search and answer engines were seeing stale SkillSprout URLs, incomplete social identity, oversized homepage metadata, a missing `llms-full.txt`, and PostPath hosts serving 1stStep discovery files plus a temporary root redirect.
+- **Affected systems:** homepage, work page, about JSON-LD, `public/llms.txt`, `public/llms-full.txt`, sitemaps, PostPath landing, `vercel.json`, `middleware.js`, tests.
+- **Rollback:** Revert this draft branch. Production stays unchanged until a later approved deploy.
+
 ## 2026-12-19: PostPath conversion, waitlist, docs, and pricing overhaul
 
 - **Owner / status:** Evan requested a PostPath conversion overhaul as a draft PR only. No merge and no public deploy.
