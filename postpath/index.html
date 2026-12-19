@@ -30,7 +30,7 @@
     {"@type":"Question","name":"How does connecting PostPath over MCP work?","acceptedAnswer":{"@type":"Answer","text":"Add PostPath as an MCP server in a compatible AI client. The assistant can then list brands, stage media, create drafts, and request approval. Publishing still waits for owner approval in the default review mode."}},
     {"@type":"Question","name":"Why do official APIs beat browser bots?","acceptedAnswer":{"@type":"Answer","text":"Browser bots click through logged-in social sites and can trigger platform enforcement. PostPath publishes through official APIs for the networks you connect. Platform permissions and developer approvals still apply."}},
     {"@type":"Question","name":"How do owner approvals stop runaway AI posting?","acceptedAnswer":{"@type":"Answer","text":"New brands start in review mode. The assistant can draft and request a 1-click approval link. Only the owner can approve. Any later edit voids that approval. Assistants cannot raise trust mode or approve their own posts."}},
-    {"@type":"Question","name":"How does PostPath compare to Metricool?","acceptedAnswer":{"@type":"Answer","text":"Metricool is a mature dashboard with analytics, inbox, and reporting, plus an MCP add-on. PostPath is MCP-first: your AI runs the workflow and the owner approves. Metricool currently leads on analytics. PostPath currently leads on owner-only approval links included by default and self-hosted brand limits."}},
+    {"@type":"Question","name":"How does PostPath compare to traditional social schedulers?","acceptedAnswer":{"@type":"Answer","text":"Traditional schedulers are dashboard-first, often with brand caps, plan ladders, and add-on paywalls. Browser bots drive logged-in sessions and can trigger platform enforcement. PostPath is MCP-first: your AI runs the workflow, the owner approves, and publishing goes through official APIs. Mature schedulers often lead on analytics today. PostPath currently leads on owner-only approval links included by default and self-hosted brand limits."}},
     {"@type":"Question","name":"Is PostPath self-hosted or hosted?","acceptedAnswer":{"@type":"Answer","text":"The default product is self-hosted on your machine: local desk, encrypted vault, and MCP server. A public HTTPS base can be configured for hosted MCP discovery, connect links, and approval pages. This marketing site does not host your tokens."}},
     {"@type":"Question","name":"What is on the PostPath roadmap?","acceptedAnswer":{"@type":"Answer","text":"Live now: MCP drafting, media staging, owner approval links, Meta and YouTube discovery, and official-API publishing. Roadmap, coming soon: MCP-native analytics, a unified comment and DM inbox, and keyword-triggered comment-to-DM flows."}}
   ]}
@@ -61,7 +61,7 @@
       <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
           <a href="#features">Features</a>
-          <a href="#compare">vs. Metricool</a>
+          <a href="#compare">Compare</a>
           <a href="#how">How it works</a>
           <a href="#roadmap">Roadmap</a>
           <a href="#faq">FAQ</a>
@@ -226,7 +226,7 @@
           <span class="num">03</span>
           <h3>Official APIs, not browser bots</h3>
           <p>PostPath talks to official social APIs. No fragile logged-in browser sessions, and no per-brand SaaS tax on the self-hosted product.</p>
-          <a class="text-link" href="#compare">Compare with Metricool →</a>
+          <a class="text-link" href="#compare">Compare with traditional schedulers →</a>
         </article>
       </div>
     </section>
@@ -318,7 +318,7 @@
         <div class="showcase-copy">
           <p class="badge">Roadmap — Coming Soon</p>
           <h3>Official-API inbox and comment-to-DM automation</h3>
-          <p>A unified comment and DM inbox, plus keyword-triggered comment-to-DM flows, exposed natively over MCP. This is the gap Metricool’s MCP does not cover today. It is not shipped in PostPath yet.</p>
+          <p>A unified comment and DM inbox, plus keyword-triggered comment-to-DM flows, exposed natively over MCP. This is a common gap when a scheduler’s AI connection covers posting and analytics but not inbox actions. It is not shipped in PostPath yet.</p>
           <ul class="checks">
             <li>MCP-native inbox for comments and DMs</li>
             <li>Keyword-triggered comment-to-DM flows</li>
@@ -342,55 +342,55 @@
       <div class="section-head">
         <div>
           <p class="eyebrow">Head to head</p>
-          <h2 class="section-title" id="compare-title">PostPath vs. Metricool</h2>
+          <h2 class="section-title" id="compare-title">PostPath vs. Traditional Social Schedulers</h2>
         </div>
-        <p>Honest differences, not a takedown. Metricool is stronger today on analytics, reporting, and a dashboard inbox. PostPath is built for AI-led publishing with owner approval.</p>
+        <p>Honest differences, including browser bots. Traditional dashboards are often stronger today on analytics, reporting, and a built-in inbox. PostPath is built for AI-led publishing with owner approval and official APIs.</p>
       </div>
       <div class="table-wrap">
         <table>
-          <caption class="sr-only">Comparison of PostPath and Metricool</caption>
+          <caption class="sr-only">Comparison of PostPath, traditional social schedulers, and browser bots</caption>
           <thead>
             <tr>
               <th scope="col">Topic</th>
               <th scope="col">PostPath</th>
-              <th scope="col">Metricool</th>
+              <th scope="col">Traditional schedulers and browser bots</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <th scope="row">Core design</th>
               <td>MCP-first. Your AI runs the workflow. The owner uses a small approval desk.</td>
-              <td>Traditional dashboard, with MCP as an add-on to that account.</td>
+              <td>Dashboard-first. You work in the scheduler UI. AI, when present, is usually an add-on. Browser bots drive a logged-in site instead of an API.</td>
             </tr>
             <tr>
               <th scope="row">AI approval safety</th>
               <td>Owner-only 1-click approval links and edit invalidation are included by default. Assistants cannot self-approve.</td>
-              <td>Post approval system is listed on the Advanced plan, about $53–$67/mo depending on billing.</td>
+              <td>Approval workflows are often reserved for higher paid plans or team seats. Browser bots can post with the logged-in session and skip a separate owner gate.</td>
             </tr>
             <tr>
               <th scope="row">Brands and pricing</th>
               <td>Self-hosted. Unlimited brands and posts while license enforcement is off. No per-brand ladder and no X/API add-on in the current product.</td>
-              <td>Free: 1 brand, 20 posts/mo, no LinkedIn or X. Paid ladder about $25–$67+/mo, plus about $10/mo per X account and Flows from about $12/mo.</td>
+              <td>Brand caps, monthly post limits, plan ladders, and paid network or automation add-ons are common.</td>
             </tr>
             <tr>
               <th scope="row">Multi-AI and official APIs</th>
               <td>Official APIs. Connect any MCP AI client. Tokens stay in your vault.</td>
-              <td>Official APIs as well. MCP works against a Metricool account and its plan limits.</td>
+              <td>Many schedulers also use official APIs, usually inside their own account and plan limits. Browser bots skip official APIs and raise ban risk.</td>
             </tr>
             <tr>
               <th scope="row">Analytics and reporting</th>
               <td>Focus is safe AI publishing and approvals, live now. MCP-native analytics are on the roadmap.</td>
-              <td>Mature analytics and reporting today, including history and reports on paid plans.</td>
+              <td>Mature dashboards often lead on analytics, history, and client reports today.</td>
             </tr>
             <tr>
               <th scope="row">Inbox and DM automation over MCP</th>
               <td>P2 roadmap: official-API comment-to-DM and a unified inbox, brought to your AI over MCP. Not shipped yet.</td>
-              <td>Dashboard inbox exists. Metricool’s MCP currently exposes no inbox, comments, or DMs.</td>
+              <td>A dashboard inbox is common. AI or MCP access to comments and DMs is often missing or limited.</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p class="fine table-note">Metricool figures are from Metricool’s public pricing and MCP help pages, checked 19 Dec 2026. Plans and MCP tools can change. Confirm current details on metricool.com before you buy.</p>
+      <p class="fine table-note">This comparison describes common scheduler and browser-bot patterns, not one named product. Live PostPath features and roadmap items are labeled separately above.</p>
       <div class="actions">
         <a class="btn" href="#how">Connect via MCP</a>
         <a class="btn secondary" href="https://www.1ststep.ai/book/">Book a call</a>
@@ -459,8 +459,8 @@
         <p>New brands start in review mode. The assistant can draft and request a 1-click approval link. Only the owner can approve. Any later edit voids that approval. Assistants cannot raise trust mode or approve their own posts. An Owner PIN is optional.</p>
       </details>
       <details>
-        <summary>How does PostPath compare to Metricool?</summary>
-        <p>Metricool is a mature dashboard with analytics, reporting, and an inbox, plus MCP access to brands, planner, and analytics. PostPath is MCP-first, with owner-only approval links included by default and self-hosted brand limits. Choose Metricool if reporting is the job. Choose PostPath if the job is letting your AI draft while you approve.</p>
+        <summary>How does PostPath compare to traditional social schedulers?</summary>
+        <p>Traditional schedulers are dashboard-first, often with brand caps, plan ladders, and a mature analytics suite. Browser bots drive a logged-in session and can trip platform enforcement. PostPath is MCP-first, with owner-only approval links included by default, official APIs, and self-hosted brand limits. Choose a traditional scheduler if reporting is the main job. Choose PostPath if the job is letting your AI draft while you approve.</p>
       </details>
       <details>
         <summary>Is PostPath self-hosted or hosted?</summary>

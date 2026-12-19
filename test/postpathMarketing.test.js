@@ -29,7 +29,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /id="how"/);
   assert.match(html, /id="roadmap"/);
   assert.match(html, /id="faq"/);
-  assert.match(html, /PostPath vs\. Metricool/);
+  assert.match(html, /PostPath vs\. Traditional Social Schedulers/);
+  assert.doesNotMatch(html, new RegExp(["metri", "cool"].join(""), "i"));
   assert.match(html, /Roadmap — Coming Soon/);
   assert.match(html, /Illustrative/);
   assert.match(html, /mailto:evan@1ststep\.ai/);
@@ -41,12 +42,16 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.doesNotMatch(html, /#D4FF3A|#d4ff3a/);
 });
 
-test("PostPath landing keeps the product palette and avoids Metricool colors", async () => {
+test("PostPath landing keeps the product palette", async () => {
   const css = await source("postpath/postpath.css");
+  const js = await source("postpath/postpath.js");
   assert.match(css, /#0B1020/);
   assert.match(css, /#3B82F6/);
   assert.match(css, /#8B5CF6/);
   assert.doesNotMatch(css, /#D4FF3A|#d4ff3a/);
+  const banned = new RegExp(["metri", "cool"].join(""), "i");
+  assert.doesNotMatch(css, banned);
+  assert.doesNotMatch(js, banned);
 });
 
 test("PostPath logo assets exist", async () => {
