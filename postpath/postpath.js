@@ -48,22 +48,24 @@ async function copyText(value, button, idle) {
 }
 
 document.querySelectorAll("[data-copy]").forEach((button) => {
-  button.addEventListener("click", () => copyText(button.dataset.copy, button, button.textContent));
+  button.addEventListener("click", async () => {
+    await copyText(button.dataset.copy, button, button.textContent);
+  });
 });
 
-document.getElementById("copy-mcp")?.addEventListener("click", (event) => {
+document.getElementById("copy-mcp")?.addEventListener("click", async (event) => {
   const value = document.getElementById("mcp-url")?.textContent?.trim() || "";
-  copyText(value, event.currentTarget, "Copy URL");
+  await copyText(value, event.currentTarget, "Copy URL");
 });
 
-document.getElementById("copy-setup")?.addEventListener("click", (event) => {
-  copyText(setupPrompt, event.currentTarget, "Copy setup prompt for your agent");
+document.getElementById("copy-setup")?.addEventListener("click", async (event) => {
+  await copyText(setupPrompt, event.currentTarget, "Copy setup prompt for your agent");
 });
 
 document.querySelectorAll("[data-copy-target]").forEach((button) => {
-  button.addEventListener("click", () => {
+  button.addEventListener("click", async () => {
     const value = document.getElementById(button.dataset.copyTarget)?.textContent?.trim() || "";
-    copyText(value, button, "Copy JSON");
+    await copyText(value, button, "Copy JSON");
   });
 });
 

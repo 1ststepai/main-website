@@ -307,8 +307,8 @@ code {
 }
 .flow-tab.active {
   color: #fff;
-  border-color: rgba(96, 165, 250, 0.55);
-  background: rgba(59, 130, 246, 0.2);
+  border-color: #60A5FA;
+  background: #1D4ED8;
 }
 .pane-head {
   display: grid;
@@ -580,8 +580,8 @@ thead th {
   font-family: var(--display);
   font-size: 0.82rem;
   letter-spacing: 0.04em;
-  color: #DBEAFE;
-  background: rgba(59, 130, 246, 0.12);
+  color: #F8FAFC;
+  background: #152238;
 }
 tbody th {
   width: 18%;
@@ -746,10 +746,15 @@ details p {
 
 .mode-switch {
   display: inline-flex;
+  margin: 0;
+  min-width: 0;
   padding: 3px;
   border-radius: 999px;
   border: 1px solid var(--glass-border);
-  background: rgba(15, 23, 42, 0.8);
+  background: #0F172A;
+}
+.mode-switch legend {
+  padding: 0;
 }
 .mode-btn {
   border: 0;
@@ -799,8 +804,8 @@ details p {
   margin-top: 0.6rem;
   padding: 0.35rem 0.7rem;
   border-radius: 999px;
-  background: rgba(255, 107, 107, 0.16);
-  color: #FECACA;
+  background: #3F1D24;
+  color: #FFF1F2;
   font-size: 0.85rem;
   font-weight: 700;
 }
