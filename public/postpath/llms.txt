@@ -16,7 +16,7 @@
 
 PostPath lets a compatible AI client draft, stage, schedule, and request publication of social posts. It is built for MCP clients, not browser automation. New brands start in `review` mode. Assistants cannot approve their own posts or raise trust mode.
 
-Don’t get banned running browser bots on your socials. Connect PostPath via MCP to any AI — Grok Bot, Claude, ChatGPT, Gemini, or Muse — and publish safely across every network through official APIs.
+Don’t get banned running browser bots on your socials. Connect PostPath via MCP to any AI — Grok Bot, Claude, ChatGPT, Gemini, or Muse — and publish through official APIs. Live today: Facebook Pages, Instagram, and YouTube via official APIs. LinkedIn and TikTok: on the waitlist.
 
 ## Hosted MCP
 
@@ -49,9 +49,13 @@ Client menus differ. The URL, OAuth step, and `connect_socials` step stay the sa
 
 ## Supported networks
 
-Connect and publish paths exist for YouTube, Instagram, Facebook, TikTok, LinkedIn, X, Threads, Pinterest, Bluesky, Google Business, and Reddit. Snapchat and WhatsApp Channels stay API-restricted until the platform grants publishing access. Exact publish behavior follows each platform’s API and the account’s permissions.
+Live today: Facebook Pages, Instagram, and YouTube via official APIs. LinkedIn and TikTok: on the waitlist.
 
-One-click discovery currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels.
+One-click discovery currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels. Hosted `connect_socials` discovery currently supports Meta and YouTube.
+
+Facebook Pages publish a public https `media_url` through the Page videos API. Captions slice to 2,200 characters. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs `media_path` under the PostPath media directory, with a 100-character title and 5,000-character description. The current publisher does not send alt text.
+
+The local package still contains publisher modules for other networks. Those paths are not the live public product claim.
 
 ## Owner-only approval model
 
