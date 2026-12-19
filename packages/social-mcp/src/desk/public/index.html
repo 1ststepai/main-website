@@ -78,8 +78,10 @@
       <section class="panel" aria-labelledby="apps-title">
         <div class="panel-head">
           <h2 id="apps-title">App credentials</h2>
-          <p class="panel-note">One-time setup from each developer console. Save only the networks you use.</p>
+          <p class="panel-note">Hidden by default so Connect stays one click.</p>
         </div>
+        <p><button type="button" class="btn tiny" id="advanced-toggle">Advanced</button></p>
+        <div id="advanced-apps" hidden>
         <p class="redirect">
           Redirect URI for every app:
           <code id="redirect-uri">http://127.0.0.1:47831/oauth/callback</code>
@@ -128,6 +130,7 @@
           </fieldset>
           <button type="submit" class="btn secondary">Save credentials</button>
         </form>
+        </div>
       </section>
 
       <p class="toast" id="toast" hidden></p>

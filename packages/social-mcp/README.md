@@ -112,7 +112,7 @@ social-mcp connect <id>         CLI fallback
 
 ## MCP tools (for agents)
 
-`status`, `upsert_profile`, `list_accounts`, `connect_accounts`, `connect_bluesky`, `create_draft`, `update_draft`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
+`status`, `get_posting_permissions`, `upsert_profile`, `list_accounts`, `connect_socials`, `connect_accounts`, `connect_bluesky`, `stage_media`, `create_upload_url`, `import_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
 
 ## Scheduling
 
@@ -123,7 +123,9 @@ social-mcp connect <id>         CLI fallback
 
 ## Security
 
-- Desk and OAuth bind to `127.0.0.1` only
+- Local desk and OAuth bind to `127.0.0.1` unless `POSTPATH_PUBLIC_BASE_URL` is set
+- Hosted mode: set `POSTPATH_PUBLIC_BASE_URL=https://mcp.postpath.ai` (or your HTTPS origin). MCP discovery, DCR, CIMD, `/mcp`, approval links, connect links, and social OAuth callbacks then use that origin. Optional `POSTPATH_OWNER_PIN`, `POSTPATH_BIND_HOST`, `POSTPATH_NO_BROWSER`
+- Desk and OAuth bind to `127.0.0.1` only in local mode
 - Secrets in `~/.social-mcp/oauth.env` (mode 0600) and encrypted connection envelopes
 - Media paths must stay under `~/.social-mcp/media`
 - Do not commit the vault

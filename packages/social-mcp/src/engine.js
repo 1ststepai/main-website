@@ -1,9 +1,32 @@
 import { PLATFORMS } from "./home.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
+import { decryptJson, encryptJson } from "./crypto.js";
 import { createStore, normalizeProfileId } from "./store.js";
 import { createOAuthRuntime } from "./oauth/server.js";
-import { oauthConfig } from "./oauth/providers.js";
+import {
+  exchangeGoogleUserToken,
+  exchangeMetaUserToken,
+  listMetaPages,
+  listYouTubeChannels,
+  oauthConfig,
+} from "./oauth/providers.js";
+import { approvalIsValid, approvalUrl, draftContentHash, signApprovalToken } from "./approval.js";
+import { ownerApprovalHint, pinRequired } from "./ownerAuth.js";
+import { publicBase, socialRedirectUri } from "./publicUrl.js";
+import { profileTrust, normalizeTrustMode } from "./trust.js";
+import {
+  STAGE_MEDIA_MAX_BYTES,
+  UPLOAD_MAX_BYTES,
+  assertMime,
+  assertPublicHttpsUrl,
+  downloadHttpsMedia,
+  publicAsset,
+  safeMediaName,
+  signUploadToken,
+  validateCarousel,
+  writeAssetFile,
+} from "./mediaAssets.js";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { publishTikTokInboxFromFile } from "./publish/tiktok.js";
 import { publishMetaReel } from "./publish/meta.js";
@@ -27,13 +50,38 @@ function optionalMediaPath(value, mediaRoot) {
 
 export function createEngine({ home, env = process.env, fetchImpl = fetch, now = () => Date.now() } = {}) {
   const store = createStore({ home, env, now });
-  const oauth = createOAuthRuntime({ store, env, fetchImpl });
   const mediaRoot = store.homePaths.mediaDir;
+  const oauth = createOAuthRuntime({
+    store,
+    env,
+    fetchImpl,
+    onDiscovery: (payload) => finishDiscovery(payload),
+  });
 
   function requireProfile(profileId) {
     const profile = store.getProfile(profileId);
     if (!profile) throw mcpError("unknown_profile", "Unknown profile. Call upsert_profile first.");
     return profile;
+  }
+
+  function deskPort() {
+    return Number(env.SOCIAL_MCP_DESK_PORT || 47830);
+  }
+
+  function baseUrl() {
+    return publicBase(env, deskPort());
+  }
+
+  function approvalFields(post) {
+    const hash = draftContentHash(post);
+    const token = signApprovalToken({ post_id: post.id, content_hash: hash }, store.key);
+    return {
+      content_hash: hash,
+      approval_url: approvalUrl(baseUrl(), token),
+      approval_valid: approvalIsValid(post),
+      pin_required: pinRequired(env),
+      owner_hint: ownerApprovalHint(env),
+    };
   }
 
   function publicStatus() {
@@ -42,7 +90,10 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       media_dir: mediaRoot,
       profiles: store.listProfiles(),
       connections: store.listConnections(),
-      oauth_redirect_uri: oauth.redirectUri,
+      oauth_redirect_uri: oauth.redirectUri || socialRedirectUri(env),
+      public_base_url: baseUrl(),
+      mcp_url: `${baseUrl()}/mcp`,
+      pin_required: pinRequired(env),
       platforms: PLATFORMS,
     };
   }
@@ -115,13 +166,16 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       media_path: optionalMediaPath(input.media_path, mediaRoot),
       media_url: input.media_url ? String(input.media_url).slice(0, 2000) : null,
       media_content_type: String(input.media_content_type || "video/mp4").slice(0, 80),
+      media: [],
       scheduled_at: null,
       published_url: null,
       platform_post_id: null,
       error: null,
+      approval: null,
       created_at: stamp,
       updated_at: stamp,
     };
+    applyMediaList(post, input.media);
     store.savePost(post, { create: true });
     store.appendAudit({
       id: store.newId("aud"),
@@ -131,7 +185,23 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       post_id: post.id,
       platform,
     });
-    return { post };
+    return { post, ...approvalFields(post) };
+  }
+
+  function applyMediaList(post, media) {
+    if (!Array.isArray(media)) return;
+    const assets = media.map((id) => {
+      const asset = store.getAsset(id);
+      if (!asset) throw mcpError("invalid_media", `Unknown media asset ${id}.`);
+      return asset;
+    });
+    validateCarousel(post.platform, assets);
+    post.media = assets.map((asset) => asset.id);
+    if (assets[0]) {
+      post.media_path = assets[0].media_path;
+      post.media_content_type = assets[0].mime;
+      if (assets[0].public_url) post.media_url = assets[0].public_url;
+    }
   }
 
   async function updateDraft(input) {
@@ -150,9 +220,11 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     if (Array.isArray(input.tags)) {
       post.tags = input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30);
     }
+    if (input.media !== undefined) applyMediaList(post, input.media);
+    post.approval = null;
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
-    return { post };
+    return { post, ...approvalFields(post) };
   }
 
   async function schedulePost({ post_id, scheduled_at }) {
@@ -163,6 +235,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     if (when < now() - 30_000) throw mcpError("invalid_schedule", "scheduled_at must be in the future.");
     post.scheduled_at = new Date(when).toISOString();
     post.status = "scheduled";
+    post.approval = null;
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     store.appendAudit({
@@ -199,7 +272,84 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function getPostStatus(postId) {
     const post = store.getPost(postId);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
-    return { post };
+    return { post, ...approvalFields(post) };
+  }
+
+  async function requestApproval({ post_id }) {
+    const post = store.getPost(post_id);
+    if (!post) throw mcpError("not_found", "Post not found.", 404);
+    return {
+      post,
+      ...approvalFields(post),
+      message: "Open approval_url to review the exact caption, media, accounts, and time. An assistant cannot approve this post.",
+    };
+  }
+
+  function assertApprovedForAssistant(post) {
+    const profile = store.getProfile(post.profile_id);
+    const trust = profileTrust(profile);
+    if (trust.mode === "full_auto_post") return;
+    if (approvalIsValid(post)) return;
+    const fields = approvalFields(post);
+    const error = mcpError(
+      "approval_required",
+      `This draft needs owner approval. Open ${fields.approval_url}. ${fields.owner_hint}`,
+      403,
+    );
+    error.details = fields;
+    throw error;
+  }
+
+  async function ownerDecide({ post_id, decision, scheduled_at }) {
+    const post = store.getPost(post_id);
+    if (!post) throw mcpError("not_found", "Post not found.", 404);
+    const hash = draftContentHash(post);
+    if (decision === "reject") {
+      post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString() };
+      post.updated_at = post.approval.at;
+      store.savePost(post);
+      return { post, ...approvalFields(post) };
+    }
+    if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
+    post.approval = { status: "approved", content_hash: hash, at: new Date(now()).toISOString() };
+    if (scheduled_at) {
+      const when = Date.parse(String(scheduled_at));
+      if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
+      post.scheduled_at = new Date(when).toISOString();
+      post.status = "scheduled";
+    }
+    post.updated_at = new Date(now()).toISOString();
+    store.savePost(post);
+    store.appendAudit({
+      id: store.newId("aud"),
+      at: post.updated_at,
+      action: "owner_approved",
+      profile_id: post.profile_id,
+      post_id: post.id,
+    });
+    return { post, ...approvalFields(post) };
+  }
+
+  async function setTrustMode({ profile_id, mode }) {
+    const next = normalizeTrustMode(mode);
+    if (next !== mode) throw mcpError("invalid_trust_mode", "Unknown trust mode.");
+    const profile = store.setTrustMode(profile_id, next);
+    return { profile, trust: profileTrust(profile) };
+  }
+
+  async function getPostingPermissions(profileId) {
+    if (profileId) requireProfile(profileId);
+    const profiles = profileId ? [store.getProfile(profileId)] : store.listProfiles();
+    return {
+      pin_required: pinRequired(env),
+      owner_hint: ownerApprovalHint(env),
+      brands: profiles.filter(Boolean).map((profile) => ({
+        profile_id: profile.id,
+        name: profile.name,
+        trust_mode: profileTrust(profile).mode,
+        trust_label: profileTrust(profile).label,
+      })),
+    };
   }
 
   async function listPosts(input = {}) {
@@ -285,6 +435,13 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     assertPublishable(post, force);
 
+    if (Array.isArray(post.media) && post.media.length) {
+      post.media_urls = post.media
+        .map((id) => store.getAsset(id))
+        .filter(Boolean)
+        .map((asset) => asset.public_url || post.media_url)
+        .filter(Boolean);
+    }
     const validation = validateDraftForPublish(post);
     if (!validation.ok) {
       const error = mcpError("validation_failed", validation.errors.join(" "), 400);
@@ -345,6 +502,250 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     return { count: results.length, results };
   }
 
+  function saveImportedAsset({ filename, mime, bytes, source }) {
+    const written = writeAssetFile(mediaRoot, filename, bytes);
+    const asset = {
+      id: store.newId("asset"),
+      filename: written.name,
+      mime,
+      size: written.size,
+      media_path: written.path,
+      source: source || "upload",
+      created_at: new Date(now()).toISOString(),
+    };
+    asset.public_url = `${baseUrl()}/media/assets/${asset.id}`;
+    store.saveAsset(asset);
+    return publicAsset(asset);
+  }
+
+  async function stageMedia({ filename, bytes_base64, mime }) {
+    const bytes = Buffer.from(String(bytes_base64 || ""), "base64");
+    if (!bytes.length || bytes.length > STAGE_MEDIA_MAX_BYTES) {
+      throw mcpError("invalid_media", "stage_media accepts between 1 byte and 8 MB. Use create_upload_url or import_media for larger files.");
+    }
+    return { asset: saveImportedAsset({ filename: filename || "upload.bin", mime: mime || "application/octet-stream", bytes, source: "stage_media" }) };
+  }
+
+  async function createUploadUrl({ filename, mime, size }) {
+    const cleanMime = assertMime(mime);
+    const bytes = Number(size);
+    if (!Number.isFinite(bytes) || bytes < 1 || bytes > UPLOAD_MAX_BYTES) {
+      throw mcpError("invalid_media", "size must be between 1 byte and 100 MB.");
+    }
+    const assetId = store.newId("asset");
+    const token = signUploadToken({ assetId, mime: cleanMime, size: bytes }, store.key);
+    store.saveAsset({
+      id: assetId,
+      filename: safeMediaName(filename),
+      mime: cleanMime,
+      size: bytes,
+      media_path: null,
+      pending: true,
+      created_at: new Date(now()).toISOString(),
+    });
+    return {
+      asset_id: assetId,
+      upload_url: `${baseUrl()}/media/upload/${encodeURIComponent(token)}`,
+      method: "PUT",
+      headers: { "content-type": cleanMime },
+      expires_in: 900,
+      max_bytes: UPLOAD_MAX_BYTES,
+    };
+  }
+
+  async function completeUpload(token, req) {
+    const { verifyUploadToken, writeUploadStream } = await import("./mediaAssets.js");
+    const payload = verifyUploadToken(token, store.key);
+    const pending = store.getAsset(payload.asset_id);
+    if (!pending) throw mcpError("not_found", "Upload asset was not found.", 404);
+    const written = await writeUploadStream(mediaRoot, pending.filename, req, payload.size);
+    const asset = {
+      ...pending,
+      media_path: written.path,
+      size: written.size,
+      pending: false,
+    };
+    store.saveAsset(asset);
+    return publicAsset(asset);
+  }
+
+  async function importMedia({ source }) {
+    const raw = String(source || "").trim();
+    if (!raw) throw mcpError("invalid_media", "source is required.");
+    const existing = store.getAsset(raw);
+    if (existing?.media_path) return { asset: publicAsset(existing) };
+    const url = assertPublicHttpsUrl(raw);
+    const downloaded = await downloadHttpsMedia(url, fetchImpl);
+    const mime = downloaded.mime === "application/octet-stream" ? "image/jpeg" : downloaded.mime;
+    return {
+      asset: saveImportedAsset({
+        filename: url.pathname.split("/").pop() || "import.bin",
+        mime: assertMime(mime),
+        bytes: downloaded.bytes,
+        source: "import_media",
+      }),
+    };
+  }
+
+  async function connectSocials({ profile_id, network } = {}) {
+    if (profile_id) requireProfile(profile_id);
+    const id = store.newId("disc");
+    store.saveDiscovery({
+      id,
+      profile_id: profile_id || null,
+      network: network || null,
+      status: "pending",
+      created_at: new Date(now()).toISOString(),
+    });
+    const connectUrl = `${baseUrl()}/connect/${id}`;
+    return {
+      discovery_id: id,
+      connect_url: connectUrl,
+      authorize_url: connectUrl,
+      browser_opened: false,
+      pin_required: pinRequired(env),
+      message: `Open this connect link to sign in and map accounts: ${connectUrl}`,
+    };
+  }
+
+  async function startDiscoveryOAuth(discoveryId, provider) {
+    const discovery = store.getDiscovery(discoveryId);
+    if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
+    const profileId = discovery.profile_id || store.listProfiles()[0]?.id;
+    if (!profileId) throw mcpError("unknown_profile", "Create a brand before connecting socials.");
+    const started = await oauth.beginProvider(profileId, provider, [], {
+      open: false,
+      discovery: true,
+      extraState: { discovery_id: discoveryId },
+    });
+    return started;
+  }
+
+  async function finishDiscovery({ state, code, config }) {
+    const discovery = store.getDiscovery(state.discovery_id);
+    if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
+    if (state.provider === "meta") {
+      const { userToken, expiresIn } = await exchangeMetaUserToken(code, config, fetchImpl);
+      const pages = await listMetaPages(userToken, fetchImpl);
+      discovery.status = "discovered";
+      discovery.network = "meta";
+      discovery.user_token_enc = null;
+      discovery.expires_in = expiresIn;
+      discovery.accounts = pages.map((page) => ({
+        kind: "facebook_page",
+        page_id: page.id,
+        name: page.name,
+        instagram_id: page.instagram_id || null,
+        instagram_username: page.instagram_username || null,
+        suggested_profile_id: normalizeProfileId(page.name) || discovery.profile_id,
+      }));
+      discovery.secrets_enc = encryptJson({ user_token: userToken, pages, expires_in: expiresIn }, "discovery", store.key);
+      delete discovery.secrets_tmp;
+      store.saveDiscovery(discovery);
+    } else if (state.provider === "youtube") {
+      const payload = await exchangeGoogleUserToken(code, config, fetchImpl);
+      const channels = await listYouTubeChannels(payload.access_token, fetchImpl);
+      discovery.status = "discovered";
+      discovery.network = "youtube";
+      discovery.accounts = channels.map((channel) => ({
+        kind: "youtube_channel",
+        channel_id: channel.channel_id,
+        name: channel.title,
+        suggested_profile_id: normalizeProfileId(channel.title) || discovery.profile_id,
+      }));
+      discovery.secrets_enc = encryptJson(
+        {
+          access_token: payload.access_token,
+          refresh_token: payload.refresh_token,
+          expires_in: payload.expires_in,
+          channels,
+        },
+        "discovery",
+        store.key,
+      );
+      store.saveDiscovery(discovery);
+    } else {
+      throw mcpError("invalid_provider", "Discovery currently supports Meta and YouTube.");
+    }
+    return {
+      status: 302,
+      location: `${baseUrl()}/connect/${discovery.id}`,
+    };
+  }
+
+  async function linkDiscoveredAccounts({ discovery_id, links }) {
+    const discovery = store.getDiscovery(discovery_id);
+    if (!discovery?.secrets_enc) throw mcpError("not_found", "No discovered accounts to link.", 404);
+    const secretsTmp = decryptJson(discovery.secrets_enc, "discovery", store.key);
+    const chosen = Array.isArray(links) ? links : [];
+    if (!chosen.length) throw mcpError("invalid_request", "Select at least one account to link.");
+    if (discovery.network === "meta") {
+      const pages = secretsTmp.pages || [];
+      for (const link of chosen) {
+        const page = pages.find((row) => row.id === link.page_id);
+        if (!page) continue;
+        const profileId = normalizeProfileId(link.profile_id || discovery.profile_id);
+        if (!store.getProfile(profileId)) {
+          store.upsertProfile({ id: profileId, name: link.brand_name || page.name });
+        }
+        const secrets = {
+          page_access_token: page.access_token,
+          user_access_token: secretsTmp.user_token,
+          expires_at: new Date(now() + (Number(secretsTmp.expires_in || discovery.expires_in) || 3600) * 1000).toISOString(),
+        };
+        if (link.facebook !== false) {
+          store.saveConnection(
+            {
+              profile_id: profileId,
+              platform: "facebook",
+              account_label: page.name,
+              page_id: page.id,
+              instagram_id: page.instagram_id || null,
+            },
+            secrets,
+          );
+        }
+        if (link.instagram && page.instagram_id) {
+          store.saveConnection(
+            {
+              profile_id: profileId,
+              platform: "instagram",
+              account_label: page.instagram_username ? `@${page.instagram_username}` : page.instagram_id,
+              instagram_id: page.instagram_id,
+              page_id: page.id,
+            },
+            secrets,
+          );
+        }
+      }
+    }
+    if (discovery.network === "youtube") {
+      for (const link of chosen) {
+        const channel = (secretsTmp.channels || []).find((row) => row.channel_id === link.channel_id);
+        if (!channel) continue;
+        const profileId = normalizeProfileId(link.profile_id || discovery.profile_id);
+        if (!store.getProfile(profileId)) store.upsertProfile({ id: profileId, name: link.brand_name || channel.title });
+        store.saveConnection(
+          {
+            profile_id: profileId,
+            platform: "youtube",
+            account_label: channel.account_label,
+            channel_id: channel.channel_id,
+          },
+          {
+            access_token: secretsTmp.access_token,
+            refresh_token: secretsTmp.refresh_token,
+            expires_at: new Date(now() + (Number(secretsTmp.expires_in) || 3600) * 1000).toISOString(),
+          },
+        );
+      }
+    }
+    discovery.status = "linked";
+    delete discovery.secrets_enc;
+    store.saveDiscovery(discovery);
+    return { discovery_id, connections: store.listConnections(), profiles: store.listProfiles() };
+  }
+
   return {
     store,
     oauth,
@@ -358,9 +759,28 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     schedulePost,
     cancelScheduledPost,
     getPostStatus,
+    requestApproval,
+    ownerDecide,
+    setTrustMode,
+    getPostingPermissions,
+    assertApprovedForAssistant,
     listPosts,
     publishPost,
     publishDue,
+    stageMedia,
+    createUploadUrl,
+    completeUpload,
+    importMedia,
+    connectSocials,
+    startDiscoveryOAuth,
+    linkDiscoveredAccounts,
+    getDiscoveryPublic(id) {
+      const discovery = store.getDiscovery(id);
+      if (!discovery) return null;
+      const { secrets_enc, secrets_tmp, ...rest } = discovery;
+      return rest;
+    },
+    approvalFields,
     statuses: POST_STATUSES,
   };
 }

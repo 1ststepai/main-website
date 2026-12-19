@@ -132,7 +132,11 @@ export function validateDraftForPublish(post) {
       break;
 
     case "instagram":
-      requireHttpsMediaUrl(post, errors, "Instagram");
+      if (Array.isArray(post.media) && post.media.length > 1) {
+        if (post.media.length > 10) push(errors, "Instagram carousels support at most 10 items.");
+      } else {
+        requireHttpsMediaUrl(post, errors, "Instagram");
+      }
       warnIfOver(warnings, "Instagram caption", primaryText(post), PLATFORM_TEXT_LIMITS.instagram);
       break;
 

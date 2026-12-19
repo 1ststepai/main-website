@@ -24,7 +24,8 @@ export async function publishMetaReel({
   fetchImpl = fetch,
 }) {
   const mediaUrl = String(post.media_url || "").trim();
-  if (!/^https:\/\//i.test(mediaUrl)) {
+  const carouselUrls = Array.isArray(post.media_urls) ? post.media_urls.filter((item) => /^https:\/\//i.test(item)) : [];
+  if (!/^https:\/\//i.test(mediaUrl) && carouselUrls.length < 2) {
     throw mcpError(
       "media_url_required",
       "Instagram/Facebook publish needs a public https media_url on the post (Meta does not accept a bare local file path).",
@@ -34,6 +35,52 @@ export async function publishMetaReel({
   const caption = String(post.caption || post.description || post.title || "").slice(0, 2200);
   const token = secrets.page_access_token;
   if (!token) throw mcpError("meta_not_connected", "Reconnect Meta.", 409);
+
+  if (platform === "instagram" && carouselUrls.length >= 2) {
+    const igId = connection.instagram_id;
+    if (!igId) throw mcpError("instagram_not_connected", "No Instagram business account on this Meta connection.", 409);
+    const children = [];
+    for (const imageUrl of carouselUrls.slice(0, 10)) {
+      const item = await fetchImpl(`${META_GRAPH}/${igId}/media`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          image_url: imageUrl,
+          is_carousel_item: "true",
+          access_token: token,
+        }),
+      });
+      const createdItem = await readJson(item);
+      if (!item.ok || !createdItem.id) {
+        throw mcpError("instagram_publish_failed", createdItem?.error?.message || "Instagram carousel item failed.", 502);
+      }
+      children.push(createdItem.id);
+    }
+    const carousel = await fetchImpl(`${META_GRAPH}/${igId}/media`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        media_type: "CAROUSEL",
+        caption,
+        children: children.join(","),
+        access_token: token,
+      }),
+    });
+    const created = await readJson(carousel);
+    if (!carousel.ok || !created.id) {
+      throw mcpError("instagram_publish_failed", created?.error?.message || "Instagram carousel create failed.", 502);
+    }
+    const publish = await fetchImpl(`${META_GRAPH}/${igId}/media_publish`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ creation_id: created.id, access_token: token }),
+    });
+    const published = await readJson(publish);
+    if (!publish.ok || !published.id) {
+      throw mcpError("instagram_publish_failed", published?.error?.message || "Instagram carousel publish failed.", 502);
+    }
+    return { platform_post_id: String(published.id), published_url: null };
+  }
 
   if (platform === "instagram") {
     const igId = connection.instagram_id;

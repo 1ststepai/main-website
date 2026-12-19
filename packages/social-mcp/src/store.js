@@ -4,12 +4,19 @@ import { mcpError } from "./errors.js";
 import { paths } from "./home.js";
 import { socialId } from "./ids.js";
 
+function emptyMcpAuth() {
+  return { clients: {}, consents: {}, codes: {}, grants: {}, tokens: {} };
+}
+
 function emptyDb() {
   return {
     version: 1,
     profiles: {},
     connections: {},
     posts: {},
+    assets: {},
+    discoveries: {},
+    mcpAuth: emptyMcpAuth(),
     audit: [],
   };
 }
@@ -39,6 +46,10 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
   const key = loadOrCreateKey(homePaths, env);
   let db = loadDb(homePaths.dbFile);
 
+  function reload() {
+    db = loadDb(homePaths.dbFile);
+  }
+
   function persist() {
     const tmp = `${homePaths.dbFile}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(db, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
@@ -46,14 +57,17 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
   }
 
   function listProfiles() {
+    reload();
     return Object.values(db.profiles).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   function getProfile(profileId) {
+    reload();
     return db.profiles[String(profileId || "")] || null;
   }
 
   function upsertProfile({ id, name }) {
+    reload();
     const profileId = normalizeProfileId(id);
     if (profileId.length < 2 || !/^[a-z0-9]/.test(profileId)) {
       throw mcpError("invalid_profile", "Profile id must be 2–64 chars: letters, numbers, _ or -.");
@@ -63,6 +77,7 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     const profile = {
       id: profileId,
       name: String(name || existing?.name || profileId).trim().slice(0, 120) || profileId,
+      trust_mode: existing?.trust_mode || "review",
       created_at: existing?.created_at || stamp,
       updated_at: stamp,
     };
@@ -72,16 +87,19 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
   }
 
   function listConnections(profileId) {
+    reload();
     return Object.values(db.connections)
       .filter((row) => !profileId || row.profile_id === profileId)
       .map(publicConnection);
   }
 
   function getConnection(profileId, platform) {
+    reload();
     return db.connections[connectionKey(profileId, platform)] || null;
   }
 
   function saveConnection(record, secrets) {
+    reload();
     const stamp = new Date(now()).toISOString();
     const keyName = connectionKey(record.profile_id, record.platform);
     const existing = db.connections[keyName];
@@ -102,7 +120,8 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
   }
 
   function updateSecrets(profileId, platform, secrets) {
-    const row = getConnection(profileId, platform);
+    reload();
+    const row = db.connections[connectionKey(profileId, platform)];
     if (!row) throw mcpError("not_connected", `${platform} is not connected for this profile.`, 409);
     row.secrets_enc = encryptJson(secrets, `conn:${platform}`, key);
     row.updated_at = new Date(now()).toISOString();
@@ -110,11 +129,13 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
   }
 
   function deleteConnection(profileId, platform) {
+    reload();
     delete db.connections[connectionKey(profileId, platform)];
     persist();
   }
 
   function listPosts({ profileId, status } = {}) {
+    reload();
     return Object.values(db.posts)
       .filter((post) => !profileId || post.profile_id === profileId)
       .filter((post) => !status || post.status === status)
@@ -123,10 +144,12 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
   }
 
   function getPost(postId) {
+    reload();
     return db.posts[String(postId || "")] || null;
   }
 
   function savePost(post, { create = false } = {}) {
+    reload();
     if (create && db.posts[post.id]) {
       throw mcpError("conflict", "Post already exists.", 409);
     }
@@ -136,6 +159,7 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
   }
 
   function appendAudit(entry) {
+    reload();
     db.audit.push(entry);
     if (db.audit.length > 1000) db.audit = db.audit.slice(-1000);
     persist();
@@ -149,12 +173,59 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     };
   }
 
+  function readMcpAuth() {
+    reload();
+    if (!db.mcpAuth) db.mcpAuth = emptyMcpAuth();
+    return db.mcpAuth;
+  }
+
+  function withMcpAuth(mutator) {
+    const auth = readMcpAuth();
+    const result = mutator(auth);
+    persist();
+    return result;
+  }
+
+  function saveAsset(asset) {
+    reload();
+    db.assets[asset.id] = asset;
+    persist();
+    return asset;
+  }
+
+  function getAsset(assetId) {
+    reload();
+    return db.assets[String(assetId || "")] || null;
+  }
+
+  function saveDiscovery(discovery) {
+    reload();
+    db.discoveries[discovery.id] = discovery;
+    persist();
+    return discovery;
+  }
+
+  function getDiscovery(id) {
+    reload();
+    return db.discoveries[String(id || "")] || null;
+  }
+
+  function setTrustMode(profileId, mode) {
+    const profile = getProfile(profileId);
+    if (!profile) throw mcpError("unknown_profile", "Unknown profile.", 404);
+    profile.trust_mode = mode;
+    profile.updated_at = new Date(now()).toISOString();
+    persist();
+    return profile;
+  }
+
   return {
     key,
     homePaths,
     listProfiles,
     getProfile,
     upsertProfile,
+    setTrustMode,
     listConnections,
     getConnection,
     saveConnection,
@@ -164,6 +235,12 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     listPosts,
     getPost,
     savePost,
+    saveAsset,
+    getAsset,
+    saveDiscovery,
+    getDiscovery,
+    readMcpAuth,
+    withMcpAuth,
     appendAudit,
     exportPublic,
     newId: socialId,
@@ -180,6 +257,9 @@ function loadDb(file) {
       profiles: parsed.profiles || {},
       connections: parsed.connections || {},
       posts: parsed.posts || {},
+      assets: parsed.assets || {},
+      discoveries: parsed.discoveries || {},
+      mcpAuth: { ...emptyMcpAuth(), ...(parsed.mcpAuth || {}) },
       audit: Array.isArray(parsed.audit) ? parsed.audit : [],
     };
   } catch {
