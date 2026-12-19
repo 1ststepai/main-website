@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath walkthrough video on the landing page
+
+- **Owner / status:** Evan requested a draft PR that embeds the approved 28-second 16:9 PostPath walkthrough and poster. No merge and no public deploy.
+- **Decision:** Restore the landing-page walkthrough player now that a real recording exists. Serve `public/assets/postpath/postpath-walkthrough.mp4` and `public/assets/postpath/postpath-walkthrough-poster.png` at `/assets/postpath/` so `postpath.dev`, `www.1ststep.ai/postpath/`, and Vercel previews resolve the same files. Keep the existing 3-step showcase, single `<h1>`, and SEO/AEO tags. The player uses native `controls`, `playsinline`, `preload="metadata"`, the poster image, and an MP4 `<source>`, with a download fallback instead of the old empty-player placeholder.
+- **Rationale:** PR #108 removed the empty player until a real recording existed. The approved walkthrough is that recording.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Close the draft PR. Production stays on the current PostPath landing until a later approved deploy.
+
 ## 2026-12-19: PostPath teardown copy, waitlist CTA, and locked pricing
 
 - **Owner / status:** Evan requested seven PostPath teardown fixes as a draft PR off current `main`. No merge and no public deploy.
