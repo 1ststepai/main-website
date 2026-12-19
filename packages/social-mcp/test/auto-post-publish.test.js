@@ -8,6 +8,7 @@ import { createEngine } from "../src/engine.js";
 import { createDeskServer } from "../src/desk/server.js";
 import { createSocialMcpServer } from "../src/mcp/tools.js";
 import { resetMcpSessions } from "../src/mcp/http.js";
+import { mcpInitialize as mcpSession } from "./helpers/mcpHttp.js";
 import { seedXConnection, xTweetFetchMock } from "./helpers/xFetchMock.js";
 
 function tempHome() {
@@ -108,36 +109,6 @@ async function authorizeAndToken(base, { resource, origin, pin, scope }) {
   }).then((res) => res.json());
   assert.ok(tokens.access_token);
   return { tokens, cookie, consentHtml: html };
-}
-
-async function mcpSession(base, accessToken) {
-  const init = await fetch(`${base}/mcp`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "0" } },
-    }),
-  });
-  assert.equal(init.status, 200);
-  const sid = init.headers.get("mcp-session-id");
-  await fetch(`${base}/mcp`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-session-id": sid,
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-  });
-  return sid;
 }
 
 async function mcpCall(base, accessToken, sid, name, args, id = 2) {
