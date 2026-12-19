@@ -1,0 +1,257 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { createEngine } from "../engine.js";
+import { formatToolError, formatToolResult, mcpError } from "../errors.js";
+import { paths, PLATFORMS } from "../home.js";
+import { loadOAuthEnvFile } from "../envFile.js";
+import { postpathInstructionsForPinState } from "./instructions.js";
+
+const HINTS = {
+  read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  write: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  connect: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  publish: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  destroy: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+};
+
+function tool(handler) {
+  return async (args) => {
+    try {
+      return formatToolResult(await handler(args));
+    } catch (error) {
+      return formatToolError(error);
+    }
+  };
+}
+
+export function createSocialMcpServer({ engine, env = process.env } = {}) {
+  if (!engine) loadOAuthEnvFile(paths(), env);
+  const eng = engine || createEngine({ env });
+  const server = new McpServer(
+    { name: "postpath", version: "0.1.0" },
+    { instructions: postpathInstructionsForPinState(env) },
+  );
+
+  function add(name, description, schema, hints, handler) {
+    server.registerTool(
+      name,
+      {
+        description,
+        inputSchema: schema,
+        annotations: {
+          title: name,
+          readOnlyHint: Boolean(hints.readOnlyHint),
+          destructiveHint: Boolean(hints.destructiveHint),
+          idempotentHint: Boolean(hints.idempotentHint),
+          openWorldHint: Boolean(hints.openWorldHint),
+        },
+      },
+      tool(handler),
+    );
+  }
+
+  add("status", "Show PostPath home path, profiles, connections, public MCP URL, OAuth redirect URI, and pin_required.", {}, HINTS.read, async () => eng.publicStatus());
+
+  add(
+    "get_posting_permissions",
+    "Show pin_required, owner hint, and each brand trust mode. Never claims an owner PIN is required when pin_required is false.",
+    { profile_id: z.string().min(2).max(64).optional() },
+    HINTS.read,
+    async (args) => eng.getPostingPermissions(args.profile_id),
+  );
+
+  add(
+    "upsert_profile",
+    "Create or update a brand/user profile. Any AI can use multiple profiles on one machine.",
+    {
+      id: z.string().min(2).max(64).describe("Stable profile id, e.g. swingtradepros or acme"),
+      name: z.string().min(1).max(120).optional().describe("Display name"),
+    },
+    HINTS.write,
+    async (args) => eng.upsertProfile(args),
+  );
+
+  add(
+    "list_accounts",
+    "List profiles and connected social accounts. Optionally filter by profile_id.",
+    { profile_id: z.string().min(2).max(64).optional() },
+    HINTS.read,
+    async (args) => eng.listAccounts(args.profile_id),
+  );
+
+  add(
+    "connect_socials",
+    "Return a clickable connect_url for one-click multi-brand social onboarding. The owner signs in on that page and maps discovered Meta Pages, Instagram accounts, or YouTube channels to brands.",
+    {
+      profile_id: z.string().min(2).max(64).optional(),
+      network: z.enum(["meta", "youtube"]).optional(),
+    },
+    HINTS.connect,
+    async (args) => eng.connectSocials(args),
+  );
+
+  add(
+    "connect_accounts",
+    "Start the OAuth connect chain. Always returns authorize_url. browser_opened is true only when a browser actually launched.",
+    {
+      profile_id: z.string().min(2).max(64),
+      platforms: z
+        .array(z.enum(["youtube", "meta", "tiktok", "instagram", "facebook", "linkedin", "x", "threads", "pinterest", "google_business", "reddit", "snapchat"]))
+        .optional(),
+    },
+    HINTS.connect,
+    async (args) => eng.connectAccounts(args.profile_id, { platforms: args.platforms }),
+  );
+
+  add(
+    "connect_bluesky",
+    "Connect Bluesky with a handle and app password (not browser OAuth).",
+    {
+      profile_id: z.string().min(2).max(64),
+      handle: z.string().min(2).max(120),
+      app_password: z.string().min(8).max(200),
+    },
+    HINTS.connect,
+    async (args) => eng.connectBluesky(args.profile_id, { handle: args.handle, app_password: args.app_password }),
+  );
+
+  add(
+    "stage_media",
+    "Save a local base64 file into the PostPath media folder. Maximum 8 MB. Prefer create_upload_url or import_media for larger files.",
+    {
+      filename: z.string().min(1).max(80),
+      bytes_base64: z.string().min(1).max(12_000_000),
+      mime: z.string().optional(),
+    },
+    HINTS.write,
+    async (args) => eng.stageMedia(args),
+  );
+
+  add(
+    "create_upload_url",
+    "Create a short-lived upload URL for a media file. PUT the bytes to upload_url. Returns asset_id.",
+    {
+      filename: z.string().min(1).max(80),
+      mime: z.string().min(3).max(80),
+      size: z.number().int().min(1).max(100 * 1024 * 1024),
+    },
+    HINTS.write,
+    async (args) => eng.createUploadUrl(args),
+  );
+
+  add(
+    "import_media",
+    "Import media from a public https URL or an existing PostPath asset id.",
+    { source: z.string().min(1).max(2000) },
+    HINTS.connect,
+    async (args) => eng.importMedia(args),
+  );
+
+  const draftFields = {
+    profile_id: z.string().min(2).max(64),
+    platform: z.enum(PLATFORMS),
+    title: z.string().max(100).optional(),
+    description: z.string().max(5000).optional(),
+    caption: z.string().max(2200).optional(),
+    tags: z.array(z.string().max(40)).max(30).optional(),
+    privacy_status: z.enum(["private", "unlisted", "public"]).optional(),
+    media_path: z.string().optional(),
+    media_url: z.string().url().optional(),
+    media_content_type: z.string().optional(),
+    media: z.array(z.string().min(4).max(80)).max(10).optional().describe("Ordered asset ids for a carousel."),
+  };
+
+  add(
+    "create_draft",
+    "Create a draft. Returns approval_url bound to the draft content hash. Attach media_path, media_url, or media asset ids.",
+    draftFields,
+    HINTS.write,
+    async (args) => eng.createDraft(args),
+  );
+
+  add(
+    "update_draft",
+    "Update copy or media on a draft. Any edit voids a previous approval.",
+    {
+      post_id: z.string().min(8),
+      title: z.string().max(100).optional(),
+      description: z.string().max(5000).optional(),
+      caption: z.string().max(2200).optional(),
+      tags: z.array(z.string().max(40)).max(30).optional(),
+      privacy_status: z.enum(["private", "unlisted", "public"]).optional(),
+      media_path: z.string().optional(),
+      media_url: z.string().url().optional(),
+      media_content_type: z.string().optional(),
+      media: z.array(z.string().min(4).max(80)).max(10).optional(),
+    },
+    HINTS.write,
+    async (args) => eng.updateDraft(args),
+  );
+
+  add(
+    "request_approval",
+    "Return a signed, short-lived approval_url for the owner. Assistants cannot approve.",
+    { post_id: z.string().min(8) },
+    HINTS.read,
+    async (args) => eng.requestApproval(args),
+  );
+
+  add(
+    "schedule_post",
+    "Schedule a draft. In Review mode this still needs owner approval via approval_url before publish.",
+    { post_id: z.string().min(8), scheduled_at: z.string() },
+    HINTS.write,
+    async (args) => {
+      const post = eng.store.getPost(args.post_id);
+      if (!post) throw mcpError("not_found", "Post not found.", 404);
+      eng.assertApprovedForAssistant(post);
+      return eng.schedulePost(args);
+    },
+  );
+
+  add(
+    "cancel_scheduled_post",
+    "Cancel a scheduled post: sets status back to draft and clears scheduled_at.",
+    { post_id: z.string().min(8) },
+    HINTS.destroy,
+    async (args) => eng.cancelScheduledPost(args),
+  );
+
+  add(
+    "publish_post",
+    "Publish now after owner approval. Assistants cannot self-approve. Destructive and open-world.",
+    { post_id: z.string().min(8), force: z.boolean().optional() },
+    HINTS.publish,
+    async (args) => {
+      const post = eng.store.getPost(args.post_id);
+      if (!post) throw mcpError("not_found", "Post not found.", 404);
+      eng.assertApprovedForAssistant(post);
+      return eng.publishPost(args);
+    },
+  );
+
+  add(
+    "publish_due",
+    "Publish scheduled posts whose scheduled_at is due and that still have a valid owner approval.",
+    { profile_id: z.string().min(2).max(64).optional(), limit: z.number().int().min(1).max(20).optional() },
+    HINTS.publish,
+    async (args) => eng.publishDue(args),
+  );
+
+  add(
+    "list_posts",
+    "List local drafts and posts.",
+    {
+      profile_id: z.string().min(2).max(64).optional(),
+      status: z.enum(["draft", "scheduled", "publishing", "published", "handed_off", "failed"]).optional(),
+    },
+    HINTS.read,
+    async (args) => eng.listPosts(args),
+  );
+
+  add("get_post_status", "Get one post by id, including approval_url.", { post_id: z.string().min(8) }, HINTS.read, async (args) =>
+    eng.getPostStatus(args.post_id),
+  );
+
+  return { server, engine: eng };
+}

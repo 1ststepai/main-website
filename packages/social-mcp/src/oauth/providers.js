@@ -250,7 +250,7 @@ function tokenBundle(access, refresh, expiresIn, scope = "") {
   };
 }
 
-async function exchangeGoogleCode(code, config, fetchImpl, platform = "youtube") {
+export async function exchangeGoogleUserToken(code, config, fetchImpl = fetch) {
   const response = await fetchImpl(GOOGLE_TOKEN, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -266,6 +266,11 @@ async function exchangeGoogleCode(code, config, fetchImpl, platform = "youtube")
   if (!response.ok || !payload.refresh_token || !payload.access_token) {
     throw mcpError("oauth_failed", "Google did not return a refresh token. Allow offline access and try again.", 502);
   }
+  return payload;
+}
+
+async function exchangeGoogleCode(code, config, fetchImpl, platform = "youtube") {
+  const payload = await exchangeGoogleUserToken(code, config, fetchImpl);
   const secrets = tokenBundle(payload.access_token, payload.refresh_token, payload.expires_in, payload.scope);
   if (platform === "google_business") {
     return {
@@ -303,7 +308,7 @@ function metaSecrets(pageToken, userToken, expiresIn) {
   };
 }
 
-async function exchangeMetaCode(code, config, fetchImpl) {
+export async function exchangeMetaUserToken(code, config, fetchImpl = fetch) {
   const short = await fetchImpl(`${META_GRAPH}/oauth/access_token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -328,6 +333,11 @@ async function exchangeMetaCode(code, config, fetchImpl) {
   const longPayload = await readJson(longLived);
   const userToken = longLived.ok && longPayload.access_token ? longPayload.access_token : shortPayload.access_token;
   const expiresIn = Number(longPayload.expires_in || shortPayload.expires_in) || 60 * 24 * 60 * 60;
+  return { userToken, expiresIn };
+}
+
+async function exchangeMetaCode(code, config, fetchImpl) {
+  const { userToken, expiresIn } = await exchangeMetaUserToken(code, config, fetchImpl);
   const pages = await fetchMetaPages(userToken, fetchImpl);
   if (!pages.length) {
     throw mcpError("oauth_failed", "No Facebook Pages were found for that Meta login.", 502);
@@ -633,6 +643,21 @@ export async function exchangeCode(provider, { code, config, fetchImpl = fetch, 
   throw mcpError("invalid_provider", "Unknown OAuth provider.");
 }
 
+export async function listYouTubeChannels(accessToken, fetchImpl = fetch) {
+  const response = await fetchImpl("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+  const payload = await readJson(response);
+  if (!response.ok) throw mcpError("oauth_failed", "YouTube channels could not be listed.", 502);
+  return (Array.isArray(payload.items) ? payload.items : [])
+    .filter((channel) => channel?.id)
+    .map((channel) => ({
+      channel_id: String(channel.id).slice(0, 80),
+      account_label: String(channel.snippet?.customUrl || channel.snippet?.title || channel.id).slice(0, 120),
+      title: String(channel.snippet?.title || channel.id).slice(0, 120),
+    }));
+}
+
 async function fetchYouTubeChannel(accessToken, fetchImpl) {
   const response = await fetchImpl("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
     headers: { authorization: `Bearer ${accessToken}` },
@@ -647,6 +672,10 @@ async function fetchYouTubeChannel(accessToken, fetchImpl) {
     channel_id: String(channel.id).slice(0, 80),
     account_label: String(label).slice(0, 120),
   };
+}
+
+export async function listMetaPages(accessToken, fetchImpl = fetch) {
+  return fetchMetaPages(accessToken, fetchImpl);
 }
 
 async function fetchMetaPages(accessToken, fetchImpl) {

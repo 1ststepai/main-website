@@ -1,5 +1,14 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath P0 hosted MCP, approval links, and media uploads
+
+- **Owner / status:** Evan requested P0 of the PostPath Universal AI-Client Full-Automation Blueprint. Implemented on `cursor/postpath-p0-universal-mcp-b193` as a draft PR targeting `main`. No merge and no public deploy.
+- **Decision:** Keep local stdio + desk mode, and add a configurable public HTTPS base (`POSTPATH_PUBLIC_BASE_URL`) for MCP discovery, DCR, CIMD, social OAuth callbacks, 1-click approval links, and `connect_socials`. Approvals are content-hash bound. Assistants cannot self-approve or raise trust mode. `pin_required` copy is driven by whether `POSTPATH_OWNER_PIN` is set. Media uploads use short-lived signed URLs plus `import_media`; `stage_media` stays for local base64.
+- **Rationale:** `main` currently has the earlier local connector. P0 prepares hosted MCP without requiring a local desk for approval or connection, while preserving localhost.
+- **Affected systems:** `packages/social-mcp` engine, desk, OAuth, MCP HTTP, media, tests, README.
+- **Deferred to P1:** Modes B/C guardrails, directory listings, ChatGPT fileParams, Drive/Dropbox import, OpenAPI gateway, passkey login.
+- **Rollback:** Revert the P0 branch; local desk behavior remains the previous default when `POSTPATH_PUBLIC_BASE_URL` is unset.
+
 ## 2026-11-11: Public conversion polish preview
 
 - **Owner / status:** Evan authorized implementation on `site/conversion-polish`, commit/push, and a draft PR only. Locally verified; no production deployment or merge authorized.

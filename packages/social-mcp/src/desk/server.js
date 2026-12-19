@@ -8,6 +8,16 @@ import { installCursorMcp, readCursorMcpStatus } from "../cursorConfig.js";
 import { openDesktopApp } from "../openApp.js";
 import { mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
+import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
+import { handleRemoteMcp } from "../mcp/http.js";
+import { approvalPage, connectPage, htmlShell } from "../pages.js";
+import { verifyApprovalToken } from "../approval.js";
+import {
+  assertOwnerSession,
+  issueOwnerSession,
+  ownerCookieHeader,
+  pinRequired,
+} from "../ownerAuth.js";
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), "public");
 const CONTENT_TYPES = {
@@ -19,10 +29,28 @@ const CONTENT_TYPES = {
   ".ico": "image/x-icon",
 };
 
-function assertLocalHost(req, port) {
-  const host = String(req.headers.host || "");
-  const ok = host === `127.0.0.1:${port}` || host === `localhost:${port}`;
-  if (!ok) throw mcpError("forbidden", "Desk is local-only.", 403);
+function assertLocalHost(req, port, env) {
+  if (!allowedHost(req.headers.host, env, port)) {
+    throw mcpError("forbidden", isHostedMode(env) ? "Host is not allowed for this PostPath endpoint." : "Desk is local-only.", 403);
+  }
+}
+
+async function readForm(req, limit = 64_000) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw mcpError("payload_too_large", "Request body is too large.", 413);
+    chunks.push(chunk);
+  }
+  const text = Buffer.concat(chunks).toString("utf8");
+  if (String(req.headers["content-type"] || "").includes("application/json")) {
+    return text ? JSON.parse(text) : {};
+  }
+  const params = new URLSearchParams(text);
+  const body = {};
+  for (const [key, value] of params.entries()) body[key] = value;
+  return body;
 }
 
 async function readJson(req, limit = 64_000) {
@@ -147,7 +175,10 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       home: status.home,
       media_dir: status.media_dir,
       oauth_redirect_uri: status.oauth_redirect_uri || `http://127.0.0.1:${env.SOCIAL_MCP_OAUTH_PORT || 47831}/oauth/callback`,
-      desk_url: `http://127.0.0.1:${port}/`,
+      desk_url: `${publicBase(env, port)}/`,
+      public_base_url: publicBase(env, port),
+      mcp_url: `${publicBase(env, port)}/mcp`,
+      pin_required: pinRequired(env),
       profiles: status.profiles,
       connections: status.connections,
       platforms: status.platforms,
@@ -166,8 +197,116 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
 
   const server = createServer(async (req, res) => {
     try {
-      assertLocalHost(req, port);
-      const url = new URL(req.url || "/", `http://127.0.0.1:${port}`);
+      assertLocalHost(req, port, env);
+      const url = new URL(req.url || "/", `${publicBase(env, port)}`);
+
+      if (await handleRemoteMcp(req, res, { engine, env, port })) return;
+
+      if (url.pathname === "/oauth/callback") {
+        await engine.oauth.handleCallbackRequest(req, res);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/media/assets/")) {
+        const asset = engine.store.getAsset(decodeURIComponent(url.pathname.slice("/media/assets/".length)));
+        if (!asset?.media_path) throw mcpError("not_found", "Media asset not found.", 404);
+        const body = readFileSync(asset.media_path);
+        res.writeHead(200, { "content-type": asset.mime || "application/octet-stream", "cache-control": "no-store" });
+        res.end(body);
+        return;
+      }
+
+      if (req.method === "PUT" && url.pathname.startsWith("/media/upload/")) {
+        const token = decodeURIComponent(url.pathname.slice("/media/upload/".length));
+        const asset = await engine.completeUpload(token, req);
+        sendJson(res, 200, { ok: true, asset });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/approve/")) {
+        const token = decodeURIComponent(url.pathname.slice("/approve/".length));
+        const payload = verifyApprovalToken(token, engine.store.key);
+        const post = engine.store.getPost(payload.post_id);
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        sendText(
+          res,
+          200,
+          approvalPage({
+            post,
+            connections: engine.store.listConnections(post.profile_id),
+            pinRequired: pinRequired(env),
+            token,
+          }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/approve/")) {
+        const token = decodeURIComponent(url.pathname.slice("/approve/".length));
+        const payload = verifyApprovalToken(token, engine.store.key);
+        const body = await readForm(req);
+        const session = assertOwnerSession(req, { key: engine.store.key, env, pin: body.owner_pin });
+        if (session.fresh) {
+          res.setHeader("set-cookie", ownerCookieHeader(issueOwnerSession(engine.store.key, { pinOk: Boolean(session.pin_ok || session.local) }), { secure: isHostedMode(env) }));
+        }
+        const post = engine.store.getPost(payload.post_id);
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        if (engine.approvalFields(post).content_hash !== payload.content_hash) {
+          throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
+        }
+        const result = await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at });
+        sendText(res, 200, htmlShell("Decision saved", `<h1>${body.decision === "approve" ? "Approved" : "Rejected"}</h1><p>You can return to your AI client.</p>`), "text/html; charset=utf-8");
+        void result;
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/connect/") && url.pathname.endsWith("/start")) {
+        const id = url.pathname.split("/")[2];
+        const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
+        const started = await engine.startDiscoveryOAuth(id, provider);
+        res.writeHead(302, { location: started.url });
+        res.end();
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/connect/")) {
+        const id = url.pathname.split("/")[2];
+        const discovery = engine.getDiscoveryPublic(id);
+        if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
+        sendText(res, 200, connectPage({ discovery, profiles: engine.store.listProfiles(), pinRequired: pinRequired(env) }), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/connect/") && url.pathname.endsWith("/link")) {
+        const id = url.pathname.split("/")[2];
+        const body = await readForm(req);
+        assertOwnerSession(req, { key: engine.store.key, env, pin: body.owner_pin });
+        const discovery = engine.getDiscoveryPublic(id);
+        const links = [];
+        for (let i = 0; i < 50; i += 1) {
+          if (!body[`pick_${i}`]) continue;
+          links.push({
+            page_id: body[`page_id_${i}`],
+            channel_id: body[`channel_id_${i}`],
+            profile_id: body[`profile_id_${i}`],
+            facebook: Boolean(body[`facebook_${i}`]),
+            instagram: Boolean(body[`instagram_${i}`]),
+          });
+        }
+        await engine.linkDiscoveredAccounts({ discovery_id: id, links });
+        sendText(res, 200, htmlShell("Accounts linked", "<h1>Accounts linked</h1><p>You can return to your AI client.</p>"), "text/html; charset=utf-8");
+        void discovery;
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/trust-mode") {
+        const body = await readJson(req);
+        assertOwnerSession(req, { key: engine.store.key, env, pin: body.owner_pin });
+        const result = await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
 
       if (req.method === "GET" && url.pathname === "/api/status") {
         sendJson(res, 200, { ok: true, ...snapshot() });
@@ -249,11 +388,11 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
   async function listen() {
     await new Promise((resolve, reject) => {
       server.once("error", reject);
-      server.listen(port, "127.0.0.1", resolve);
+      server.listen(port, bindHost(env), resolve);
     });
     // Warm OAuth listener so connect chain is ready.
     await engine.oauth.ensureListening();
-    return `http://127.0.0.1:${port}/`;
+    return `${publicBase(env, port)}/`;
   }
 
   async function start({ open = true } = {}) {

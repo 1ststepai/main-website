@@ -1,0 +1,91 @@
+import { DEFAULT_DESK_PORT, DEFAULT_OAUTH_PORT } from "./home.js";
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
+
+function trimSlash(value) {
+  return String(value || "").trim().replace(/\/$/, "");
+}
+
+export function configuredPublicBase(env = process.env) {
+  const raw = trimSlash(env.POSTPATH_PUBLIC_BASE_URL || env.SOCIAL_MCP_PUBLIC_URL || "");
+  if (!raw) return "";
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return "";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+  if (url.username || url.password) return "";
+  return url.origin;
+}
+
+export function isHostedMode(env = process.env) {
+  const base = configuredPublicBase(env);
+  if (!base) return false;
+  try {
+    const url = new URL(base);
+    return url.protocol === "https:" && !LOOPBACK.has(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function publicBase(env = process.env, port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT)) {
+  return configuredPublicBase(env) || `http://127.0.0.1:${port}`;
+}
+
+export function mcpResourceUrl(env = process.env, port) {
+  return `${publicBase(env, port)}/mcp`;
+}
+
+export function socialRedirectUri(env = process.env, oauthPort = Number(env.SOCIAL_MCP_OAUTH_PORT || DEFAULT_OAUTH_PORT)) {
+  if (isHostedMode(env) || configuredPublicBase(env)) {
+    return `${configuredPublicBase(env)}/oauth/callback`;
+  }
+  return `http://127.0.0.1:${oauthPort}/oauth/callback`;
+}
+
+export function bindHost(env = process.env) {
+  if (isHostedMode(env)) {
+    const host = String(env.POSTPATH_BIND_HOST || "0.0.0.0").trim();
+    return host || "0.0.0.0";
+  }
+  return "127.0.0.1";
+}
+
+export function allowedHost(hostHeader, env = process.env, port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT)) {
+  const value = String(hostHeader || "");
+  if (value === `127.0.0.1:${port}` || value === `localhost:${port}`) return true;
+  const base = configuredPublicBase(env);
+  if (!base) return false;
+  try {
+    const url = new URL(base);
+    return value === url.host || value === url.hostname;
+  } catch {
+    return false;
+  }
+}
+
+export function originAllowed(origin, env = process.env, port) {
+  if (!origin) return true;
+  let url;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (LOOPBACK.has(url.hostname)) return true;
+  try {
+    return url.origin === new URL(publicBase(env, port)).origin;
+  } catch {
+    return false;
+  }
+}
+
+export function browserOpenAllowed(env = process.env) {
+  if (String(env.POSTPATH_NO_BROWSER || env.CI || "").trim()) return false;
+  if (isHostedMode(env)) return false;
+  if (process.platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY) return false;
+  return true;
+}

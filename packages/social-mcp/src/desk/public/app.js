@@ -210,7 +210,14 @@ document.getElementById("connect-form").addEventListener("submit", async (event)
     });
     renderStatus(data);
     if (data.connect?.authorize_url) {
-      showToast(data.connect.message || "Sign-in opened in your browser");
+      connectHint.innerHTML = "";
+      const link = document.createElement("a");
+      link.href = data.connect.authorize_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = data.connect.browser_opened ? "Browser opened — or click here to continue sign-in" : "Open this sign-in link";
+      connectHint.append(link);
+      showToast(data.connect.browser_opened ? "Finish sign-in in the browser" : "Open the sign-in link to continue");
     } else {
       showToast(data.connect?.message || "Accounts connected");
     }
@@ -269,6 +276,11 @@ blueskyForm.addEventListener("submit", async (event) => {
   } catch (error) {
     showToast(error.message, true);
   }
+});
+
+document.getElementById("advanced-toggle")?.addEventListener("click", () => {
+  const panel = document.getElementById("advanced-apps");
+  if (panel) panel.hidden = !panel.hidden;
 });
 
 refresh().catch((error) => showToast(error.message, true));
