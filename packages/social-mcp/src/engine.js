@@ -11,7 +11,8 @@ import {
   listYouTubeChannels,
   oauthConfig,
 } from "./oauth/providers.js";
-import { approvalIsValid, approvalUrl, draftContentHash, signApprovalToken } from "./approval.js";
+import { accountActionHash, approvalIsValid, approvalUrl, draftContentHash, signApprovalToken } from "./approval.js";
+import { defaultPrivacyStatus, normalizePrivacyStatus, privacyWasCoerced } from "./privacy.js";
 import { ownerApprovalHint, pinRequired } from "./ownerAuth.js";
 import { publicBase, socialRedirectUri } from "./publicUrl.js";
 import { profileTrust, normalizeTrustMode } from "./trust.js";
@@ -162,7 +163,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       description: String(input.description || "").slice(0, 5000),
       caption: String(input.caption || input.description || "").slice(0, 2200),
       tags: Array.isArray(input.tags) ? input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30) : [],
-      privacy_status: ["private", "unlisted", "public"].includes(input.privacy_status) ? input.privacy_status : "private",
+      privacy_status: normalizePrivacyStatus(platform, input.privacy_status || defaultPrivacyStatus(platform)),
       media_path: optionalMediaPath(input.media_path, mediaRoot),
       media_url: input.media_url ? String(input.media_url).slice(0, 2000) : null,
       media_content_type: String(input.media_content_type || "video/mp4").slice(0, 80),
@@ -185,7 +186,14 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       post_id: post.id,
       platform,
     });
-    return { post, ...approvalFields(post) };
+    const coerced = privacyWasCoerced(platform, input.privacy_status);
+    return {
+      post,
+      ...approvalFields(post),
+      ...(coerced
+        ? { privacy_note: `${platform} only publishes public posts, so privacy_status was set to public.` }
+        : {}),
+    };
   }
 
   function applyMediaList(post, media) {
@@ -213,7 +221,11 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     if (input.title !== undefined) post.title = String(input.title).slice(0, 100);
     if (input.description !== undefined) post.description = String(input.description).slice(0, 5000);
     if (input.caption !== undefined) post.caption = String(input.caption).slice(0, 2200);
-    if (input.privacy_status !== undefined) post.privacy_status = input.privacy_status;
+    if (input.privacy_status !== undefined) {
+      post.privacy_status = normalizePrivacyStatus(post.platform, input.privacy_status);
+    } else {
+      post.privacy_status = normalizePrivacyStatus(post.platform, post.privacy_status);
+    }
     if (input.media_content_type !== undefined) post.media_content_type = String(input.media_content_type).slice(0, 80);
     if (input.media_url !== undefined) post.media_url = input.media_url ? String(input.media_url).slice(0, 2000) : null;
     if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
@@ -331,10 +343,114 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   async function setTrustMode({ profile_id, mode }) {
-    const next = normalizeTrustMode(mode);
-    if (next !== mode) throw mcpError("invalid_trust_mode", "Unknown trust mode.");
+    const requested = String(mode || "").trim();
+    const mapped = requested === "auto_post" || requested === "auto-post" ? "full_auto_post" : requested;
+    const next = normalizeTrustMode(mapped);
+    if (next !== mapped) throw mcpError("invalid_trust_mode", "Unknown trust mode.");
     const profile = store.setTrustMode(profile_id, next);
     return { profile, trust: profileTrust(profile) };
+  }
+
+  function pendingPosts() {
+    return store.listPosts().filter((post) => {
+      if (!["draft", "scheduled", "failed"].includes(post.status)) return false;
+      return !approvalIsValid(post);
+    });
+  }
+
+  function listPendingApprovals() {
+    const posts = pendingPosts().map((post) => ({
+      kind: "post",
+      id: post.id,
+      profile_id: post.profile_id,
+      platform: post.platform,
+      title: post.caption || post.title || post.description || post.id,
+      content_hash: draftContentHash(post),
+      privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
+      scheduled_at: post.scheduled_at,
+      approval_url: approvalFields(post).approval_url,
+    }));
+    const actions = store.listAccountActions({ status: "pending" }).map((action) => ({
+      kind: "account_action",
+      id: action.id,
+      profile_id: action.profile_id,
+      platform: action.platform,
+      title: action.summary || action.kind,
+      action_kind: action.kind,
+      content_hash: accountActionHash(action),
+    }));
+    return { items: [...posts, ...actions] };
+  }
+
+  async function queueAccountAction(input = {}) {
+    const profile = requireProfile(input.profile_id);
+    const stamp = new Date(now()).toISOString();
+    const action = {
+      id: store.newId("act"),
+      profile_id: profile.id,
+      platform: String(input.platform || "").slice(0, 40),
+      kind: String(input.kind || "account_update").slice(0, 40),
+      summary: String(input.summary || "Account update").slice(0, 240),
+      payload: input.payload && typeof input.payload === "object" ? input.payload : {},
+      status: "pending",
+      approval: null,
+      created_at: stamp,
+      updated_at: stamp,
+    };
+    store.saveAccountAction(action);
+    return { action, content_hash: accountActionHash(action) };
+  }
+
+  async function ownerDecideAccountAction({ action_id, decision, content_hash }) {
+    const action = store.getAccountAction(action_id);
+    if (!action) throw mcpError("not_found", "Account action not found.", 404);
+    const hash = accountActionHash(action);
+    if (content_hash && content_hash !== hash) {
+      throw mcpError("approval_void", "This account action changed after it was listed. Review it again.", 409);
+    }
+    if (decision === "reject") {
+      action.status = "rejected";
+      action.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString() };
+    } else if (decision === "approve") {
+      action.status = "approved";
+      action.approval = { status: "approved", content_hash: hash, at: new Date(now()).toISOString() };
+    } else {
+      throw mcpError("invalid_decision", "Decision must be approve or reject.");
+    }
+    action.updated_at = action.approval.at;
+    store.saveAccountAction(action);
+    return { action, content_hash: hash };
+  }
+
+  async function ownerApproveAll({ items } = {}) {
+    const listed = Array.isArray(items) ? items : [];
+    if (!listed.length) throw mcpError("invalid_request", "Approve all needs the current pending items and hashes.");
+    const approved = [];
+    const skipped = [];
+    for (const item of listed) {
+      const kind = String(item.kind || "");
+      const id = String(item.id || "");
+      const hash = String(item.content_hash || "");
+      try {
+        if (kind === "post") {
+          const post = store.getPost(id);
+          if (!post) throw mcpError("not_found", "Post not found.", 404);
+          if (draftContentHash(post) !== hash) {
+            throw mcpError("approval_void", "This draft changed after the inbox was loaded.", 409);
+          }
+          await ownerDecide({ post_id: id, decision: "approve", scheduled_at: post.scheduled_at });
+          approved.push({ kind, id, content_hash: hash });
+        } else if (kind === "account_action") {
+          await ownerDecideAccountAction({ action_id: id, decision: "approve", content_hash: hash });
+          approved.push({ kind, id, content_hash: hash });
+        } else {
+          throw mcpError("invalid_request", "Unknown approval item.");
+        }
+      } catch (error) {
+        skipped.push({ kind, id, code: error.code || "error", message: error.message || "Skipped." });
+      }
+    }
+    return { approved, skipped, pending: listPendingApprovals() };
   }
 
   async function getPostingPermissions(profileId) {
@@ -343,12 +459,19 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     return {
       pin_required: pinRequired(env),
       owner_hint: ownerApprovalHint(env),
-      brands: profiles.filter(Boolean).map((profile) => ({
-        profile_id: profile.id,
-        name: profile.name,
-        trust_mode: profileTrust(profile).mode,
-        trust_label: profileTrust(profile).label,
-      })),
+      brands: profiles.filter(Boolean).map((profile) => {
+        const trust = profileTrust(profile);
+        const auto = trust.mode === "full_auto_post" || trust.mode === "scheduled_auto_post";
+        return {
+          profile_id: profile.id,
+          name: profile.name,
+          trust_mode: trust.mode,
+          trust_label: trust.label,
+          assistant_publish_allowed: auto,
+          required_mcp_scope: "drafts:write",
+          queue_approve_required: false,
+        };
+      }),
     };
   }
 
@@ -442,7 +565,11 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
         .map((asset) => asset.public_url || post.media_url)
         .filter(Boolean);
     }
-    const validation = validateDraftForPublish(post);
+    const publishView = {
+      ...post,
+      privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
+    };
+    const validation = validateDraftForPublish(publishView);
     if (!validation.ok) {
       const error = mcpError("validation_failed", validation.errors.join(" "), 400);
       error.details = { errors: validation.errors, warnings: validation.warnings };
@@ -461,7 +588,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
 
     const config = oauthConfig(env, oauth.redirectUri);
     try {
-      const result = await dispatchPublish(post, connection, secrets, config);
+      const result = await dispatchPublish(publishView, connection, secrets, config);
       post.platform_post_id = result.platform_post_id || null;
       post.published_url = result.published_url || null;
       post.status = result.handoff ? "handed_off" : "published";
@@ -762,6 +889,10 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     requestApproval,
     ownerDecide,
     setTrustMode,
+    listPendingApprovals,
+    queueAccountAction,
+    ownerDecideAccountAction,
+    ownerApproveAll,
     getPostingPermissions,
     assertApprovedForAssistant,
     listPosts,

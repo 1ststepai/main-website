@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { mcpError } from "./errors.js";
-import { isHostedMode } from "./publicUrl.js";
+import { isHostedMode, originAllowed, publicBase } from "./publicUrl.js";
 
 const COOKIE = "postpath_owner";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -90,9 +90,81 @@ export function readOwnerCookie(req) {
   return parseCookies(req.headers.cookie)[COOKIE] || "";
 }
 
-export function assertOwnerSession(req, { key, env = process.env, pin } = {}) {
+export function currentOwnerSession(req, key, env = process.env) {
   const session = readOwnerSession(readOwnerCookie(req), key);
   if (session && (!pinRequired(env) || session.pin_ok)) return session;
+  return null;
+}
+
+export function requestHasAssistantBearer(req) {
+  return /^Bearer\s+\S+/i.test(String(req.headers.authorization || "").trim());
+}
+
+function loopbackHttpOrigin(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost");
+  } catch {
+    return false;
+  }
+}
+
+export function assertOwnerBrowserRequest(req, { env = process.env, port } = {}) {
+  if (requestHasAssistantBearer(req)) {
+    throw mcpError("forbidden", "Owner actions must be completed in the browser on a PostPath page.", 403);
+  }
+  if (!isHostedMode(env)) return;
+  const expected = publicBase(env, port);
+  const origin = String(req.headers.origin || "");
+  if (origin) {
+    if (origin === expected || originAllowed(origin, env, port) || loopbackHttpOrigin(origin)) return;
+    throw mcpError("forbidden", "Owner request origin is not allowed.", 403);
+  }
+  const referer = String(req.headers.referer || "");
+  if (referer === expected || referer.startsWith(`${expected}/`) || loopbackHttpOrigin(referer)) return;
+  throw mcpError("forbidden", "Owner request origin is not allowed.", 403);
+}
+
+export function safeOwnerReturnPath(value) {
+  const path = String(value || "").trim() || "/";
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("://")) return "/";
+  if (path === "/" || path.startsWith("/connect/") || path.startsWith("/approve/") || path.startsWith("/owner")) return path;
+  return "/";
+}
+
+export function issueOwnerCsrf(key, next) {
+  const payload = {
+    n: safeOwnerReturnPath(next),
+    exp: Date.now() + 30 * 60 * 1000,
+    nonce: randomBytes(8).toString("hex"),
+  };
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = createHmac("sha256", key).update(`owner-csrf:${body}`).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+export function verifyOwnerCsrf(token, key, next) {
+  const [body, sig, extra] = String(token || "").split(".");
+  if (!body || !sig || extra) return false;
+  const expected = createHmac("sha256", key).update(`owner-csrf:${body}`).digest("base64url");
+  if (!safeEqual(sig, expected)) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (!payload || payload.exp < Date.now()) return false;
+    return payload.n === safeOwnerReturnPath(next);
+  } catch {
+    return false;
+  }
+}
+
+export function ownerSessionCookie(key, env = process.env, { pinOk = false } = {}) {
+  const pin_ok = pinRequired(env) ? Boolean(pinOk) : true;
+  return ownerCookieHeader(issueOwnerSession(key, { pinOk: pin_ok }), { secure: isHostedMode(env) });
+}
+
+export function assertOwnerSession(req, { key, env = process.env, pin, confirm = false } = {}) {
+  const session = currentOwnerSession(req, key, env);
+  if (session) return session;
   if (pinRequired(env) && verifyOwnerPin(pin, env)) {
     return { pin_ok: true, fresh: true };
   }
@@ -101,6 +173,9 @@ export function assertOwnerSession(req, { key, env = process.env, pin } = {}) {
     if (host.startsWith("127.0.0.1:") || host.startsWith("localhost:")) {
       return { local: true, fresh: true };
     }
+  }
+  if (!pinRequired(env) && isHostedMode(env) && confirm) {
+    return { pin_ok: true, fresh: true, hosted: true };
   }
   throw mcpError("owner_auth_required", ownerApprovalHint(env), 401);
 }
