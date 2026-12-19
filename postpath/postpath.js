@@ -73,7 +73,7 @@ document.querySelectorAll(".client-tab[data-client]").forEach((tab) => {
   tab.addEventListener("click", () => {
     document.querySelectorAll(".client-tab[data-client]").forEach((item) => item.classList.toggle("active", item === tab));
     const label = document.getElementById("sim-client-label");
-    if (label) label.textContent = `${tab.dataset.client} prompt`;
+    if (label) label.textContent = tab.dataset.client;
   });
 });
 
@@ -81,19 +81,26 @@ const receipt = document.getElementById("publish-receipt");
 document.getElementById("approve-demo")?.addEventListener("click", () => {
   if (!receipt) return;
   receipt.hidden = false;
-  receipt.textContent = `Published via Official OAuth API · 200 OK · ${new Date().toISOString()} · illustrative demo`;
 });
 document.getElementById("reset-demo")?.addEventListener("click", () => {
   if (!receipt) return;
   receipt.hidden = true;
-  receipt.textContent = "";
 });
 
 const trustCopy = {
-  review: "Default mode. The assistant drafts. The owner opens a 1-click approval link before anything publishes.",
-  hold: "Product mode scheduled_auto_post. The owner sets the mode. An assistant cannot switch a brand into it.",
-  auto: "Product mode full_auto_post. The owner sets the mode. Guardrail enforcement beyond the approval skip is still being completed, so review remains the safe default.",
+  review: "Review is the default. You approve before publish.",
+  hold: "Hold waits for the owner. Assistants cannot switch it on.",
+  auto: "Auto-post is owner-only. Review stays the safe default.",
 };
+
+document.querySelectorAll("[data-walk]").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-walk]").forEach((item) => item.classList.toggle("active", item === tab));
+    document.querySelectorAll("[data-walk-label]").forEach((label) => {
+      label.textContent = tab.dataset.walk;
+    });
+  });
+});
 
 document.querySelectorAll("[data-trust]").forEach((tab) => {
   tab.addEventListener("click", () => {

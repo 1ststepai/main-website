@@ -823,6 +823,163 @@ details p {
   .sim, .trust-panel { grid-template-columns: 1fr; }
 }
 
+.connector-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 16px;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.connector-row img {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex: 0 0 auto;
+}
+.connector-row strong {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.connector-row span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #a1a1aa;
+  font-size: 0.78rem;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  display: inline-block;
+}
+.add-account {
+  margin-left: auto;
+  color: #a1a1aa !important;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+.manage-pill {
+  display: inline-flex !important;
+  align-items: center;
+  padding: 0.38rem 0.75rem;
+  border-radius: 999px;
+  background: #27272a;
+  color: #f4f4f5 !important;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+.pill-row { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.9rem; }
+.copy-pill {
+  border: 1px solid rgba(248, 250, 252, 0.2);
+  background: #111827;
+  color: #F8FAFC;
+  border-radius: 999px;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+.app-window {
+  border: 1px solid rgba(248, 250, 252, 0.12);
+  background: #111827;
+  border-radius: 18px;
+  padding: 0.85rem;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+}
+.app-chrome {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+  color: #CBD5E1;
+  font-size: 0.78rem;
+}
+.app-chrome i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #334155;
+}
+.app-chrome i:first-child { background: #FF6B6B; }
+.app-chrome span { margin-left: 0.35rem; font-weight: 700; }
+.app-chrome b { margin-left: auto; color: #93C5FD; font-weight: 650; }
+.tool-pill, .ok-pill, .approval-link, .brand-badge, .live-pills span {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.28rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.tool-pill { background: #1E3A5F; color: #DBEAFE; }
+.ok-pill, .live-pills span { background: #14532D; color: #DCFCE7; }
+.approval-link { color: #93C5FD; }
+.thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #3B82F6, #8B5CF6);
+}
+.thumb.wide { width: 100%; height: 72px; margin-bottom: 0.6rem; }
+.approve-card { display: grid; gap: 0.55rem; margin-top: 0.7rem; }
+.live-pills { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.live-pills[hidden] { display: none; }
+.walk-tabs, .persona-tabs { justify-content: center; }
+.walk-grid, .vs-grid, .badge-grid {
+  display: grid;
+  gap: 0.9rem;
+}
+.walk-grid { grid-template-columns: 1fr 1fr; }
+.step-connect { grid-column: 1 / -1; }
+.step-connect .connector-row { margin-bottom: 0; }
+.vs-grid, .badge-grid { grid-template-columns: 1fr 1fr; }
+.badge-grid { grid-template-columns: repeat(4, 1fr); }
+.modal-card, .vs-card, .icon-badge, .phone-card, .persona-visual {
+  border: 1px solid rgba(248, 250, 252, 0.12);
+  background: #111827;
+  border-radius: 16px;
+  padding: 0.9rem;
+}
+.modal-card label { display: grid; gap: 0.25rem; margin: 0.55rem 0; color: #CBD5E1; font-size: 0.78rem; }
+.modal-card input {
+  width: 100%;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  background: #0B1020;
+  color: #F8FAFC;
+  padding: 0.5rem 0.65rem;
+}
+.vs-card p, .icon-badge { margin: 0.4rem 0 0; }
+.vs-card.bad span { color: #FECACA; }
+.vs-card.good span { color: #86EFAC; }
+.icon-badge b, .phone-card b { display: block; font-family: var(--display); }
+.icon-badge span, .phone-card span { color: #CBD5E1; font-size: 0.82rem; }
+.persona-visual { display: grid; grid-template-columns: 220px 1fr; gap: 1rem; align-items: center; }
+.phone-card em {
+  display: inline-block;
+  margin-top: 0.7rem;
+  font-style: normal;
+  background: #3B82F6;
+  color: white;
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+}
+@media (max-width: 980px) {
+  .walk-grid, .vs-grid, .badge-grid, .persona-visual { grid-template-columns: 1fr; }
+  .step-connect { grid-column: auto; }
+}
+@media (max-width: 560px) {
+  .connector-row { flex-wrap: wrap; }
+  .add-account { margin-left: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }

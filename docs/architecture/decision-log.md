@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath visual-first landing tighten
+
+- **Owner / status:** Evan reviewed the draft preview and asked for less Human-view text, GUI walkthrough mockups, and a connector row modeled on his AI connector screenshot with the PostPath logo. Implemented on draft PR #102. No merge and no public deploy.
+- **Decision:** Shorten the Human landing page and show the three-step flow as app-window mockups. Step 1 uses a dark connector row with the existing PostPath mark, “PostPath Hosted”, “Connected · 1 account”, Add account, and Manage. The row is labeled illustrative. Kill switch, Brand Firewall, GoHighLevel webhooks, and the agency partner program stay marked Roadmap. Long OAuth and tool detail stays in Agent view, FAQ, and discovery files.
+- **Rationale:** The preview was too text-heavy. The connector row should look like the control people already use in Grok, Claude, ChatGPT, and Cursor.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft branch.
+
 ## 2026-12-19: PostPath canonical domain and landing controls
 
 - **Owner / status:** Evan purchased `postpath.dev` and approved folding domain wiring and landing upgrades into draft PR #102. No merge and no public deploy.
