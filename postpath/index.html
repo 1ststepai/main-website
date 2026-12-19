@@ -87,36 +87,39 @@
         <p class="eyebrow">Connect like vidIQ, done</p>
         <h1 id="hero-title">Connect your brands once to any AI and publish everywhere through official APIs</h1>
         <p class="hero-lede">No clunky schedulers. No browser-bot ban risk. Connect PostPath like vidIQ, draft from ChatGPT, Claude, Grok, Gemini, or Cursor, approve in one click, and publish safely across every network.</p>
-        <form class="waitlist-form" id="waitlist" data-waitlist-form data-placement="hero" novalidate>
-          <p class="waitlist-kicker">Get Early Access / Connect Free</p>
-          <fieldset class="intent-block">
-            <legend class="intent-label">Primary AI client</legend>
-            <div class="intent-pills" data-intent-group="primary_ai_client">
-              <button type="button" data-value="ChatGPT">ChatGPT</button>
-              <button type="button" data-value="Claude">Claude</button>
-              <button type="button" data-value="Grok">Grok</button>
-              <button type="button" data-value="Gemini">Gemini</button>
-              <button type="button" data-value="Cursor">Cursor</button>
-              <button type="button" data-value="Other">Other</button>
+        <div data-waitlist-mount="hero"></div>
+        <template id="waitlist-template">
+          <form class="waitlist-form" data-waitlist-form novalidate>
+            <p class="waitlist-kicker">Get Early Access / Connect Free</p>
+            <fieldset class="intent-block">
+              <legend class="intent-label">Primary AI client</legend>
+              <div class="intent-pills" data-intent-group="primary_ai_client">
+                <button type="button" data-value="ChatGPT">ChatGPT</button>
+                <button type="button" data-value="Claude">Claude</button>
+                <button type="button" data-value="Grok">Grok</button>
+                <button type="button" data-value="Gemini">Gemini</button>
+                <button type="button" data-value="Cursor">Cursor</button>
+                <button type="button" data-value="Other">Other</button>
+              </div>
+              <input type="hidden" name="primary_ai_client" />
+            </fieldset>
+            <fieldset class="intent-block">
+              <legend class="intent-label">Use case</legend>
+              <div class="intent-pills" data-intent-group="use_case">
+                <button type="button" data-value="Solo creator">Solo creator</button>
+                <button type="button" data-value="Small business">Small business</button>
+                <button type="button" data-value="Agency managing multiple brands">Agency managing multiple brands</button>
+              </div>
+              <input type="hidden" name="use_case" />
+            </fieldset>
+            <div class="waitlist-row">
+              <label class="sr-only">Email</label>
+              <input name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
+              <button class="btn" type="submit" data-cta="Connect Free">Connect Free</button>
             </div>
-            <input type="hidden" name="primary_ai_client" />
-          </fieldset>
-          <fieldset class="intent-block">
-            <legend class="intent-label">Use case</legend>
-            <div class="intent-pills" data-intent-group="use_case">
-              <button type="button" data-value="Solo creator">Solo creator</button>
-              <button type="button" data-value="Small business">Small business</button>
-              <button type="button" data-value="Agency managing multiple brands">Agency managing multiple brands</button>
-            </div>
-            <input type="hidden" name="use_case" />
-          </fieldset>
-          <div class="waitlist-row">
-            <label class="sr-only" for="hero-email">Email</label>
-            <input id="hero-email" name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
-            <button class="btn" type="submit" data-cta="Connect Free" data-placement="hero">Connect Free</button>
-          </div>
-          <output class="waitlist-status" data-waitlist-status></output>
-        </form>
+            <output class="waitlist-status" data-waitlist-status></output>
+          </form>
+        </template>
       </div>
 
       <div class="hero-visual" id="demo">
@@ -311,36 +314,7 @@
         <a href="mailto:evan@1ststep.ai?subject=PostPath%20inquiry">Contact →</a>
       </div>
     </div>
-    <form class="waitlist-form footer-waitlist" data-waitlist-form data-placement="footer" novalidate>
-      <p class="waitlist-kicker">Get Early Access / Connect Free</p>
-      <fieldset class="intent-block">
-        <legend class="intent-label">Primary AI client</legend>
-        <div class="intent-pills" data-intent-group="primary_ai_client">
-          <button type="button" data-value="ChatGPT">ChatGPT</button>
-          <button type="button" data-value="Claude">Claude</button>
-          <button type="button" data-value="Grok">Grok</button>
-          <button type="button" data-value="Gemini">Gemini</button>
-          <button type="button" data-value="Cursor">Cursor</button>
-          <button type="button" data-value="Other">Other</button>
-        </div>
-        <input type="hidden" name="primary_ai_client" />
-      </fieldset>
-      <fieldset class="intent-block">
-        <legend class="intent-label">Use case</legend>
-        <div class="intent-pills" data-intent-group="use_case">
-          <button type="button" data-value="Solo creator">Solo creator</button>
-          <button type="button" data-value="Small business">Small business</button>
-          <button type="button" data-value="Agency managing multiple brands">Agency managing multiple brands</button>
-        </div>
-        <input type="hidden" name="use_case" />
-      </fieldset>
-      <div class="waitlist-row">
-        <label class="sr-only" for="footer-email">Email</label>
-        <input id="footer-email" name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
-        <button class="btn" type="submit" data-cta="Connect Free" data-placement="footer">Connect Free</button>
-      </div>
-      <output class="waitlist-status" data-waitlist-status></output>
-    </form>
+    <div data-waitlist-mount="footer"></div>
   </footer>
   <script type="module" src="/src/analytics.js"></script>
   <script type="module" src="/postpath/postpath.js"></script>

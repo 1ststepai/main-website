@@ -23,6 +23,9 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /No clunky schedulers\. No browser-bot ban risk/);
   assert.match(html, /Get Early Access \/ Connect Free/);
   assert.match(html, /data-waitlist-form/);
+  assert.match(html, /data-waitlist-mount="hero"/);
+  assert.match(html, /data-waitlist-mount="footer"/);
+  assert.match(html, /id="waitlist-template"/);
   assert.match(html, /ChatGPT/);
   assert.match(html, /Claude/);
   assert.match(html, /Grok/);

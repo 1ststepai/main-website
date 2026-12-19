@@ -90,6 +90,28 @@ document.getElementById("approve-demo")?.addEventListener("click", () => {
   setDemoStep("live");
 });
 
+function mountWaitlists() {
+  const template = document.getElementById("waitlist-template");
+  if (!template) return;
+  document.querySelectorAll("[data-waitlist-mount]").forEach((mount) => {
+    const form = template.content.firstElementChild.cloneNode(true);
+    const placement = mount.dataset.waitlistMount;
+    form.dataset.placement = placement;
+    if (placement === "hero") form.id = "waitlist";
+    else form.classList.add("footer-waitlist");
+    const email = form.querySelector('input[name="email"]');
+    const label = form.querySelector("label");
+    email.id = `${placement}-email`;
+    if (label) label.htmlFor = email.id;
+    form.querySelectorAll("[data-cta]").forEach((button) => {
+      button.dataset.placement = placement;
+    });
+    mount.appendChild(form);
+  });
+}
+
+mountWaitlists();
+
 function selectIntent(form, group, value) {
   const pills = form.querySelector(`[data-intent-group="${group}"]`);
   const input = form.querySelector(`input[name="${group}"]`);
