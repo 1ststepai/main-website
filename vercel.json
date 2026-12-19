@@ -46,6 +46,26 @@
       "destination": "/postpath/server.json"
     },
     {
+      "source": "/docs",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/docs/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/postpath/docs",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/postpath/docs/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/:path*"
@@ -81,6 +101,26 @@
       "destination": "/postpath/server.json"
     },
     {
+      "source": "/docs",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/docs/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/postpath/docs",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/postpath/docs/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/:path*"
@@ -116,12 +156,34 @@
       "destination": "/postpath/server.json"
     },
     {
+      "source": "/docs",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/docs/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/postpath/docs",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/postpath/docs/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/docs/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/:path*"
     },
     { "source": "/postpath", "destination": "/postpath/index.html" },
     { "source": "/postpath/", "destination": "/postpath/index.html" },
+    { "source": "/postpath/docs", "destination": "/postpath/docs/index.html" },
+    { "source": "/postpath/docs/", "destination": "/postpath/docs/index.html" },
     { "source": "/postpath/privacy", "destination": "/postpath/privacy/index.html" },
     { "source": "/postpath/privacy/", "destination": "/postpath/privacy/index.html" },
     { "source": "/postpath/terms", "destination": "/postpath/terms/index.html" },
@@ -147,7 +209,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self' https://fonts.gstatic.com data:; form-action 'self'; frame-ancestors 'self'; frame-src 'self' https://api.leadconnectorhq.com https://*.leadconnectorhq.com; img-src 'self' data: https:; media-src 'self'; object-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; upgrade-insecure-requests"
+          "value": "default-src 'self'; base-uri 'self'; connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com https://eu.i.posthog.com https://eu-assets.i.posthog.com https://cloudflareinsights.com; font-src 'self' https://fonts.gstatic.com data:; form-action 'self'; frame-ancestors 'self'; frame-src 'self' https://api.leadconnectorhq.com https://*.leadconnectorhq.com; img-src 'self' data: https:; media-src 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' https://us-assets.i.posthog.com https://eu-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; worker-src 'self' blob:; upgrade-insecure-requests"
         },
         {
           "key": "Permissions-Policy",

@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: PostPath conversion, waitlist, docs, and pricing overhaul
+
+- **Owner / status:** Evan requested a PostPath conversion overhaul as a draft PR only. No merge and no public deploy.
+- **Decision:** Keep the PostPath midnight/electric/violet identity, dark connector bar, and existing logo. Rewrite the public landing around early-access capture, a plain-English hero, a 3-step product showcase, and four pricing tiers that scroll to the waitlist. Move OAuth 2.1, PKCE, Human/Agent view, MCP tool tables, and client JSON to `/docs`. Store leads in shared `waitlist_leads` through a service-role API. Analytics read `VITE_POSTHOG_KEY` and `VITE_CF_ANALYTICS_TOKEN` and no-op when unset.
+- **Rationale:** The previous page mixed buyer conversion with developer setup and self-limiting demo labels. Creators and agencies need a clear waitlist path; developers still need the MCP setup on `/docs`.
+- **Affected systems:** `postpath/`, `api/postpath-waitlist.js`, `src/analytics.js`, `supabase/migrations/20261219_create_waitlist_leads.sql`, host-scoped `vercel.json` docs rewrites, tests. `1ststep.ai` pages, discovery files, and lockfiles stay unchanged.
+- **Rollback:** Close the draft PR. Production PostPath remains the previous landing until a later approved deploy.
+
 ## 2026-12-19: PostPath privacy, terms, and live Auto-post copy
 
 - **Owner / status:** Evan asked to prepare `postpath.dev` for AI/MCP marketplace submissions and to update Auto-post copy after PR #101 and PR #104. Implemented on `cursor/postpath-legal-marketplace-5b54` as a draft PR targeting `main`. No merge and no public deploy.
