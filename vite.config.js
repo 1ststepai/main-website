@@ -25,6 +25,22 @@ const courseArticleChrome = {
   },
 };
 
+const postpathLegalChrome = {
+  name: "postpath-legal-chrome",
+  transformIndexHtml: {
+    order: "pre",
+    handler(html, ctx) {
+      const file = `${ctx?.path || ""} ${ctx?.filename || ""}`;
+      if (!/postpath\/(privacy|terms)/.test(file)) return html;
+      const header = readFileSync(join(repoRoot, "src/partials/postpath-legal-header.html"), "utf8").trim();
+      const footer = readFileSync(join(repoRoot, "src/partials/postpath-legal-footer.html"), "utf8").trim();
+      return html
+        .replace("<!--postpath-legal:header-->", header)
+        .replace("<!--postpath-legal:footer-->", footer);
+    },
+  },
+};
+
 const motion = {
   name: "firststep-motion",
   transformIndexHtml: {
@@ -63,7 +79,7 @@ const siteAnalytics = {
 };
 
 function serveExactIndexPaths(server) {
-  const routes = ["/blog/how-to-start-using-ai-in-your-small-business","/blog/how-to-start-using-ai-in-your-small-business/","/blog/ai-for-business-privacy-and-checking-answers","/blog/ai-for-business-privacy-and-checking-answers/", "/course", "/course/", "/course/library", "/course/library/", "/card", "/card/", "/blog", "/blog/", "/about", "/about/", "/blog/what-is-a-bottleneck-audit", "/blog/what-is-a-bottleneck-audit/", "/blog/agency-vs-freelancer-vs-diy", "/blog/agency-vs-freelancer-vs-diy/", "/blog/gohighlevel-automation-cost", "/blog/gohighlevel-automation-cost/", "/blog/automation-for-insurance-agencies", "/blog/automation-for-insurance-agencies/", "/blog/automation-for-real-estate-brokerages", "/blog/automation-for-real-estate-brokerages/", "/blog/follow-up-every-lead-faster", "/blog/follow-up-every-lead-faster/", "/blog/how-to-choose-a-web-designer", "/blog/how-to-choose-a-web-designer/", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/"].concat(["/os", "/pricing", "/pricing/", "/work", "/work/", "/tools", "/tools/auto-model-router", "/tools/1ststep-os-audit", "/tools/1ststep-os", "/work/lyons-life-demo", "/work/lyons-life-demo/", "/work/universal-relocations", "/work/universal-relocations/", "/postpath/docs", "/postpath/docs/"]);
+  const routes = ["/blog/how-to-start-using-ai-in-your-small-business","/blog/how-to-start-using-ai-in-your-small-business/","/blog/ai-for-business-privacy-and-checking-answers","/blog/ai-for-business-privacy-and-checking-answers/", "/course", "/course/", "/course/library", "/course/library/", "/card", "/card/", "/blog", "/blog/", "/about", "/about/", "/blog/what-is-a-bottleneck-audit", "/blog/what-is-a-bottleneck-audit/", "/blog/agency-vs-freelancer-vs-diy", "/blog/agency-vs-freelancer-vs-diy/", "/blog/gohighlevel-automation-cost", "/blog/gohighlevel-automation-cost/", "/blog/automation-for-insurance-agencies", "/blog/automation-for-insurance-agencies/", "/blog/automation-for-real-estate-brokerages", "/blog/automation-for-real-estate-brokerages/", "/blog/follow-up-every-lead-faster", "/blog/follow-up-every-lead-faster/", "/blog/how-to-choose-a-web-designer", "/blog/how-to-choose-a-web-designer/", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/"].concat(["/os", "/pricing", "/pricing/", "/work", "/work/", "/tools", "/tools/auto-model-router", "/tools/1ststep-os-audit", "/tools/1ststep-os", "/work/lyons-life-demo", "/work/lyons-life-demo/", "/work/universal-relocations", "/work/universal-relocations/", "/postpath/docs", "/postpath/docs/", "/postpath/privacy", "/postpath/privacy/", "/postpath/terms", "/postpath/terms/"]);
   server.middlewares.use((request, _response, next) => {
     const url = request.url || "";
     const path = url.split("?")[0];
@@ -77,7 +93,7 @@ function serveExactIndexPaths(server) {
 
 export default defineConfig({
   define: { __FOUNDRY_RD__: JSON.stringify(process.env.VERCEL_ENV !== "production") },
-  plugins: [react(), courseArticleChrome, firststepLogoPlugin(), siteAnalytics, motion, {
+  plugins: [react(), courseArticleChrome, postpathLegalChrome, firststepLogoPlugin(), siteAnalytics, motion, {
     name: "firststep-exact-index-paths",
     configureServer: serveExactIndexPaths,
     configurePreviewServer: serveExactIndexPaths,
@@ -108,6 +124,8 @@ export default defineConfig({
         os: "os/index.html",
         postpath: "postpath/index.html",
         postpathDocs: "postpath/docs/index.html",
+        postpathPrivacy: "postpath/privacy/index.html",
+        postpathTerms: "postpath/terms/index.html",
         journey: "journey/index.html",
         book: "book/index.html",
         pricing: "pricing/index.html",

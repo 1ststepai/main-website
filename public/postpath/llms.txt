@@ -4,6 +4,8 @@
 
 - Product site: https://postpath.dev/
 - Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
+- Privacy Policy: https://postpath.dev/privacy
+- Terms of Service: https://postpath.dev/terms
 - LLM notes: https://postpath.dev/llms.txt
 - MCP server card: https://postpath.dev/.well-known/mcp/server-card.json
 - Registry manifest: https://postpath.dev/server.json
@@ -54,6 +56,7 @@ One-click discovery currently covers Meta Pages, linked Instagram Business accou
 ## Owner-only approval model
 
 - Default trust mode is `review`.
+- The owner can turn on per-brand Auto-post from the authenticated owner page.
 - `create_draft` and `request_approval` return a signed approval URL bound to the draft content hash.
 - Any later edit voids that approval.
 - Assistants cannot self-approve.
@@ -66,7 +69,7 @@ Live now:
 - Hosted Streamable HTTP MCP and local stdio MCP
 - OAuth 2.1 with dynamic client registration and PKCE
 - Brand profiles, Meta and YouTube discovery, media staging
-- Drafts, owner approval links, scheduling, official-API publishing
+- Drafts, owner approval links, per-brand Auto-post, scheduling, official-API publishing
 
 Roadmap, coming soon:
 - MCP-native analytics
