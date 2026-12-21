@@ -115,3 +115,8 @@ Do not use Superpowers to add secrets, credentials, paid APIs, new runtime behav
 ## UI/UX Guardrails
 
 See [AI_UI_UX_GUARDRAILS.md](./AI_UI_UX_GUARDRAILS.md) for UI/UX Pro Max design rules and project-specific brand constraints.
+
+
+## Task routing
+
+See [CONTEXT.md](CONTEXT.md) for which files to open for each kind of task. The rules above still apply.
