@@ -1,3 +1,4 @@
+import { operationReadiness, receiptSummary } from '../distribution.js';
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
@@ -525,6 +526,24 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         if (!post) throw mcpError("not_found", "Post not found.", 404);
         const account = engine.store.listConnections(post.profile_id).find((row) => row.platform === post.platform);
         sendText(res, 200, htmlShell("Post details", `<h1>${esc(post.title || "Post details")}</h1><p>${esc(post.profile_id)} / ${esc(post.platform)} / ${esc(account?.account_label || "No account connected")}</p><p>Status: ${esc(post.status)}</p>${post.delivery_target ? `<p>Attempted target: ${esc(post.delivery_target.account_label)} (${esc(post.delivery_target.account_id)})</p>` : ""}<p>${esc(post.caption || post.description || "")}</p><p>${esc(post.error?.message || "")}</p>${post.delivery_uncertain || post.status === "publishing" ? "<p>Delivery outcome needs an owner check on the platform. Do not retry or create a duplicate until reconciled.</p>" : ""}<p><a href="/#scheduled-title">Owner home</a> / <a href="/#connection-setup">Accounts and setup</a></p>`), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/owner/distribution") {
+        if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as the workspace owner.", 401);
+        const profiles = engine.store.listProfiles();
+        const selected = url.searchParams.get("brand") || profiles[0]?.id;
+        const profile = profiles.find(p => p.id === selected);
+        if (!profile && selected) throw mcpError("not_found", "Brand not found in this workspace.", 404);
+        const links = profiles.map(p => `<a href="?brand=${encodeURIComponent(p.id)}">${esc(p.name || p.id)}</a>`).join(" | ");
+        const posts = profile ? engine.store.listPosts({ profileId: profile.id }).filter(p => p.profile_id === profile.id) : [];
+        const rows = profile ? operationReadiness(profile, engine.store.listConnections(profile.id), posts) : [];
+        const table = rows.map(r => `<tr><td>${esc(r.platform)} / ${esc(r.operation)}</td><td>${esc(r.status)}</td><td>${esc(r.account_label || r.account_id || "Unmapped")}</td><td>${esc(r.reason)} ${esc(r.authorization)} Live verified: no.</td></tr>`).join("");
+        const receipts = posts.map(post => {
+          const r = receiptSummary(post);
+          return `<li><a href="/owner/post/${encodeURIComponent(post.id)}">${esc(post.title || post.id)}</a>: ${esc(r.verification)}; attempted account ${esc(r.target?.account_id || "not recorded")}; remote ID ${esc(r.platform_post_id || "none")}. ${r.candidate_url ? `<a rel="noreferrer noopener" href="${esc(r.candidate_url)}">Unverified platform URL</a>` : "No platform URL returned."} Verified permalink: none. ${esc(r.next_step)}</li>`;
+        }).join("");
+        sendText(res, 200, htmlShell("Distribution readiness", `<h1>Distribution readiness</h1><nav aria-label="Brand">${links}</nav><h2>${esc(profile?.name || "No brands yet")}</h2><p>Adapter support, exact content approval and live verification are separate. Nothing here authorizes delivery.</p><table><thead><tr><th>Operation</th><th>Readiness</th><th>Account</th><th>Reason</th></tr></thead><tbody>${table}</tbody></table><h2>Delivery receipts</h2><ul>${receipts || "<li>No posts for this brand.</li>"}</ul><a href="/">Owner home</a>`), "text/html; charset=utf-8");
         return;
       }
 
