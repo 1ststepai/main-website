@@ -53,7 +53,9 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   }
 
   add("import_source", "Import explicitly supplied transcript/notes text into one existing brand. No file paths, directory scanning or execution. Deterministic excerpts only; creates review-only drafts in the shared owner queue, never approves or dispatches. Email remains export-only.", {
-    profile_id: z.string().min(2).max(64), name: z.string().max(120), text: z.string().max(24000), channels: z.array(z.enum(["x", "linkedin", "youtube"])).min(1).max(3)
+    profile_id: z.string().min(2).max(64), name: z.string().max(120), text: z.string().max(24000), channels: z.array(z.enum(["x", "linkedin", "youtube"])).min(1).max(3),
+    recording: z.object({name:z.string().max(125),sha256:z.string().regex(/^[a-f0-9]{64}$/),bytes:z.number().int().positive(),last_modified:z.string(),duration_seconds:z.number().positive()}).strict().optional(),
+    cues: z.array(z.object({start_seconds:z.number().nonnegative(),end_seconds:z.number().positive(),label:z.string().max(120)}).strict()).max(20).optional()
   }, HINTS.write, args => eng.importSource(args), "drafts:write");
   add("list_sources", "Read immutable source provenance and email export for one brand; same store as owner UI.", { profile_id: z.string().min(2).max(64) }, HINTS.read, args => eng.listSources(args), "posts:read");
 

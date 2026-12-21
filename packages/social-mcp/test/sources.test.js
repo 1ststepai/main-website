@@ -21,7 +21,7 @@ test('selected text -> shared MCP/UI review queue: provenance, dedupe, isolation
  const call=async(name,args)=>{const r=await client.callTool({name,arguments:args});assert.equal(r.isError,undefined,JSON.stringify(r));return JSON.parse(r.content[0].text);};
  try {
  await server.connect(st);await client.connect(ct);const {url}=await desk.start({open:false});desk.stopDueLoop();
- const input={profile_id:'alpha',name:'reviewed-notes.txt',text:'A reviewed idea\nSource notes only. Do not invent claims.',channels:['x','youtube']};
+ const input={profile_id:'alpha',name:'reviewed-notes.txt',text:'A reviewed idea\nSource notes only. Do not invent claims.',channels:['x','youtube'],recording:{name:'fixture.mp4',sha256:'d74fb2927a66372d6aa9e3c68c2db14f0aa76683836965b292ae076f82f518d1',bytes:11244,last_modified:'2026-12-21T00:00:00Z',duration_seconds:3},cues:[{start_seconds:.5,end_seconds:1.5,label:'Reviewed cue'}]};
  const imported=await call('import_source',input); assert.equal(imported.posts.length,2);assert.ok(imported.posts.every(p=>p.status==='draft'&&p.review_only&&!p.approval));
  const manifestResponse=await fetch(`${url}capabilities.json`);assert.match(manifestResponse.headers.get('content-type'),/application\/json/);const manifest=await manifestResponse.json();assert.equal(manifest.source_workflow.email,'export only');
  const http=await fetch(`${url}api/sources?brand=alpha`).then(r=>r.json());assert.equal(http.posts[0].source_id,imported.source.id);assert.equal(http.sources[0].text,input.text);assert.equal(http.worker.always_on,false);
@@ -36,7 +36,7 @@ test('selected text -> shared MCP/UI review queue: provenance, dedupe, isolation
  const repeat=await call('import_source',{...input,name:'renamed.txt'});assert.equal(repeat.deduplicated,true);assert.equal(repeat.posts.find(p=>p.id===post.id).caption,'Owner revised excerpt');
  await engine.schedulePost({post_id:post.id,scheduled_at:new Date(Date.now()+3600000).toISOString()});await engine.cancelScheduledPost({post_id:post.id});assert.equal(engine.store.getPost(post.id).scheduled_at,null);assert.equal(attempts,0);
  const reloaded=createEngine({home,env});assert.equal((await reloaded.importSource(input)).deduplicated,true);
- const page=await fetch(`${url}owner/sources`).then(r=>r.text());assert.match(page,/Import once/);assert.match(page,/Recordings remain/);
+ const page=await fetch(`${url}owner/sources`).then(r=>r.text());assert.match(page,/Import once/);assert.match(page,/Recording references/);
  await desk.stop();await assert.rejects(fetch(`${url}api/sources?brand=alpha`));
  } finally {await client.close();await server.close();await desk.stop();rmSync(home,{recursive:true,force:true});}
 });

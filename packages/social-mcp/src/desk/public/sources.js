@@ -14,6 +14,7 @@ async function refresh() {
  message.textContent=`Worker responded at ${data.worker.observed_at}. This does not prove continuous availability or live account readiness.`;
  for(const source of data.sources) {
  const section=node('section'); section.append(node('h2',source.name),node('p',`Source ${source.id} / SHA-256 ${source.sha256} / ${source.generator}`));
+ if(source.recording) section.append(node('p',`Recording reference: ${source.recording.name} / ${source.recording.sha256} / original timestamp ${source.recording.last_modified} / ${source.recording.verification}`),node('pre',JSON.stringify(source.cues,null,2)));
  const original=node('details'); original.append(node('summary','Original text / email export only'),node('pre',source.email_export)); section.append(original);
  for(const post of data.posts.filter(p=>p.source_id===source.id)) {
  const form=node('form'); form.append(node('h3',`${post.platform}: ${post.status} / review required`));
@@ -35,10 +36,11 @@ brand.addEventListener('change',refresh);
 document.getElementById('source-import').addEventListener('submit',async event=>{
  event.preventDefault(); const file=document.getElementById('source-file').files[0];
  try {
- if(!file || file.size>24000) throw new Error('Select one plain text file up to 24 KB.');
+ const pasted=document.getElementById('source-paste').value;
+ if((!file&&!pasted.trim()) || (file&&file.size>24000)) throw new Error('Select one text file or paste owner-supplied text, up to 24 KB.');
  const channels=[...document.querySelectorAll('input[name="channel"]:checked')].map(n=>n.value);
- const selectedBrand=brand.value; const text=await file.text();
- const result=await api('/api/sources/import',{profile_id:selectedBrand,name:file.name,text,channels});
+ const selectedBrand=brand.value; const text=file?await file.text():pasted;
+ const result=await api('/api/sources/import',{profile_id:selectedBrand,name:file?file.name:'pasted-notes.txt',text,channels,recording:document.getElementById('source-recording').value.trim()?JSON.parse(document.getElementById('source-recording').value):undefined,cues:document.getElementById('source-cues').value.trim()?JSON.parse(document.getElementById('source-cues').value):undefined});
  await refresh(); message.textContent=result.deduplicated?'Existing import reused; edits and approvals preserved.':'Imported review-only drafts; no dispatch or approval performed.';
  }catch(error){message.textContent=error.message;}
 });
