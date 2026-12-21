@@ -1,3 +1,4 @@
+import { mountScheduleCalendar } from "./scheduleCalendar.js";
 const NETWORKS = [
   { key: "youtube", label: "YouTube" },
   { key: "instagram", label: "Instagram" },
@@ -109,7 +110,13 @@ profileId.addEventListener("input", () => {
 });
 
 function renderStatus(data) {
-  const byPlatform = new Map((data.connections || []).map((row) => [row.platform, row]));
+  if (data.profiles?.[0] && !profileId.dataset.touched) {
+    profileId.value = data.profiles[0].id;
+    profileName.value = data.profiles[0].name;
+  }
+  document.getElementById("status-title").textContent = `Status / ${profileName.value || profileId.value || "Choose a brand"}`;
+  // A network connection belongs to one brand; never show another brand's account as connected.
+  const byPlatform = new Map((data.connections || []).filter((row) => row.profile_id === profileId.value).map((row) => [row.platform, row]));
   networkList.innerHTML = NETWORKS.map((network) => {
     const row = byPlatform.get(network.key);
     const detail = row
@@ -132,10 +139,6 @@ function renderStatus(data) {
   const cursor = data.cursor?.installed ? "PostPath enabled in Cursor" : "PostPath not enabled in Cursor yet";
   pathMeta.textContent = `${cursor} · vault ${data.home || ""} · media ${data.media_dir || ""}`;
 
-  if (data.profiles?.[0] && !profileId.dataset.touched) {
-    profileId.value = data.profiles[0].id;
-    profileName.value = data.profiles[0].name;
-  }
 
   const oauth = data.oauth || {};
   for (const [key, value] of Object.entries(oauth)) {
@@ -158,7 +161,12 @@ function renderStatus(data) {
   renderScheduled(data.scheduled_posts);
 }
 
+const calendar = mountScheduleCalendar(document.getElementById("schedule-calendar"), {
+  load: () => api("/api/schedule"),
+});
+
 async function refresh() {
+  await calendar.refresh();
   const data = await api("/api/status");
   renderStatus(data);
   return data;
@@ -180,6 +188,7 @@ scheduledList.addEventListener("click", async (event) => {
       body: JSON.stringify({ post_id: postId }),
     });
     renderStatus(data);
+    await calendar.refresh();
     showToast("Schedule cancelled — post is a draft again");
   } catch (error) {
     showToast(error.message, true);

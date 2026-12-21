@@ -242,6 +242,9 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function schedulePost({ post_id, scheduled_at }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (!["draft", "scheduled", "failed"].includes(post.status)) {
+      throw mcpError("invalid_status", `Cannot schedule from status ${post.status}.`, 409);
+    }
     const when = Date.parse(String(scheduled_at || ""));
     if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
     if (when < now() - 30_000) throw mcpError("invalid_schedule", "scheduled_at must be in the future.");
@@ -315,6 +318,9 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function ownerDecide({ post_id, decision, scheduled_at }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (!["draft", "scheduled", "failed"].includes(post.status)) {
+      throw mcpError("invalid_status", `Cannot review from status ${post.status}.`, 409);
+    }
     const hash = draftContentHash(post);
     if (decision === "reject") {
       post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString() };
@@ -323,13 +329,13 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       return { post, ...approvalFields(post) };
     }
     if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
-    post.approval = { status: "approved", content_hash: hash, at: new Date(now()).toISOString() };
     if (scheduled_at) {
       const when = Date.parse(String(scheduled_at));
       if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
       post.scheduled_at = new Date(when).toISOString();
       post.status = "scheduled";
     }
+    post.approval = { status: "approved", content_hash: draftContentHash(post), at: new Date(now()).toISOString() };
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     store.appendAudit({
@@ -618,7 +624,11 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       .listPosts({ profileId: profile_id, status: "scheduled" })
       .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= now())
       .slice(0, Math.max(1, Math.min(20, Number(limit) || 5)));
-    const settled = await Promise.allSettled(due.map((post) => publishPost({ post_id: post.id, force: true })));
+    const settled = await Promise.allSettled(due.map(async (post) => {
+      // The desktop timer must honor the same owner review gate as the MCP tool.
+      assertApprovedForAssistant(post);
+      return publishPost({ post_id: post.id, force: true });
+    }));
     const results = settled.map((item, index) => {
       if (item.status === "fulfilled") return item.value;
       return {

@@ -429,3 +429,36 @@ legend {
     transition: none !important;
   }
 }
+
+/* Persisted schedule: week columns on desktop, compact agenda on narrow screens. */
+.shell { width: min(1180px, calc(100% - 2rem)); }
+.hero, .panel:not(:has(#schedule-calendar)), .foot { max-width: 720px; margin-left: auto; margin-right: auto; }
+.calendar-toolbar { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+.calendar-toolbar label { display: grid; gap: .4rem; flex: 1 1 180px; font-size: .8rem; color: var(--muted); }
+.calendar-toolbar select { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: .65rem; background: var(--ink); color: var(--text); }
+.calendar-nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+.calendar-range { font-weight: 600; }
+.schedule-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
+.schedule-day { min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: .5rem; background: rgba(11,16,32,.3); }
+.schedule-day h3 { font-size: .8rem; margin: .25rem 0 .75rem; }
+.day-empty { font-size: .75rem; color: var(--muted); }
+.schedule-card { display: grid; gap: .4rem; width: 100%; text-align: left; background: rgba(59,130,246,.12); border: 1px solid rgba(59,130,246,.4); color: var(--text); border-radius: 8px; padding: .6rem; margin-bottom: .5rem; cursor: pointer; overflow-wrap: anywhere; font: inherit; font-size: .75rem; }
+.schedule-card strong { font-size: .85rem; }
+.schedule-card time, .schedule-brand { color: #c4b5fd; font-weight: 600; }
+.schedule-state { color: #cbd5e1; font-size: .7rem; }
+.schedule-card:hover { background: rgba(59,130,246,.25); }
+.schedule-card:focus-visible, .calendar-nav button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.schedule-details { max-width: min(620px, calc(100% - 2rem)); max-height: 85vh; overflow: auto; background: var(--ink); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem; }
+.schedule-details::backdrop { background: rgba(0,0,0,.7); }
+.schedule-details p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.legacy-schedule { margin-top: 1.5rem; }
+@media(max-width: 850px) {
+  .schedule-week { grid-template-columns: 1fr; }
+  .schedule-day { padding: .7rem; }
+  .schedule-day:has(.day-empty) { display: none; }
+  .schedule-card { grid-template-columns: 70px 1fr; font-size: .8rem; }
+  .schedule-card time { grid-row: span 4; }
+  .schedule-card strong { font-size: .95rem; }
+}
+
+.panel a, .schedule-details a { color: #bfdbfe; text-underline-offset: .2em; }

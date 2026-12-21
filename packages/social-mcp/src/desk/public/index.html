@@ -43,6 +43,20 @@
         </form>
       </header>
 
+      <section class="panel" aria-labelledby="scheduled-title">
+        <div class="panel-head">
+          <h2 id="scheduled-title">Scheduled</h2>
+          <p class="panel-note"><a href="/owner">Owner approvals</a></p>
+        </div>
+        <p class="hint" id="schedule-honesty">
+          Schedules run while the PostPath server is running. Closing the browser does not stop a hosted server. Scheduled content may still need owner approval; this view does not publish.
+        </p>
+        <div id="schedule-calendar"></div>
+        <details class="legacy-schedule"><summary>Manage scheduled posts</summary>
+          <ul class="scheduled-list" id="scheduled-list"></ul>
+        </details>
+      </section>
+
       <section class="panel" aria-labelledby="status-title">
         <div class="panel-head">
           <h2 id="status-title">Status</h2>
@@ -50,17 +64,6 @@
         </div>
         <ul class="network-list" id="network-list"></ul>
         <p class="meta" id="path-meta"></p>
-      </section>
-
-      <section class="panel" aria-labelledby="scheduled-title">
-        <div class="panel-head">
-          <h2 id="scheduled-title">Scheduled</h2>
-          <p class="panel-note">Local queue</p>
-        </div>
-        <p class="hint" id="schedule-honesty">
-          Schedules only fire while PostPath is running. Closing this desk pauses the due checker until you open it again.
-        </p>
-        <ul class="scheduled-list" id="scheduled-list"></ul>
       </section>
 
       <section class="panel" aria-labelledby="bluesky-title">

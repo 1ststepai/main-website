@@ -140,6 +140,7 @@ export function ownerInboxPage({
     "Pending approvals",
     `${trustControls(profiles, { pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <h1>Pending approvals</h1>
+<p><a href="/#scheduled-title">View scheduled content calendar</a></p>
 ${error ? `<p>${esc(error)}</p>` : ""}
 ${approveAllForm(items, gate) || inboxItemsHtml(items)}
 ${setupDrawer()}`,

@@ -4,13 +4,15 @@ import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_DESK_PORT } from "../home.js";
 import { loadOAuthEnvFile, publicOAuthConfig, saveOAuthEnvFile, parseEnvFile } from "../envFile.js";
-import { installCursorMcp, readCursorMcpStatus } from "../cursorConfig.js";
+import { defaultCursorMcpPath, installCursorMcp, readCursorMcpStatus } from "../cursorConfig.js";
 import { openDesktopApp } from "../openApp.js";
 import { mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
 import { approvalPage, connectPage, htmlShell, ownerInboxPage, ownerSignInPage } from "../pages.js";
+import { scheduleSnapshot } from "./public/scheduleModel.js";
+import { approvalIsValid } from "../approval.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
 import {
@@ -216,7 +218,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       ? parseEnvFile(readFileSync(homePaths.oauthEnv, "utf8"))
       : {};
     const status = engine.publicStatus();
-    const cursor = readCursorMcpStatus();
+    const cursor = readCursorMcpStatus(defaultCursorMcpPath(env));
     const ready = oauthReady(envValues);
     const scheduled_posts = engine.store.listPosts({ status: "scheduled" });
     return {
@@ -490,7 +492,23 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/schedule") {
+        if (!ownerPageState(req, engine, env).ownerSignedIn) {
+          throw mcpError("owner_required", "Sign in as the workspace owner to view the schedule.", 401);
+        }
+        const items = scheduleSnapshot({
+          profiles: engine.store.listProfiles(),
+          connections: engine.store.listConnections(),
+          posts: engine.store.listPosts({ status: "scheduled" }),
+        }, approvalIsValid);
+        sendJson(res, 200, { ok: true, items });
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/status") {
+        if (!ownerPageState(req, engine, env).ownerSignedIn) {
+          throw mcpError("owner_required", "Sign in as the workspace owner to view the desk.", 401);
+        }
         sendJson(res, 200, { ok: true, ...snapshot() });
         return;
       }
@@ -546,6 +564,10 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       }
 
       if (req.method === "POST" && url.pathname === "/api/cancel-scheduled") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!ownerPageState(req, engine, env).ownerSignedIn) {
+          throw mcpError("owner_required", "Sign in as the workspace owner to cancel a schedule.", 401);
+        }
         const body = await readJson(req);
         const result = await engine.cancelScheduledPost({ post_id: body.post_id });
         sendJson(res, 200, { ok: true, ...result, ...snapshot() });
