@@ -169,8 +169,23 @@ const calendar = mountScheduleCalendar(document.getElementById("schedule-calenda
 });
 
 let ownerTasks = [];
+let ownerReadiness = [];
 let ownerBrand = "";
 function renderOwnerTasks() {
+  const readiness = document.getElementById("owner-readiness");
+  readiness.replaceChildren();
+  const brands = ownerReadiness.filter(row => !ownerBrand || row.profile_id === ownerBrand);
+  for (const row of brands) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary"); summary.textContent = `${row.brand}: live verification unconfirmed`; details.append(summary);
+    for (const operation of row.operations || []) {
+      const p = document.createElement("p");
+      p.textContent = `${operation.platform} / ${operation.operation} / ${operation.account_label || operation.account_id || "Unmapped"}: ${operation.status}. ${operation.reason} ${operation.grants}`;
+      details.append(p);
+    }
+    const link = document.createElement("a"); link.href = `/owner/distribution?brand=${encodeURIComponent(row.profile_id)}`; link.textContent = "Review account evidence and receipts"; details.append(link); readiness.append(details);
+  }
+  if (!brands.length) readiness.textContent = "No brand readiness evidence available. No live readiness is implied.";
   const target = document.getElementById("owner-actions");
   target.replaceChildren();
   const tasks = ownerTasks.filter((task) => !ownerBrand || task.profile_id === ownerBrand);
@@ -184,8 +199,8 @@ function renderOwnerTasks() {
 document.addEventListener("postpath:brand", (event) => { ownerBrand = event.detail; renderOwnerTasks(); });
 async function refresh() {
   await calendar.refresh();
-  try { ownerTasks = (await api("/api/owner-home")).tasks || []; renderOwnerTasks(); }
-  catch { ownerTasks = []; document.getElementById("owner-actions").textContent = "Sign in as owner to see required actions."; }
+  try { const home = await api("/api/owner-home"); ownerTasks = home?.tasks || []; ownerReadiness = home?.readiness || []; renderOwnerTasks(); }
+  catch { ownerTasks = []; ownerReadiness = []; renderOwnerTasks(); document.getElementById("owner-actions").textContent = "Sign in as owner to see required actions."; }
   const data = await api("/api/status");
   renderStatus(data);
   return data;

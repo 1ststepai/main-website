@@ -14,18 +14,24 @@ export const OPERATIONS = [
   ['forum', 'Generic forum post', false],
 ];
 
-export function operationReadiness(profile, connections = [], posts = [], now = Date.now()) {
+export function operationReadiness(profile, connections = [], posts = [], now = Date.now(), { fixture = false } = {}) {
+  connections = Array.isArray(connections) ? connections.filter(Boolean) : [];
+  posts = Array.isArray(posts) ? posts.filter(Boolean) : [];
+  if (!profile?.id) return [];
   return OPERATIONS.map(([platform, operation, supported]) => {
     const connection = connections.find(c => c.profile_id === profile.id && c.platform === platform);
     const identityKeys = platform === 'instagram' ? ['instagram_id'] : platform === 'facebook' ? ['page_id'] : ['channel_id', 'account_id', 'user_id', 'threads_user_id', 'did', 'handle'];
     const account = connection && identityKeys.some(key => connection[key]) ? accountIdentity(connection) : '';
     const approved = posts.filter(p => p.profile_id === profile.id && p.platform === platform && approvalIsValid(p)).length;
     // Connection metadata cannot prove current permissions, ownership or live acceptance.
-    const reason = !supported ? (platform === 'facebook' && operation === 'Page text/link' ? 'Platform supports Page Feed text/link; this app adapter is absent and grants are unverified.' : 'No adapter for this operation.') : !account ? 'Exact target account mapping is missing.'
-      : connection.expires_at && Date.parse(connection.expires_at) <= now ? 'Connection metadata reports expiry; owner must reconnect.'
+    const expired = connection?.expires_at && (!Number.isFinite(Date.parse(connection.expires_at)) || Date.parse(connection.expires_at) <= now);
+    const reason = !supported ? (platform === 'facebook' && operation === 'Page text/link' ? 'Platform supports Page Feed text/link; this app adapter is absent and grants are unverified.' : 'No adapter for this operation.') : fixture ? 'Fixture-only evidence; no live connection or delivery verified.' : !account ? 'Exact target account mapping is missing.'
+      : expired ? 'Connection metadata reports expiry; owner must reconnect.'
       : 'Account metadata exists; current ownership, permissions and live acceptance are unverified.';
     return { platform, operation, supported, status: supported ? 'BLOCKED' : 'UNSUPPORTED', reason,
       account_id: account || null, account_label: connection?.account_label || null,
+      grants: 'Required operation grants are unverified; stored metadata is not current provider evidence.',
+      evidence: fixture ? 'FIXTURE_ONLY' : 'LIVE_UNVERIFIED',
       authorization: approved ? `${approved} content-bound approval(s); review each exact operation and target.` : 'No valid content-bound owner approval.',
       live_verified: false };
   });

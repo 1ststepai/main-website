@@ -23,3 +23,18 @@ test('receipt separates handoff, uncertain and adapter acceptance from a verifie
  assert.equal(receiptSummary({...p,delivery_uncertain:true}).verification,'UNKNOWN_OUTCOME');
  for(const published_url of ['javascript:alert(1)','https://www.facebook.com.evil.test/x','https://u:p@facebook.com/x']) assert.equal(receiptSummary({...p,published_url}).candidate_url,null);
 });
+
+
+test('null backend, label-only identity, stale expiry and absent grant evidence fail closed', () => {
+ assert.deepEqual(operationReadiness(null, null, null), []);
+ const absent=operationReadiness({id:'alpha'},null,null);
+ assert.match(absent.find(r=>r.operation==='Page video').reason,/mapping is missing/);
+ const stale=operationReadiness({id:'alpha'},[{profile_id:'alpha',platform:'facebook',page_id:'exact',expires_at:'invalid'}]);
+ assert.match(stale.find(r=>r.operation==='Page video').reason,/expiry/);
+ assert.match(stale.find(r=>r.operation==='Page video').grants,/unverified/);
+ const label=operationReadiness({id:'alpha'},[{profile_id:'alpha',platform:'facebook',account_label:'Friendly label'}]);
+ assert.equal(label.find(r=>r.operation==='Page video').account_id,null);
+ const fixture=operationReadiness({id:'alpha'},null,null,Date.now(),{fixture:true});
+ assert.equal(fixture.find(r=>r.operation==='Page video').evidence,'FIXTURE_ONLY');
+ assert.ok(fixture.every(r=>r.status!=='READY' && !r.live_verified));
+});

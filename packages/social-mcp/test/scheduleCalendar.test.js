@@ -63,6 +63,10 @@ test("persisted schedule separates overlapping brands and accounts, refreshes re
     assert.match(readinessHtml, /alpha-ig|@alpha/);
     assert.doesNotMatch(readinessHtml, /beta-ig|@beta|fixture-only/);
     assert.match(readinessHtml, /UNSUPPORTED/);
+    const homeEvidence = await fetch(`${url}api/owner-home`, { headers: { cookie } }).then(r => r.json());
+    assert.deepEqual(new Set(homeEvidence.readiness.map(r => r.profile_id)), new Set(["alpha", "beta"]));
+    assert.ok(homeEvidence.readiness.every(row => row.operations.every(op => op.status !== "READY" && !op.live_verified)));
+    assert.ok(homeEvidence.readiness.find(row => row.profile_id === "alpha").operations.every(op => op.account_id !== "beta-ig"));
     assert.match(readinessHtml, /ADAPTER_ACCEPTED_UNVERIFIED/);
     assert.equal((await fetch(`${url}owner/distribution?brand=outside-workspace`, { headers: { cookie } })).status, 404);
     const read = async () => {

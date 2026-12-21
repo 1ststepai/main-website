@@ -516,7 +516,9 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
             tasks.push({ ...common, kind: "approval", label: "Needs owner approval", href: engine.approvalFields(post).approval_url });
           }
         }
-        sendJson(res, 200, { ok: true, tasks });
+        const readiness = engine.store.listProfiles().map(profile => ({ profile_id: profile.id, brand: profile.name || profile.id,
+          operations: operationReadiness(profile, engine.store.listConnections(profile.id), engine.store.listPosts({ profileId: profile.id })) }));
+        sendJson(res, 200, { ok: true, tasks, readiness });
         return;
       }
 
@@ -538,7 +540,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         const links = profiles.map(p => `<a href="?brand=${encodeURIComponent(p.id)}">${esc(p.name || p.id)}</a>`).join(" | ");
         const posts = profile ? engine.store.listPosts({ profileId: profile.id }).filter(p => p.profile_id === profile.id) : [];
         const rows = profile ? operationReadiness(profile, engine.store.listConnections(profile.id), posts) : [];
-        const table = rows.map(r => `<tr><td>${esc(r.platform)} / ${esc(r.operation)}</td><td>${esc(r.status)}</td><td>${esc(r.account_label || r.account_id || "Unmapped")}</td><td>${esc(r.reason)} ${esc(r.authorization)} Live verified: no.</td></tr>`).join("");
+        const table = rows.map(r => `<tr><td>${esc(r.platform)} / ${esc(r.operation)}</td><td>${esc(r.status)}</td><td>${esc(r.account_label || r.account_id || "Unmapped")}</td><td>${esc(r.reason)} ${esc(r.grants)} ${esc(r.authorization)} Live verified: no.</td></tr>`).join("");
         const receipts = posts.map(post => {
           const r = receiptSummary(post);
           return `<li><a href="/owner/post/${encodeURIComponent(post.id)}">${esc(post.title || post.id)}</a>: ${esc(r.verification)}; attempted account ${esc(r.target?.account_id || "not recorded")}; remote ID ${esc(r.platform_post_id || "none")}. ${r.candidate_url ? `<a rel="noreferrer noopener" href="${esc(r.candidate_url)}">Unverified platform URL</a>` : "No platform URL returned."} Verified permalink: none. ${esc(r.next_step)}</li>`;
