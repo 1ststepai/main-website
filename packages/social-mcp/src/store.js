@@ -11,6 +11,7 @@ function emptyMcpAuth() {
 function emptyDb() {
   return {
     version: 1,
+    sources: {},
     profiles: {},
     connections: {},
     posts: {},
@@ -249,8 +250,26 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     return profile;
   }
 
+  function importSourceBundle(source, drafts) {
+    reload();
+    if (!db.profiles[source.profile_id]) throw mcpError("unknown_profile", "Unknown brand.", 404);
+    db.sources ||= {};
+    const existing = db.sources[source.id];
+    if (existing) return { source: existing, posts: Object.values(db.posts).filter(p => p.source_id === source.id && p.profile_id === source.profile_id), deduplicated: true };
+    db.sources[source.id] = source;
+    for (const post of drafts) db.posts[post.id] = post;
+    persist();
+    return { source, posts: drafts, deduplicated: false };
+  }
+  function listSources(profileId) {
+    reload();
+    return Object.values(db.sources || {}).filter(row => row.profile_id === profileId);
+  }
+
   return {
     key,
+    importSourceBundle,
+    listSources,
     homePaths,
     listProfiles,
     getProfile,

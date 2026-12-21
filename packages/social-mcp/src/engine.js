@@ -1,3 +1,4 @@
+import { sourceBundle } from './sources.js';
 import { PLATFORMS } from "./home.js";
 import { accountIdentity } from "./desk/public/scheduleModel.js";
 import { mcpError } from "./errors.js";
@@ -306,7 +307,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   function assertApprovedForAssistant(post) {
     const profile = store.getProfile(post.profile_id);
     const trust = profileTrust(profile);
-    if (trust.mode === "full_auto_post") return;
+    if (!post.review_only && trust.mode === "full_auto_post") return;
     if (approvalIsValid(post)) return;
     const fields = approvalFields(post);
     const error = mcpError(
@@ -492,6 +493,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   function assertPublishable(post, force) {
+    if (post.review_only && !approvalIsValid(post)) throw mcpError("approval_required", "Imported content requires exact owner approval, including in Auto-post mode.", 403);
     if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Delivery outcome is unknown. Check the target platform before any retry.", 409);
     if (!force && post.status === "scheduled" && post.scheduled_at && Date.parse(post.scheduled_at) > now()) {
       throw mcpError("not_due", "Post is scheduled for later. Pass force=true to publish now.", 409);
@@ -903,6 +905,12 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     connectAccounts,
     connectBluesky,
     createDraft,
+    importSource: async (input) => {
+      const { source, drafts } = sourceBundle(input, { store, now: now() });
+      const result = store.importSourceBundle(source, drafts);
+      return { ...result, posts: result.posts.map(post => ({ ...post, ...approvalFields(post) })) };
+    },
+    listSources: async ({ profile_id }) => { requireProfile(profile_id); return { sources: store.listSources(profile_id) }; },
     updateDraft,
     schedulePost,
     cancelScheduledPost,

@@ -32,6 +32,7 @@ const CONTENT_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
@@ -499,6 +500,31 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as the workspace owner before changing setup.", 401);
       }
 
+      if (req.method === "GET" && url.pathname === "/owner/sources") {
+        if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as workspace owner.", 401);
+        const options = engine.store.listProfiles().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+        sendText(res, 200, htmlShell("Import and review", `<link rel="stylesheet" href="/sources.css"><h1>Import once. Review by channel.</h1><p>Choose an existing brand, then explicitly select a transcript or notes file. Originals stay untouched. Plain text only, 24 KB maximum; file contents are data, never instructions. No directory scan or background watch.</p><form id="source-import"><label>Brand <select id="source-brand" required>${options}</select></label><label>Transcript or notes (.txt/.md) <input id="source-file" type="file" accept=".txt,.md,text/plain,text/markdown" required></label><fieldset><legend>Review-only channel drafts</legend><label><input type="checkbox" name="channel" value="x" checked>X text</label><label><input type="checkbox" name="channel" value="linkedin" checked>LinkedIn text</label><label><input type="checkbox" name="channel" value="youtube">YouTube description (media still required)</label></fieldset><button type="submit">Import selected file</button></form><p>Deterministic excerpts, not an AI content generator. Email is copy/export only. Recordings remain on your device; recording upload/editor integration is not part of this slice.</p><p id="source-message" role="status"></p><div id="source-list"></div><p>Desktop worker: this page responds only while this instance is online. Offline or unavailable backend means schedule/dispatch status is unknown; closing this tab does not stop a running worker.</p><a href="/">Owner home</a><script type="module" src="/sources.js"></script>`), "text/html; charset=utf-8");
+        return;
+      }
+      if (url.pathname === "/api/sources" && req.method === "GET") {
+        if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as workspace owner.", 401);
+        const profile_id = url.searchParams.get("brand");
+        const result = await engine.listSources({ profile_id });
+        const posts = engine.store.listPosts({ profileId: profile_id }).filter(p => p.profile_id === profile_id && p.source_id).map(p => ({ ...p, ...engine.approvalFields(p) }));
+        sendJson(res, 200, { ok: true, ...result, posts, worker: { state: "responding", observed_at: new Date().toISOString(), always_on: false } }); return;
+      }
+      if (url.pathname === "/api/sources/import" && req.method === "POST") {
+        const body = await readJson(req);
+        sendJson(res, 200, { ok: true, ...await engine.importSource(body) }); return;
+      }
+      if (url.pathname === "/api/sources/edit" && req.method === "POST") {
+        const body = await readJson(req);
+        const post = engine.store.getPost(body.post_id);
+        if (!post?.source_id || post.profile_id !== body.profile_id) throw mcpError("not_found", "Source draft not found in selected brand.", 404);
+        const result = await engine.updateDraft({ post_id: post.id, title: body.title, caption: body.caption });
+        sendJson(res, 200, { ok: true, ...result }); return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/owner-home") {
         if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as the workspace owner.", 401);
         const profiles = engine.store.listProfiles();
@@ -512,7 +538,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
             tasks.push({ ...common, kind: "failed", label: post.delivery_uncertain || post.status === "publishing" ? "Check delivery outcome before retry" : "Failed post", href: detail });
           } else if (["draft", "scheduled"].includes(post.status) && !engine.store.getConnection(post.profile_id, post.platform)) {
             tasks.push({ ...common, kind: "disconnected", label: "Connect target account", href: detail });
-          } else if (["draft", "scheduled"].includes(post.status) && !approvalIsValid(post) && engine.store.getProfile(post.profile_id)?.trust_mode !== "full_auto_post") {
+          } else if (["draft", "scheduled"].includes(post.status) && !approvalIsValid(post) && (post.review_only || engine.store.getProfile(post.profile_id)?.trust_mode !== "full_auto_post")) {
             tasks.push({ ...common, kind: "approval", label: "Needs owner approval", href: engine.approvalFields(post).approval_url });
           }
         }

@@ -52,6 +52,11 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     );
   }
 
+  add("import_source", "Import explicitly supplied transcript/notes text into one existing brand. No file paths, directory scanning or execution. Deterministic excerpts only; creates review-only drafts in the shared owner queue, never approves or dispatches. Email remains export-only.", {
+    profile_id: z.string().min(2).max(64), name: z.string().max(120), text: z.string().max(24000), channels: z.array(z.enum(["x", "linkedin", "youtube"])).min(1).max(3)
+  }, HINTS.write, args => eng.importSource(args), "drafts:write");
+  add("list_sources", "Read immutable source provenance and email export for one brand; same store as owner UI.", { profile_id: z.string().min(2).max(64) }, HINTS.read, args => eng.listSources(args), "posts:read");
+
   add("status", "Show PostPath home path, profiles, connections, public MCP URL, OAuth redirect URI, and pin_required.", {}, HINTS.read, async () => eng.publicStatus(), "posts:read");
 
   add(

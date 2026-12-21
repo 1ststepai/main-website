@@ -6,6 +6,8 @@ const APPROVAL_TTL_MS = 30 * 60 * 1000;
 export function draftContentHash(post) {
   const media = Array.isArray(post?.media) ? post.media.map(String) : [];
   const payload = {
+    source_id: post?.source_id || "",
+    review_only: Boolean(post?.review_only),
     profile_id: post?.profile_id || "",
     platform: post?.platform || "",
     connection_revision: post?.connection_revision || "",
