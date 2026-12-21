@@ -45,6 +45,7 @@ async function refresh() {
  if(!data.sources.length) list.append(node('p','No imported sources for this brand.'));
  }catch(error){list.replaceChildren();message.textContent=`Unavailable: ${error.message} No offline dispatch claim.`;}
 }
+const requestedBrand=new URLSearchParams(location.search).get('brand');if(requestedBrand&&[...brand.options].some(o=>o.value===requestedBrand))brand.value=requestedBrand;
 brand.addEventListener('change',refresh);
 document.getElementById('source-import').addEventListener('submit',async event=>{
  event.preventDefault(); const file=document.getElementById('source-file').files[0];

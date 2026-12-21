@@ -1,3 +1,4 @@
+import { reviewQueueSnapshot } from './reviewQueue.js';
 import { clipAssetView, readVerifiedClip } from './sourceClipAssets.js';
 import { sourceBundle } from './sources.js';
 import { PLATFORMS } from "./home.js";
@@ -912,6 +913,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     connectAccounts,
     connectBluesky,
     createDraft,
+    getReviewQueue: async ({profile_id}) => { requireProfile(profile_id); return reviewQueueSnapshot(store,profile_id,now()); },
     listSourceClips: async ({ profile_id, source_id }) => {
       requireProfile(profile_id);
       return { assets: store.listSourceAssets(profile_id, source_id).map(asset => { try {readVerifiedClip(store,asset,{profile_id,source_id});return {...clipAssetView(asset),available:true};}catch{return {...clipAssetView(asset),available:false};} }) };
