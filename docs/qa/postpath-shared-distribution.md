@@ -1,0 +1,44 @@
+# Shared distribution contract and PCP readiness
+
+Owner requirement: PostPath should help all brands with distribution. Continues draft #111 and linked existing dashboard #3; this is not authorization to connect or publish another brand, launch a worker, or release production.
+
+## Required product behavior (acceptance contract, not a completion claim)
+
+Use the existing PostPath owner home, queue and scheduler. Isolate exact brand/account mappings, queue, history, approvals and delivery receipts. Each platform AND operation must show READY, BLOCKED or UNSUPPORTED with its specific reason. Adapter existence, environment variables, historical profile migration and a successful mock never establish READY. READY requires verified current mapping, supported content/visibility, usable permission, exact owner approval and release readiness.
+
+Reusable path: draft -> exact brand/account/content/visibility preview -> explicit owner approval -> supported delivery -> reconciled receipt and verified permalink. An API acceptance ID or TikTok inbox handoff must not be called a verified published permalink. Unknown outcomes remain uncertain and cannot retry blindly. Reconnecting targets invalidates approval. Prefer $0 supported routes; cost/plan eligibility must be checked rather than assumed.
+
+No copied sessions/credentials, owner-PC control, shared DM6 UI, UR changes, second CRM or duplicate scheduler. Current storage supports one current account per brand/platform; broader same-brand multi-account support is a recorded product gap, not an implied capability.
+
+## PCP platform-operation matrix
+
+Evidence baseline: 3c5caa651b40c033aee1cefb48a4ffa7928514b7 and the existing postpath-pcp-capability-note.md / postpath-owner-pilot.md. No PCP live operation is READY.
+
+| Operation | PCP readiness | Reason / exact next step |
+|---|---|---|
+| Local fixture draft, review, schedule/cancel | READY for fixtures only | Existing two-brand desktop/MCP acceptance evidence; no platform delivery claim. |
+| Owned Facebook Page video | BLOCKED | Official Page video adapter exists. Confirm owner-authorized instance and exact Page ID/mapping first; then verify content requirements and permission. Current privacy normalization makes this public, so no private acceptance test or public substitute is authorized. |
+| Facebook Page text/link or single image replacement | UNSUPPORTED in reviewed path | Existing Meta single-item adapter is video-based; do not route PCP text/link copy through it. |
+| Instagram video/Reels | BLOCKED | Adapter exists; PCP account/linked Page and permissions unverified. Public-only product path prevents private live acceptance. |
+| Instagram ordered image carousel | BLOCKED | Separate adapter exists; mapping/media acceptance unverified. No single-image capability inferred. |
+| Facebook groups | UNSUPPORTED | No group adapter; Page delivery does not confer group support. |
+| Nextdoor Business Page | UNSUPPORTED | No provider/adapter. Candidate page is not a PostPath destination. |
+| Generic local forums | UNSUPPORTED | No generic forum integration. |
+| Reddit text/subreddit | BLOCKED | Specific adapter exists; no PCP account/subreddit authorization or mapping verified. Not a generic forum route. |
+| YouTube private video | BLOCKED | Private supported, but no PCP channel mapping/ownership verified. Requires exact owner-confirmed channel and separate exact private-test approval. |
+| TikTok creator inbox | BLOCKED | Upload/handoff adapter, no verified PCP mapping; inbox receipt is not a published post/permalink. |
+| Other catalog platforms | BLOCKED / operation unverified | Platform label alone is insufficient; inspect the precise adapter, restrictions, costs and PCP mapping before offering an operation. |
+
+## Exact PCP readiness/owner step
+
+First identify the approved PostPath instance/workspace for PCP without controlling the owner's PC or using a shared DM6 UI. Candidate Facebook Page 1556756950851473 and Instagram @parsippanycleaningpros remain unverified. Ask Evan to confirm that instance/workspace and those exact owned targets; confirmation is not publish consent.
+
+Hosted metadata was last diagnosed as Cloudflare origin 127.0.0.1:47830 refusing connections; why it stopped is unknown. Restoration requires separate production authorization. Only after an authorized instance is available may an owner-led official connection/consent flow be separately approved. Read token-free metadata to verify the exact mapping; never copy tokens or existing browser sessions.
+
+Then prepare a PCP-scoped draft and review account, media, visibility, cost and supported operation. Return its exact live-test proposal for separate approval. No public test, credential change, connection or dispatch is authorized here. Group/Nextdoor/text-link gaps stay UNSUPPORTED rather than being automated through a browser.
+
+## Implementation and verification boundary
+
+Existing owner-pilot account isolation, approval revocation, queue/calendar and duplicate prevention are covered by the linked pilot evidence. The comprehensive per-operation readiness UI and verified-permalink reconciliation contract above are outstanding engineering acceptance criteria, not newly tested features.
+
+The Windows environment is currently unavailable. This update records the requirement and matrix in the existing draft via GitHub only; no application code or local test result is claimed for this documentation commit. Continue UI/receipt implementation in the same isolated workstream when the computer is restored. Preserve both drafts and original checkout.
