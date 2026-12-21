@@ -19,6 +19,7 @@ export function draftContentHash(post) {
     media_path: post?.media_path || "",
     media_url: post?.media_url || "",
     media,
+    media_checksums: Array.isArray(post?.media_checksums) ? post.media_checksums : [],
     scheduled_at: post?.scheduled_at || "",
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");

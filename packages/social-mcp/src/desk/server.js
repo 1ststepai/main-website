@@ -1,3 +1,4 @@
+import { readVerifiedClip } from '../sourceClipAssets.js';
 import { operationReadiness, receiptSummary } from '../distribution.js';
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
@@ -265,7 +266,8 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       if (req.method === "GET" && url.pathname.startsWith("/media/assets/")) {
         const asset = engine.store.getAsset(decodeURIComponent(url.pathname.slice("/media/assets/".length)));
         if (!asset?.media_path) throw mcpError("not_found", "Media asset not found.", 404);
-        const body = readFileSync(asset.media_path);
+        if (asset.source_id && !ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as owner to preview this clip.", 401);
+        const body = asset.source_id ? readVerifiedClip(engine.store, asset, {profile_id:asset.profile_id,source_id:asset.source_id}) : readFileSync(asset.media_path);
         res.writeHead(200, { "content-type": asset.mime || "application/octet-stream", "cache-control": "no-store" });
         res.end(body);
         return;
@@ -511,11 +513,16 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         const profile_id = url.searchParams.get("brand");
         const result = await engine.listSources({ profile_id });
         const posts = engine.store.listPosts({ profileId: profile_id }).filter(p => p.profile_id === profile_id && p.source_id).map(p => ({ ...p, ...engine.approvalFields(p) }));
-        sendJson(res, 200, { ok: true, ...result, posts, worker: { state: "responding", observed_at: new Date().toISOString(), always_on: false } }); return;
+        const {assets}=await engine.listSourceClips({profile_id});
+        sendJson(res, 200, { ok: true, ...result, posts, assets, worker: { state: "responding", observed_at: new Date().toISOString(), always_on: false } }); return;
       }
       if (url.pathname === "/api/sources/import" && req.method === "POST") {
         const body = await readJson(req);
         sendJson(res, 200, { ok: true, ...await engine.importSource(body) }); return;
+      }
+      if (url.pathname === "/api/sources/attach" && req.method === "POST") {
+        const body=await readJson(req);
+        sendJson(res,200,{ok:true,...await engine.attachSourceClip({profile_id:body.profile_id,post_id:body.post_id,asset_id:body.asset_id,sha256:body.sha256})});return;
       }
       if (url.pathname === "/api/sources/edit" && req.method === "POST") {
         const body = await readJson(req);

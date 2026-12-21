@@ -285,6 +285,7 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     getPost,
     savePost,
     saveAsset,
+    listSourceAssets: (profileId, sourceId) => { reload(); return Object.values(db.assets).filter(a => a.source_id && a.profile_id === profileId && (!sourceId || a.source_id === sourceId)); },
     getAsset,
     saveDiscovery,
     getDiscovery,

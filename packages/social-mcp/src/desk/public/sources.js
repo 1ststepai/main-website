@@ -24,6 +24,19 @@ async function refresh() {
  const approve=node('a','Review exact account and approve'); approve.href=post.approval_url;
  const detail=node('a',' Delivery/account details'); detail.href=`/owner/post/${encodeURIComponent(post.id)}`;
  form.append(title,caption,save,approve,detail);
+ if(post.platform==='youtube') {
+  const choices=(data.assets || []).filter(a=>a.source_id===post.source_id && a.profile_id===brand.value);
+  const picker=node('select');picker.setAttribute('aria-label','Local clip for '+post.id);
+  for(const a of choices){const option=node('option',`${a.filename} / ${a.sha256} / ${a.available?'available':'missing or changed'}`);option.value=a.id;option.disabled=!a.available;picker.append(option);}
+  const attach=node('button','Attach selected clip (revokes approval)');attach.type='button';attach.disabled=!choices.some(a=>a.available);
+  attach.addEventListener('click',async()=>{try{const asset=choices.find(a=>a.id===picker.value);if(!asset?.available)throw new Error('Select an available clip.');await api('/api/sources/attach',{profile_id:brand.value,post_id:post.id,asset_id:asset.id,sha256:asset.sha256});await refresh();}catch(error){message.textContent=error.message;}});
+  form.append(picker,attach);
+  if(!choices.length) form.append(node('p','No local exported clip registered for this source. Run explicit local export first; nothing is attached automatically.'));
+ }
+ for(const [index,id] of (post.media || []).entries()) {
+  const asset=(data.assets || []).find(a=>a.id===id && a.source_id===post.source_id);
+  if(asset){form.append(node('p',`Attached clip ${id} / SHA-256 ${post.media_checksums?.[index] || 'unverified'} / ${asset.available?'integrity checked':'unavailable'}`));if(asset.available){const video=node('video');video.controls=true;video.preload='metadata';video.src=asset.preview_url;video.setAttribute('aria-label','Attached clip preview');form.append(video);}}
+ }
  form.addEventListener('submit',async event=>{event.preventDefault();try{await api('/api/sources/edit',{profile_id:brand.value,post_id:post.id,title:title.value,caption:caption.value});await refresh();}catch(error){message.textContent=error.message;}});
  section.append(form);
  }

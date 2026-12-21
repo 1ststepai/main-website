@@ -169,7 +169,7 @@ export function approvalPage({
 ${error ? `<p>${esc(error)}</p>` : ""}
 <div class="card"><strong>Brand</strong><p>${esc(post.profile_id)} · ${esc(post.platform)}</p></div>
 <div class="card"><strong>Caption</strong><p>${esc(post.caption || post.description || post.title || "")}</p></div>
-<div class="card"><strong>Media</strong><p>${esc(media)}</p>${post.media_url ? `<p><a href="${esc(post.media_url)}">${esc(post.media_url)}</a></p>` : ""}</div>
+<div class="card"><strong>Media</strong><p>${esc(media)}</p>${(post.media || []).map((id, i) => post.media_checksums?.[i] ? `<p>SHA-256: ${esc(post.media_checksums[i])}</p><video controls preload="metadata" src="/media/assets/${encodeURIComponent(id)}" aria-label="Review attached clip"></video>` : "").join("")}${post.media_url ? `<p><a href="${esc(post.media_url)}">${esc(post.media_url)}</a></p>` : ""}</div>
 <div class="card"><strong>Target accounts</strong><p>${accounts}</p></div>
 <div class="card"><strong>Privacy</strong><p>${esc(privacyStatus || post.privacy_status || "public")}</p></div>
 <div class="card"><strong>Schedule</strong><p>${esc(post.scheduled_at || "Publish after approval")}</p></div>

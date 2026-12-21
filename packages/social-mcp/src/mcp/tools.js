@@ -52,6 +52,8 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     );
   }
 
+  add("list_source_clips", "List checksum-bound local clip IDs for one brand/source. No file paths accepted; unavailable media is not ready.", {profile_id:z.string().min(2).max(64),source_id:z.string().optional()}, HINTS.read, args=>eng.listSourceClips(args), "posts:read");
+  add("attach_source_clip", "Attach or replace one registered local clip on a brand-scoped YouTube review draft by exact asset ID/checksum; invalidates approval. No dispatch, paths or URLs.", {profile_id:z.string().min(2).max(64),post_id:z.string(),asset_id:z.string(),sha256:z.string().regex(/^[a-f0-9]{64}$/)}, HINTS.write, args=>eng.attachSourceClip(args), "drafts:write");
   add("import_source", "Import explicitly supplied transcript/notes text into one existing brand. No file paths, directory scanning or execution. Deterministic excerpts only; creates review-only drafts in the shared owner queue, never approves or dispatches. Email remains export-only.", {
     profile_id: z.string().min(2).max(64), name: z.string().max(120), text: z.string().max(24000), channels: z.array(z.enum(["x", "linkedin", "youtube"])).min(1).max(3),
     recording: z.object({name:z.string().max(125),sha256:z.string().regex(/^[a-f0-9]{64}$/),bytes:z.number().int().positive(),last_modified:z.string(),duration_seconds:z.number().positive()}).strict().optional(),

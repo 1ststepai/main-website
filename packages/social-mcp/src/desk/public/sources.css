@@ -11,3 +11,6 @@
 #source-list p { overflow-wrap:anywhere; }
 
 #source-import textarea {box-sizing:border-box;display:block;width:100%;min-height:5rem;background:#0b1224;color:#eef2ff;border:1px solid #526077;border-radius:.4rem;padding:.7rem;}
+#source-list form {min-width:0;}
+#source-list select {box-sizing:border-box;width:100%;min-width:0;max-width:100%;}
+#source-list video {width:100%;height:auto;}

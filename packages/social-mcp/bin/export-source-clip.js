@@ -1,3 +1,4 @@
+import { registerExportedClip } from '../src/sourceClipAssets.js';
 import { resolve, join } from 'node:path';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createStore } from '../src/store.js';
@@ -9,5 +10,6 @@ try {
  const store=createStore({home:resolve(args.home)});const source=store.listSources(args.brand).find(s=>s.id===args.source);
  if(!source)throw new Error('Source not found in selected brand/workspace.');
  const root=join(store.homePaths.mediaDir,'source-exports');if(!existsSync(root))mkdirSync(root);
- console.log(JSON.stringify(exportSourceCue({source,recordingPath:resolve(args.recording),outputRoot:root,cueIndex:Number(args.cue || 0)}),null,2));
+ const result=exportSourceCue({source,recordingPath:resolve(args.recording),outputRoot:root,cueIndex:Number(args.cue || 0)});
+ console.log(JSON.stringify({...result,asset:registerExportedClip(store,source,result)},null,2));
 }catch(error){console.error(error.message);process.exitCode=1;}

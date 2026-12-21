@@ -1,3 +1,4 @@
+import { clipAssetView, readVerifiedClip } from './sourceClipAssets.js';
 import { sourceBundle } from './sources.js';
 import { PLATFORMS } from "./home.js";
 import { accountIdentity } from "./desk/public/scheduleModel.js";
@@ -203,10 +204,14 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     const assets = media.map((id) => {
       const asset = store.getAsset(id);
       if (!asset) throw mcpError("invalid_media", `Unknown media asset ${id}.`);
+      if (asset.source_id && (!post.source_id || asset.source_id !== post.source_id)) throw mcpError("invalid_media", "Clip belongs to a different source.", 404);
+      if (post.review_only || asset.source_id) readVerifiedClip(store, asset, { profile_id: post.profile_id, source_id: post.source_id });
       return asset;
     });
+    post.media_checksums = assets.map(asset => asset.sha256 || null);
     validateCarousel(post.platform, assets);
     post.media = assets.map((asset) => asset.id);
+    if (!assets.length) { post.media_path = null; post.media_url = null; }
     if (assets[0]) {
       post.media_path = assets[0].media_path;
       post.media_content_type = assets[0].mime;
@@ -231,6 +236,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     }
     if (input.media_content_type !== undefined) post.media_content_type = String(input.media_content_type).slice(0, 80);
     if (input.media_url !== undefined) post.media_url = input.media_url ? String(input.media_url).slice(0, 2000) : null;
+    if (post.review_only && (input.media_path !== undefined || input.media_url !== undefined)) throw mcpError("invalid_media", "Imported drafts accept registered scoped asset IDs, not paths or URLs.");
     if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
     if (Array.isArray(input.tags)) {
       post.tags = input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30);
@@ -493,6 +499,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   function assertPublishable(post, force) {
+    for (const [index,id] of (post.media || []).entries()) { const asset = store.getAsset(id); if (asset?.source_id || post.review_only) { if(post.media_checksums?.[index]!==asset?.sha256)throw mcpError("media_unavailable","Attached media revision no longer matches the reviewed checksum.",409); readVerifiedClip(store, asset, {profile_id:post.profile_id,source_id:post.source_id}); } }
     if (post.review_only && !approvalIsValid(post)) throw mcpError("approval_required", "Imported content requires exact owner approval, including in Auto-post mode.", 403);
     if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Delivery outcome is unknown. Check the target platform before any retry.", 409);
     if (!force && post.status === "scheduled" && post.scheduled_at && Date.parse(post.scheduled_at) > now()) {
@@ -905,6 +912,18 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     connectAccounts,
     connectBluesky,
     createDraft,
+    listSourceClips: async ({ profile_id, source_id }) => {
+      requireProfile(profile_id);
+      return { assets: store.listSourceAssets(profile_id, source_id).map(asset => { try {readVerifiedClip(store,asset,{profile_id,source_id});return {...clipAssetView(asset),available:true};}catch{return {...clipAssetView(asset),available:false};} }) };
+    },
+    attachSourceClip: async ({profile_id,post_id,asset_id,sha256}) => {
+      const post=store.getPost(post_id), asset=store.getAsset(asset_id);
+      if(!post?.review_only || post.profile_id!==profile_id || post.platform!=="youtube") throw mcpError("invalid_media","Select a YouTube review draft in this brand; other video operations are not supported in this source slice.",404);
+      readVerifiedClip(store,asset,{profile_id,source_id:post.source_id});
+      if(asset.sha256!==sha256)throw mcpError("invalid_media","Clip checksum does not match selected revision.",409);
+      const result=await updateDraft({post_id,media:[asset_id]});
+      return {...result,asset:clipAssetView(asset)};
+    },
     importSource: async (input) => {
       const { source, drafts } = sourceBundle(input, { store, now: now() });
       const result = store.importSourceBundle(source, drafts);
