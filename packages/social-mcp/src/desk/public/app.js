@@ -239,6 +239,12 @@ document.getElementById("copy-redirect").addEventListener("click", async () => {
   }
 });
 
+document.getElementById("create-brand-btn").addEventListener("click", async () => {
+  const button=document.getElementById("create-brand-btn");button.disabled=true;
+  try {if(!profileId.value.trim()||!profileName.value.trim())throw new Error("Enter a brand name and stable id first.");await api("/api/profile",{method:"POST",body:JSON.stringify({id:profileId.value.trim(),name:profileName.value.trim()})});await refresh();showToast("Brand created in Review mode. No account connected. Import notes to start.");}
+  catch(error){showToast(error.message,true);}finally{button.disabled=false;}
+});
+
 document.getElementById("connect-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = document.getElementById("connect-btn");
@@ -330,3 +336,6 @@ refresh().catch((error) => showToast(error.message, true));
 setInterval(() => {
   refresh().catch(() => {});
 }, 5000);
+
+function revealOwnerSetup(){if(location.hash==="#connection-setup")document.getElementById("connection-setup").open=true;}
+window.addEventListener("hashchange",revealOwnerSetup);revealOwnerSetup();

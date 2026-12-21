@@ -3,9 +3,61 @@
   "status": "unreleased-owner-pilot",
   "manifest_kind": "informational; not an official client directory registration",
   "human_entry": "/owner/sources",
-  "mcp": {"endpoint": "/mcp", "transport": "Streamable HTTP", "tool_discovery": "MCP initialize then tools/list", "protected_resource_metadata": "/.well-known/oauth-protected-resource", "authorization_server_metadata": "/.well-known/oauth-authorization-server"},
-  "source_workflow": {"tools": ["import_source", "list_sources", "list_source_clips", "attach_source_clip", "get_review_queue", "list_posts", "update_draft", "request_approval", "schedule_post", "cancel_scheduled_post", "get_post_status"], "scopes": ["posts:read", "drafts:write", "accounts:read"], "import": "explicit text bytes only; no host paths, folder scan or symlink traversal", "draft_channels": ["x", "linkedin", "youtube"], "generation": "deterministic excerpts, owner editing required", "approval": "imported content requires exact owner approval even in Auto-post mode", "email": "export only", "recording_ingest": "Owner-supplied recording references and time cues; bytes remain local. Explicit checksum-bound CLI clip export, never automatic publishing."},
+  "mcp": {
+    "endpoint": "/mcp",
+    "transport": "Streamable HTTP",
+    "tool_discovery": "MCP initialize then tools/list",
+    "protected_resource_metadata": "/.well-known/oauth-protected-resource",
+    "authorization_server_metadata": "/.well-known/oauth-authorization-server"
+  },
+  "source_workflow": {
+    "tools": [
+      "import_source",
+      "list_sources",
+      "list_source_clips",
+      "attach_source_clip",
+      "get_review_queue",
+      "list_posts",
+      "update_draft",
+      "request_approval",
+      "schedule_post",
+      "cancel_scheduled_post",
+      "get_post_status"
+    ],
+    "scopes": [
+      "posts:read",
+      "drafts:write",
+      "accounts:read"
+    ],
+    "import": "explicit text bytes only; no host paths, folder scan or symlink traversal",
+    "draft_channels": [
+      "x",
+      "linkedin",
+      "youtube"
+    ],
+    "generation": "deterministic excerpts, owner editing required",
+    "approval": "imported content requires exact owner approval even in Auto-post mode",
+    "email": "export only",
+    "recording_ingest": "Owner-supplied recording references and time cues; bytes remain local. Explicit checksum-bound CLI clip export, never automatic publishing."
+  },
   "availability": "Desktop publishing worker must be running. HTTP failure/offline means unknown, never always-on.",
   "verification": "Adapter acceptance, handoff and constructed URL are not verified publication or playable visibility.",
-  "client_evidence": "Official MCP SDK tested with fixtures; no client app recommendation, certification or automatic discovery claim."
+  "client_evidence": "Verified: Codex CLI 0.177.4 read-only local synthetic owner-created queue; official MCP SDK fixture transport and dashboard client integration. No other client app certification, recommendation or automatic discovery claim.",
+  "human_setup_entry": "/owner/get-started",
+  "verified_clients": [
+    {
+      "name": "Codex CLI",
+      "version": "0.177.4",
+      "verified_scope": "read-only authenticated local synthetic owner-created queue"
+    },
+    {
+      "name": "Official MCP SDK",
+      "verified_scope": "fixture transport and workflow handlers"
+    },
+    {
+      "name": "Brand Command Center",
+      "verified_scope": "actual SDK and authenticated Next API fixture integration"
+    }
+  ],
+  "grant_limit": "Operation scopes are workspace-wide; external multi-tenant/brand grant ACLs are not implemented."
 }

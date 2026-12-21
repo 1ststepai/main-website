@@ -1,0 +1,15 @@
+{
+  "client": "Codex CLI",
+  "version": "0.177.4",
+  "platform": "Windows",
+  "scope_of_acceptance": "Read-only authenticated Streamable HTTP MCP against owner-created synthetic local queue",
+  "auth_mode": "Existing ChatGPT account; no API-key environment passed, credentials not displayed/copied",
+  "client_thread_id": "01a29aea-3bba-7de2-8214-c249c800de09",
+  "mcp_scope": ["posts:read"],
+  "only_observed_tool": "postpath.get_review_queue",
+  "arguments": {"profile_id":"fresh-pilot"},
+  "same_owner_ui_record": {"post_id":"post_4490208d606beb8d9a0f2f40","source_id":"src_035f8ec7c2f342019fd29ad95d342d59","title":"Fresh owner onboarding fixture","content_hash":"d59304e68b3e90e2a5ee36f9d0ec0a80ae7f8d2e135230cd210cc180525f59c3","owner_approved":false},
+  "worker": {"state":"responding","observed_at":"2026-12-21T23:22:59.583Z","stale_after_ms":30000,"always_on":false},
+  "client_exit_code":0,
+  "not_claimed": ["Codex write/publish acceptance","ChatGPT web connector acceptance","Claude/Cursor/Grok acceptance","real account readiness","public release"]
+}

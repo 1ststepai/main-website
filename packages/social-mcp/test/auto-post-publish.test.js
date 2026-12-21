@@ -286,5 +286,13 @@ test("MCP cannot escalate trust, approve Review drafts, or publish with a read-o
     const denied = await mcpCall(base, readOnly.tokens.access_token, readSid, "publish_post", { post_id: draft.post.id }, 9);
     assert.equal(denied.ok, false);
     assert.equal(denied.code, "insufficient_scope");
+    for (const [name,args] of [
+      ["upsert_profile",{id:"forbidden-brand",name:"Must not exist"}],
+      ["connect_socials",{profile_id:"acme"}],
+      ["connect_accounts",{profile_id:"acme",platforms:["youtube"]}],
+      ["connect_bluesky",{profile_id:"acme",handle:"fixture.invalid",app_password:"fixture-not-a-secret"}],
+    ]) { const result=await mcpCall(base,readOnly.tokens.access_token,readSid,name,args,10);assert.equal(result.code,"insufficient_scope"); }
+    assert.equal(engine.store.getProfile("forbidden-brand"),null);
+
   });
 });

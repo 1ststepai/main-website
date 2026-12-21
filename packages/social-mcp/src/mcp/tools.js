@@ -82,6 +82,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     },
     HINTS.write,
     async (args) => eng.upsertProfile(args),
+    "accounts:write",
   );
 
   add(
@@ -102,6 +103,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     },
     HINTS.connect,
     async (args) => eng.connectSocials(args),
+    "accounts:write",
   );
 
   add(
@@ -115,6 +117,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     },
     HINTS.connect,
     async (args) => eng.connectAccounts(args.profile_id, { platforms: args.platforms }),
+    "accounts:write",
   );
 
   add(
@@ -127,6 +130,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     },
     HINTS.connect,
     async (args) => eng.connectBluesky(args.profile_id, { handle: args.handle, app_password: args.app_password }),
+    "accounts:write",
   );
 
   add(

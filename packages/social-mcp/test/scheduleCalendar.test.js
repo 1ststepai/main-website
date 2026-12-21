@@ -45,6 +45,7 @@ test("persisted schedule separates overlapping brands and accounts, refreshes re
     assert.equal((await fetch(`${url}api/schedule`)).status, 401);
     assert.equal((await fetch(`${url}api/status`)).status, 401);
     assert.equal((await fetch(`${url}owner/distribution?brand=alpha`)).status, 401);
+    assert.equal((await fetch(`${url}owner/get-started`)).status, 401);
     assert.equal((await fetch(`${url}api/profile`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "unauthorized", name: "Must not exist" }) })).status, 401);
     assert.equal(engine.store.getProfile("unauthorized"), null);
     assert.equal((await fetch(`${url}api/cancel-scheduled`, { method: "POST", headers: { origin: url.slice(0, -1), "content-type": "application/json" }, body: JSON.stringify({ post_id: ids[0] }) })).status, 401);
@@ -56,6 +57,9 @@ test("persisted schedule separates overlapping brands and accounts, refreshes re
       body: new URLSearchParams({ next: "/", csrf, owner_pin: "fixture-pin" }) });
     assert.equal(login.status, 302);
     const cookie = login.headers.get("set-cookie").split(";")[0];
+    const onboarding = await fetch(`${url}owner/get-started`, { headers: { cookie } });
+    assert.equal(onboarding.status, 200);
+    assert.match(await onboarding.text(), /Start with one brand/);
     const distribution = await fetch(`${url}owner/distribution?brand=alpha`, { headers: { cookie } });
     assert.equal(distribution.status, 200);
     assert.equal(distribution.headers.get("cache-control"), "no-store");
