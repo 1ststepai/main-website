@@ -17,7 +17,7 @@ This actual screen path passed: the empty calendar/action list, new brand, zero 
 Codex CLI0.177.4 was installed and existing login status reported ChatGPT account without credentials being printed. No local Ollama/LM Studio CLI was found. Using the same running owner-created fixture, in another terminal:
 
 ```text
-node packages/social-mcp/test/helpers/codexReadOnlyProbe.js "TEMPORARY_FIXTURE_DIRECTORY_PRINTED_ABOVE"
+node packages/social-mcp/test/helpers/codexReadOnlyProbe.js --probe-codex "TEMPORARY_FIXTURE_DIRECTORY_PRINTED_ABOVE"
 ```
 
 The probe only accepts a canonical non-symlink temporary postpath-fresh-owner-* directory. It creates an ephemeral posts:read OAuth grant inside that synthetic store, passes the token through one environment variable (not argv/chat/config), and runs the installed Codex with --ignore-user-config, --ephemeral, read-only sandbox and the fixture MCP endpoint. No trust/approval bypass flags, API-key environment, model override, credential copying or persistent MCP installation. Normal existing app authentication is used. It bounds execution to90seconds and stops on unavailable trust/client access; do not override those gates.

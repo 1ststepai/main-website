@@ -1,7 +1,9 @@
 // Explicit actual-host probe. Only an already-running synthetic onboarding fixture is allowed.
 import {resolve,basename,relative,isAbsolute,join} from 'node:path';import {tmpdir} from 'node:os';import {spawn} from 'node:child_process';
 import {createStore} from '../../src/store.js';import {noLinks} from '../../src/sourceClip.js';import {registerClient,issueCode,exchangeCode,pkceS256} from '../../src/mcp/auth.js';
-const candidate=process.argv[2];
+// Passive when imported or discovered by node --test. Actual-host execution is opt-in.
+if (process.argv.includes('--probe-codex')) {
+const candidate=process.argv[process.argv.indexOf('--probe-codex')+1];
 if(!candidate)throw new Error('Pass the explicit temporary postpath-fresh-owner-* fixture directory.');
 const home=noLinks(resolve(candidate)),boundary=relative(noLinks(tmpdir()),home);
 if(boundary.startsWith('..')||isAbsolute(boundary)||!basename(home).startsWith('postpath-fresh-owner-'))throw new Error('Only a temporary synthetic onboarding fixture is permitted.');
@@ -15,3 +17,5 @@ const timer=setTimeout(()=>{console.log('PROBE STOPPED: 90 second bound exceeded
 for(const stream of [child.stdout,child.stderr])stream.on('data',data=>process.stdout.write(String(data).split(token).join('[fixture token redacted]')));
 child.on('error',error=>{clearTimeout(timer);console.error('PROBE BLOCKED: '+error.message);process.exitCode=1;});
 child.on('exit',code=>{clearTimeout(timer);console.log('\nACTUAL CODEX PROBE EXIT '+code);process.exitCode=code||0;});
+
+}
