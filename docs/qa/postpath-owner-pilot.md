@@ -61,3 +61,8 @@ Current hosted 502/account mappings, real owner OAuth/refresh, real platform upl
 ## Current local regression results
 
 PostPath package: 66 passed. Root Windows suite: 294 tests, 293 passed, only the existing DPAPI policy block failed. Build passed. A test-port collision with an older OAuth fixture was found during the first combined run and the new pilot test was moved to unique 48621/48622 ports; assertions were retained. Dashboard linked work: two protocol/integration tests, lint and build passed; remaining audit release blockers are explicitly recorded in its own pilot handoff.
+
+
+## Read-only hosted availability follow-up
+
+The 502 immediate cause is now confirmed as a Cloudflare-to-origin connection refusal at 127.0.0.1:47830. See `postpath-hosted-502.md`. No service restart or environment mutation was authorized or performed; the reason the origin stopped remains unverified. Linked dashboard draft #3 now fails closed without live owner authentication and has a development-only synthetic read-only fixture; its remaining Next-pinned PostCSS audit blocker requires a separately reviewed major/update decision.
