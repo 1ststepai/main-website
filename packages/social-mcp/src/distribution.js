@@ -21,7 +21,7 @@ export function operationReadiness(profile, connections = [], posts = [], now = 
     const account = connection && identityKeys.some(key => connection[key]) ? accountIdentity(connection) : '';
     const approved = posts.filter(p => p.profile_id === profile.id && p.platform === platform && approvalIsValid(p)).length;
     // Connection metadata cannot prove current permissions, ownership or live acceptance.
-    const reason = !supported ? 'No adapter for this operation.' : !account ? 'Exact target account mapping is missing.'
+    const reason = !supported ? (platform === 'facebook' && operation === 'Page text/link' ? 'Platform supports Page Feed text/link; this app adapter is absent and grants are unverified.' : 'No adapter for this operation.') : !account ? 'Exact target account mapping is missing.'
       : connection.expires_at && Date.parse(connection.expires_at) <= now ? 'Connection metadata reports expiry; owner must reconnect.'
       : 'Account metadata exists; current ownership, permissions and live acceptance are unverified.';
     return { platform, operation, supported, status: supported ? 'BLOCKED' : 'UNSUPPORTED', reason,

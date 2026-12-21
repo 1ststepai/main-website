@@ -119,6 +119,31 @@ export async function publishYouTubeFromFile({
   return {
     platform_post_id: finalPayload.id,
     published_url: `https://www.youtube.com/watch?v=${finalPayload.id}`,
-    privacy_status: finalPayload.status?.privacyStatus || post.privacy_status || "private",
+    privacy_status: finalPayload.status?.privacyStatus || null,
+    requested_privacy_status: post.privacy_status || "private",
+    verification: "ADAPTER_ACCEPTED_UNVERIFIED",
   };
+}
+/** Explicit read-only reconciliation probe. Never called by upload or the due loop.
+ * A successful API readback is still not an owner playback check.
+ */
+export async function readYouTubePrivateReceipt({ videoId, channelId, accessToken, fetchImpl = fetch }) {
+  if (!/^[A-Za-z0-9_-]+$/.test(videoId || '') || !/^[A-Za-z0-9_-]+$/.test(channelId || '') || !accessToken) {
+    throw new Error('Exact expected video/channel and owner-authorized access are required.');
+  }
+  const headers = { authorization: `Bearer ${accessToken}` };
+  const channels = await fetchImpl('https://www.googleapis.com/youtube/v3/channels?part=id&mine=true', { method: 'GET', headers });
+  if (!channels.ok) return { verified: false, reason: 'Owned-channel readback failed; do not re-upload.' };
+  const owned = await readJson(channels);
+  if (!owned.items?.some(item => item.id === channelId)) return { verified: false, reason: 'Expected channel is not in authenticated owned-channel results.' };
+  const response = await fetchImpl(`https://www.googleapis.com/youtube/v3/videos?part=snippet,status,processingDetails&id=${encodeURIComponent(videoId)}`, { method: 'GET', headers });
+  if (!response.ok) return { verified: false, reason: 'Exact-video readback failed; do not re-upload.' };
+  const payload = await readJson(response);
+  const video = payload.items?.length === 1 ? payload.items[0] : null;
+  if (video?.id !== videoId || video?.snippet?.channelId !== channelId) return { verified: false, reason: 'Exact video/channel identity was not returned.' };
+  if (video.status?.privacyStatus !== 'private') return { verified: false, reason: 'Readback did not explicitly confirm Private visibility.' };
+  if (video.status?.uploadStatus !== 'processed' || video.processingDetails?.processingStatus !== 'succeeded') return { verified: false, reason: 'Processing is incomplete or failed; do not re-upload.' };
+  return { verified: false, api_readback: 'EXACT_OWNED_PRIVATE_PROCESSED', video_id: videoId, channel_id: channelId,
+    privacy_status: 'private', candidate_url: `https://www.youtube.com/watch?v=${videoId}`,
+    reason: 'Owner playback check still required for this exact private video; no automatic retry/re-upload.' };
 }
