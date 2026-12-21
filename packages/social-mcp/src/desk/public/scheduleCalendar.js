@@ -11,7 +11,7 @@ function element(tag, text, className) {
 }
 
 export function mountScheduleCalendar(root, { load, clock = () => Date.now() }) {
-  let items = [], anchor = new Date(clock()), upcoming = true, activeDetail = null;
+  let items = [], profiles = [], anchor = new Date(clock()), upcoming = true, activeDetail = null;
   const toolbar = element("div", undefined, "calendar-toolbar");
   const filters = {};
   for (const [key, label] of [["brand", "Brand"], ["platform", "Social platform"], ["account", "Target account"]]) {
@@ -52,7 +52,7 @@ export function mountScheduleCalendar(root, { load, clock = () => Date.now() }) 
   }
   function updateOptions() {
     const unique = (rows) => [...new Map(rows).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-    options(filters.brand, unique(items.map((item) => [item.profile_id, item.brand])), "All brands");
+    options(filters.brand, unique(profiles.length ? profiles.map((profile) => [profile.id, profile.name]) : items.map((item) => [item.profile_id, item.brand])), "All brands");
     options(filters.platform, unique(items.map((item) => [item.platform, item.platform])), "All platforms");
     const scoped = selectSchedule(items, { brand: filters.brand.value, platform: filters.platform.value, upcoming: false });
     options(filters.account, unique(scoped.map((item) => [item.account_key,
@@ -107,11 +107,12 @@ export function mountScheduleCalendar(root, { load, clock = () => Date.now() }) 
     // Keep an open reader stable, but never leave rescheduled/cancelled details visible.
     if (dialog.open && !items.some((item) => JSON.stringify(item) === activeDetail)) dialog.close();
   }
-  for (const select of Object.values(filters)) select.addEventListener("change", () => { updateOptions(); render(); });
+  for (const select of Object.values(filters)) select.addEventListener("change", () => { updateOptions(); render(); document.dispatchEvent(new CustomEvent("postpath:brand", { detail: filters.brand.value })); });
   async function refresh() {
     try {
       const data = await load();
       items = Array.isArray(data.items) ? data.items : [];
+      profiles = Array.isArray(data.profiles) ? data.profiles : [];
       updateOptions(); render();
     } catch (error) {
       items = []; grid.replaceChildren();

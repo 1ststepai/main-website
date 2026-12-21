@@ -1,4 +1,5 @@
 import { PLATFORMS } from "./home.js";
+import { accountIdentity } from "./desk/public/scheduleModel.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
@@ -215,6 +216,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function updateDraft(input) {
     const post = store.getPost(input.post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Verify the platform outcome before changing or retrying this post.", 409);
     if (!["draft", "scheduled", "failed"].includes(post.status)) {
       throw mcpError("invalid_status", "Only draft, scheduled, or failed posts can be edited.", 409);
     }
@@ -242,6 +244,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function schedulePost({ post_id, scheduled_at }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Verify the platform outcome before changing or retrying this post.", 409);
     if (!["draft", "scheduled", "failed"].includes(post.status)) {
       throw mcpError("invalid_status", `Cannot schedule from status ${post.status}.`, 409);
     }
@@ -318,6 +321,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function ownerDecide({ post_id, decision, scheduled_at }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Verify the platform outcome before changing or retrying this post.", 409);
     if (!["draft", "scheduled", "failed"].includes(post.status)) {
       throw mcpError("invalid_status", `Cannot review from status ${post.status}.`, 409);
     }
@@ -359,6 +363,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
 
   function pendingPosts() {
     return store.listPosts().filter((post) => {
+      if (post.delivery_uncertain) return false;
       if (!["draft", "scheduled", "failed"].includes(post.status)) return false;
       return !approvalIsValid(post);
     });
@@ -487,9 +492,11 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   function assertPublishable(post, force) {
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Delivery outcome is unknown. Check the target platform before any retry.", 409);
     if (!force && post.status === "scheduled" && post.scheduled_at && Date.parse(post.scheduled_at) > now()) {
       throw mcpError("not_due", "Post is scheduled for later. Pass force=true to publish now.", 409);
     }
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Verify the platform outcome before changing or retrying this post.", 409);
     if (!["draft", "scheduled", "failed"].includes(post.status)) {
       throw mcpError("invalid_status", `Cannot publish from status ${post.status}.`, 409);
     }
@@ -587,6 +594,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     const secrets = store.readSecrets(post.profile_id, post.platform);
     if (!secrets) throw mcpError("not_connected", `${post.platform} secrets are missing. Reconnect.`, 409);
 
+    post.delivery_target = { profile_id: post.profile_id, platform: post.platform, account_id: accountIdentity(connection), account_label: connection.account_label || "Connected account" };
     post.status = "publishing";
     post.error = null;
     post.updated_at = new Date(now()).toISOString();
@@ -612,6 +620,9 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       return { post, result, warnings: validation.warnings };
     } catch (error) {
       post.status = "failed";
+      // A transport/dispatch failure may happen after the platform accepted the request.
+      // Never automatically replay it after restart or let an edit silently clear that uncertainty.
+      post.delivery_uncertain = true;
       post.error = { code: error.code || "publish_failed", message: error.message || "Publish failed." };
       post.updated_at = new Date(now()).toISOString();
       store.savePost(post);

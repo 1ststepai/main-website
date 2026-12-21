@@ -7,7 +7,7 @@ import { createDeskServer } from "../../src/desk/server.js";
 
 export async function startSchedulePreview() {
   const home = mkdtempSync(join(tmpdir(), "postpath-calendar-preview-"));
-  const env = { CURSOR_MCP_CONFIG: join(home, "fixture-mcp.json"), POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48461", SOCIAL_MCP_OAUTH_PORT: "48462" };
+  const env = { CURSOR_MCP_CONFIG: join(home, "fixture-mcp.json"), POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48461", SOCIAL_MCP_OAUTH_PORT: "48462", POSTPATH_BRAND_DASHBOARD_URL: "http://127.0.0.1:48530/" };
   const engine = createEngine({ home, env, fetchImpl: async () => { throw new Error("Network disabled in calendar fixture"); } });
   for (const [id, name, account] of [["alpha", "Alpha Studio", "alpha-page"], ["beta", "Beta Books", "beta-page"]]) {
     await engine.upsertProfile({ id, name });
@@ -19,6 +19,10 @@ export async function startSchedulePreview() {
     const { post } = await engine.createDraft({ profile_id: brand, platform, title, caption: `${title}\nFixture content only. Nothing will publish.` });
     await engine.schedulePost({ post_id: post.id, scheduled_at: date.toISOString() });
   }
+  const review = await engine.createDraft({ profile_id: "beta", platform: "youtube", title: "Private clip needs a channel connection" });
+  const failed = await engine.createDraft({ profile_id: "alpha", platform: "facebook", title: "Owner delivery check" });
+  engine.store.savePost({ ...failed.post, status: "failed", delivery_uncertain: true, error: { code: "fixture_response_lost", message: "Fixture failure only. Check platform before retry." } });
+  void review;
   const desk = createDeskServer({ engine, env, port: 48461 });
   await desk.start({ open: false }); desk.stopDueLoop();
   console.log("Disposable fixture: http://127.0.0.1:48461/ (due loop and network publishing disabled)");

@@ -248,25 +248,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "Publish scheduled posts whose scheduled_at is due. Auto-post brands do not need a separate queue:approve grant. Review posts still need a valid owner approval.",
     { profile_id: z.string().min(2).max(64).optional(), limit: z.number().int().min(1).max(20).optional() },
     HINTS.publish,
-    async (args) => {
-      const due = eng.store
-        .listPosts({ profileId: args.profile_id, status: "scheduled" })
-        .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= Date.now())
-        .slice(0, Math.max(1, Math.min(20, Number(args.limit) || 5)));
-      const results = [];
-      for (const post of due) {
-        try {
-          eng.assertApprovedForAssistant(post);
-          results.push(await eng.publishPost({ post_id: post.id, force: true }));
-        } catch (error) {
-          results.push({
-            post_id: post.id,
-            error: { code: error.code || "publish_failed", message: error.message || "Publish failed." },
-          });
-        }
-      }
-      return { count: results.length, results };
-    },
+    async (args) => eng.publishDue(args),
     PUBLISH_SCOPES,
   );
 

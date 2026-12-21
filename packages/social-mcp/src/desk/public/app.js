@@ -110,6 +110,9 @@ profileId.addEventListener("input", () => {
 });
 
 function renderStatus(data) {
+  const dashboardLink = document.getElementById("business-dashboard");
+  dashboardLink.hidden = !data.brand_dashboard_url;
+  if (data.brand_dashboard_url) dashboardLink.href = data.brand_dashboard_url;
   if (data.profiles?.[0] && !profileId.dataset.touched) {
     profileId.value = data.profiles[0].id;
     profileName.value = data.profiles[0].name;
@@ -165,8 +168,24 @@ const calendar = mountScheduleCalendar(document.getElementById("schedule-calenda
   load: () => api("/api/schedule"),
 });
 
+let ownerTasks = [];
+let ownerBrand = "";
+function renderOwnerTasks() {
+  const target = document.getElementById("owner-actions");
+  target.replaceChildren();
+  const tasks = ownerTasks.filter((task) => !ownerBrand || task.profile_id === ownerBrand);
+  if (!tasks.length) { const p = document.createElement("p"); p.textContent = "No approval, failed-post or connection actions for this view."; target.append(p); }
+  for (const task of tasks) {
+    const link = document.createElement("a"); link.className = "owner-task"; link.href = task.href;
+    link.textContent = `${task.label} / ${task.brand} / ${task.platform} / ${String(task.title).slice(0, 110)}`;
+    target.append(link);
+  }
+}
+document.addEventListener("postpath:brand", (event) => { ownerBrand = event.detail; renderOwnerTasks(); });
 async function refresh() {
   await calendar.refresh();
+  try { ownerTasks = (await api("/api/owner-home")).tasks || []; renderOwnerTasks(); }
+  catch { ownerTasks = []; document.getElementById("owner-actions").textContent = "Sign in as owner to see required actions."; }
   const data = await api("/api/status");
   renderStatus(data);
   return data;

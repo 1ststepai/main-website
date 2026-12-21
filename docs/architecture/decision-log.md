@@ -732,3 +732,11 @@
 
 - **Authority/status:** Same Evan-authorized draft #111 workstream; local release checks only. Update the two lockfiles within their current compatible ranges to remove the CI audit blocker, including MCP runtime transitives. No dependency suppressions, major migration, gate weakening or production action.
 - **Evidence:** Root and social-mcp audits each report zero vulnerabilities; 65 PostPath tests and Vite 6.4.6 build pass. Fixed the pre-existing file-URL conversion in the Windows logo test without changing its assertions. Root now passes 292/293; unchanged DPAPI test remains blocked before execution by the child Windows PowerShell Restricted policy. See `docs/qa/postpath-calendar.md` for exact versions, execution-context evidence and screenshot export limitation.
+
+
+## 2026-12-21 - Owner-first PostPath pilot and existing dashboard boundary
+
+- **Authority:** Evan requires personal brands working first and inclusion/redesign of his existing dashboard. Public launch/marketing parked. Same #111 workstream plus a linked `brand-command-center` draft because it is a separate verified repository.
+- **Decision:** One schedule/approval home in social-mcp; preserve business data/actions/connectors in the actual add-on and link navigation without copying credentials or introducing another scheduler. Use official MCP client/session handling and explicit brand ID mappings. No live configuration changes.
+- **Safety/functional contract:** Account reconnect revokes exact approvals and old review links; uncertain dispatches cannot be blindly retried, including after restart. Owner approval may set explicit offset time. Source and generated Windows launchers no longer depend on bypassing PowerShell execution policy. These are local pilot safeguards, not a production sign-off.
+- **Evidence/gates:** `docs/qa/postpath-owner-pilot.md` contains fixture/client/Windows evidence, current hosted 502 limitation, exact private YouTube proposal and remaining release gates. No real publishing, credentials, merge, deployment or spending authorized.

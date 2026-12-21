@@ -8,6 +8,7 @@ export function draftContentHash(post) {
   const payload = {
     profile_id: post?.profile_id || "",
     platform: post?.platform || "",
+    connection_revision: post?.connection_revision || "",
     title: post?.title || "",
     description: post?.description || "",
     caption: post?.caption || "",

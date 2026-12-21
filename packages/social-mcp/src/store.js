@@ -110,6 +110,15 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
       connected_at: existing?.connected_at || stamp,
       updated_at: stamp,
     };
+    // Reconnecting can change the target account. Revoke both approvals and outstanding review links.
+    for (const post of Object.values(db.posts)) {
+      if (post.profile_id === record.profile_id && post.platform === record.platform
+          && ["draft", "scheduled", "failed"].includes(post.status)) {
+        post.approval = null;
+        post.connection_revision = socialId("conn");
+        post.updated_at = stamp;
+      }
+    }
     persist();
     return publicConnection(db.connections[keyName]);
   }

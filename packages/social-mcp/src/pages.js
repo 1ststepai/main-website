@@ -174,6 +174,8 @@ ${error ? `<p>${esc(error)}</p>` : ""}
 <div class="card"><strong>Privacy</strong><p>${esc(privacyStatus || post.privacy_status || "public")}</p></div>
 <div class="card"><strong>Schedule</strong><p>${esc(post.scheduled_at || "Publish after approval")}</p></div>
 <form method="post" action="/approve/${encodeURIComponent(token)}">
+<label>Schedule (ISO date/time with timezone; optional)<input name="scheduled_at" value="${esc(post.scheduled_at || "")}" placeholder="2030-05-07T10:30:00-04:00" /></label>
+<p>Use an explicit timezone offset or Z (UTC). Approval applies to the saved time shown here.</p>
 ${ownerSignedIn ? `<p>This browser is signed in as the PostPath owner.</p>` : pinRequired ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : needsOwnerConfirm ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : `<p>No owner PIN is configured. Confirm below as the owner.</p>`}
 <p>
 <button class="yes" name="decision" value="approve">Approve</button>

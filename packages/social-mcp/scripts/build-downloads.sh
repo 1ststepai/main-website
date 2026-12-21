@@ -143,6 +143,26 @@ Set-Location $App
 Write-Host "Starting PostPath by 1stStep.ai (Node $raw)..."
 node .\bin\social-mcp.js app
 EOF
+cat > "$WIN/Open-PostPath.cjs" <<'EOF'
+const { existsSync, mkdirSync } = require("node:fs");
+const { homedir } = require("node:os");
+const { join, resolve } = require("node:path");
+const { spawnSync } = require("node:child_process");
+if (Number(process.versions.node.split(".")[0]) < 20) {
+  console.error("PostPath requires Node.js 20 or newer."); process.exit(1);
+}
+const app = resolve(process.env.POSTPATH_APP_HOME || join(homedir(), ".postpath", "app"));
+function run(command, args, options = {}) {
+  const result = spawnSync(command, args, { stdio: "inherit", windowsHide: true, ...options });
+  if (result.error || result.status !== 0) { console.error(result.error?.message || "PostPath setup failed."); process.exit(result.status || 1); }
+}
+if (!existsSync(join(app, "bin", "social-mcp.js"))) {
+  mkdirSync(app, { recursive: true });
+  run("tar", ["-xzf", join(__dirname, "postpath-app.tgz"), "-C", app, "--strip-components=1"]);
+}
+if (!existsSync(join(app, "node_modules"))) run("npm ci --omit=dev", [], { cwd: app, shell: true });
+run(process.execPath, [join(app, "bin", "social-mcp.js"), "app", ...process.argv.slice(2)], { cwd: app });
+EOF
 cat > "$WIN/Open-PostPath.bat" <<'EOF'
 @echo off
 setlocal
@@ -152,7 +172,7 @@ echo.
 echo  PostPath by 1stStep.ai
 echo  Checking Node.js 20+ and launching the desk...
 echo.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Open-PostPath.ps1"
+node "%~dp0Open-PostPath.cjs" %*
 if errorlevel 1 (
   echo.
   echo  Something went wrong. Need Node 20+? https://nodejs.org

@@ -44,6 +44,8 @@ test("persisted schedule separates overlapping brands and accounts, refreshes re
     desk.stopDueLoop();
     assert.equal((await fetch(`${url}api/schedule`)).status, 401);
     assert.equal((await fetch(`${url}api/status`)).status, 401);
+    assert.equal((await fetch(`${url}api/profile`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "unauthorized", name: "Must not exist" }) })).status, 401);
+    assert.equal(engine.store.getProfile("unauthorized"), null);
     assert.equal((await fetch(`${url}api/cancel-scheduled`, { method: "POST", headers: { origin: url.slice(0, -1), "content-type": "application/json" }, body: JSON.stringify({ post_id: ids[0] }) })).status, 401);
     const signIn = await fetch(`${url}owner/session?next=%2F`).then((r) => r.text());
     const csrf = /name="csrf" value="([^"]+)"/.exec(signIn)?.[1];

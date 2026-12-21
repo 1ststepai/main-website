@@ -10,7 +10,7 @@ import { mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
-import { approvalPage, connectPage, htmlShell, ownerInboxPage, ownerSignInPage } from "../pages.js";
+import { approvalPage, connectPage, htmlShell, ownerInboxPage, ownerSignInPage, esc } from "../pages.js";
 import { scheduleSnapshot } from "./public/scheduleModel.js";
 import { approvalIsValid } from "../approval.js";
 import { normalizePrivacyStatus } from "../privacy.js";
@@ -224,6 +224,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
     return {
       product: PRODUCT_NAME,
       product_title: PRODUCT_TITLE,
+      brand_dashboard_url: (() => { try { const target = new URL(env.POSTPATH_BRAND_DASHBOARD_URL || ""); return !target.username && !target.password && (target.protocol === "https:" || (target.protocol === "http:" && ["localhost", "127.0.0.1"].includes(target.hostname))) ? target.origin + target.pathname : null; } catch { return null; } })(),
       home: status.home,
       media_dir: status.media_dir,
       oauth_redirect_uri: status.oauth_redirect_uri || `http://127.0.0.1:${env.SOCIAL_MCP_OAUTH_PORT || 47831}/oauth/callback`,
@@ -385,7 +386,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           200,
           approvalPage({
             post,
-            connections: engine.store.listConnections(post.profile_id),
+            connections: engine.store.listConnections(post.profile_id).filter((row) => row.platform === post.platform),
             pinRequired: pinRequired(env),
             token,
             profiles: engine.store.listProfiles(),
@@ -415,7 +416,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         if (engine.approvalFields(post).content_hash !== payload.content_hash) {
           throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
         }
-        const result = await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at });
+        const result = await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: body.scheduled_at || post.scheduled_at });
         sendText(res, 200, htmlShell("Decision saved", `<h1>${body.decision === "approve" ? "Approved" : "Rejected"}</h1><p>You can return to your AI client.</p>`), "text/html; charset=utf-8");
         void result;
         return;
@@ -492,6 +493,41 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         return;
       }
 
+      if (req.method === "POST" && url.pathname.startsWith("/api/")) {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as the workspace owner before changing setup.", 401);
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/owner-home") {
+        if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as the workspace owner.", 401);
+        const profiles = engine.store.listProfiles();
+        const names = new Map(profiles.map((profile) => [profile.id, profile.name]));
+        const posts = engine.store.listPosts().filter((post) => names.has(post.profile_id));
+        const tasks = [];
+        for (const post of posts) {
+          const detail = `/owner/post/${encodeURIComponent(post.id)}`;
+          const common = { id: post.id, profile_id: post.profile_id, brand: names.get(post.profile_id), platform: post.platform, title: post.title || post.caption || post.id };
+          if (post.status === "failed" || post.status === "publishing") {
+            tasks.push({ ...common, kind: "failed", label: post.delivery_uncertain || post.status === "publishing" ? "Check delivery outcome before retry" : "Failed post", href: detail });
+          } else if (["draft", "scheduled"].includes(post.status) && !engine.store.getConnection(post.profile_id, post.platform)) {
+            tasks.push({ ...common, kind: "disconnected", label: "Connect target account", href: detail });
+          } else if (["draft", "scheduled"].includes(post.status) && !approvalIsValid(post) && engine.store.getProfile(post.profile_id)?.trust_mode !== "full_auto_post") {
+            tasks.push({ ...common, kind: "approval", label: "Needs owner approval", href: engine.approvalFields(post).approval_url });
+          }
+        }
+        sendJson(res, 200, { ok: true, tasks });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/owner/post/")) {
+        if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as the workspace owner.", 401);
+        const post = engine.store.getPost(decodeURIComponent(url.pathname.slice("/owner/post/".length)));
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        const account = engine.store.listConnections(post.profile_id).find((row) => row.platform === post.platform);
+        sendText(res, 200, htmlShell("Post details", `<h1>${esc(post.title || "Post details")}</h1><p>${esc(post.profile_id)} / ${esc(post.platform)} / ${esc(account?.account_label || "No account connected")}</p><p>Status: ${esc(post.status)}</p>${post.delivery_target ? `<p>Attempted target: ${esc(post.delivery_target.account_label)} (${esc(post.delivery_target.account_id)})</p>` : ""}<p>${esc(post.caption || post.description || "")}</p><p>${esc(post.error?.message || "")}</p>${post.delivery_uncertain || post.status === "publishing" ? "<p>Delivery outcome needs an owner check on the platform. Do not retry or create a duplicate until reconciled.</p>" : ""}<p><a href="/#scheduled-title">Owner home</a> / <a href="/#connection-setup">Accounts and setup</a></p>`), "text/html; charset=utf-8");
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/schedule") {
         if (!ownerPageState(req, engine, env).ownerSignedIn) {
           throw mcpError("owner_required", "Sign in as the workspace owner to view the schedule.", 401);
@@ -501,7 +537,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           connections: engine.store.listConnections(),
           posts: engine.store.listPosts({ status: "scheduled" }),
         }, approvalIsValid);
-        sendJson(res, 200, { ok: true, items });
+        sendJson(res, 200, { ok: true, items, profiles: engine.store.listProfiles().map(({ id, name }) => ({ id, name })) });
         return;
       }
 

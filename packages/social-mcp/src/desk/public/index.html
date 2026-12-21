@@ -22,25 +22,10 @@
           PostPath
         </p>
         <p class="byline">by 1stStep.ai</p>
-        <h1>Connect once. Any AI can post.</h1>
-        <p class="lede">
-          Link YouTube, Instagram, TikTok, LinkedIn, X, Threads, Pinterest, Bluesky, Google Business, Reddit, and more on this machine. Cursor and other MCP clients use the same vault.
-        </p>
-        <form id="connect-form" class="connect-form">
-          <label class="field">
-            <span>Brand or profile</span>
-            <input id="profile-name" name="name" type="text" placeholder="Acme Co" autocomplete="organization" required />
-          </label>
-          <label class="field">
-            <span>Profile id</span>
-            <input id="profile-id" name="id" type="text" placeholder="acme" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" required />
-          </label>
-          <div class="cta-row">
-            <button type="submit" class="btn primary" id="connect-btn">Connect accounts</button>
-            <button type="button" class="btn ghost" id="cursor-btn">Enable in Cursor</button>
-          </div>
-          <p class="hint" id="connect-hint">One click opens each configured OAuth provider. Leave this window open.</p>
-        </form>
+        <nav class="owner-nav" aria-label="Owner workspace"><a href="#scheduled-title">Upcoming</a><a href="/owner">Approvals</a><a href="#connection-setup">Accounts</a><a id="business-dashboard" hidden>Business dashboard</a></nav>
+        <p class="pilot-label">Private owner pilot</p><h1>Your brands. One posting desk.</h1>
+        <p class="lede">Upcoming content first. Review the exact account and visibility before approving.</p>
+
       </header>
 
       <section class="panel" aria-labelledby="scheduled-title">
@@ -57,6 +42,23 @@
         </details>
       </section>
 
+      <section class="panel" aria-labelledby="actions-title"><h2 id="actions-title">Needs your attention</h2><div id="owner-actions" aria-live="polite"></div></section>
+      <details id="connection-setup" class="setup-drawer"><summary>Accounts and setup</summary>
+        <form id="connect-form" class="connect-form">
+          <label class="field">
+            <span>Brand or profile</span>
+            <input id="profile-name" name="name" type="text" placeholder="Acme Co" autocomplete="organization" required />
+          </label>
+          <label class="field">
+            <span>Profile id</span>
+            <input id="profile-id" name="id" type="text" placeholder="acme" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" required />
+          </label>
+          <div class="cta-row">
+            <button type="submit" class="btn primary" id="connect-btn">Connect accounts</button>
+            <button type="button" class="btn ghost" id="cursor-btn">Enable in Cursor</button>
+          </div>
+          <p class="hint" id="connect-hint">One click opens each configured OAuth provider. Leave this window open.</p>
+        </form>
       <section class="panel" aria-labelledby="status-title">
         <div class="panel-head">
           <h2 id="status-title">Status</h2>
@@ -136,6 +138,7 @@
         </div>
       </section>
 
+      </details>
       <p class="toast" id="toast" hidden></p>
       <footer class="foot">
         <span>Local vault on this computer</span>
