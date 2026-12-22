@@ -14,6 +14,7 @@ async function refresh() {
  const data=await api(`/api/sources?brand=${encodeURIComponent(requestedBrand)}`);
  if(brand.value!==requestedBrand)return;
  message.textContent=`Worker responded at ${data.worker.observed_at}. This does not prove continuous availability or live account readiness.`;
+ const enable=node('button','Enable this brand content workspace (existing brands opt in)');enable.type='button';enable.onclick=async()=>{try{const c=await fetch('/api/content-workspace-consent').then(r=>r.json());const r=await fetch('/api/content-workspace',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'enable',profile_id:requestedBrand,confirmed:true,csrf:c.csrf})});if(!r.ok)throw Error('Workspace rejected.');message.textContent='Managed folders enabled in this PostPath home. Existing files untouched; reimport sources to preserve originals locally.';}catch(e){message.textContent=e.message;}};list.append(enable);
  for(const source of data.sources) {
  const section=node('section'); section.append(node('h2',source.name),node('p',`Source ${source.id} / SHA-256 ${source.sha256} / ${source.generator}`));
  if(source.recording) section.append(node('p',`Recording reference: ${source.recording.name} / ${source.recording.sha256} / original timestamp ${source.recording.last_modified} / ${source.recording.verification}`),node('pre',JSON.stringify(source.cues,null,2)));
@@ -25,7 +26,7 @@ async function refresh() {
  const save=node('button','Save edit (revokes approval)'); save.type='submit';
  const approve=node('a','Review with other drafts'); approve.href='/owner#review-'+encodeURIComponent(post.id);
  const detail=node('a',' Delivery/account details'); detail.href=`/owner/post/${encodeURIComponent(post.id)}`;
- form.append(title,caption,save,approve,detail);
+ const exportButton=node('button','Export this approved revision locally');exportButton.type='button';exportButton.disabled=post.approval?.status!=='approved';exportButton.onclick=async()=>{try{const c=await fetch('/api/content-workspace-consent').then(r=>r.json());const r=await fetch('/api/content-workspace',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'export',profile_id:requestedBrand,post_id:post.id,revision:post.approval?.content_hash,confirmed:true,csrf:c.csrf})});if(!r.ok)throw Error('Current exact owner approval and enabled workspace required.');message.textContent='Immutable approved export saved locally; nothing published.';}catch(e){message.textContent=e.message;}};form.append(title,caption,save,approve,detail,exportButton);
  if(post.platform==='youtube') {
   const choices=(data.assets || []).filter(a=>a.source_id===post.source_id && a.profile_id===brand.value);
   const picker=node('select');picker.setAttribute('aria-label','Local clip for '+post.id);

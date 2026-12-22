@@ -1,3 +1,4 @@
+import {brandWorkspace,saveBrandVersion,saveWorkingDraft} from './brandWorkspace.js';
 import {readMetaFeedGrant} from './oauth/metaFeedGrant.js';
 import {assertFeedGrant} from './publish/facebookFeed.js';
 import {createGrowth,assertPreparationPostCurrent} from './growth.js';
@@ -115,6 +116,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       const license = getLicenseState(env);
       assertProfileAllowed(profiles.length + 1, license);
     }
+    if(!existing)brandWorkspace(store,normalizeProfileId(input?.id),true);
     const profile = store.upsertProfile(input);
     store.appendAudit({
       id: store.newId("aud"),
@@ -257,6 +259,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     }
     if (input.media !== undefined) applyMediaList(post, input.media);
     post.approval = null;
+    saveWorkingDraft(store,post);
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     return { post, ...approvalFields(post) };
@@ -277,6 +280,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     post.scheduled_at = new Date(when).toISOString();
     post.status = "scheduled";
     post.approval = null;
+    saveWorkingDraft(store,post);
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     store.appendAudit({
@@ -875,6 +879,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
         if (!page) continue;
         const profileId = normalizeProfileId(link.profile_id || discovery.profile_id);
         if (!store.getProfile(profileId)) {
+          brandWorkspace(store,profileId,true);
           store.upsertProfile({ id: profileId, name: link.brand_name || page.name });
         }
         const secrets = {
@@ -914,7 +919,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
         const channel = (secretsTmp.channels || []).find((row) => row.channel_id === link.channel_id);
         if (!channel) continue;
         const profileId = normalizeProfileId(link.profile_id || discovery.profile_id);
-        if (!store.getProfile(profileId)) store.upsertProfile({ id: profileId, name: link.brand_name || channel.title });
+        if (!store.getProfile(profileId)){brandWorkspace(store,profileId,true);store.upsertProfile({ id: profileId, name: link.brand_name || channel.title });}
         store.saveConnection(
           {
             profile_id: profileId,
@@ -966,7 +971,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     createSampleReview: async () => {
       const id="postpath-sample",existing=store.getProfile(id);
       if(existing&&(existing.name!=="PostPath sample (never publishes)"||store.listConnections(id).length))throw mcpError("sample_conflict","Sample brand is in use; use an empty fixture workspace.",409);
-      if(!existing)store.upsertProfile({id,name:"PostPath sample (never publishes)"});
+      if(!existing){brandWorkspace(store,id,true);store.upsertProfile({id,name:"PostPath sample (never publishes)"});}
       const bundle=sourceBundle({profile_id:id,name:"sample.txt",text:"Sample launch update\nPractice reviewing this draft. It never connects an account or publishes.",channels:["x"]},{store,now:now()});
       const result=store.importSourceBundle(bundle.source,bundle.drafts.map(p=>({...p,sample_only:true})));
       if(result.posts.some(p=>!p.sample_only))throw mcpError("sample_conflict","Existing content is not a practice item.",409);
@@ -987,7 +992,8 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     },
     importSource: async (input) => {
       const { source, drafts } = sourceBundle(input, { store, now: now() });
-      const result = store.importSourceBundle(source, drafts);
+      saveBrandVersion(store,source.profile_id,'Originals',Buffer.from(source.text),'txt');
+      const result = store.importSourceBundle(source, drafts);for(const post of result.posts)saveWorkingDraft(store,post);
       return { ...result, posts: result.posts.map(post => ({ ...post, ...approvalFields(post) })) };
     },
     listSources: async ({ profile_id }) => { requireProfile(profile_id); return { sources: store.listSources(profile_id) }; },
