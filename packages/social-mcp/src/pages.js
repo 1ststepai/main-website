@@ -129,6 +129,7 @@ export function ownerInboxPage({
   needsOwnerConfirm = false,
   error = "",
 } = {}) {
+  if(ownerSignedIn)return htmlShell("Needs Review", `<link rel="stylesheet" href="/ownerReview.css"><h1>Needs Review</h1><p>Pending approvals across your brands.</p><p>One inbox for every brand. Review exact copy, account, media, visibility and time. This screen never sends or enables Auto-post.</p><nav><a href="/owner/sources">Import your content</a> - <a href="/owner/get-started">Quick setup / AI</a> - <a href="/#scheduled-title">Upcoming</a></nav><p><button id="try-review-sample" type="button" disabled>Try a sample - no account needed</button></p><div id="review-inbox"></div><details><summary>Advanced account setup and trust</summary>${trustControls(profiles, {pinRequired,ownerSignedIn,needsOwnerConfirm})}<h2>Account changes - separate from content approval</h2>${approveAllForm(items.filter(item => item.kind === "account_action"), "").replace(">Approve all<", ">Approve all listed account changes<")}${setupDrawer()}</details><script type="module" src="/ownerReview.js"></script>`);
   const gate = ownerSignedIn
     ? ""
     : pinRequired

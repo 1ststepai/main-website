@@ -2,7 +2,7 @@
   "name": "PostPath owner pilot",
   "status": "unreleased-owner-pilot",
   "manifest_kind": "informational; not an official client directory registration",
-  "human_entry": "/owner/sources",
+  "human_entry": "/owner",
   "mcp": {
     "endpoint": "/mcp",
     "transport": "Streamable HTTP",
@@ -12,6 +12,7 @@
   },
   "source_workflow": {
     "tools": [
+      "get_review_inbox",
       "import_source",
       "list_sources",
       "list_source_clips",
@@ -59,5 +60,6 @@
       "verified_scope": "actual SDK and authenticated Next API fixture integration"
     }
   ],
-  "grant_limit": "Operation scopes are workspace-wide; external multi-tenant/brand grant ACLs are not implemented."
+  "grant_limit": "Operation scopes are workspace-wide; external multi-tenant/brand grant ACLs are not implemented.",
+  "review_inbox": "Human owner /owner: filter, preview, select eligible revisions and explicitly confirm. AI posts:read may list the same inbox; it cannot approve. Sample practice cannot schedule or publish."
 }

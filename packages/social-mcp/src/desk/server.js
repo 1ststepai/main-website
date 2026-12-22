@@ -502,9 +502,31 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as the workspace owner before changing setup.", 401);
       }
 
+      if(req.method === "GET" && url.pathname === "/api/review-inbox") {
+        if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError("owner_required","Sign in as owner.",401);
+        sendJson(res,200,{ok:true,...engine.getReviewInbox(),csrf:issueOwnerCsrf(engine.store.key,"/owner/review-confirm"),sample_csrf:issueOwnerCsrf(engine.store.key,"/owner/review-sample")});return;
+      }
+      if(req.method === "POST" && url.pathname === "/api/review-approve") {
+        assertOwnerBrowserRequest(req,{env,port});
+        const reviewOrigin=new URL(publicBase(env,port));reviewOrigin.host=String(req.headers.host||"");
+        if(req.headers.origin!==reviewOrigin.origin)throw mcpError("forbidden","Review mutations require this exact browser origin.",403);
+        if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError("owner_required","Owner browser session required; MCP bearer is insufficient.",401);
+        const body=await readJson(req);
+        if(!verifyOwnerCsrf(body.csrf,engine.store.key,"/owner/review-confirm"))throw mcpError("forbidden","Owner confirmation expired; reload and review again.",403);
+        sendJson(res,200,{ok:true,...await engine.ownerApproveSelected({items:body.items,confirmed:body.confirmed})});return;
+      }
+      if(req.method === "POST" && url.pathname === "/api/review-sample") {
+        assertOwnerBrowserRequest(req,{env,port});
+        const reviewOrigin=new URL(publicBase(env,port));reviewOrigin.host=String(req.headers.host||"");
+        if(req.headers.origin!==reviewOrigin.origin)throw mcpError("forbidden","Review mutations require this exact browser origin.",403);
+        if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError("owner_required","Owner browser session required.",401);
+        const body=await readJson(req);
+        if(!verifyOwnerCsrf(body.csrf,engine.store.key,"/owner/review-sample"))throw mcpError("forbidden","Sample request expired; reload the owner page.",403);
+        sendJson(res,200,{ok:true,...await engine.createSampleReview()});return;
+      }
       if(req.method === "GET" && url.pathname === "/owner/get-started") {
         if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError("owner_required","Sign in as the workspace owner.",401);
-        sendText(res,200,htmlShell("Get started with PostPath",`<h1>Start with one brand and a review draft</h1><ol><li><a href="/#connection-setup">Create a brand without connecting an account</a>. Review mode is the default.</li><li><a href="/owner/sources">Select or paste reviewed notes</a>, choose channel drafts and optionally supply a recording checksum/cue sheet. Originals stay untouched.</li><li>Edit and review the exact revision, account, media and visibility. A draft is not a scheduled or published post.</li><li>Connect only the confirmed owner account through official consent when separately authorized. Never paste social credentials into an AI chat.</li><li>Approve the exact item on the existing owner page. Edits, media replacement and account changes require review again. Cancellation stops that schedule.</li></ol><h2>Using an AI client</h2><p>Use an authenticated Streamable HTTP MCP connection to this instance's /mcp endpoint. Read-only pilot scope: posts:read. Drafting additionally needs drafts:write; account setup needs separate accounts:write and owner consent. Scope does not grant the assistant owner approval.</p><pre>get_review_queue({"profile_id":"YOUR_CONFIRMED_BRAND_ID"})</pre><p>Use MCP initialize and tools/list for current capabilities. Official SDK transport is fixture-tested; installed client acceptance is reported in the onboarding QA note. A client name in a manifest is not certification or a recommendation guarantee.</p><p>Worker availability is required; --no-open only suppresses browser opening. An offline worker means unknown status. No separate hosted relay is deployed.</p><p><a href="/capabilities.json">Read capability report</a> / <a href="/">Owner home</a></p>`),"text/html; charset=utf-8");return;
+        sendText(res,200,htmlShell("Get started with PostPath",`<h1>Start with one brand and a review draft</h1><p><a href="/owner">Try the sample in Needs Review — no connection needed</a></p><ol><li><a href="/#connection-setup">Create a brand without connecting an account</a>. Review mode is the default.</li><li><a href="/owner/sources">Select or paste reviewed notes</a>, choose channel drafts and optionally supply a recording checksum/cue sheet. Originals stay untouched.</li><li>Edit and review the exact revision, account, media and visibility. A draft is not a scheduled or published post.</li><li>Connect only the confirmed owner account through official consent when separately authorized. Never paste social credentials into an AI chat.</li><li>Approve the exact item on the existing owner page. Edits, media replacement and account changes require review again. Cancellation stops that schedule.</li></ol><h2>Using an AI client</h2><p>Use an authenticated Streamable HTTP MCP connection to this instance's /mcp endpoint. Read-only pilot scope: posts:read. Drafting additionally needs drafts:write; account setup needs separate accounts:write and owner consent. Scope does not grant the assistant owner approval.</p><pre>get_review_queue({"profile_id":"YOUR_CONFIRMED_BRAND_ID"})</pre><p>Use MCP initialize and tools/list for current capabilities. Official SDK transport is fixture-tested; installed client acceptance is reported in the onboarding QA note. A client name in a manifest is not certification or a recommendation guarantee.</p><p>Worker availability is required; --no-open only suppresses browser opening. An offline worker means unknown status. No separate hosted relay is deployed.</p><p><a href="/capabilities.json">Read capability report</a> / <a href="/">Owner home</a></p>`),"text/html; charset=utf-8");return;
       }
       if (req.method === "GET" && url.pathname === "/owner/sources") {
         if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_required", "Sign in as workspace owner.", 401);

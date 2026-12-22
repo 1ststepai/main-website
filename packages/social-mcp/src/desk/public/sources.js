@@ -21,7 +21,7 @@ async function refresh() {
  const title=node('input'); title.value=post.title; title.setAttribute('aria-label',`${post.platform} title`);
  const caption=node('textarea'); caption.value=post.caption; caption.setAttribute('aria-label',`${post.platform} caption`);
  const save=node('button','Save edit (revokes approval)'); save.type='submit';
- const approve=node('a','Review exact account and approve'); approve.href=post.approval_url;
+ const approve=node('a','Review with other drafts'); approve.href='/owner#review-'+encodeURIComponent(post.id);
  const detail=node('a',' Delivery/account details'); detail.href=`/owner/post/${encodeURIComponent(post.id)}`;
  form.append(title,caption,save,approve,detail);
  if(post.platform==='youtube') {

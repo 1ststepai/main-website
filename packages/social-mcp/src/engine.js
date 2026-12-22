@@ -1,3 +1,4 @@
+import { reviewInbox } from './reviewInbox.js';
 import { reviewQueueSnapshot } from './reviewQueue.js';
 import { clipAssetView, readVerifiedClip } from './sourceClipAssets.js';
 import { sourceBundle } from './sources.js';
@@ -252,6 +253,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function schedulePost({ post_id, scheduled_at }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (post.sample_only) throw mcpError("sample_only", "Practice drafts cannot be scheduled or published.",409);
     if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Verify the platform outcome before changing or retrying this post.", 409);
     if (!["draft", "scheduled", "failed"].includes(post.status)) {
       throw mcpError("invalid_status", `Cannot schedule from status ${post.status}.`, 409);
@@ -342,6 +344,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     }
     if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
     if (scheduled_at) {
+      if(post.sample_only)throw mcpError("sample_only","Practice drafts cannot be scheduled.",409);
       const when = Date.parse(String(scheduled_at));
       if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
       post.scheduled_at = new Date(when).toISOString();
@@ -500,6 +503,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   function assertPublishable(post, force) {
+    if(post.sample_only)throw mcpError("sample_only","Practice drafts can never publish.",409);
     for (const [index,id] of (post.media || []).entries()) { const asset = store.getAsset(id); if (asset?.source_id || post.review_only) { if(post.media_checksums?.[index]!==asset?.sha256)throw mcpError("media_unavailable","Attached media revision no longer matches the reviewed checksum.",409); readVerifiedClip(store, asset, {profile_id:post.profile_id,source_id:post.source_id}); } }
     if (post.review_only && !approvalIsValid(post)) throw mcpError("approval_required", "Imported content requires exact owner approval, including in Auto-post mode.", 403);
     if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Delivery outcome is unknown. Check the target platform before any retry.", 409);
@@ -913,6 +917,29 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     connectAccounts,
     connectBluesky,
     createDraft,
+    getReviewInbox: () => reviewInbox(store,now()),
+    ownerApproveSelected: async ({items,confirmed}) => {
+      if(confirmed!==true)throw mcpError("confirmation_required","Explicit owner confirmation is required.",400);
+      if(!Array.isArray(items)||!items.length||items.length>100||items.some(i=>!i||typeof i.id!=="string"||!/^[a-f0-9]{64}$/.test(i.binding||"")))throw mcpError("invalid_request","Select 1-100 reviewed drafts.");
+      const approved=[],skipped=[],seen=new Set();
+      for(const item of items){
+        const row=reviewInbox(store,now()).rows.find(r=>r.id===item.id);
+        const reason=seen.has(item.id)?"Duplicate selection.":!row?"Item no longer needs review.":row.binding!==item.binding?"Revision, media, destination or time changed; review again.":!row.eligible?row.blockers.join(" "):null;
+        seen.add(item.id);
+        if(reason){skipped.push({id:item.id,reason});continue;}
+        await ownerDecide({post_id:row.id,decision:"approve"});approved.push({id:row.id,revision:row.revision,sample_only:row.sample_only});
+      }
+      return {approved,skipped,...reviewInbox(store,now())};
+    },
+    createSampleReview: async () => {
+      const id="postpath-sample",existing=store.getProfile(id);
+      if(existing&&(existing.name!=="PostPath sample (never publishes)"||store.listConnections(id).length))throw mcpError("sample_conflict","Sample brand is in use; use an empty fixture workspace.",409);
+      if(!existing)store.upsertProfile({id,name:"PostPath sample (never publishes)"});
+      const bundle=sourceBundle({profile_id:id,name:"sample.txt",text:"Sample launch update\nPractice reviewing this draft. It never connects an account or publishes.",channels:["x"]},{store,now:now()});
+      const result=store.importSourceBundle(bundle.source,bundle.drafts.map(p=>({...p,sample_only:true})));
+      if(result.posts.some(p=>!p.sample_only))throw mcpError("sample_conflict","Existing content is not a practice item.",409);
+      return {source_id:result.source.id,...reviewInbox(store,now())};
+    },
     getReviewQueue: async ({profile_id}) => { requireProfile(profile_id); return reviewQueueSnapshot(store,profile_id,now()); },
     listSourceClips: async ({ profile_id, source_id }) => {
       requireProfile(profile_id);

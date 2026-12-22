@@ -8,6 +8,7 @@ export function draftContentHash(post) {
   const payload = {
     source_id: post?.source_id || "",
     review_only: Boolean(post?.review_only),
+    sample_only: Boolean(post?.sample_only),
     profile_id: post?.profile_id || "",
     platform: post?.platform || "",
     connection_revision: post?.connection_revision || "",

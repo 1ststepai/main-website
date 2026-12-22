@@ -52,6 +52,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     );
   }
 
+  add("get_review_inbox", "List the same human Needs Review inbox with blockers and exact targets. Human approval only at /owner; AI cannot approve or confirm.", {}, HINTS.read,()=>eng.getReviewInbox(),"posts:read");
   add("get_review_queue", "Read one brand shared review queue, exact revision/approval and safe clip metadata without local paths. Worker response is time-limited evidence, not always-on or verified publication.", {profile_id:z.string().min(2).max(64)}, HINTS.read,args=>eng.getReviewQueue(args),"posts:read");
   add("list_source_clips", "List checksum-bound local clip IDs for one brand/source. No file paths accepted; unavailable media is not ready.", {profile_id:z.string().min(2).max(64),source_id:z.string().optional()}, HINTS.read, args=>eng.listSourceClips(args), "posts:read");
   add("attach_source_clip", "Attach or replace one registered local clip on a brand-scoped YouTube review draft by exact asset ID/checksum; invalidates approval. No dispatch, paths or URLs.", {profile_id:z.string().min(2).max(64),post_id:z.string(),asset_id:z.string(),sha256:z.string().regex(/^[a-f0-9]{64}$/)}, HINTS.write, args=>eng.attachSourceClip(args), "drafts:write");
