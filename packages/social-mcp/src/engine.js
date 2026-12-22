@@ -1,3 +1,4 @@
+import {readMetaFeedGrant} from './oauth/metaFeedGrant.js';
 import {assertFeedGrant} from './publish/facebookFeed.js';
 import {createGrowth,assertPreparationPostCurrent} from './growth.js';
 import {createPreparations} from './preparations.js';
@@ -164,7 +165,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     if(input.operation==='facebook_feed'){
       if(typeof input.idempotency_key!=='string'||input.idempotency_key.length<8||input.idempotency_key.length>100)throw mcpError('invalid_request','Feed draft requires a stable 8-100 character idempotency key.');
       const prior=store.listPosts({profileId:profile.id}).find(p=>p.operation==='facebook_feed'&&p.feed_request_key===input.idempotency_key);
-      if(prior){if(prior.caption!==String(input.caption||'')||prior.expected_page_id!==String(input.expected_page_id||'')||prior.link_url!==(input.link_url||null))throw mcpError('conflict','Request key already used for different content; reconcile instead of duplicating.',409);return {post:prior,...approvalFields(prior),idempotent:true};}
+      if(prior){if(prior.caption!==String(input.caption||'')||prior.expected_page_id!==String(input.expected_page_id||'')||prior.link_url!==(input.link_url||null)){throw mcpError('conflict','Request key already used for different content; reconcile instead of duplicating.',409);}return {post:prior,...approvalFields(prior),idempotent:true};}
     }
     const stamp = new Date(now()).toISOString();
     const post = {
@@ -261,6 +262,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   async function schedulePost({ post_id, scheduled_at }) {
+    if(env.POSTPATH_PREPARE_ONLY==='1')throw mcpError('prepare_only','Dispatch and scheduling disabled in prepare-only runtime.',403);
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     if (post.sample_only) throw mcpError("sample_only", "Practice drafts cannot be scheduled or published.",409);
@@ -355,6 +357,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
     assertPreparationPostCurrent(store,post);
     if (scheduled_at) {
+      if(env.POSTPATH_PREPARE_ONLY==='1')throw mcpError('prepare_only','Scheduling disabled in prepare-only runtime.',403);
     if(post.sample_only)throw mcpError("sample_only","Practice drafts cannot be scheduled.",409);
       const when = Date.parse(String(scheduled_at));
       if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
@@ -593,6 +596,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   async function publishPost({ post_id, force = false }) {
+    if(env.POSTPATH_PREPARE_ONLY==='1')throw mcpError('prepare_only','Dispatch disabled in prepare-only runtime.',403);
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     assertPublishable(post, force);
@@ -658,6 +662,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   async function publishDue({ profile_id, limit = 5 } = {}) {
+    if(env.POSTPATH_PREPARE_ONLY==='1')throw mcpError('prepare_only','Dispatch and scheduling disabled in prepare-only runtime.',403);
     const due = store
       .listPosts({ profileId: profile_id, status: "scheduled" })
       .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= now())
@@ -848,6 +853,14 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     };
   }
 
+  async function refreshFacebookFeedGrant({profile_id,expected_page_id}) {
+      requireProfile(profile_id);const connection=store.getConnection(profile_id,'facebook');
+      if(!connection||connection.page_id!==expected_page_id)throw mcpError('wrong_page','Confirm the existing exact brand/Page mapping before consent/readback.',403);
+      const secrets=store.readSecrets(profile_id,'facebook'),config=oauthConfig(env,oauth.redirectUri).meta;
+      try{const grant=await readMetaFeedGrant({pageId:connection.page_id,userToken:secrets?.user_access_token,pageToken:secrets?.page_access_token,appId:config.appId,appSecret:config.appSecret,fetchImpl,now:now()});store.saveConnection({...connection,feed_grant:grant},secrets);return {profile_id,page_id:grant.page_id,grant,publication_verified:false};}
+      catch{if(secrets)store.saveConnection({...connection,feed_grant:null},secrets);throw mcpError('meta_grant_unverified','Grant readback failed or consent is missing; Feed access revoked/unverified. No publication.',403);}
+  }
+
   async function linkDiscoveredAccounts({ discovery_id, links }) {
     const discovery = store.getDiscovery(discovery_id);
     if (!discovery?.secrets_enc) throw mcpError("not_found", "No discovered accounts to link.", 404);
@@ -880,6 +893,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
             secrets,
           );
         }
+        if(link.facebook!==false){try{await refreshFacebookFeedGrant({profile_id:profileId,expected_page_id:page.id});}catch{/* Mapping remains visible, Feed grant stays unverified/revoked. */}}
         if (link.instagram && page.instagram_id) {
           store.saveConnection(
             {
@@ -932,7 +946,8 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     createDraft,
     growth: createGrowth(store,now),
     preparations: createPreparations(store,now),
-    getFacebookFeedPreflight: ({profile_id,post_id}) => {requireProfile(profile_id);const p=store.getPost(post_id);if(!p||p.profile_id!==profile_id||p.operation!=='facebook_feed')throw mcpError('not_found','Feed draft not in this brand.',404);let eligible=false,reason='Exact approval required.';try{assertFeedGrant(p,store.getConnection(profile_id,'facebook'),store.readSecrets(profile_id,'facebook'),now());eligible=approvalIsValid(p)&&!p.delivery_uncertain&&['draft','scheduled'].includes(p.status);reason=eligible?'Local metadata/approval checks pass; actual provider authorization and release remain unverified.':'Exact approval/status reconciliation required.';}catch{reason='Missing/expired/revoked/mismatched grant or Page evidence.';}return {profile_id,post_id,page_id:p.expected_page_id,operation:'Page Feed TEXT/LINK',locally_eligible:eligible,live_verified:false,dispatch_ready:false,reason};},
+    refreshFacebookFeedGrant,
+    getFacebookFeedPreflight: ({profile_id,post_id}) => {requireProfile(profile_id);const p=store.getPost(post_id);if(!p||p.profile_id!==profile_id||p.operation!=='facebook_feed'){throw mcpError('not_found','Feed draft not in this brand.',404);}let eligible=false,reason='Exact approval required.';try{assertFeedGrant(p,store.getConnection(profile_id,'facebook'),store.readSecrets(profile_id,'facebook'),now());eligible=approvalIsValid(p)&&!p.delivery_uncertain&&['draft','scheduled'].includes(p.status);reason=eligible?'Local metadata/approval checks pass; actual provider authorization and release remain unverified.':'Exact approval/status reconciliation required.';}catch{reason='Missing/expired/revoked/mismatched grant or Page evidence.';}return {profile_id,post_id,page_id:p.expected_page_id,operation:'Page Feed TEXT/LINK',locally_eligible:eligible,live_verified:false,dispatch_ready:false,reason};},
     getReviewInbox: () => reviewInbox(store,now()),
     ownerApproveSelected: async ({items,confirmed}) => {
       if(confirmed!==true)throw mcpError("confirmation_required","Explicit owner confirmation is required.",400);

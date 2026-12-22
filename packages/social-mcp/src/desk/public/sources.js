@@ -1,6 +1,8 @@
 const brand=document.getElementById('source-brand'), message=document.getElementById('source-message'), list=document.getElementById('source-list');
 async function api(path, body) {
- const response=await fetch(path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
+ const target=new URL(path,location.origin);const routes={'/api/sources':'/api/sources','/api/sources/attach':'/api/sources/attach','/api/sources/edit':'/api/sources/edit','/api/sources/import':'/api/sources/import'};if(target.origin!==location.origin||!Object.hasOwn(routes,target.pathname))throw new Error('Unsupported source operation.');
+ const safePath=routes[target.pathname]+(target.pathname==='/api/sources'?'?brand='+encodeURIComponent(target.searchParams.get('brand')||''):'');
+ const response=await fetch(safePath,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
  const value=await response.json(); if(!response.ok) throw new Error(value.error?.message || value.message || 'Backend unavailable; dispatch status unknown.'); return value;
 }
 function node(tag,text) {const n=document.createElement(tag); if(text!==undefined)n.textContent=text; return n;}
@@ -58,4 +60,4 @@ document.getElementById('source-import').addEventListener('submit',async event=>
  await refresh(); message.textContent=result.deduplicated?'Existing import reused; edits and approvals preserved.':'Imported review-only drafts; no dispatch or approval performed.';
  }catch(error){message.textContent=error.message;}
 });
-refresh();
+refresh().catch(error=>{message.textContent=error.message;});

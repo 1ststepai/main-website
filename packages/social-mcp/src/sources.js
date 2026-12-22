@@ -11,7 +11,7 @@ export function sourceBundle(input, { store, now = Date.now() }) {
  if(!/^[^\\/:\x00-\x1f]{1,120}\.(txt|md)$/i.test(name) || name.includes('..')) throw mcpError('invalid_source','Select a plain .txt or .md file name; server paths and relative paths are not accepted.');
  const text=String(input.text || '');
  if(!text.trim() || Buffer.byteLength(text,'utf8')>24000 || text.includes('\0')) throw mcpError('invalid_source','Source must contain 1-24000 bytes of plain text.');
- const channels=[...new Set(input.channels || [])].sort();
+ const channels=[...new Set(input.channels || [])].sort((a,b)=>String(a).localeCompare(String(b)));
  if(!channels.length || channels.some(c=>!CHANNELS.has(c))) throw mcpError('unsupported_operation','Choose x, linkedin or youtube review drafts. Email is export only; other destinations are not in this import slice.');
  let recording=null;
  if(input.recording) {

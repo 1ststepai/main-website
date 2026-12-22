@@ -117,26 +117,18 @@ function renderStatus(data) {
     profileId.value = data.profiles[0].id;
     profileName.value = data.profiles[0].name;
   }
-  document.getElementById("status-title").textContent = `Status / ${profileName.value || profileId.value || "Choose a brand"}`;
+  document.getElementById("status-title").textContent = `Status / ${profileName.value || profileId.value || "Choose a brand"}${data.prepare_only ? " / Prepare only: publishing and scheduling disabled" : ""}`;
   // A network connection belongs to one brand; never show another brand's account as connected.
   const byPlatform = new Map((data.connections || []).filter((row) => row.profile_id === profileId.value).map((row) => [row.platform, row]));
-  networkList.innerHTML = NETWORKS.map((network) => {
-    const row = byPlatform.get(network.key);
-    const detail = row
-      ? row.account_label || "Connected"
-      : network.limited
-        ? "API approval required"
-        : "Not connected";
-    const on = Boolean(row);
-    const pill = on ? "Live" : network.limited ? "Limited" : "Needed";
-    return `<li>
-      <div>
-        <strong>${network.label}</strong>
-        <div class="meta" style="margin:0.2rem 0 0">${detail}</div>
-      </div>
-      <span class="pill ${on ? "on" : "off"}">${pill}</span>
-    </li>`;
-  }).join("");
+  networkList.replaceChildren();
+  for(const network of NETWORKS){
+    const row=byPlatform.get(network.key),item=document.createElement('li'),box=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('div'),pill=document.createElement('span');
+    name.textContent=network.label;detail.className='meta';detail.textContent=row?(row.account_label||'Mapped account'):network.limited?'API approval required':'Not connected';
+    pill.className='pill '+(row?'on':'off');pill.textContent=row?'Mapped / unverified':network.limited?'Limited':'Needed';box.append(name,detail);item.append(box,pill);networkList.append(item);
+  }
+  const mapped=byPlatform.get('facebook');metaFeedCandidate=mapped?.page_id?{profile_id:profileId.value,expected_page_id:mapped.page_id}:null;
+  document.getElementById('meta-feed-target').textContent=metaFeedCandidate?(profileName.value||profileId.value)+' / Facebook Page '+mapped.page_id+' / '+(mapped.account_label||'Unverified name'):'Choose a confirmed brand and mapped Facebook Page first.';
+  document.getElementById('meta-feed-confirm').checked=false;document.getElementById('meta-feed-readback').disabled=true;
 
   redirectUri.textContent = data.oauth_redirect_uri || "http://127.0.0.1:47831/oauth/callback";
   const cursor = data.cursor?.installed ? "PostPath enabled in Cursor" : "PostPath not enabled in Cursor yet";
@@ -196,7 +188,7 @@ function renderOwnerTasks() {
     target.append(link);
   }
 }
-document.addEventListener("postpath:brand", (event) => { ownerBrand = event.detail; const ask=document.getElementById("ask-ai-link");if(ask)ask.href="/owner/prepare"+(ownerBrand?"?brand="+encodeURIComponent(ownerBrand):""); renderOwnerTasks(); });
+document.addEventListener("postpath:brand", (event) => { ownerBrand = event.detail; const ask=document.getElementById("ask-ai-link");if(ask){ask.href="/owner/prepare"+(ownerBrand?"?brand="+encodeURIComponent(ownerBrand):"");} renderOwnerTasks(); });
 async function refresh() {
   await calendar.refresh();
   try { const home = await api("/api/owner-home"); ownerTasks = home?.tasks || []; ownerReadiness = home?.readiness || []; renderOwnerTasks(); }
@@ -339,3 +331,7 @@ setInterval(() => {
 
 function revealOwnerSetup(){if(location.hash==="#connection-setup")document.getElementById("connection-setup").open=true;}
 window.addEventListener("hashchange",revealOwnerSetup);revealOwnerSetup();
+
+let metaFeedCandidate=null;
+document.getElementById('meta-feed-confirm').addEventListener('change',event=>{document.getElementById('meta-feed-readback').disabled=!event.target.checked||!metaFeedCandidate;});
+document.getElementById('meta-feed-readback').addEventListener('click',async()=>{if(!metaFeedCandidate||!document.getElementById('meta-feed-confirm').checked)return;const selected={...metaFeedCandidate};const button=document.getElementById('meta-feed-readback');button.disabled=true;try{const consent=await api('/api/meta-feed-consent');const result=await api('/api/meta-feed-readback',{method:'POST',body:JSON.stringify({...selected,confirmed:true,csrf:consent.csrf})});document.getElementById('meta-feed-result').textContent='Provider access checked for Page '+result.page_id+' at '+result.grant.verified_at+'; recheck by '+result.grant.expires_at+'. Publishing remains unverified and disabled in prepare-only mode.';}catch(error){document.getElementById('meta-feed-result').textContent=error.message;}finally{document.getElementById('meta-feed-confirm').checked=false;}});

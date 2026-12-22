@@ -202,7 +202,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
   }
 
   function startDueLoop() {
-    if (dueTimer) return;
+    if(env.POSTPATH_PREPARE_ONLY==='1'||dueTimer)return;
     dueTimer = setInterval(() => {
       void runPublishDue();
     }, dueIntervalMs);
@@ -226,6 +226,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
     const scheduled_posts = engine.store.listPosts({ status: "scheduled" });
     return {
       product: PRODUCT_NAME,
+      prepare_only: env.POSTPATH_PREPARE_ONLY === "1",
       product_title: PRODUCT_TITLE,
       brand_dashboard_url: (() => { try { const target = new URL(env.POSTPATH_BRAND_DASHBOARD_URL || ""); return !target.username && !target.password && (target.protocol === "https:" || (target.protocol === "http:" && ["localhost", "127.0.0.1"].includes(target.hostname))) ? target.origin + target.pathname : null; } catch { return null; } })(),
       home: status.home,
@@ -523,6 +524,16 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         const body=await readJson(req);
         if(!verifyOwnerCsrf(body.csrf,engine.store.key,"/owner/review-sample"))throw mcpError("forbidden","Sample request expired; reload the owner page.",403);
         sendJson(res,200,{ok:true,...await engine.createSampleReview()});return;
+      }
+      if(req.method === "GET" && url.pathname === "/api/meta-feed-consent") {
+        if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError("owner_required","Owner session required.",401);
+        sendJson(res,200,{csrf:issueOwnerCsrf(engine.store.key,"/owner/meta-feed-readback"),instruction:"Use existing official Meta OAuth discovery and owner account selection first; this readback never creates provider consent or publishes."});return;
+      }
+      if(req.method === "POST" && url.pathname === "/api/meta-feed-readback") {
+        assertOwnerBrowserRequest(req,{env,port});const origin=new URL(publicBase(env,port));origin.host=String(req.headers.host||"");
+        if(req.headers.origin!==origin.origin||!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError("forbidden","Exact owner session/origin required.",403);
+        const body=await readJson(req);if(body.confirmed!==true||!verifyOwnerCsrf(body.csrf,engine.store.key,"/owner/meta-feed-readback"))throw mcpError("forbidden","Explicit owner confirmation and CSRF required.",403);
+        sendJson(res,200,{ok:true,...await engine.refreshFacebookFeedGrant({profile_id:body.profile_id,expected_page_id:body.expected_page_id})});return;
       }
       if(req.method === "GET" && url.pathname === "/owner/growth") {
         if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError("owner_required","Owner session required.",401);

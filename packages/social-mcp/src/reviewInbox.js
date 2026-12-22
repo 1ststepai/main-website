@@ -9,7 +9,7 @@ export function reviewInbox(store, now=Date.now()) {
  const rows=store.listPosts().filter(p=>['draft','scheduled','failed','publishing'].includes(p.status)&&!approvalIsValid(p)).map(post=>{
   const connection=store.listConnections(post.profile_id).find(c=>c.platform===post.platform), blockers=[];
   const sample=Boolean(post.sample_only), account_id=connection?accountIdentity(connection):null;
-  if(post.preparation_id){const job=store.preparationTransaction(db=>db.preparations?.[post.preparation_id],false);if(preparationContextReason(store,job))blockers.push(preparationContextReason(store,job));if(!job||job.state==='cancelled'||job.revision!==post.preparation_revision||job.target!==JSON.stringify([connection?.channel_id||null,connection?.account_label||null]))blockers.push('Preparation request or destination changed; owner redirect/retry required.');}
+  if(post.preparation_id){const job=store.preparationTransaction(db=>db.preparations?.[post.preparation_id],false);if(preparationContextReason(store,job)){blockers.push(preparationContextReason(store,job));}if(!job||job.state==='cancelled'||job.revision!==post.preparation_revision||job.target!==JSON.stringify([connection?.channel_id||null,connection?.account_label||null]))blockers.push('Preparation request or destination changed; owner redirect/retry required.');}
   if(!profiles.has(post.profile_id))blockers.push('Brand is not in this workspace.');
   if(!['draft','scheduled'].includes(post.status)||post.delivery_uncertain)blockers.push('Delivery outcome needs review; approval cannot retry it.');
   if(post.scheduled_at&&(!Number.isFinite(Date.parse(post.scheduled_at))||Date.parse(post.scheduled_at)<=now))blockers.push('Schedule is invalid or overdue; reschedule and review again.');

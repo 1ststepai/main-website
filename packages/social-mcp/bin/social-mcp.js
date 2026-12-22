@@ -26,10 +26,12 @@ async function main() {
   }
 
   if (command === "app" || command === "desktop" || command === "ui") {
+    if(args.includes('--prepare-only'))process.env.POSTPATH_PREPARE_ONLY='1';
     const engine = bootEngine();
     const desk = createDeskServer({ engine });
     const { url } = await desk.start({ open: !args.includes("--no-open") });
     console.log(`${PRODUCT_TITLE} desk: ${url}`);
+    if(process.env.POSTPATH_PREPARE_ONLY==='1')console.log('PREPARE_ONLY_NO_DISPATCH: owner UI and AI preparation; dispatch/scheduling disabled.');
     console.log("Leave this process running. Press Ctrl+C to stop.");
     await new Promise(() => {});
     return;
