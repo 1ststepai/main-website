@@ -14,13 +14,9 @@ This actual screen path passed: the empty calendar/action list, new brand, zero 
 
 ## Actual installed client (verified only for this scope)
 
-Codex CLI0.177.4 was installed and existing login status reported ChatGPT account without credentials being printed. No local Ollama/LM Studio CLI was found. Using the same running owner-created fixture, in another terminal:
+Codex CLI0.177.4 was installed and existing login status reported ChatGPT account without credentials being printed. No local Ollama/LM Studio CLI was found. The former automatic subprocess probe has been removed. It was an optional test convenience, never imported by the runtime, but npm previously included tests by default. It is not needed for supported MCP protocol integration. Packages now explicitly ship bin/ and src/ only.
 
-```text
-node packages/social-mcp/test/helpers/codexReadOnlyProbe.js --probe-codex "TEMPORARY_FIXTURE_DIRECTORY_PRINTED_ABOVE"
-```
-
-The probe only accepts a canonical non-symlink temporary postpath-fresh-owner-* directory. It creates an ephemeral posts:read OAuth grant inside that synthetic store, passes the token through one environment variable (not argv/chat/config), and runs the installed Codex with --ignore-user-config, --ephemeral, read-only sandbox and the fixture MCP endpoint. No trust/approval bypass flags, API-key environment, model override, credential copying or persistent MCP installation. Normal existing app authentication is used. It bounds execution to90seconds and stops on unavailable trust/client access; do not override those gates.
+For a later separately authorized real-client acceptance, use the client's own supported MCP settings against the isolated owner-consented endpoint. Do not transfer credentials through a harness, invoke an external model automatically, or reuse a production home. For assigned preparation use only the owner-consented jobs:work connector and exact brand/job revision; the official SDK acceptance remains automated in preparations.test.js. This task does not authorize a new model request. The following result is historical evidence, not a current installed-artifact worker certification.
 
 **Actual result:** Codex called only get_review_queue for fresh-pilot, returned the exact owner-UI post_4490208d606beb8d9a0f2f40 and content hash, owner_approved false, worker responding at2026-12-21T23:22:59.583Z/30second observation/always_on false, then exited0. No shell, filesystem, other provider, mutation, approval or publish tool ran. See sanitized JSON receipt. Only synthetic notes were involved. This is actual AI-host acceptance beyond the previously tested SDK.
 

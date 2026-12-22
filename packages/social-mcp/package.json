@@ -1,7 +1,7 @@
 {
   "name": "@1ststep/social-mcp",
   "version": "0.1.0",
-  "description": "PostPath by 1stStep.ai — local desktop desk + MCP server so any AI can connect social accounts, draft, schedule, and publish. Tokens stay on your machine.",
+  "description": "PostPath by 1stStep.ai \u00e2\u20ac\u201d local desktop desk + MCP server so any AI can connect social accounts, draft, schedule, and publish. Tokens stay on your machine.",
   "private": true,
   "type": "module",
   "bin": {
@@ -43,5 +43,9 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"
-  }
+  },
+  "files": [
+    "bin/",
+    "src/"
+  ]
 }
