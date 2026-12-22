@@ -32,6 +32,8 @@ Read-only isolated pilot metadata on2026-12-22: prepare_only=true, meta_configur
 
 The coordinating owner thread visually verified Evan's Meta Admin Apps screenshot from his other, unconnected PC: **Post Path**, App ID **1125073283658967**, business **1ststepdotai**, app mode **In development**, role **Administrator**. This is screenshot evidence of app identity/mode and displayed app role, not an authenticated API grant readback. No secret value or screenshot containing credentials is stored here. The earlier local browser access limitation is explained by the portal being on a different PC; do not ask Evan to identify the app again.
 
+A second owner screenshot, visually verified by the coordinating thread on the same date, shows configured use cases **Manage messaging & content on Instagram** and **Manage everything on your Page**, each with **Customize**. This establishes those use cases are present, not that individual permissions are granted or approved. The overview does not display access tier, exact permission rows, Page selection, token validity or successful publishing. No Instagram messaging/content action is authorized by this evidence. The requested next evidence remains the Page use case's Customize permissions/access view, not another overview.
+
 App Administrator does not establish PCP Page ownership, Page CREATE_CONTENT capability, granted scopes, Standard/Advanced Access level or production approval. In-development mode is not evidence of public onboarding readiness. The isolated pilot still has no configured Meta app or Page mapping; nothing has been configured or connected.
 
 ### Minimal read-only screenshot checklist
