@@ -1,3 +1,4 @@
+import {createGrowth,assertPreparationPostCurrent} from './growth.js';
 import {createPreparations} from './preparations.js';
 import { reviewInbox } from './reviewInbox.js';
 import { reviewQueueSnapshot } from './reviewQueue.js';
@@ -344,8 +345,9 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       return { post, ...approvalFields(post) };
     }
     if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
+    assertPreparationPostCurrent(store,post);
     if (scheduled_at) {
-      if(post.sample_only)throw mcpError("sample_only","Practice drafts cannot be scheduled.",409);
+    if(post.sample_only)throw mcpError("sample_only","Practice drafts cannot be scheduled.",409);
       const when = Date.parse(String(scheduled_at));
       if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
       post.scheduled_at = new Date(when).toISOString();
@@ -504,6 +506,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   function assertPublishable(post, force) {
+    assertPreparationPostCurrent(store,post);
     if(post.sample_only)throw mcpError("sample_only","Practice drafts can never publish.",409);
     for (const [index,id] of (post.media || []).entries()) { const asset = store.getAsset(id); if (asset?.source_id || post.review_only) { if(post.media_checksums?.[index]!==asset?.sha256)throw mcpError("media_unavailable","Attached media revision no longer matches the reviewed checksum.",409); readVerifiedClip(store, asset, {profile_id:post.profile_id,source_id:post.source_id}); } }
     if (post.review_only && !approvalIsValid(post)) throw mcpError("approval_required", "Imported content requires exact owner approval, including in Auto-post mode.", 403);
@@ -918,6 +921,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     connectAccounts,
     connectBluesky,
     createDraft,
+    growth: createGrowth(store,now),
     preparations: createPreparations(store,now),
     getReviewInbox: () => reviewInbox(store,now()),
     ownerApproveSelected: async ({items,confirmed}) => {

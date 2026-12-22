@@ -71,5 +71,10 @@
       "update_preparation"
     ],
     "limits": "Bounded existing brand/source clip IDs and supplied transcript data; 30-second claims; atomic review-only drafts; no model/shell/provider/publish/approval capabilities. Actual worker-client acceptance: official SDK deterministic fixture only."
+  },
+  "weekly_growth": {
+    "human_entry": "/owner/growth",
+    "reads": "Stored owner evidence only. No platform checklist API, model request or implied verified result.",
+    "brief": "Owner-revisioned brand brief on assigned preparation claims. Edits block stale claims/review/dispatch; explicit owner retry required."
   }
 }
