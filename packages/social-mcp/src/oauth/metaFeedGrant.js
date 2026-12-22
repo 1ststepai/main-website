@@ -16,5 +16,6 @@ export async function readMetaFeedGrant({pageId,userToken,pageToken,appId,appSec
  const limits=[data.expires_at,data.data_access_expires_at].filter(n=>Number(n)>0).map(n=>Number(n)*1000);
  if(limits.some(n=>!Number.isFinite(n)||n<=now))deny();
  const expires=Math.min(now+3600000,...limits);
- return {page_id:pageId,account_label:String(identity.name||page.name||pageId).slice(0,120),evidence:'provider_readback',tasks:['CREATE_CONTENT'],scopes:SCOPES,app_id:String(appId),revoked:false,verified_at:new Date(now).toISOString(),expires_at:new Date(expires).toISOString(),access_tier:'APP_ROLE_OWNER_PILOT_ONLY; Standard/Advanced Access not independently inspected'};
+ return {page_id:pageId,account_label:String(identity.name||page.name||pageId).slice(0,120),evidence:'provider_readback',tasks:['CREATE_CONTENT'],scopes:SCOPES,app_id:String(appId),revoked:false,verified_at:new Date(now).toISOString(),expires_at:new Date(expires).toISOString(),access_tier:'unverified',pilot_constraint:'App-role owner pilot only; Standard/Advanced Access and app roles not independently inspected'};
 }
+
