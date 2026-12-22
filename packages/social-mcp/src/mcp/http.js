@@ -179,6 +179,11 @@ async function handleDecision(req, res, ctx) {
   }
   const granted = scopes.filter((scope) => consent.requested_scopes.includes(scope));
   if (!granted.length) return oauthError(res, 400, "invalid_scope", "Tick at least one scope.");
+  if(granted.includes('jobs:work')) {
+    const policy=ctx.store.readMcpAuth().clients[consent.client_id]?.jobs_policy;
+    if(granted.length!==1||!policy||policy.expires_at<=Date.now())return oauthError(res,403,'invalid_scope','Approve brand-scoped connector access in Ask AI first.');
+    consent.jobs_policy=policy;
+  }
   const code = issueCode(ctx.store, consent, granted);
   back.searchParams.set("code", code);
   if (consent.state) back.searchParams.set("state", consent.state);

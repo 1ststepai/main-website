@@ -551,9 +551,21 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         if(!['brief','evidence'].includes(body.action))throw mcpError("invalid_request","Choose brief or evidence.");
         sendJson(res,200,{ok:true,...(body.action==='brief'?engine.growth.saveBrief(body):engine.growth.saveEvidence(body))});return;
       }
+      if(req.method === "GET" && url.pathname === "/api/ai-connectors") {
+        if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError('owner_required','Owner session required.',401);
+        const a=engine.store.readMcpAuth();sendJson(res,200,{clients:Object.values(a.clients).map(c=>({id:c.client_id,name:c.client_name,policy:c.jobs_policy||null})),brands:engine.store.listProfiles().map(p=>({id:p.id,name:p.name})),csrf:issueOwnerCsrf(engine.store.key,'/owner/ai-connectors')});return;
+      }
+      if(req.method === "POST" && url.pathname === "/api/ai-connectors") {
+        assertOwnerBrowserRequest(req,{env,port});const origin=new URL(publicBase(env,port));origin.host=String(req.headers.host||'');
+        if(req.headers.origin!==origin.origin||!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError('forbidden','Exact owner session/origin required.',403);
+        const b=await readJson(req);if(b.confirmed!==true||!verifyOwnerCsrf(b.csrf,engine.store.key,'/owner/ai-connectors'))throw mcpError('forbidden','Explicit confirmation required.',403);
+        if(!['approve','revoke'].includes(b.action))throw mcpError('invalid_request','Unknown access action.',400);
+        const brands=b.brand_ids;if(b.action!=='revoke'&&(!Array.isArray(brands)||!brands.length||brands.some(id=>!engine.store.getProfile(id))||![1,24,168].includes(b.hours)))throw mcpError('invalid_request','Choose brands and expiry.',400);
+        engine.store.withMcpAuth(a=>{const c=a.clients[b.client_id];if(!c)throw mcpError('not_found','Client must initiate supported OAuth registration first.',404);for(const g of Object.values(a.grants))if(g.client_id===c.client_id)g.revoked=true;for(const code of Object.values(a.codes))if(code.client_id===c.client_id)code.used=true;c.jobs_policy=b.action==='revoke'?null:{brand_ids:[...new Set(brands)],expires_at:Date.now()+b.hours*3600000};});sendJson(res,200,{ok:true});return;
+      }
       if(req.method === "GET" && url.pathname === "/owner/prepare") {
         if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError("owner_required","Sign in as owner.",401);
-        sendText(res,200,htmlShell("Ask AI - owner workspace",'<link rel="stylesheet" href="/ownerReview.css"><h1>Ask AI to prepare drafts</h1><p>Choose this brand and its clips, then give the assigned connector an instruction. No model is launched by submitting. AI prepares; only you approve. <a href="/">Owner home</a></p><div id="brand-brief-app"></div><div id="preparation-app"></div><h2>Needs Review - exact brand and account</h2><p>Would you like to approve this content for review? Post now is blocked: live provider readiness is unverified. Not now keeps drafts unchanged. Scheduling is separate.</p><button id="try-review-sample" hidden disabled>Practice sample</button><div id="review-inbox"></div><script type="module" src="/brandBrief.js"></script><script type="module" src="/preparations.js"></script><script type="module" src="/ownerReview.js"></script>'),"text/html; charset=utf-8");return;
+        sendText(res,200,htmlShell("Ask AI - owner workspace",'<link rel="stylesheet" href="/ownerReview.css"><h1>Ask AI to prepare drafts</h1><p>Choose this brand and its clips, then give the assigned connector an instruction. No model is launched by submitting. AI prepares; only you approve. <a href="/">Owner home</a></p><div id="brand-brief-app"></div><div id="ai-connector-setup"></div><script type="module" src="/aiConnectors.js"></script><div id="preparation-app"></div><h2>Needs Review - exact brand and account</h2><p>Would you like to approve this content for review? Post now is blocked: live provider readiness is unverified. Not now keeps drafts unchanged. Scheduling is separate.</p><button id="try-review-sample" hidden disabled>Practice sample</button><div id="review-inbox"></div><script type="module" src="/brandBrief.js"></script><script type="module" src="/preparations.js"></script><script type="module" src="/ownerReview.js"></script>'),"text/html; charset=utf-8");return;
       }
       if(req.method === "GET" && url.pathname === "/api/preparations") {
         if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError("owner_required","Owner session required.",401);
