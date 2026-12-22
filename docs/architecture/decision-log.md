@@ -747,3 +747,10 @@
 - **Decision:** Add explicit prepare-only startup before engine boot, disable due timer and direct dispatch/scheduling, reuse owner UI and existing AI queue. Keep read-only recovery separately available. Require owner-session/Origin/CSRF confirmation for exact mapped Meta Page readback; persist bounded provider evidence in the existing encrypted connection, clear failed evidence and revoke old approvals.
 - **Rationale:** Owner preparation must be recoverable independently of uncertain old dispatch. A stored mapping or accepted post ID cannot establish authorization or publication. CREATE_CONTENT/task, app, scopes and expiry need authenticated provider evidence; owner pilot does not establish public customer readiness.
 - **Evidence/dependencies:** docs/qa/postpath-recovery-feed.md and prepareRuntimeGrant.test.js. Fixtures/SDK/CLI only; actual app roles, exact PCP mapping and provider acceptance remain unknown. Exact-head Sonar gate remains a separate unresolved release check. Rollback is reverting this draft change, never modifying the production queue.
+
+
+## 2026-12-22 — Bounded PostPath preparation context
+
+- Authority/owner: Evan's explicit plan-usage and easy-onboarding priority; same #111 integrator, draft-only. Installed dd8416a pilot and owner edits untouched.
+- Decision: jobs-only MCP discovery advertises only the three authorized preparation tools and concise instructions; opt-in compact list/claim deduplicates source context with explicit byte/character limits. Partial context cannot produce draft results; existing consent/brand/revision/approval and revocation remain authoritative.
+- Evidence/status: deterministic/official SDK fixtures, no new model or provider calls. Previous real session totals do not establish savings or precise host/PostPath attribution. See docs/qa/postpath-compact-worker.md for recipe, limits, Meta identity gate and public fresh-user acceptance checklist. Public launch and real provider setup remain separate authorization/verification gates.

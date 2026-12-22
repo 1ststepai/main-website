@@ -14,8 +14,8 @@ export function formatToolError(error) {
   };
 }
 
-export function formatToolResult(payload) {
+export function formatToolResult(payload, { compact = false } = {}) {
   return {
-    content: [{ type: "text", text: JSON.stringify({ ok: true, ...payload }, null, 2) }],
+    content: [{ type: "text", text: JSON.stringify({ ok: true, ...payload }, null, compact ? undefined : 2) }],
   };
 }

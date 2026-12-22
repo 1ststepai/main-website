@@ -20,7 +20,7 @@ function tool(handler, { auth, scope } = {}) {
     try {
       if(auth?.scopes?.includes("jobs:work")&&scope!=="jobs:work")throw mcpError("insufficient_scope","Preparation connectors can only work assigned requests; no general workspace, account, approval or publish tools.",403);
       if (scope) assertTokenScope(auth, scope);
-      return formatToolResult(await handler(args));
+      return formatToolResult(await handler(args), {compact:auth?.scopes?.includes("jobs:work")});
     } catch (error) {
       return formatToolError(error);
     }
@@ -30,12 +30,14 @@ function tool(handler, { auth, scope } = {}) {
 export function createSocialMcpServer({ engine, env = process.env, auth } = {}) {
   if (!engine) loadOAuthEnvFile(paths(), env);
   const eng = engine || createEngine({ env });
+  const jobsOnly = auth?.scopes?.includes("jobs:work");
   const server = new McpServer(
     { name: "postpath", version: "0.1.0" },
-    { instructions: postpathInstructionsForPinState(env) },
+    { instructions: jobsOnly ? "Assigned preparation only. Use list_preparations compact=true to find an exact job/revision, claim_preparation compact=true once, then update_preparation once with review-only title/caption. Stop on context_complete=false, stale, cancelled or revoked access. No owner approval, accounts, scheduling, publishing, shell or files. Status polling needs no model. Never log claim_token." : postpathInstructionsForPinState(env) },
   );
 
   function add(name, description, schema, hints, handler, scope) {
+    if (jobsOnly && scope !== "jobs:work") return;
     server.registerTool(
       name,
       {
@@ -53,8 +55,8 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     );
   }
 
-  add("list_preparations", "Read only owner requests assigned to this consented connector. No other brands or approval.", {}, HINTS.read,()=>({jobs:eng.preparations.workerList(auth)}),"jobs:work");
-  add("claim_preparation", "Claim one exact queued revision. No automatic retry of stale work.", {job_id:z.string(),revision:z.number().int()},HINTS.write,a=>eng.preparations.claim(a,auth),"jobs:work");
+  add("list_preparations", "Read assigned requests only. Prefer compact=true and exact job_id to omit repeated instructions/history. No other brands or approval.", {compact:z.boolean().optional(),job_id:z.string().optional(),offset:z.number().int().nonnegative().optional()}, HINTS.read,a=>eng.preparations.workerPacket(a,auth),"jobs:work");
+  add("claim_preparation", "Claim one exact queued revision. Prefer compact=true for bounded deduplicated context; partial context blocks results. No automatic retry.", {job_id:z.string(),revision:z.number().int(),compact:z.boolean().optional()},HINTS.write,a=>eng.preparations.claim(a,auth),"jobs:work");
   add("update_preparation", "Heartbeat bounded progress or atomically save review-only drafts for the claimed assets. Never approve or publish.",{job_id:z.string(),revision:z.number().int(),claim_token:z.string(),state:z.enum(['running','blocked']).optional(),progress:z.string().max(300).optional(),drafts:z.array(z.object({title:z.string().max(100),caption:z.string().max(2200)})).max(2).optional()},HINTS.write,a=>eng.preparations.update(a,auth),"jobs:work");
   add("get_facebook_feed_preflight","Read local exact-brand Feed approval/grant eligibility; never provider authorization or delivery proof.",{profile_id:z.string(),post_id:z.string()},HINTS.read,a=>eng.getFacebookFeedPreflight(a),'posts:read');
   add("create_facebook_feed_draft","Prepare public Page Feed text/link for exact owner review; no dispatch. Requires separately verified worker grant before publishing.",{profile_id:z.string(),idempotency_key:z.string().min(8).max(100),expected_page_id:z.string().regex(/^\d+$/),caption:z.string().min(1).max(2200),link_url:z.string().optional()},HINTS.write,a=>eng.createDraft({...a,platform:'facebook',operation:'facebook_feed',privacy_status:'public'}),'drafts:write');
