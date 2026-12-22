@@ -237,9 +237,7 @@ document.getElementById("create-brand-btn").addEventListener("click", async () =
   catch(error){showToast(error.message,true);}finally{button.disabled=false;}
 });
 
-document.getElementById("connect-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = document.getElementById("connect-btn");
+async function connectSelected(platforms,button) {
   button.disabled = true;
   try {
     const data = await api("/api/connect", {
@@ -247,6 +245,7 @@ document.getElementById("connect-form").addEventListener("submit", async (event)
       body: JSON.stringify({
         id: profileId.value.trim(),
         name: profileName.value.trim() || profileId.value.trim(),
+        ...(platforms?{platforms}:{}),
       }),
     });
     renderStatus(data);
@@ -267,7 +266,9 @@ document.getElementById("connect-form").addEventListener("submit", async (event)
   } finally {
     button.disabled = false;
   }
-});
+}
+document.getElementById("connect-form").addEventListener("submit",event=>{event.preventDefault();connectSelected(undefined,document.getElementById('connect-btn'));});
+document.getElementById('connect-facebook-page-btn').addEventListener('click',()=>connectSelected(['facebook'],document.getElementById('connect-facebook-page-btn')));
 
 document.getElementById("cursor-btn").addEventListener("click", async () => {
   const button = document.getElementById("cursor-btn");

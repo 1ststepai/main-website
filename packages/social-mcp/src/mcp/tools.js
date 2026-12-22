@@ -108,7 +108,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "Return a clickable connect_url for one-click multi-brand social onboarding. The owner signs in on that page and maps discovered Meta Pages, Instagram accounts, or YouTube channels to brands.",
     {
       profile_id: z.string().min(2).max(64).optional(),
-      network: z.enum(["meta", "youtube"]).optional(),
+      network: z.enum(["facebook", "meta", "youtube"]).optional(),
     },
     HINTS.connect,
     async (args) => eng.connectSocials(args),

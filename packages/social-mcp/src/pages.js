@@ -190,14 +190,15 @@ ${setupDrawer()}`,
   );
 }
 
-export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false }) {
+export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false, pageCsrf="" }) {
+  const pageOnly=discovery?.consent_intent==='facebook_page';
   const accounts = discovery?.accounts || [];
   const profileOptions = (profiles || [])
     .map((profile) => `<option value="${esc(profile.id)}">${esc(profile.name || profile.id)}</option>`)
     .join("");
   const rows = accounts
     .map((account, index) => {
-      const ig = account.instagram_id
+      const ig = !pageOnly && account.instagram_id
         ? `<label><input type="checkbox" name="instagram_${index}" value="1" checked /> Instagram ${esc(account.instagram_username ? `@${account.instagram_username}` : account.instagram_id)}</label>`
         : "";
       const idField = account.page_id
@@ -205,9 +206,9 @@ export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = 
         : `<input type="hidden" name="channel_id_${index}" value="${esc(account.channel_id)}" />`;
       return `<div class="card">
 ${idField}
-<label><input type="checkbox" name="pick_${index}" value="1" checked /> ${esc(account.name)}</label>
+${pageOnly?`<label><input type="radio" name="selected_page" value="${index}" required /> ${esc(account.name)} / Page ${esc(account.page_id)}</label><input type="hidden" name="profile_id_${index}" value="${esc(discovery.profile_id)}" />`:`<label><input type="checkbox" name="pick_${index}" value="1" checked /> ${esc(account.name)}</label>`}
 ${account.page_id ? `<label><input type="checkbox" name="facebook_${index}" value="1" checked /> Facebook Page</label>${ig}` : ""}
-<label>Brand <select name="profile_id_${index}"><option value="${esc(account.suggested_profile_id || "")}">${esc(account.suggested_profile_id || "new brand")}</option>${profileOptions}</select></label>
+${pageOnly?`<p>Exact brand: ${esc(discovery.profile_id)}</p>`:`<label>Brand <select name="profile_id_${index}"><option value="${esc(account.suggested_profile_id || "")}">${esc(account.suggested_profile_id || "new brand")}</option>${profileOptions}</select></label>`}
 </div>`;
     })
     .join("");
@@ -215,9 +216,9 @@ ${account.page_id ? `<label><input type="checkbox" name="facebook_${index}" valu
     ? `<form method="post" action="/connect/${esc(discovery.id)}/link">${rows || "<p>No accounts were discovered.</p>"}
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <p><button class="yes" type="submit">Link selected</button></p></form>`
-    : `<p>Connect a network. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
-<p><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Meta</a>
-<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></p>`;
+    : `<p>Choose a connection flow and review its permissions before sign-in.</p>
+<form method="post" action="/connect/${esc(discovery.id)}/start"><input type="hidden" name="provider" value="meta_page" /><input type="hidden" name="csrf" value="${esc(pageCsrf)}" /><p>Facebook Page only for brand ${esc(discovery.profile_id||'choose a brand first')}: pages_show_list, pages_read_engagement, pages_manage_posts. No Instagram or business_management. Select the exact owned Page after sign-in. No publishing.</p>${ownerGateFields({pinRequired,ownerSignedIn,needsOwnerConfirm})}<button class="yes" type="submit">Continue to Facebook Page consent</button></form>
+${discovery.network==='facebook'?'':`<details><summary>Other networks and legacy combined Meta access</summary><p><a href="/connect/${esc(discovery.id)}/start?provider=meta">Legacy Instagram + Facebook (also requests business_management)</a></p><a href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></details>`}`;
   return htmlShell("Connect socials", `<h1>Connect your socials</h1>${start}`);
 }
 

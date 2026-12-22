@@ -754,3 +754,10 @@
 - Authority/owner: Evan's explicit plan-usage and easy-onboarding priority; same #111 integrator, draft-only. Installed dd8416a pilot and owner edits untouched.
 - Decision: jobs-only MCP discovery advertises only the three authorized preparation tools and concise instructions; opt-in compact list/claim deduplicates source context with explicit byte/character limits. Partial context cannot produce draft results; existing consent/brand/revision/approval and revocation remain authoritative.
 - Evidence/status: deterministic/official SDK fixtures, no new model or provider calls. Previous real session totals do not establish savings or precise host/PostPath attribution. See docs/qa/postpath-compact-worker.md for recipe, limits, Meta identity gate and public fresh-user acceptance checklist. Public launch and real provider setup remain separate authorization/verification gates.
+
+
+## 2026-12-22 — Minimal Page-only consent and isolated callback boundary
+
+- Authority/owner: Evan's E2E owner-pilot request and explicit draft-only Page-scope implementation; same #111 integrator. Installed pilot/app/certificates untouched.
+- Decision: Facebook-only owner intent requests exactly the Page trio and keeps legacy Instagram/business consent separate. Exact owner Origin/CSRF, one-use App/brand/redirect state and one selected CREATE_CONTENT Page bind the existing grant readback; HTTP Page callbacks fail closed. No speculative Meta PKCE or automatic private/public test.
+- Evidence/dependency: inert real-HTTP fixtures preserve legacy and X S256 behavior; owner screenshots prove the three existing HTTPS allowlist entries, none for the current isolated HTTP callback. Private loopback HTTPS proxy/certificate trust and a new exact allowlist entry need separate owner approval and verified rehearsal; no production routing or warning bypass. See docs/qa/postpath-page-consent.md.

@@ -31,6 +31,9 @@ export const GBP_SCOPES = [
   "https://www.googleapis.com/auth/userinfo.email",
 ];
 
+export const META_PAGE_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts"];
+
+// Legacy combined Instagram/business flow, selected separately from Page-only consent.
 export const META_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
@@ -104,6 +107,7 @@ const PROVIDER_CHECKS = {
   youtube: (c) => c.google.clientId && c.google.clientSecret,
   google_business: (c) => c.google.clientId && c.google.clientSecret,
   meta: (c) => c.meta.appId && c.meta.appSecret,
+  meta_page: (c) => c.meta.appId && c.meta.appSecret,
   threads: (c) => c.meta.appId && c.meta.appSecret,
   tiktok: (c) => c.tiktok.clientKey && c.tiktok.clientSecret,
   linkedin: (c) => c.linkedin.clientId && c.linkedin.clientSecret,
@@ -152,12 +156,13 @@ export function authorizationUrl(provider, { state, config, pkce }) {
       state,
     })}`;
   }
-  if (provider === "meta") {
+  if (provider === "meta" || provider === "meta_page") {
+    if(provider==='meta_page'&&new URL(config.meta.redirectUri).protocol!=='https:')throw mcpError('oauth_callback_not_ready','Page-only consent requires a trusted HTTPS callback exactly allowlisted in Meta. No browser warning bypass or old-service routing.',503);
     return `https://www.facebook.com/v22.0/dialog/oauth?${new URLSearchParams({
       client_id: config.meta.appId,
       redirect_uri: config.meta.redirectUri,
       response_type: "code",
-      scope: META_SCOPES.join(","),
+      scope: (provider === "meta_page" ? META_PAGE_SCOPES : META_SCOPES).join(","),
       state,
     })}`;
   }
@@ -674,13 +679,13 @@ async function fetchYouTubeChannel(accessToken, fetchImpl) {
   };
 }
 
-export async function listMetaPages(accessToken, fetchImpl = fetch) {
-  return fetchMetaPages(accessToken, fetchImpl);
+export async function listMetaPages(accessToken, fetchImpl = fetch, {pageOnly=false}={}) {
+  return fetchMetaPages(accessToken, fetchImpl, {pageOnly});
 }
 
-async function fetchMetaPages(accessToken, fetchImpl) {
+async function fetchMetaPages(accessToken, fetchImpl, {pageOnly=false}={}) {
   const response = await fetchImpl(
-    `${META_GRAPH}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}`,
+    `${META_GRAPH}/me/accounts?fields=${pageOnly ? "id,name,access_token,tasks" : "id,name,access_token,instagram_business_account{id,username}"}`,
     { headers: { authorization: `Bearer ${accessToken}` } },
   );
   const payload = await readJson(response);
@@ -690,6 +695,7 @@ async function fetchMetaPages(accessToken, fetchImpl) {
     .map((page) => ({
       id: String(page.id),
       name: String(page.name || page.id).slice(0, 120),
+      ...(pageOnly ? {tasks:Array.isArray(page.tasks)?page.tasks:[]} : {}),
       access_token: String(page.access_token),
       instagram_id: page.instagram_business_account?.id ? String(page.instagram_business_account.id) : "",
       instagram_username: page.instagram_business_account?.username

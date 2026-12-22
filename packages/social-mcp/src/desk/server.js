@@ -429,9 +429,16 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         return;
       }
 
+      if(req.method==='POST'&&url.pathname.startsWith('/connect/')&&url.pathname.endsWith('/start')){
+        assertOwnerBrowserRequest(req,{env,port});const expectedOrigin=new URL(publicBase(env,port));expectedOrigin.host=String(req.headers.host||'');if(req.headers.origin!==expectedOrigin.origin)throw mcpError('forbidden','Exact owner origin required for Page consent.',403);const id=url.pathname.split('/')[2],body=await readForm(req);
+        const session=assertOwnerSession(req,{key:engine.store.key,env,pin:body.owner_pin,confirm:ownerConfirmFlag(body)});
+        if(body.provider!=='meta_page'||!verifyOwnerCsrf(body.csrf,engine.store.key,'/owner/page-connect/'+id))throw mcpError('forbidden','Exact owner Page consent confirmation required.',403);
+        attachOwnerCookie(res,engine,env,session);try{const started=await engine.startDiscoveryOAuth(id,'meta_page');res.writeHead(302,{location:started.url});res.end();}catch(error){if(error.code!=='oauth_callback_not_ready')throw error;sendText(res,503,htmlShell('Facebook setup needs a secure callback','<h1>Facebook connection is not ready</h1><p>This private workspace needs a trusted HTTPS callback that matches the Meta app settings before Page sign-in can start.</p><p><a href="/">Return to owner home</a></p>'),'text/html; charset=utf-8');}return;
+      }
       if (req.method === "GET" && url.pathname.startsWith("/connect/") && url.pathname.endsWith("/start")) {
         const id = url.pathname.split("/")[2];
-        const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
+        const provider = url.searchParams.get("provider");
+        if(!["youtube","meta"].includes(provider))throw mcpError("invalid_provider","Choose an explicit connection flow; Page consent uses owner confirmation.",400);
         const started = await engine.startDiscoveryOAuth(id, provider);
         res.writeHead(302, { location: started.url });
         res.end();
@@ -447,6 +454,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           200,
           connectPage({
             discovery,
+            pageCsrf:issueOwnerCsrf(engine.store.key,"/owner/page-connect/"+id),
             profiles: engine.store.listProfiles(),
             pinRequired: pinRequired(env),
             ...ownerPageState(req, engine, env),
@@ -468,9 +476,10 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         });
         attachOwnerCookie(res, engine, env, session);
         const discovery = engine.getDiscoveryPublic(id);
+        if(discovery?.consent_intent==='facebook_page'){const expectedOrigin=new URL(publicBase(env,port));expectedOrigin.host=String(req.headers.host||'');if(req.headers.origin!==expectedOrigin.origin)throw mcpError('forbidden','Exact owner origin required for Page selection.',403);}
         const links = [];
         for (let i = 0; i < 50; i += 1) {
-          if (!body[`pick_${i}`]) continue;
+          if (!body[`pick_${i}`] && body.selected_page!==String(i)) continue;
           links.push({
             page_id: body[`page_id_${i}`],
             channel_id: body[`channel_id_${i}`],

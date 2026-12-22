@@ -137,6 +137,10 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
 
   async function connectAccounts(profileId, options) {
     requireProfile(profileId);
+    if(options?.platforms?.includes('facebook')){
+      if(options.platforms.length!==1)throw mcpError('separate_consent','Connect Facebook Page separately from other networks.',400);
+      return connectSocials({profile_id:profileId,network:'facebook'});
+    }
     return oauth.connectAccounts(profileId, options);
   }
 
@@ -779,6 +783,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       id,
       profile_id: profile_id || null,
       network: network || null,
+      page_only: network==='facebook',
       status: "pending",
       created_at: new Date(now()).toISOString(),
     });
@@ -796,6 +801,9 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function startDiscoveryOAuth(discoveryId, provider) {
     const discovery = store.getDiscovery(discoveryId);
     if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
+    if((discovery.page_only||discovery.network==='facebook')&&provider!=='meta_page')throw mcpError('separate_consent','This owner request permits Facebook Page scopes only.',403);
+    if(provider==='meta_page'&&!discovery.profile_id)throw mcpError('unknown_profile','Select an existing brand for Page-only consent.',400);
+    if(discovery.status==='linked')throw mcpError('invalid_state','This account selection is already complete.',409);
     const profileId = discovery.profile_id || store.listProfiles()[0]?.id;
     if (!profileId) throw mcpError("unknown_profile", "Create a brand before connecting socials.");
     const started = await oauth.beginProvider(profileId, provider, [], {
@@ -809,11 +817,12 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function finishDiscovery({ state, code, config }) {
     const discovery = store.getDiscovery(state.discovery_id);
     if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
-    if (state.provider === "meta") {
+    if (state.provider === "meta" || state.provider === "meta_page") {
       const { userToken, expiresIn } = await exchangeMetaUserToken(code, config, fetchImpl);
-      const pages = await listMetaPages(userToken, fetchImpl);
+      const pages = await listMetaPages(userToken, fetchImpl, {pageOnly:state.provider==='meta_page'});
       discovery.status = "discovered";
       discovery.network = "meta";
+      discovery.consent_intent=state.provider==='meta_page'?'facebook_page':'legacy_meta';
       discovery.user_token_enc = null;
       discovery.expires_in = expiresIn;
       discovery.accounts = pages.map((page) => ({
@@ -874,6 +883,10 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     if (!chosen.length) throw mcpError("invalid_request", "Select at least one account to link.");
     if (discovery.network === "meta") {
       const pages = secretsTmp.pages || [];
+      if(discovery.consent_intent==='facebook_page'){
+        const selected=chosen[0],page=pages.find(p=>p.id===selected?.page_id);
+        if(chosen.length!==1||!page||selected.profile_id!==discovery.profile_id||selected.instagram||selected.facebook===false||!page.tasks?.includes('CREATE_CONTENT'))throw mcpError('wrong_page','Select one discovered owned Page with CREATE_CONTENT for this exact brand; no Instagram mapping.',403);
+      }
       for (const link of chosen) {
         const page = pages.find((row) => row.id === link.page_id);
         if (!page) continue;

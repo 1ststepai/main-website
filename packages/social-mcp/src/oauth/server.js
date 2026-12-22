@@ -76,6 +76,11 @@ export function createOAuthRuntime({
       throw mcpError("invalid_state", "The connection attempt expired. Start again.");
     }
     refreshRedirect();
+    if(state.provider==='meta_page'){
+      const discovery=store.getDiscovery(state.discovery_id),attempt=discovery?.page_oauth_attempt;
+      if(!state.discovery||!attempt||attempt.used||state.nonce!==attempt.nonce||state.profile_id!==discovery.profile_id||state.redirect_uri!==redirectUri||attempt.redirect_uri!==redirectUri||state.meta_app_id!==String(env.META_APP_ID||'').trim()||attempt.app_id!==state.meta_app_id||!Number.isFinite(state.ts)||state.ts>Date.now()||Date.now()-state.ts>15*60*1000)throw mcpError('invalid_state','Page consent state/brand/redirect is unavailable, expired or already used.',403);
+      discovery.page_oauth_attempt={...attempt,used:true};store.saveDiscovery(discovery);
+    }
     const config = oauthConfig(env, redirectUri);
     if (state.discovery && typeof onDiscovery === "function") {
       const next = await onDiscovery({ state, code, config });
@@ -161,6 +166,7 @@ export function createOAuthRuntime({
   }
 
   async function beginProvider(profileId, provider, remainingChain = [], { open = true, discovery = false, extraState = {} } = {}) {
+    if(provider==='meta_page'&&new URL(refreshRedirect()).protocol!=='https:')throw mcpError('oauth_callback_not_ready','Page-only consent requires a trusted HTTPS callback exactly allowlisted in Meta.',503);
     await ensureListening();
     refreshRedirect();
     const config = oauthConfig(env, redirectUri);
@@ -174,10 +180,16 @@ export function createOAuthRuntime({
         nonce: store.newId("nonce"),
         code_verifier: pkce?.verifier || "",
         discovery: Boolean(discovery),
+        ...(provider==='meta_page'?{redirect_uri:redirectUri,meta_app_id:config.meta.appId}:{}),
         ...extraState,
       },
       store.key,
     );
+    if(provider==='meta_page'){
+      if(!discovery||!extraState.discovery_id)throw mcpError('invalid_state','Page-only consent requires owner discovery and exact Page selection.',403);
+      const row=store.getDiscovery(extraState.discovery_id);if(!row||row.profile_id!==profileId)throw mcpError('invalid_state','Page discovery brand mismatch.',403);
+      const signed=verifyState(state,store.key);row.page_oauth_attempt={nonce:signed.nonce,redirect_uri:redirectUri,app_id:config.meta.appId,used:false};store.saveDiscovery(row);
+    }
     const url = authorizationUrl(provider, { state, config, pkce });
     const browser = open ? await tryOpenBrowser(url, env) : { opened: false };
     return { url, browser_opened: Boolean(browser.opened) };

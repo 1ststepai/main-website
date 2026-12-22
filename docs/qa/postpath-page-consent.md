@@ -1,0 +1,45 @@
+# Page-only owner consent and secure callback gate
+
+Existing draft #111 only. Installed owner pilot dd8416a at48841, original queue/services, app configuration, credentials and certificates remain untouched. All new provider exchanges/readbacks below are inert fixtures, not real grants or publication.
+
+## Implemented draft behavior
+
+Owner home has a separate **Connect Facebook Page only** action. The exact existing brand flows through the existing connect/discovery page, where an owner POST (session/PIN or existing local-owner policy, exact Origin and intent CSRF) explicitly starts **meta_page** consent. Requested scopes are exactly **pages_show_list, pages_read_engagement, pages_manage_posts**. No Instagram or business_management scope is added. Meta may show its ordinary identity baseline (public_profile); the application does not separately request extra privileges. The legacy combined Instagram/Facebook/business workflow remains separately labeled under other/advanced workflows; existing non-Page providers are unchanged. A request mixing Facebook with other platforms rejects rather than silently widening consent.
+
+Page-only OAuth uses the existing confidential server code exchange with the app secret retained locally; it does not add unverified Meta PKCE parameters or claim Meta PKCE support. Existing X S256 PKCE behavior is regression-tested. Signed Page state is bound to App ID, brand, discovery, random nonce and exact configured redirect, with15-minute expiry and a persisted one-use attempt. Tampered/expired/replayed state, changed app or callback rejects before exchange. No fallback to another app, Page, brand, provider or URL. HTTP callbacks fail closed before any OAuth listener/provider call; the owner sees a readable setup blocker.
+
+Page discovery requests only id,name,access_token,tasks, not Instagram fields. The owner chooses **one** exact Page by visible numeric ID, bound to the original brand; no preselected Pages/other-brand dropdown and no Instagram checkbox. Wrong Page/brand, multiple selections or missing CREATE_CONTENT reject. Selected Page mapping uses existing encrypted local credentials and GET-only app/Page/task/scope/expiry readback; grant remains unverified if that check fails and revocation clears it. A successful inert readback is still owner-pilot evidence with access tier unverified, never public acceptance or a posting receipt.
+
+## Screenshot evidence and redirect mismatch
+
+The coordinating thread verified Evan's existing app **Post Path /1125073283658967**, business1ststepdotai, In development, Administrator. Configured Page and Instagram use cases are present. The required Page trio shows Ready for testing; counts6/16/16 are historical counters, not live grants. Exact PCP Page ownership/ID and actual grant remain unknown.
+
+A later owner screenshot shows these exact existing **Valid OAuth Redirect URIs**:
+
+- https://127.0.0.1:47841/oauth/callback
+- https://127.0.0.1:47831/oauth/callback
+- https://postpath-mcp.1ststep.ai/oauth/callback
+
+Preserve all entries. The isolated pilot currently advertises **http://127.0.0.1:48842/oauth/callback**, which is not allowlisted and is HTTP. The new draft refuses to start Page consent there. Do not route through47841/47831 or the hosted hostname: none is proof of the isolated runtime, and their old queue/services are outside scope. Do not add a guessed HTTP URI or disable HTTPS enforcement. Official Meta guidance states HTTPS is required: https://developers.facebook.com/docs/facebook-login/changelog/ ; exact registered redirect matching also appears in its login guidance: https://developers.facebook.com/docs/facebook-business-extension/fbe/get-started/business-login/ . The Business Extension scope list is a different workflow and is not imported into this Page-only request.
+
+## Supported isolated HTTPS design — proposal, not running
+
+The current app already supports a configured HTTPS public origin with its desk handling /oauth/callback; it does not require a second scheduler or public tunnel. A private loopback HTTPS reverse proxy on a NEW unused port can forward all paths only to this isolated desk's HTTP listener, preserving the logical Host/Origin. With owner-approved future configuration **POSTPATH_PUBLIC_BASE_URL=https://127.0.0.1:48843**, both the owner UI and callback would use that one private origin; the exact additional redirect would be **https://127.0.0.1:48843/oauth/callback**. This is a specific proposed configuration derived from the supported origin/callback code, not a verified or currently allowlisted endpoint. Port48843 had no listener at the read-only check; recheck before any setup. Do not set this variable on the running pilot or change its routing in this task.
+
+TLS precondition: a valid certificate with IP subjectAltName **127.0.0.1**, server-auth usage, valid dates and a chain trusted by the actual Windows browser. A normal publicly trusted certificate cannot simply be assumed for loopback. No caddy/mkcert/nginx command was found on PATH, and no matching localhost/127.0.0.1 certificate metadata was returned from the checked personal certificate stores; that is not proof that no certificate exists anywhere. No private keys were accessed. An owner-approved local development CA/certificate or an already supplied matching certificate must be established through supported local tooling. Installing a root/creating keys is a separate explicit owner authorization; no security-warning click-through, global trust bypass, insecure TLS flags or public exposure. Verify Edge accepts the complete chain without an exception before suggesting any Meta setting change.
+
+After separately authorized TLS setup: rehearse with a disposable prepare-only clone, check the HTTPS origin/Host/CSRF and callback response without Meta, and confirm only the isolated backend is reachable. Only after this preflight and separate approval should the owner append the exact new HTTPS redirect to the existing list (do not replace entries), approve a private candidate upgrade/configuration with preservation/rollback, and enter app credentials locally. The actual TLS listener/certificate/browser trust/Meta allowlist acceptance are **not verified** by the HTTP proxy fixture. A remote real phone cannot reach this PC's127.0.0.1; authenticated hosted/mobile reachability is a separate later architecture gate.
+
+## Private credential and consent handoff
+
+No secret in chat, screenshots, repository, commands, AI context or logs. After configuration/upgrade is separately approved and the verified HTTPS owner origin exists, owner opens **App credentials -> Advanced -> Meta -> App ID / App secret** locally. App ID1125073283658967 is non-secret; the secret goes only into that password field on the trusted local owner page and is saved using the existing private local configuration. Do not inspect/copy it for the owner. This task neither configures credentials nor requests consent.
+
+The next real consent still requires confirmed exact PCP Page ID and owner Page access, the app-role test eligibility, exact redirect and minimal scopes. First authorization can cover only consent plus GET-only readback while preparation-only remains enabled. Any later Page Feed test is public text/link only and requires a separate exact Page/content/revision/link approval. A dedicated test Page is optional if an eligible owned Page is explicitly approved; it does not make the Feed private. No real grant or post is executed here.
+
+**Next concrete owner decision:** authorize a private loopback HTTPS/certificate-trust setup and disposable rehearsal (no Meta grant, publishing or changes to existing services), or provide an existing supported matching certificate setup for read-only validation. Do not ask the owner to add a redirect or send a secret before this is concrete and verified. This document itself grants no permission.
+
+## Acceptance evidence
+
+pageConsent.test.js exercises actual owner HTTP start/callback/selection routes with inert provider transport and synthetic profiles. Tests cover exact minimal URL scopes, owner Origin/CSRF, app/redirect/state expiry/tamper/replay, one Page/brand/task selection, no Instagram mutation, persisted exact grant/readback/revoke, legacy scopes and X S256 PKCE unchanged, and readable HTTP-callback refusal with zero provider transport. The logical HTTPS proxy test uses internal HTTP fixtures only; no TLS acceptance claim. No real model/provider request, account change, certificate/trust modification, pilot restart or deployment.
+
+Local final validation: package95/95 passed; full root325 total/324 passed, sole unchanged DPAPI child PowerShell script-policy block; build6.72s passed. Rendered separate synthetic owner Page consent -> keyboard Tab/Enter -> readable secure-callback blocker verified on desktop and390x844 mobile, with inline screenshots (no durable Library ID); viewport reset and only the test process stopped. No real Meta navigation occurred. Exact new-head CI/Sonar must be checked separately before any artifact/pilot upgrade.
