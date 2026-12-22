@@ -267,8 +267,8 @@ async function connectSelected(platforms,button) {
     button.disabled = false;
   }
 }
-document.getElementById("connect-form").addEventListener("submit",event=>{event.preventDefault();connectSelected(undefined,document.getElementById('connect-btn'));});
-document.getElementById('connect-facebook-page-btn').addEventListener('click',()=>connectSelected(['facebook'],document.getElementById('connect-facebook-page-btn')));
+document.getElementById("connect-form").addEventListener("submit",async event=>{event.preventDefault();await connectSelected(undefined,document.getElementById('connect-btn'));});
+document.getElementById('connect-facebook-page-btn').addEventListener('click',async()=>{await connectSelected(['facebook'],document.getElementById('connect-facebook-page-btn'));});
 
 document.getElementById("cursor-btn").addEventListener("click", async () => {
   const button = document.getElementById("cursor-btn");
