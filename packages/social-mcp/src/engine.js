@@ -520,7 +520,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   function assertPublishable(post, force) {
     assertPreparationPostCurrent(store,post);
     if(post.sample_only)throw mcpError("sample_only","Practice drafts can never publish.",409);
-    for (const [index,id] of (post.media || []).entries()) { const asset = store.getAsset(id); if (asset?.source_id || post.review_only) { if(post.media_checksums?.[index]!==asset?.sha256)throw mcpError("media_unavailable","Attached media revision no longer matches the reviewed checksum.",409); readVerifiedClip(store, asset, {profile_id:post.profile_id,source_id:post.source_id}); } }
+    for (const [index,id] of (post.media || []).entries()) { const asset = store.getAsset(id); if(asset?.sample_only)throw mcpError('sample_only','Practice media can never publish.',409); if (asset?.source_id || post.review_only) { if(post.media_checksums?.[index]!==asset?.sha256)throw mcpError("media_unavailable","Attached media revision no longer matches the reviewed checksum.",409); readVerifiedClip(store, asset, {profile_id:post.profile_id,source_id:post.source_id}); } }
     if (post.review_only && !approvalIsValid(post)) throw mcpError("approval_required", "Imported content requires exact owner approval, including in Auto-post mode.", 403);
     if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Delivery outcome is unknown. Check the target platform before any retry.", 409);
     if (!force && post.status === "scheduled" && post.scheduled_at && Date.parse(post.scheduled_at) > now()) {
