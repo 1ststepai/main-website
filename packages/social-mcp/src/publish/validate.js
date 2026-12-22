@@ -1,3 +1,4 @@
+import {validateFeed} from './facebookFeed.js';
 import { PLATFORMS } from "../platforms.js";
 
 /** Platform publish text caps grounded in `src/publish/*` (not inventing new networks). */
@@ -141,7 +142,7 @@ export function validateDraftForPublish(post) {
       break;
 
     case "facebook":
-      requireHttpsMediaUrl(post, errors, "Facebook");
+      if(post.operation==='facebook_feed')errors.push(...validateFeed(post));else requireHttpsMediaUrl(post, errors, 'Facebook');
       warnIfOver(warnings, "Facebook caption", primaryText(post), PLATFORM_TEXT_LIMITS.facebook);
       break;
 

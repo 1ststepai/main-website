@@ -3,7 +3,7 @@ import { accountIdentity } from './desk/public/scheduleModel.js';
 
 // Operations describe this adapter, not the platform's entire API surface.
 export const OPERATIONS = [
-  ['facebook', 'Page video', true], ['facebook', 'Page text/link', false],
+  ['facebook', 'Page video', true], ['facebook', 'Page text/link', true],
   ['facebook', 'Group post', false], ['instagram', 'Reel', true],
   ['instagram', 'Ordered image carousel', true], ['youtube', 'Video', true],
   ['tiktok', 'Creator inbox handoff', true], ['linkedin', 'Text', true],

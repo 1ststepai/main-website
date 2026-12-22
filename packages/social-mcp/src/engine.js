@@ -1,3 +1,4 @@
+import {assertFeedGrant} from './publish/facebookFeed.js';
 import {createGrowth,assertPreparationPostCurrent} from './growth.js';
 import {createPreparations} from './preparations.js';
 import { reviewInbox } from './reviewInbox.js';
@@ -160,12 +161,18 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     const profile = requireProfile(input.profile_id);
     const platform = String(input.platform || "");
     if (!PLATFORMS.includes(platform)) throw mcpError("invalid_platform", `Platform must be one of: ${PLATFORMS.join(", ")}`);
+    if(input.operation==='facebook_feed'){
+      if(typeof input.idempotency_key!=='string'||input.idempotency_key.length<8||input.idempotency_key.length>100)throw mcpError('invalid_request','Feed draft requires a stable 8-100 character idempotency key.');
+      const prior=store.listPosts({profileId:profile.id}).find(p=>p.operation==='facebook_feed'&&p.feed_request_key===input.idempotency_key);
+      if(prior){if(prior.caption!==String(input.caption||'')||prior.expected_page_id!==String(input.expected_page_id||'')||prior.link_url!==(input.link_url||null))throw mcpError('conflict','Request key already used for different content; reconcile instead of duplicating.',409);return {post:prior,...approvalFields(prior),idempotent:true};}
+    }
     const stamp = new Date(now()).toISOString();
     const post = {
       id: store.newId("post"),
       profile_id: profile.id,
       platform,
       status: "draft",
+      ...(input.operation==="facebook_feed"?{operation:input.operation,feed_request_key:input.idempotency_key,expected_page_id:String(input.expected_page_id||""),link_url:input.link_url||null,review_only:true}:{}),
       title: String(input.title || "").slice(0, 100),
       description: String(input.description || "").slice(0, 5000),
       caption: String(input.caption || input.description || "").slice(0, 2200),
@@ -230,6 +237,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     if (!["draft", "scheduled", "failed"].includes(post.status)) {
       throw mcpError("invalid_status", "Only draft, scheduled, or failed posts can be edited.", 409);
     }
+    if(post.operation==='facebook_feed'&&input.link_url!==undefined)post.link_url=input.link_url||null;
     if (input.title !== undefined) post.title = String(input.title).slice(0, 100);
     if (input.description !== undefined) post.description = String(input.description).slice(0, 5000);
     if (input.caption !== undefined) post.caption = String(input.caption).slice(0, 2200);
@@ -612,6 +620,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     const secrets = store.readSecrets(post.profile_id, post.platform);
     if (!secrets) throw mcpError("not_connected", `${post.platform} secrets are missing. Reconnect.`, 409);
 
+    if(post.operation==='facebook_feed')assertFeedGrant(post,connection,secrets,now());
     post.delivery_target = { profile_id: post.profile_id, platform: post.platform, account_id: accountIdentity(connection), account_label: connection.account_label || "Connected account" };
     post.status = "publishing";
     post.error = null;
@@ -923,6 +932,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     createDraft,
     growth: createGrowth(store,now),
     preparations: createPreparations(store,now),
+    getFacebookFeedPreflight: ({profile_id,post_id}) => {requireProfile(profile_id);const p=store.getPost(post_id);if(!p||p.profile_id!==profile_id||p.operation!=='facebook_feed')throw mcpError('not_found','Feed draft not in this brand.',404);let eligible=false,reason='Exact approval required.';try{assertFeedGrant(p,store.getConnection(profile_id,'facebook'),store.readSecrets(profile_id,'facebook'),now());eligible=approvalIsValid(p)&&!p.delivery_uncertain&&['draft','scheduled'].includes(p.status);reason=eligible?'Local metadata/approval checks pass; actual provider authorization and release remain unverified.':'Exact approval/status reconciliation required.';}catch{reason='Missing/expired/revoked/mismatched grant or Page evidence.';}return {profile_id,post_id,page_id:p.expected_page_id,operation:'Page Feed TEXT/LINK',locally_eligible:eligible,live_verified:false,dispatch_ready:false,reason};},
     getReviewInbox: () => reviewInbox(store,now()),
     ownerApproveSelected: async ({items,confirmed}) => {
       if(confirmed!==true)throw mcpError("confirmation_required","Explicit owner confirmation is required.",400);

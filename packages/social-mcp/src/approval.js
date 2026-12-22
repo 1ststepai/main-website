@@ -6,6 +6,7 @@ const APPROVAL_TTL_MS = 30 * 60 * 1000;
 export function draftContentHash(post) {
   const media = Array.isArray(post?.media) ? post.media.map(String) : [];
   const payload = {
+    ...(post?.operation==="facebook_feed"?{operation:post.operation,expected_page_id:post.expected_page_id||"",link_url:post.link_url||""}:{}),
     source_id: post?.source_id || "",
     review_only: Boolean(post?.review_only),
     sample_only: Boolean(post?.sample_only),

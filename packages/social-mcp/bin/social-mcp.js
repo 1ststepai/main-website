@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {recoveryReport} from '../src/recovery.js';
 import { writeFileSync } from "node:fs";
 import { startStdioServer, createEngine } from "../src/index.js";
 import { paths } from "../src/home.js";
@@ -17,6 +18,7 @@ function bootEngine() {
 }
 
 async function main() {
+  if(args.includes('--read-only-recovery')){console.log(JSON.stringify(recoveryReport(process.env.SOCIAL_MCP_HOME)));return;}
   if (!command || command === "serve" || command === "mcp") {
     loadOAuthEnvFile(paths(), process.env);
     await startStdioServer();
