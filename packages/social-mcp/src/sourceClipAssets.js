@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join, relative, isAbsolute, basename } from 'node:path';
 import { noLinks } from './sourceClip.js';
 import { mcpError } from './errors.js';
@@ -26,4 +26,14 @@ export function registerExportedClip(store, source, result) {
  const asset=existing || {id,profile_id:source.profile_id,source_id:source.id,filename:basename(result.output),media_path:result.output,sha256:result.output_sha256,size:statSync(result.output).size,mime:'video/mp4',cue:result.cue||null,duration_seconds:result.duration_seconds||null,created_at:new Date().toISOString()};
  readVerifiedClip(store,asset,{profile_id:source.profile_id,source_id:source.id});
  if(!existing)store.saveAsset(asset);return clipAssetView(asset);
+}
+
+// Explicit owner-selected bytes only; no caller filesystem paths or conversion.
+export function registerUploadedClip(store,{profile_id,source_id,filename,bytes_base64}) {
+ const source=store.listSources(profile_id).find(s=>s.id===source_id);if(!source)throw mcpError('invalid_source','Select a source in this brand.',404);
+ if(typeof filename!=='string'||basename(filename)!==filename||/[\\/:]/.test(filename)||!filename.toLowerCase().endsWith('.mp4')||typeof bytes_base64!=='string'||bytes_base64.length>11200000)throw mcpError('invalid_media','Select an owned MP4 clip up to 8 MB; no paths.',400);
+ const bytes=Buffer.from(bytes_base64,'base64');if(!bytes.length||bytes.length>8*1024*1024||bytes.subarray(4,8).toString()!=='ftyp')throw mcpError('invalid_media','MP4 signature/size not accepted. No playable status inferred.',400);
+ let dir=noLinks(store.homePaths.mediaDir);for(const segment of ['source-exports',profile_id,source_id]){dir=join(dir,segment);if(!existsSync(dir))mkdirSync(dir);noLinks(dir);}
+ const checksum=hash(bytes),output=join(dir,checksum+'.mp4');if(!existsSync(output))writeFileSync(output,bytes,{flag:'wx'});
+ return registerExportedClip(store,source,{output,output_sha256:checksum});
 }
