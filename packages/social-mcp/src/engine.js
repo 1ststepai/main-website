@@ -1,3 +1,4 @@
+import {createPreparations} from './preparations.js';
 import { reviewInbox } from './reviewInbox.js';
 import { reviewQueueSnapshot } from './reviewQueue.js';
 import { clipAssetView, readVerifiedClip } from './sourceClipAssets.js';
@@ -917,6 +918,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     connectAccounts,
     connectBluesky,
     createDraft,
+    preparations: createPreparations(store,now),
     getReviewInbox: () => reviewInbox(store,now()),
     ownerApproveSelected: async ({items,confirmed}) => {
       if(confirmed!==true)throw mcpError("confirmation_required","Explicit owner confirmation is required.",400);

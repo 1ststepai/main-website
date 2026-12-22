@@ -196,7 +196,7 @@ function renderOwnerTasks() {
     target.append(link);
   }
 }
-document.addEventListener("postpath:brand", (event) => { ownerBrand = event.detail; renderOwnerTasks(); });
+document.addEventListener("postpath:brand", (event) => { ownerBrand = event.detail; const ask=document.getElementById("ask-ai-link");if(ask)ask.href="/owner/prepare"+(ownerBrand?"?brand="+encodeURIComponent(ownerBrand):""); renderOwnerTasks(); });
 async function refresh() {
   await calendar.refresh();
   try { const home = await api("/api/owner-home"); ownerTasks = home?.tasks || []; ownerReadiness = home?.readiness || []; renderOwnerTasks(); }

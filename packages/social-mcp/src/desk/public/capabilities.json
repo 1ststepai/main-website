@@ -61,5 +61,15 @@
     }
   ],
   "grant_limit": "Operation scopes are workspace-wide; external multi-tenant/brand grant ACLs are not implemented.",
-  "review_inbox": "Human owner /owner: filter, preview, select eligible revisions and explicitly confirm. AI posts:read may list the same inbox; it cannot approve. Sample practice cannot schedule or publish."
+  "review_inbox": "Human owner /owner: filter, preview, select eligible revisions and explicitly confirm. AI posts:read may list the same inbox; it cannot approve. Sample practice cannot schedule or publish.",
+  "preparation_workflow": {
+    "human_entry": "/owner/prepare",
+    "scope": "jobs:work only; separate owner consent, exact grant assigned per request",
+    "tools": [
+      "list_preparations",
+      "claim_preparation",
+      "update_preparation"
+    ],
+    "limits": "Bounded existing brand/source clip IDs and supplied transcript data; 30-second claims; atomic review-only drafts; no model/shell/provider/publish/approval capabilities. Actual worker-client acceptance: official SDK deterministic fixture only."
+  }
 }

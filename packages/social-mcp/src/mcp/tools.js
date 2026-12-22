@@ -18,6 +18,7 @@ const HINTS = {
 function tool(handler, { auth, scope } = {}) {
   return async (args) => {
     try {
+      if(auth?.scopes?.includes("jobs:work")&&scope!=="jobs:work")throw mcpError("insufficient_scope","Preparation connectors can only work assigned requests; no general workspace, account, approval or publish tools.",403);
       if (scope) assertTokenScope(auth, scope);
       return formatToolResult(await handler(args));
     } catch (error) {
@@ -52,6 +53,9 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     );
   }
 
+  add("list_preparations", "Read only owner requests assigned to this consented connector. No other brands or approval.", {}, HINTS.read,()=>({jobs:eng.preparations.workerList(auth)}),"jobs:work");
+  add("claim_preparation", "Claim one exact queued revision. No automatic retry of stale work.", {job_id:z.string(),revision:z.number().int()},HINTS.write,a=>eng.preparations.claim(a,auth),"jobs:work");
+  add("update_preparation", "Heartbeat bounded progress or atomically save review-only drafts for the claimed assets. Never approve or publish.",{job_id:z.string(),revision:z.number().int(),claim_token:z.string(),state:z.enum(['running','blocked']).optional(),progress:z.string().max(300).optional(),drafts:z.array(z.object({title:z.string().max(100),caption:z.string().max(2200)})).max(2).optional()},HINTS.write,a=>eng.preparations.update(a,auth),"jobs:work");
   add("get_review_inbox", "List the same human Needs Review inbox with blockers and exact targets. Human approval only at /owner; AI cannot approve or confirm.", {}, HINTS.read,()=>eng.getReviewInbox(),"posts:read");
   add("get_review_queue", "Read one brand shared review queue, exact revision/approval and safe clip metadata without local paths. Worker response is time-limited evidence, not always-on or verified publication.", {profile_id:z.string().min(2).max(64)}, HINTS.read,args=>eng.getReviewQueue(args),"posts:read");
   add("list_source_clips", "List checksum-bound local clip IDs for one brand/source. No file paths accepted; unavailable media is not ready.", {profile_id:z.string().min(2).max(64),source_id:z.string().optional()}, HINTS.read, args=>eng.listSourceClips(args), "posts:read");

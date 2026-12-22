@@ -5,7 +5,7 @@ import { noLinks } from './sourceClip.js';
 import { mcpError } from './errors.js';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 export function clipAssetView(asset) {
- return {id:asset.id,profile_id:asset.profile_id,source_id:asset.source_id,filename:asset.filename,sha256:asset.sha256,size:asset.size,mime:asset.mime,preview_url:`/media/assets/${encodeURIComponent(asset.id)}`,created_at:asset.created_at};
+ return {id:asset.id,profile_id:asset.profile_id,source_id:asset.source_id,filename:asset.filename,cue:asset.cue||null,duration_seconds:asset.duration_seconds||null,sha256:asset.sha256,size:asset.size,mime:asset.mime,preview_url:`/media/assets/${encodeURIComponent(asset.id)}`,created_at:asset.created_at};
 }
 export function readVerifiedClip(store, asset, {profile_id,source_id}={}) {
  if(!asset?.source_id || !asset.profile_id || (profile_id && asset.profile_id!==profile_id) || (source_id && asset.source_id!==source_id))throw mcpError('invalid_media','Clip is not registered to this brand/source.',404);
@@ -23,7 +23,7 @@ export function registerExportedClip(store, source, result) {
  if(!store.listSources(source.profile_id).some(s=>s.id===source.id))throw mcpError('invalid_source','Source is not in this workspace.',404);
  const id='clip_'+hash(JSON.stringify([source.profile_id,source.id,result.output_sha256])).slice(0,32);
  const existing=store.getAsset(id);
- const asset=existing || {id,profile_id:source.profile_id,source_id:source.id,filename:basename(result.output),media_path:result.output,sha256:result.output_sha256,size:statSync(result.output).size,mime:'video/mp4',created_at:new Date().toISOString()};
+ const asset=existing || {id,profile_id:source.profile_id,source_id:source.id,filename:basename(result.output),media_path:result.output,sha256:result.output_sha256,size:statSync(result.output).size,mime:'video/mp4',cue:result.cue||null,duration_seconds:result.duration_seconds||null,created_at:new Date().toISOString()};
  readVerifiedClip(store,asset,{profile_id:source.profile_id,source_id:source.id});
  if(!existing)store.saveAsset(asset);return clipAssetView(asset);
 }

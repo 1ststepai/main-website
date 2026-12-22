@@ -268,6 +268,7 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
 
   return {
     key,
+    preparationTransaction: (fn, write=true) => { reload(); db.preparations ||= {}; const result=fn(db); if(write)persist(); return result; },
     importSourceBundle,
     listSources,
     homePaths,
