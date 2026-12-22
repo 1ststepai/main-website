@@ -5,7 +5,7 @@ import { noLinks } from './sourceClip.js';
 import { mcpError } from './errors.js';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 export function clipAssetView(asset) {
- return {id:asset.id,profile_id:asset.profile_id,source_id:asset.source_id,filename:asset.filename,cue:asset.cue||null,duration_seconds:asset.duration_seconds||null,sha256:asset.sha256,size:asset.size,mime:asset.mime,preview_url:`/media/assets/${encodeURIComponent(asset.id)}`,created_at:asset.created_at};
+ return {sample_only:asset.sample_only===true,id:asset.id,profile_id:asset.profile_id,source_id:asset.source_id,filename:asset.filename,cue:asset.cue||null,duration_seconds:asset.duration_seconds||null,sha256:asset.sha256,size:asset.size,mime:asset.mime,preview_url:`/media/assets/${encodeURIComponent(asset.id)}`,created_at:asset.created_at};
 }
 export function readVerifiedClip(store, asset, {profile_id,source_id}={}) {
  if(!asset?.source_id || !asset.profile_id || (profile_id && asset.profile_id!==profile_id) || (source_id && asset.source_id!==source_id))throw mcpError('invalid_media','Clip is not registered to this brand/source.',404);
@@ -36,4 +36,10 @@ export function registerUploadedClip(store,{profile_id,source_id,filename,bytes_
  let dir=noLinks(store.homePaths.mediaDir);for(const segment of ['source-exports',profile_id,source_id]){dir=join(dir,segment);if(!existsSync(dir))mkdirSync(dir);noLinks(dir);}
  const checksum=hash(bytes),output=join(dir,checksum+'.mp4');if(!existsSync(output))writeFileSync(output,bytes,{flag:'wx'});
  return registerExportedClip(store,source,{output,output_sha256:checksum});
+}
+
+export function registerPracticeClip(store,{profile_id,source_id}) {
+ const bytes=readFileSync(new URL('./fixtures/practice-blue.mp4',import.meta.url));
+ const result=registerUploadedClip(store,{profile_id,source_id,filename:'practice-blue.mp4',bytes_base64:bytes.toString('base64')});
+ store.saveAsset({...store.getAsset(result.id),sample_only:true});return clipAssetView(store.getAsset(result.id));
 }

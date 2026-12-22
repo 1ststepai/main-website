@@ -1,4 +1,4 @@
-import {registerUploadedClip} from '../sourceClipAssets.js';
+import {registerUploadedClip,registerPracticeClip} from '../sourceClipAssets.js';
 import { readVerifiedClip } from '../sourceClipAssets.js';
 import { operationReadiness, receiptSummary } from '../distribution.js';
 import { createServer } from "node:http";
@@ -553,9 +553,9 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         sendJson(res,200,{ok:true,...(body.action==='brief'?engine.growth.saveBrief(body):engine.growth.saveEvidence(body))});return;
       }
       if(req.method==='GET'&&url.pathname==='/api/clip-upload-consent') {if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError('owner_required','Owner required.',401);sendJson(res,200,{csrf:issueOwnerCsrf(engine.store.key,'/owner/clip-upload')});return;}
-      if(req.method==='POST'&&url.pathname==='/api/clip-upload') {
+      if(req.method==='POST'&&['/api/clip-upload','/api/clip-practice'].includes(url.pathname)) {
         assertOwnerBrowserRequest(req,{env,port});const origin=new URL(publicBase(env,port));origin.host=String(req.headers.host||'');if(req.headers.origin!==origin.origin||!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError('forbidden','Exact owner origin/session required.',403);
-        const b=await readJson(req,11201000);if(b.confirmed!==true||!verifyOwnerCsrf(b.csrf,engine.store.key,'/owner/clip-upload'))throw mcpError('forbidden','Owner clip selection confirmation required.',403);sendJson(res,200,{asset:registerUploadedClip(engine.store,b)});return;
+        const b=await readJson(req,11201000);if(b.confirmed!==true||!verifyOwnerCsrf(b.csrf,engine.store.key,'/owner/clip-upload'))throw mcpError('forbidden','Owner clip selection confirmation required.',403);sendJson(res,200,{asset:url.pathname==='/api/clip-practice'?registerPracticeClip(engine.store,b):registerUploadedClip(engine.store,b)});return;
       }
       if(req.method === "GET" && url.pathname === "/api/ai-connectors") {
         if(!ownerPageState(req,engine,env).ownerSignedIn)throw mcpError('owner_required','Owner session required.',401);

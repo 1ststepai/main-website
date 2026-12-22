@@ -220,6 +220,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       if (post.review_only || asset.source_id) readVerifiedClip(store, asset, { profile_id: post.profile_id, source_id: post.source_id });
       return asset;
     });
+    if(assets.some(asset=>asset.sample_only))post.sample_only=true;
     post.media_checksums = assets.map(asset => asset.sha256 || null);
     validateCarousel(post.platform, assets);
     post.media = assets.map((asset) => asset.id);

@@ -43,6 +43,7 @@ async function refresh() {
  section.append(form);
  }
  const upload=node('input');upload.type='file';upload.accept='video/mp4';upload.setAttribute('aria-label','Owned MP4 clip for '+source.name);const register=node('button','Register selected owned clip (8 MB maximum)');register.type='button';register.onclick=async()=>{try{const file=upload.files[0];if(!file||file.size>8*1024*1024)throw Error('Select an owned MP4 clip up to 8 MB.');register.disabled=true;const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(const b of bytes)binary+=String.fromCharCode(b);const consent=await fetch('/api/clip-upload-consent').then(r=>r.json());const r=await fetch('/api/clip-upload',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({profile_id:requestedBrand,source_id:source.id,filename:file.name,bytes_base64:btoa(binary),confirmed:true,csrf:consent.csrf})});if(!r.ok)throw Error('Clip registration rejected; original unchanged.');await refresh();}catch(e){message.textContent=e.message;}finally{register.disabled=false;}};section.append(node('p','Explicitly choose an owned pre-cut MP4. Original stays untouched. Registration verifies bytes/scope, not playback; no clip is generated.'),upload,register);
+ const practice=node('button','Use built-in blue practice clip � never publishes');practice.type='button';practice.onclick=async()=>{practice.disabled=true;try{const consent=await fetch('/api/clip-upload-consent').then(r=>r.json());const r=await fetch('/api/clip-practice',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({profile_id:requestedBrand,source_id:source.id,confirmed:true,csrf:consent.csrf})});if(!r.ok)throw Error('Practice clip rejected.');await refresh();message.textContent='Synthetic blue practice clip registered. Any draft using it can never schedule or publish.';}catch(e){message.textContent=e.message;}finally{practice.disabled=false;}};section.append(practice);
  list.append(section);
  }
  if(!data.sources.length) list.append(node('p','No imported sources for this brand.'));
@@ -62,3 +63,4 @@ document.getElementById('source-import').addEventListener('submit',async event=>
  }catch(error){message.textContent=error.message;}
 });
 refresh().catch(error=>{message.textContent=error.message;});
+
