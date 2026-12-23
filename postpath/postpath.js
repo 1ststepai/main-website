@@ -259,7 +259,7 @@ const brandDrafts = {
     image: "/assets/postpath/firststep-desk.png",
     youtube: "/assets/postpath/firststep-youtube.png",
     alt: "1stStep.ai editorial card",
-    caption: "Three brands. One approval desk.",
+    caption: "Sample brand workspace inside PostPath.",
   },
 };
 const sandboxState = {
@@ -327,12 +327,12 @@ function renderSandbox() {
     caption.textContent = peeking ? draft.caption : sandboxState.caption;
   }
   if (caption) caption.contentEditable = peeking ? "false" : "true";
-  if (mediaStatus) mediaStatus.textContent = sandboxState.platform === "youtube" ? "16:9 verified" : "4:5 verified";
+  if (mediaStatus) mediaStatus.textContent = "Ready";
   if (count) count.textContent = String(sandboxState.queueCount);
   if (navCount) navCount.textContent = String(sandboxState.queueCount);
   if (gate) {
     gate.className = sandboxState.queued ? "done" : "wait";
-    gate.textContent = sandboxState.queued ? "Approved" : sandboxState.needsReapprove ? "Re-approve" : "Owner approval";
+    gate.textContent = sandboxState.queued ? "Approved" : sandboxState.needsReapprove ? "Approve again" : "Waiting for you";
   }
   sandboxEl("[data-gate-dot]")?.classList.toggle("is-done", sandboxState.queued);
   if (approve) {
@@ -379,8 +379,8 @@ function openScopeLock(brand) {
   if (lock) lock.hidden = false;
   if (copy) {
     copy.textContent = brand === "firststep"
-      ? "Locked to SkillSprout — AI cannot draft or post to 1stStep.ai in this session"
-      : "Locked to SkillSprout — AI cannot draft or post to Swing Trade Pros in this session";
+      ? "Locked to SkillSprout. AI cannot write or post to 1stStep.ai from this page."
+      : "Locked to SkillSprout. AI cannot write or post to Swing Trade Pros from this page.";
   }
   sandbox.querySelectorAll("[data-locked-brand]").forEach((button) => {
     button.setAttribute("aria-pressed", button.dataset.lockedBrand === brand ? "true" : "false");

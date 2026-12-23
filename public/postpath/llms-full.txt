@@ -6,9 +6,11 @@ Docs: https://postpath.dev/docs
 Privacy: https://postpath.dev/privacy
 Terms: https://postpath.dev/terms
 
-PostPath is an MCP-native multi-brand publishing desk. Eyebrow on the product site: MCP-Native Multi-Brand Publishing Desk · Early Access. Headline: One MCP connection for every brand you publish.
+PostPath is an MCP-native multi-brand publishing desk. Eyebrow on the product site: AI Social Media Publishing · Early Access. Headline: AI writes your social posts. You approve before they go live.
 
-Primary CTA: Join Early Access. Secondary CTA: Read the MCP Docs.
+Primary CTA: Join Early Access. Secondary CTA: Watch 45-sec demo. Developer docs: https://postpath.dev/docs.
+
+Built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ) · evan@1ststep.ai.
 
 ## Positioning
 
