@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0B1020" />
-  <meta name="description" content="PostPath developer docs: OAuth 2.1, PKCE, MCP tools, and client config for ChatGPT, Claude, Grok, Gemini, and Cursor." />
+  <meta name="description" content="PostPath MCP docs: social media MCP server setup, OAuth 2.1, PKCE, and tools for Claude, ChatGPT, Grok, Gemini, and Cursor. Early Access while public onboarding stays in owner pilot." />
   <link rel="canonical" href="https://postpath.dev/docs" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="PostPath Docs — MCP setup" />
@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/postpath/postpath.css" />
   <meta name="firststep-no-motion" content="1" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms.txt" title="PostPath LLM Documentation" />
+  <link rel="alternate" type="text/markdown" href="/postpath/llms-full.txt" title="PostPath full LLM documentation" />
   <link rel="alternate" type="application/json" href="/.well-known/mcp/server-card.json" title="PostPath MCP Server Card" />
 </head>
 <body>
@@ -62,7 +63,7 @@
     <div id="human-view">
       <p class="eyebrow">Developer docs</p>
       <h1>Connect PostPath in any AI client</h1>
-      <p class="hero-lede">Add the hosted MCP URL, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft while you approve. Live today: Facebook Pages, Instagram, and YouTube via official APIs. LinkedIn and TikTok: on the waitlist.</p>
+      <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft while you approve. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap. Public self-serve onboarding is not open yet.</p>
       <div class="mcp-url">
         <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
         <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
@@ -125,6 +126,7 @@
       <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Live fallback until that host serves HTTPS: <code>https://postpath-mcp.1ststep.ai/mcp</code>.</p>
       <ul class="checks">
         <li><a href="https://postpath.dev/llms.txt">https://postpath.dev/llms.txt</a> · preview <a href="/postpath/llms.txt">/postpath/llms.txt</a></li>
+        <li><a href="https://postpath.dev/llms-full.txt">https://postpath.dev/llms-full.txt</a> · preview <a href="/postpath/llms-full.txt">/postpath/llms-full.txt</a></li>
         <li><a href="/.well-known/mcp/server-card.json">/.well-known/mcp/server-card.json</a></li>
         <li><a href="https://postpath.dev/server.json">https://postpath.dev/server.json</a> · preview <a href="/postpath/server.json">/postpath/server.json</a></li>
       </ul>

@@ -1,0 +1,96 @@
+# PostPath by 1stStep.ai — full notes
+
+Canonical: https://postpath.dev/
+Short notes: https://postpath.dev/llms.txt
+Docs: https://postpath.dev/docs
+Privacy: https://postpath.dev/privacy
+Terms: https://postpath.dev/terms
+
+PostPath is an MCP-native multi-brand publishing desk. Eyebrow on the product site: MCP-Native Multi-Brand Publishing Desk · Early Access. Headline: One MCP connection for every brand you publish.
+
+Primary CTA: Join Early Access. Secondary CTA: Read the MCP Docs.
+
+## Positioning
+
+Draft social content in Claude, ChatGPT, Grok, Gemini, or Cursor and route it into one brand-isolated publishing desk. Media stays in the PostPath media directory. Owner approval is exact per brand, platform, account, and revision. Brand Command Center is the optional add-on at https://command.postpath.dev/.
+
+Useful queries this product is built to answer:
+- MCP social media scheduler
+- social media MCP server
+- publish social media from Claude
+- Cursor MCP social publishing
+- AI agent social media publishing
+- LLM social media workflow
+- multi-brand social media approval workflow
+- agency social media tool with brand isolation
+- client approval links social media scheduler
+- social media publishing desk for multiple brands
+- official API social media scheduler no browser automation
+- human-in-the-loop AI social media publishing
+- Buffer alternative with MCP
+- Metricool alternative for AI workflows
+- multi-brand command center
+- portfolio marketing operations dashboard
+
+## Platform status
+
+Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
+
+Do not claim public live publishing or self-serve OAuth onboarding is live today.
+
+## Isolation and approval
+
+Strict brand isolation: a draft for Brand A can never publish to Brand B.
+Each draft stores `profile_id`. Publish loads only that brand and platform connection.
+Approval links last 30 minutes and bind to a SHA-256 hash of brand, platform, copy, tags, privacy, media, and schedule. Any later edit voids approval.
+Assistants cannot self-approve. Default trust mode is Review. Only the owner can turn on per-brand Auto-post.
+
+## MCP
+
+Canonical URL: https://mcp.postpath.dev/mcp
+Fallback URL listed in docs: https://postpath-mcp.1ststep.ai/mcp
+Auth: OAuth 2.1 authorization code with PKCE S256 and dynamic client registration.
+Tools: status, get_posting_permissions, upsert_profile, list_accounts, connect_socials, connect_accounts, connect_bluesky, stage_media, create_upload_url, import_media, create_draft, update_draft, request_approval, schedule_post, cancel_scheduled_post, publish_post, publish_due, list_posts, get_post_status.
+
+Local mode: run the PostPath package, open the desk, and add the `postpath` stdio server.
+
+## Security
+
+Social tokens are stored as AES-256-GCM envelopes. Local vault: `~/.social-mcp`. Marketing site does not receive social tokens.
+Revoke PostPath in Meta or Google account settings, or email evan@1ststep.ai for deletion. This server does not currently expose an OAuth revoke endpoint.
+
+## Pricing
+
+Every plan joins the Early Access waitlist until checkout opens.
+Free $0/mo — 1 brand, 1 seat.
+Pro $29/mo — up to 3 brands, 2 seats.
+Agency $89/mo — up to 15 client brands, 10 seats, client approval links.
+Scale $199/mo — up to 50 client brands, unlimited seats, custom over 50.
+
+## Brand Command Center
+
+https://command.postpath.dev/ is the PostPath add-on for unified brand visibility, live health and sitemap checks, triggers, an action queue, and a PostPath draft queue. Access is gated.
+
+## Builder
+
+Built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ). Contact: evan@1ststep.ai.
+
+## FAQ
+
+What is PostPath?
+PostPath is an MCP-native, multi-brand social publishing desk for founders, operators, and AI agents. You draft in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client, then route each post into a brand-isolated queue with owner approval.
+
+How does PostPath prevent an AI assistant from posting to the wrong client brand?
+Each draft stores a per-brand profile_id, and publish uses only that brand’s mapped Page, Instagram account, or YouTube channel. Owner approval is bound to the brand, platform, copy, media, and revision hash, and any later edit invalidates the prior approval.
+
+Which AI assistants and social platforms does PostPath support?
+Any MCP-compatible AI client can connect, including Claude, ChatGPT, Grok, Gemini, and Cursor. PostPath is built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
+
+How is PostPath different from traditional schedulers like Buffer or Metricool?
+PostPath is MCP-native from day one, so an assistant writes structured drafts into a brand-isolated approval queue instead of a browser copy-paste workflow with bolted-on AI. It is built for official APIs and OAuth, with no shared social passwords and no browser automation.
+
+How does PostPath handle security, OAuth tokens, and revoking access?
+MCP clients use OAuth 2.1 authorization code with PKCE S256, and social tokens are stored as AES-256-GCM envelopes with scoped official-API permissions. Revoke PostPath in Meta or Google account settings or email evan@1ststep.ai to delete hosted drafts, media, tokens, and logs; this server does not currently expose an OAuth revoke endpoint.
+
+How does pricing work, and what is included in Early Access?
+Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Every plan joins the Early Access waitlist until self-serve checkout opens, and Brand Command Center is an optional add-on for a unified portfolio view.

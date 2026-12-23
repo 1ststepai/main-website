@@ -1,5 +1,61 @@
 # Architecture Decision Log
 
+## 2026-12-23: PostPath hero workspace shows full brand creatives
+
+- **Owner / status:** Follow-up polish on the PR #113 hero workspace after the first compact layout still cropped the SkillSprout worksheet and letterboxed locked-brand previews. No merge and no public deploy.
+- **Decision:** Show each brand creative at its native 4:5 or 16:9 frame inside a centered platform card. Use the canonical 1stStep.ai logo on the 1stStep drafts. Keep the approval rail, scope lock, and 45-second demo player unchanged in behavior.
+- **Rationale:** A cropped worksheet and a postage-stamp chart made the workspace look unfinished even after the developer chrome was removed.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this follow-up on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-23: PostPath hero workspace uses a compact two-column SaaS layout
+
+- **Owner / status:** Evan rejected the previous hero sandbox screenshot as amateur and asked for a Linear / Vercel / Raycast-grade workspace on PR #113. No merge and no public deploy.
+- **Decision:** Replace the three-column sandbox with a compact app window: 208px workspace sidebar, one platform post card with inline caption editing, and a right approval rail. Keep SkillSprout active, Swing Trade Pros and 1stStep.ai locked, owner approval, and caption-edit re-approval. Remove debug traces, revision hashes, duplicate preview cards, and the separate caption textarea. The 45-second demo player stays unchanged. The preview never claims public live publishing.
+- **Rationale:** The previous stage had empty columns, duplicate images, raw form chrome, and developer copy that made the product look unfinished.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-23: PostPath sandbox uses SkillSprout, Swing Trade Pros, and 1stStep.ai
+
+- **Owner / status:** Evan asked the PostPath hero sandbox on PR #113 to use his real owned brands. No merge and no public deploy.
+- **Decision:** Replace the Velo Running, Apex Coffee, and Northshore Studio placeholders with SkillSprout as the active brand and Swing Trade Pros plus 1stStep.ai as locked brands. Use the live SkillSprout icon and worksheet, the live Swing Trade Pros logo and sample dashboard chart, and the canonical 1stStep.ai logo. Keep owner approval, revision-hash reset, and the 45-second demo player. The preview never claims public live publishing.
+- **Rationale:** Placeholder brands did not show the actual multi-brand desk Evan runs. Authentic marks and product visuals make brand isolation readable without inventing client logos.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-23: PostPath hero stage becomes a clickable brand-isolated sandbox
+
+- **Owner / status:** Evan asked for the hero product card on PR #113 to become a clickable PostPath workspace. No merge and no public deploy.
+- **Decision:** Replace the sparse chapter card with a local interactive preview. Velo Running stays the active brand. Apex Coffee and Northshore Studio stay locked, with a scope-lock explanation and an owner-only read-only peek. Approval queues a draft and a later caption edit requires re-approval. The 45-second demo player is unchanged. The preview never claims public live publishing.
+- **Rationale:** The previous hero card showed one chat bubble and did not let a visitor try brand isolation or revision-locked approval.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-23: PostPath landing embeds the approved 45-second product demo
+
+- **Owner / status:** Evan approved the 45-second PostPath product demo and asked for it on PR #113. No merge and no public deploy.
+- **Decision:** Serve `public/assets/postpath/postpath-demo.mp4` and `postpath-demo-poster.webp` from the PostPath static assets folder. Embed the player in `#demo-video-stage` with muted autoplay, a control pill, and a caption that the workflow uses illustrative brands. Change the hero headline to “Draft in AI. Approve each post. Queue safely.” so one approval is not described as covering every brand. Keep Join Early Access, owner-pilot status, and brand isolation.
+- **Rationale:** The previous player used the older 28-second walkthrough. The approved demo is the current product recording, and the headline has to match the end card without implying one approval publishes every brand.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-23: PostPath marketing page uses a centered widescreen product stage
+
+- **Owner / status:** Evan rejected the previous PostPath preview layout and approved a centered widescreen overhaul. Draft PR only. No merge and no public deploy.
+- **Decision:** Replace the two-column hero with a centered obsidian stage. H1 is “Draft in AI. Approve once. Queue every brand.” Primary CTA stays Join Early Access. The waitlist form moves below the fold. The product stage uses Velo Running, Apex Coffee, and Northshore Studio instead of Brand A / Brand B placeholders. Keep owner-pilot / Meta App Review status, locked pricing, the 6 FAQ items, and builder attribution. The existing 28-second walkthrough stays in the demo player until a later recording replaces it.
+- **Rationale:** The previous preview was too wordy and did not show what the tool does. The approved layout has to make social publishing obvious in the first screen.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-23: PostPath marketing rebuild for Early Access, MCP desk, and AI search
+
+- **Owner / status:** Evan requested a PostPath marketing rebuild with Marketing Desk compliance copy. Draft PR only. No merge and no public deploy.
+- **Decision:** Rebuild `postpath.dev` as an MCP-native multi-brand publishing desk in Early Access. Keep Join Early Access as the primary CTA. Do not claim public live publishing or self-serve OAuth onboarding is open. Keep locked pricing, brand isolation, official-API positioning, and builder attribution. Serve PostPath `/llms-full.txt` on PostPath hosts without replacing the 1stStep.ai file. Name Buffer and Metricool only in architectural comparison copy.
+- **Rationale:** The previous landing claimed live Facebook, Instagram, and YouTube publishing. Marketing Desk required Early Access language, owner-pilot / Meta App Review status, and exact FAQ/GEO copy. Hosted MCP certificates and public onboarding remain unverified as generally available.
+- **Affected systems:** `postpath/`, `public/postpath/`, `middleware.js`, `vercel.json`, sitemaps, PostPath tests.
+- **Rollback:** Close the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-23: PostPath waitlist persists in existing Vercel KV
 
 - **Owner / status:** Evan requested a draft PR that switches PostPath waitlist storage to the existing Vercel KV / Upstash Redis store on `main-website-repo`. No merge and no public deploy.

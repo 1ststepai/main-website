@@ -102,6 +102,8 @@ test("PostPath discovery files stay on postpath.dev and host rewrites beat the 1
   assert.match(llms, /# PostPath by 1stStep.ai/);
   assert.equal(postpathRewriteDestination("postpath.dev", "/"), "/postpath/index.html");
   assert.equal(postpathRewriteDestination("postpath.dev", "/llms.txt"), "/postpath/llms.txt");
+  assert.equal(postpathRewriteDestination("postpath.dev", "/llms-full.txt"), "/postpath/llms-full.txt");
+  assert.equal(postpathRewriteDestination("www.1ststep.ai", "/llms-full.txt"), null);
   assert.equal(postpathRewriteDestination("postpath.dev", "/sitemap.xml"), "/postpath/sitemap.xml");
   assert.equal(postpathRewriteDestination("www.postpath.dev", "/robots.txt"), "/postpath/robots.txt");
   assert.equal(postpathRewriteDestination("www.1ststep.ai", "/llms.txt"), null);
