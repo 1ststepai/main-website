@@ -190,6 +190,60 @@ if (story) {
   }
 }
 
+function setChapter(chapter) {
+  const stage = document.querySelector("[data-stage]");
+  if (stage) stage.dataset.chapter = chapter;
+  document.querySelectorAll("[data-chapter-btn]").forEach((button) => {
+    const on = button.dataset.chapterBtn === chapter;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  document.querySelectorAll("[data-chapter-pane]").forEach((pane) => {
+    pane.hidden = pane.dataset.chapterPane !== chapter;
+  });
+}
+
+document.querySelectorAll("[data-chapter-btn]").forEach((button) => {
+  button.addEventListener("click", () => setChapter(button.dataset.chapterBtn));
+});
+
+document.querySelector("[data-approve]")?.addEventListener("click", () => {
+  const pill = document.querySelector("[data-approve-pill]");
+  const queue = document.querySelector("[data-queue-line]");
+  const button = document.querySelector("[data-approve]");
+  if (pill) {
+    pill.className = "pill approved";
+    pill.textContent = "Approved";
+  }
+  window.setTimeout(() => {
+    if (pill) {
+      pill.className = "pill scheduled";
+      pill.textContent = "Queued";
+    }
+    if (queue) queue.hidden = false;
+    if (button) button.hidden = true;
+    document.querySelectorAll("[data-stage-pill]").forEach((item) => {
+      item.className = "pill scheduled";
+      item.textContent = "Queued";
+    });
+  }, reduceMotion ? 0 : 450);
+});
+
+document.querySelector("[data-play-demo]")?.addEventListener("click", () => {
+  const video = document.querySelector(".demo-video");
+  const overlay = document.querySelector("[data-play-demo]");
+  video?.play?.();
+  if (overlay) overlay.hidden = true;
+});
+
+document.querySelector("[data-watch-demo]")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  document.getElementById("demo-video-stage")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+  document.querySelector(".demo-video")?.play?.();
+  const overlay = document.querySelector("[data-play-demo]");
+  if (overlay) overlay.hidden = true;
+});
+
 document.querySelectorAll("[data-copy-target]").forEach((button) => {
   button.addEventListener("click", async () => {
     const value = document.getElementById(button.dataset.copyTarget)?.textContent?.trim() || "";

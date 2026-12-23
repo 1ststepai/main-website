@@ -3,27 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0B1020" />
+  <meta name="theme-color" content="#07080D" />
   <meta name="robots" content="index, follow" />
-  <meta name="description" content="PostPath is an MCP social media scheduler and multi-brand publishing desk. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor, keep brands isolated, and join Early Access. Official Meta and YouTube APIs are in owner pilot and Meta App Review." />
+  <meta name="description" content="PostPath is an MCP social media scheduler. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor, approve once, and queue Facebook, Instagram, and YouTube with strict brand isolation. Join Early Access." />
   <link rel="canonical" href="https://postpath.dev/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="PostPath by 1stStep.ai" />
-  <meta property="og:title" content="PostPath — One MCP connection for every brand you publish." />
-  <meta property="og:description" content="MCP-native multi-brand publishing desk. Join Early Access. Brand-isolated drafts, owner approval, and official API delivery." />
+  <meta property="og:title" content="PostPath — Draft in AI. Approve once. Queue every brand." />
+  <meta property="og:description" content="MCP-native social publishing. Join Early Access. Brand isolation and official APIs." />
   <meta property="og:url" content="https://postpath.dev/" />
   <meta property="og:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="PostPath — One MCP connection for every brand you publish." />
+  <meta name="twitter:title" content="PostPath — Draft in AI. Approve once. Queue every brand." />
   <meta name="twitter:description" content="MCP social media scheduler for founders, operators, and AI agents. Join Early Access." />
   <meta name="twitter:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms.txt" title="PostPath LLM Documentation" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms-full.txt" title="PostPath full LLM documentation" />
   <link rel="alternate" type="application/json" href="/.well-known/mcp/server-card.json" title="PostPath MCP Server Card" />
   <link rel="alternate" type="application/json" href="/postpath/server.json" title="PostPath MCP Registry Manifest" />
-  <title>PostPath — MCP social media scheduler for every brand you publish</title>
+  <title>PostPath — Draft in AI. Approve once. Queue every brand.</title>
   <link rel="icon" href="/assets/postpath/postpath-mark-512.png" type="image/png" />
   <link rel="apple-touch-icon" href="/assets/postpath/postpath-mark-512.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -56,28 +56,21 @@
 </head>
 <body data-fsai-page-event="postpath_page_view" data-fsai-audience="product">
   <a class="skip-link" href="#main">Skip to content</a>
-  <div class="bg" aria-hidden="true">
-    <div class="bg-grid"></div>
-  </div>
+  <div class="bg" aria-hidden="true"><div class="bg-grid"></div></div>
 
   <header class="nav" id="top">
     <div class="nav-in">
       <a class="brand" href="https://postpath.dev/" aria-label="PostPath home">
         <img src="/assets/postpath/postpath-mark-3d.png" width="512" height="512" alt="" />
-        <span class="brand-text">
-          <strong>Post<span>Path</span></strong>
-          <em>by 1stStep.ai</em>
-        </span>
+        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
       </a>
       <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-menu">
-        <span class="sr-only">Menu</span>
-        <i></i><i></i><i></i>
+        <span class="sr-only">Menu</span><i></i><i></i><i></i>
       </button>
       <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
-          <a href="#desk">Desk</a>
-          <a href="#agents">Agents</a>
-          <a href="#compare">Compare</a>
+          <a href="#demo">Product</a>
+          <a href="#how">How it works</a>
           <a href="#pricing">Pricing</a>
           <a href="#faq">FAQ</a>
           <a href="/docs" data-docs-link>Docs</a>
@@ -91,134 +84,128 @@
 
   <main id="main">
     <section class="hero wrap" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow">MCP-Native Multi-Brand Publishing Desk · Early Access</p>
-        <h1 id="hero-title">One MCP connection for every brand you publish.</h1>
-        <p class="hero-lede">Draft in Claude, ChatGPT, Grok, Gemini, or Cursor. Approve once. Queue the brand.</p>
-        <div class="hero-actions">
-          <a class="btn" href="#waitlist" data-cta="Join Early Access" data-placement="hero">Join Early Access</a>
-          <a class="btn secondary" href="/docs" data-docs-link data-cta="Read the MCP Docs" data-placement="hero">Read the MCP Docs</a>
-        </div>
-        <p class="fine">Owner pilot. Public onboarding is not open yet.</p>
-        <ul class="trust">
-          <li>Strict brand isolation: a draft for Brand A can never publish to Brand B.</li>
-          <li>Human-in-the-loop: exact owner approval per brand, platform, account, and revision.</li>
-          <li>Official APIs only: OAuth 2.1 + PKCE, zero browser scraping, zero shared passwords.</li>
-        </ul>
-        <template id="waitlist-template">
-          <form class="waitlist-form" data-waitlist-form novalidate>
-            <p class="waitlist-kicker">Join Early Access</p>
-            <fieldset class="intent-block">
-              <legend class="intent-label">Primary AI client</legend>
-              <div class="intent-pills" data-intent-group="primary_ai_client">
-                <button type="button" data-value="ChatGPT">ChatGPT</button>
-                <button type="button" data-value="Claude">Claude</button>
-                <button type="button" data-value="Grok">Grok</button>
-                <button type="button" data-value="Gemini">Gemini</button>
-                <button type="button" data-value="Cursor">Cursor</button>
-                <button type="button" data-value="Other">Other</button>
-              </div>
-              <input type="hidden" name="primary_ai_client" />
-            </fieldset>
-            <fieldset class="intent-block">
-              <legend class="intent-label">Use case</legend>
-              <div class="intent-pills" data-intent-group="use_case">
-                <button type="button" data-value="Solo creator">Solo creator</button>
-                <button type="button" data-value="Small business">Small business</button>
-                <button type="button" data-value="Agency managing multiple brands">Agency managing multiple brands</button>
-              </div>
-              <input type="hidden" name="use_case" />
-            </fieldset>
-            <div class="waitlist-row">
-              <label class="sr-only" for="waitlist-email">Email</label>
-              <input id="waitlist-email" name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
-              <button class="btn" type="submit" data-cta="Join Early Access">Join Early Access</button>
-            </div>
-            <output class="waitlist-status" data-waitlist-status></output>
-          </form>
-        </template>
+      <p class="eyebrow pill-eye">MCP-Native Social Publishing · Early Access</p>
+      <h1 id="hero-title">Draft in AI. Approve once. Queue every brand.</h1>
+      <p class="hero-lede">Connect Claude, ChatGPT, Grok, Gemini, or Cursor to Facebook, Instagram, and YouTube—with strict brand isolation and official APIs.</p>
+      <div class="hero-actions">
+        <a class="btn" href="#waitlist" data-cta="Join Early Access" data-placement="hero">Join Early Access</a>
+        <a class="btn secondary" href="#demo-video-stage" data-watch-demo data-cta="Watch Demo" data-placement="hero">Watch Demo ▶</a>
       </div>
+      <ol class="flow-bar" aria-label="How PostPath connects AI clients to social platforms">
+        <li>
+          <span>AI clients</span>
+          <div class="icon-row">
+            <img src="/assets/postpath/mcp/claude.svg" width="22" height="22" alt="Claude" />
+            <img src="/assets/postpath/mcp/openai.svg" width="22" height="22" alt="ChatGPT" />
+            <span class="icon-chip">Grok</span>
+            <span class="icon-chip">Gemini</span>
+            <img src="/assets/postpath/mcp/cursor.svg" width="22" height="22" alt="Cursor" />
+          </div>
+          <strong>Claude · ChatGPT · Grok · Gemini · Cursor</strong>
+        </li>
+        <li class="flow-arrow" aria-hidden="true">→</li>
+        <li>
+          <span>Desk</span>
+          <div class="icon-row"><img src="/assets/postpath/postpath-mark-on-dark.svg" width="22" height="22" alt="" /></div>
+          <strong>PostPath</strong>
+        </li>
+        <li class="flow-arrow" aria-hidden="true">→</li>
+        <li>
+          <span>Social platforms</span>
+          <div class="icon-row">
+            <img src="/assets/postpath/social/facebook.svg" width="22" height="22" alt="Facebook" />
+            <img src="/assets/postpath/social/instagram.svg" width="22" height="22" alt="Instagram" />
+            <img src="/assets/postpath/social/youtube.svg" width="22" height="22" alt="YouTube" />
+          </div>
+          <strong>Facebook · Instagram · YouTube</strong>
+          <em>LinkedIn · TikTok roadmap</em>
+        </li>
+      </ol>
+      <p class="pilot-strip">Official Meta and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
+    </section>
 
-      <div class="hero-visual" id="demo">
-        <div class="story" data-story data-phase="prompt" aria-label="Founder asks an AI for brand-safe publishing">
-          <div class="connector-row">
-            <img src="/assets/postpath/postpath-mark-on-dark.svg" width="40" height="40" alt="" />
-            <div>
-              <strong>PostPath Hosted</strong>
-              <span><i class="status-dot"></i> Connected · 1 account</span>
+    <section class="stage-wrap wrap" id="demo" aria-label="PostPath product stage">
+      <div class="stage" data-stage data-chapter="prompt">
+        <div class="stage-chrome">
+          <img src="/assets/postpath/postpath-mark-on-dark.svg" width="28" height="28" alt="" />
+          <strong>PostPath Hosted</strong>
+          <span><i class="status-dot"></i> Connected · 1 account</span>
+          <span class="add-account">Add account</span>
+        </div>
+        <div class="stage-body">
+          <aside class="brand-rail" aria-label="Brand desk">
+            <button type="button" class="brand-row is-active" data-brand="velo">
+              <i class="brand-avatar velo" aria-hidden="true"></i>
+              <span><strong>Velo Running</strong><em>@velorunning</em></span>
+            </button>
+            <button type="button" class="brand-row is-locked" data-brand="apex" disabled>
+              <i class="brand-avatar apex" aria-hidden="true"></i>
+              <span><strong>Apex Coffee</strong><em>Locked</em></span>
+              <b class="shield" aria-hidden="true"></b>
+            </button>
+            <button type="button" class="brand-row is-locked" data-brand="north" disabled>
+              <i class="brand-avatar north" aria-hidden="true"></i>
+              <span><strong>Northshore Studio</strong><em>Locked</em></span>
+              <b class="shield" aria-hidden="true"></b>
+            </button>
+          </aside>
+          <div class="stage-main">
+            <div class="chapter-pane" data-chapter-pane="prompt">
+              <div class="chat-mini">
+                <p class="chat-kicker">Claude</p>
+                <p class="bubble">Draft the Velo Running launch post. Keep Apex Coffee untouched. Don’t publish without my sign-off.</p>
+                <div class="mcp-chip"><img src="/assets/postpath/postpath-mark-on-dark.svg" width="18" height="18" alt="" /> postpath · MCP connected</div>
+              </div>
             </div>
-            <span class="add-account">Add account</span>
-            <span class="manage-pill">Manage</span>
-          </div>
-          <div class="client-switch" role="tablist" aria-label="AI client">
-            <button type="button" class="client-pill active" data-client="Claude" aria-pressed="true">Claude</button>
-            <button type="button" class="client-pill" data-client="Grok Bot" aria-pressed="false">Grok Bot</button>
-            <button type="button" class="client-pill" data-client="ChatGPT" aria-pressed="false">ChatGPT</button>
-            <button type="button" class="client-pill" data-client="Cursor" aria-pressed="false">Cursor</button>
-          </div>
-          <div class="chat-window">
-            <div class="app-chrome"><i></i><i></i><i></i><span data-client-label>Claude</span></div>
-            <div class="chat-body">
-              <p class="bubble user"><span data-typed></span><i class="caret" aria-hidden="true"></i></p>
-              <article class="mcp-card" data-mcp-card>
-                <div class="mcp-card-top">
-                  <img src="/assets/postpath/postpath-mark-on-dark.svg" width="22" height="22" alt="" />
-                  <strong>postpath · MCP connected</strong>
-                </div>
-                <p>Brand A draft staged. Brand B untouched.</p>
-                <div class="story-lanes">
-                  <div class="story-lane is-live" data-lane="a">
-                    <span>Brand A</span>
-                    <em>Locked lane</em>
-                    <b data-lane-status>Draft</b>
-                  </div>
-                  <div class="story-lane is-locked" data-lane="b">
-                    <span>Brand B</span>
-                    <em>Locked · untouched</em>
-                    <b>Idle</b>
-                  </div>
-                </div>
+            <div class="chapter-pane" data-chapter-pane="desk" hidden>
+              <div class="post-grid">
+                <article class="post-card ig">
+                  <header><i class="brand-avatar velo"></i><div><strong>velorunning</strong><span>Instagram · 4:5</span></div></header>
+                  <div class="photo photo-run" role="img" aria-label="Velo Running launch preview"><span>VELO</span></div>
+                  <p>Launch week is here. New tempo shoe, same early miles. #VeloRunning #LaunchWeek</p>
+                  <footer><span>Preflight · 4:5 pass</span><span class="pill scheduled">Thu 7:30 PM ET</span></footer>
+                </article>
+                <article class="post-card fb">
+                  <header><i class="brand-avatar velo"></i><div><strong>Velo Running</strong><span>Facebook Page</span></div></header>
+                  <div class="photo photo-run wide" role="img" aria-label="Velo Running Facebook preview"><span>LAUNCH WEEK</span></div>
+                  <p>The launch kit is ready for Thursday night. One brand, one approval, then the queue.</p>
+                  <footer><span>Page post</span><span class="pill draft" data-stage-pill>Draft</span></footer>
+                </article>
+              </div>
+            </div>
+            <div class="chapter-pane" data-chapter-pane="approve" hidden>
+              <article class="approve-card">
+                <p class="chat-kicker">Revision-locked approval</p>
+                <h2>Velo Running · Instagram</h2>
+                <p>Launch week is here. New tempo shoe, same early miles.</p>
+                <p class="fine">Any caption edit resets the approval hash.</p>
                 <div class="story-actions">
-                  <span class="pill draft" data-story-pill>Draft</span>
+                  <span class="pill draft" data-approve-pill>Draft</span>
                   <button class="btn tiny" type="button" data-approve>Owner Approve</button>
                 </div>
                 <p class="story-queue" data-queue-line hidden>YouTube · scheduled</p>
               </article>
             </div>
+            <div class="chapter-pane" data-chapter-pane="calendar" hidden>
+              <div class="cal-grid">
+                <div><strong>Thu</strong><span>Velo · IG · 7:30 PM</span></div>
+                <div><strong>Fri</strong><span>Velo · FB · 9:00 AM</span></div>
+                <div class="dim"><strong>Apex</strong><span>Locked</span></div>
+                <div class="dim"><strong>Northshore</strong><span>Locked</span></div>
+              </div>
+              <p class="fine">Command Center add-on: <a href="https://command.postpath.dev/">command.postpath.dev</a></p>
+            </div>
           </div>
         </div>
+        <div class="chapter-switch" role="tablist" aria-label="Product chapters">
+          <button type="button" class="chapter-btn active" data-chapter-btn="prompt" aria-pressed="true">1. Prompt in AI</button>
+          <button type="button" class="chapter-btn" data-chapter-btn="desk" aria-pressed="false">2. Isolated Brand Desk</button>
+          <button type="button" class="chapter-btn" data-chapter-btn="approve" aria-pressed="false">3. Revision-Locked Approval</button>
+          <button type="button" class="chapter-btn" data-chapter-btn="calendar" aria-pressed="false">4. Multi-Brand Calendar &amp; Command Center</button>
+        </div>
       </div>
-    </section>
 
-    <section class="wrap hero-waitlist" aria-label="Join Early Access">
-      <div data-waitlist-mount="hero"></div>
-    </section>
-
-    <section class="section wrap" id="desk" aria-labelledby="desk-title">
-      <div class="section-head">
-        <p class="eyebrow">Brand isolation</p>
-        <h2 class="section-title" id="desk-title">Two brands. Two locked lanes.</h2>
-      </div>
-      <div class="lanes" aria-label="Brand A and Brand B isolation lanes">
-        <article class="lane lane-a">
-          <header><span class="lane-lock" aria-hidden="true"></span><strong>Brand A</strong><span class="pill approved">Locked</span></header>
-          <div class="lane-node">Folder · Brand A</div>
-          <div class="lane-wire" aria-hidden="true"><i></i></div>
-          <div class="lane-node">OAuth token · Brand A</div>
-          <div class="lane-wire" aria-hidden="true"><i></i></div>
-          <div class="lane-node">Approval gate · Brand A</div>
-        </article>
-        <article class="lane lane-b">
-          <header><span class="lane-lock" aria-hidden="true"></span><strong>Brand B</strong><span class="pill scheduled">Locked</span></header>
-          <div class="lane-node">Folder · Brand B</div>
-          <div class="lane-wire" aria-hidden="true"><i></i></div>
-          <div class="lane-node">OAuth token · Brand B</div>
-          <div class="lane-wire" aria-hidden="true"><i></i></div>
-          <div class="lane-node">Approval gate · Brand B</div>
-        </article>
-      </div>
-      <p class="fine">Strict brand isolation: a draft for Brand A can never publish to Brand B.</p>
-      <div class="video-slot">
+      <div class="video-slot" id="demo-video-stage">
         <p class="intent-label" id="walkthrough-label">Walkthrough</p>
         <div class="demo-video-frame">
           <video
@@ -234,226 +221,106 @@
             <source src="/assets/postpath/postpath-walkthrough.mp4" type="video/mp4" />
             <a href="/assets/postpath/postpath-walkthrough.mp4">Download the PostPath walkthrough video</a>
           </video>
-        </div>
-      </div>
-    </section>
-
-    <section class="section wrap" id="agents" aria-labelledby="agents-title">
-      <div class="section-head">
-        <p class="eyebrow">For AI agents and developers</p>
-        <h2 class="section-title" id="agents-title">Publish from Claude, Cursor, and other MCP clients.</h2>
-        <p class="section-sub">Draft. Attach media. Request approval. The assistant cannot self-approve.</p>
-      </div>
-      <div class="split">
-        <div>
-          <div class="dev-card">
-            <h3>Hosted MCP setup</h3>
-            <p>MCP URL + OAuth 2.1 authorization code with PKCE S256.</p>
-            <div class="mcp-url">
-              <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
-              <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
-            </div>
-            <p class="fine">Local stdio MCP uses the same <code>postpath</code> tools.</p>
-          </div>
-        </div>
-        <div class="mcp-stage" aria-label="MCP command preview">
-          <div class="app-chrome"><i></i><i></i><i></i><span>Agent session · owner pilot</span></div>
-          <div class="mcp-log">
-            <div class="mcp-line"><strong>create_draft</strong><p>Draft an Instagram caption for Brand A. Keep Brand B untouched.</p></div>
-            <div class="mcp-line"><strong>import_media</strong><p>Attach the staged asset from the PostPath media directory.</p></div>
-            <div class="mcp-line"><strong>request_approval</strong><p>Return the owner approval link. Assistants cannot self-approve.</p></div>
-            <div class="mcp-line"><strong>schedule_post</strong><p>Queue the approved revision. Review brands still wait for the owner.</p></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section wrap" id="command" aria-labelledby="command-title">
-      <div class="addon">
-        <div>
-          <p class="eyebrow">Optional add-on</p>
-          <h2 class="section-title" id="command-title">Brand Command Center</h2>
-          <p>One portfolio view for 3 to 50 brands.</p>
-          <p class="fine"><a href="https://command.postpath.dev/">command.postpath.dev</a> · health, triggers, action queue</p>
-        </div>
-        <div class="command-stage" aria-label="Brand Command Center preview">
-          <div class="app-chrome"><i></i><i></i><i></i><span>Brand Command Center</span></div>
-          <div class="command-grid">
-            <div class="command-card">
-              <h3>Portfolio health</h3>
-              <div class="command-row"><span>Brand A</span><span class="pill approved">Healthy</span></div>
-              <div class="command-row"><span>Brand B</span><span class="pill scheduled">Needs attention</span></div>
-              <div class="command-row"><span>Brand C</span><span class="pill review">Action triggered</span></div>
-            </div>
-            <div class="command-card">
-              <h3>Action queue</h3>
-              <div class="command-row"><span>Check this brand</span><span>Brand B</span></div>
-              <div class="command-row"><span>Queue PostPath draft</span><span>Brand A</span></div>
-              <div class="command-row"><span>Review approval</span><span>Brand C</span></div>
-            </div>
-          </div>
+          <button class="play-overlay" type="button" data-play-demo>Play demo</button>
         </div>
       </div>
     </section>
 
     <section class="section wrap" id="how" aria-labelledby="how-title">
-      <div class="section-head">
-        <p class="eyebrow">How it works</p>
-        <h2 class="section-title" id="how-title">Draft. Approve. Queue.</h2>
-        <p class="section-sub">Prompt. Approve. Queue.</p>
+      <div class="section-head center">
+        <p class="eyebrow">What it does</p>
+        <h2 class="section-title" id="how-title">Three controls. No brand mix-ups.</h2>
       </div>
-      <div class="steps">
-        <article class="step-card">
-          <div class="num">01</div>
-          <h3>Join Early Access</h3>
-          <p>Join the waitlist.</p>
+      <div class="bento">
+        <article class="bento-card">
+          <div class="mini-lanes" aria-hidden="true">
+            <span class="on">Velo Running</span>
+            <span>Apex Coffee · locked</span>
+          </div>
+          <h3>Strict brand isolation</h3>
+          <p>A draft for Velo Running stays off Apex Coffee.</p>
         </article>
-        <article class="step-card">
-          <div class="num">02</div>
-          <h3>Draft in your AI</h3>
-          <p>One brand. One queue.</p>
+        <article class="bento-card">
+          <div class="mini-hash" aria-hidden="true"><span>Caption edit</span><span>Approval reset</span></div>
+          <h3>Revision-locked approval</h3>
+          <p>Edit the caption and the last approval no longer counts.</p>
         </article>
-        <article class="step-card">
-          <div class="num">03</div>
-          <h3>Approve the revision</h3>
-          <p>Edits void the last approval.</p>
+        <article class="bento-card">
+          <div class="mini-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <h3>Brand Command Center</h3>
+          <p>Optional add-on for drafts, queues, and status in one view.</p>
         </article>
       </div>
     </section>
 
     <section class="section wrap" id="compare" aria-labelledby="compare-title">
-      <div class="section-head">
-        <p class="eyebrow">Why PostPath</p>
-        <h2 class="section-title" id="compare-title">MCP desk vs calendar schedulers.</h2>
-        <p class="section-sub">Buffer or Metricool stay calendar-first. PostPath is MCP-native.</p>
+      <div class="section-head center">
+        <p class="eyebrow">Before / after</p>
+        <h2 class="section-title" id="compare-title">Tabs and copy-paste, or one approval.</h2>
       </div>
-      <div class="compare-cards">
-        <article class="compare-card">
-          <p class="eyebrow">Calendar-first</p>
-          <h3>Buffer or Metricool</h3>
-          <ul>
-            <li>Human in the scheduler</li>
-            <li>AI often added later</li>
-            <li>Brand safety depends on setup</li>
-          </ul>
-        </article>
-        <article class="compare-card us">
-          <p class="eyebrow">MCP-native</p>
-          <h3>PostPath</h3>
-          <ul>
-            <li>Agent drafts into a queue</li>
-            <li>Brand isolation via profile_id</li>
-            <li>Owner approval per revision</li>
-          </ul>
-        </article>
+      <div class="ba-strip">
+        <div class="ba-row"><span>Before</span><p>Browser tabs, pasted captions, mixed brand logins.</p></div>
+        <div class="ba-row after"><span>After</span><p>One chat prompt.</p></div>
+        <div class="ba-row after"><span>After</span><p>One owner approval click.</p></div>
+        <div class="ba-row after"><span>After</span><p>Queued through official APIs. Buffer or Metricool stay calendar-first.</p></div>
       </div>
     </section>
 
     <section class="section wrap" id="pricing" aria-labelledby="pricing-title">
-      <div class="section-head">
+      <div class="section-head center">
         <p class="eyebrow">Pricing</p>
-        <h2 class="section-title" id="pricing-title">Start free. Grow when the brands do.</h2>
-        <p class="section-sub">Every plan joins Early Access until checkout opens. Meta and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
+        <h2 class="section-title" id="pricing-title">Early Access pricing.</h2>
+        <p class="section-sub">Every plan joins the waitlist until checkout opens. Meta and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
       </div>
       <div class="price-grid">
         <article class="price-card" data-plan="free" data-price="0" data-brands="1" data-seats="1">
           <p class="eyebrow">Free</p>
           <h3>$0<span>/mo</span></h3>
-          <p>Get started with one brand.</p>
-          <ul>
-            <li>1 brand</li>
-            <li>1 seat</li>
-            <li>Core MCP drafting</li>
-            <li>Owner approval links</li>
-          </ul>
-          <a class="btn secondary" href="#waitlist" data-plan="free" data-use-case="Solo creator" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
+          <ul><li>1 brand</li><li>1 seat</li><li>Owner approval links</li></ul>
+          <a class="btn secondary" href="#waitlist" data-use-case="Solo creator" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
         </article>
         <article class="price-card featured" data-plan="pro" data-price="29" data-brands="3" data-seats="2">
           <p class="price-flag">Popular</p>
           <p class="eyebrow">Pro</p>
           <h3>$29<span>/mo</span></h3>
-          <p>For solo creators and small businesses.</p>
-          <ul>
-            <li>Up to 3 brands</li>
-            <li>2 seats</li>
-            <li>Scheduling</li>
-            <li>Auto-post rules</li>
-          </ul>
-          <a class="btn" href="#waitlist" data-plan="pro" data-use-case="Small business" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
+          <ul><li>Up to 3 brands</li><li>2 seats</li><li>Scheduling</li></ul>
+          <a class="btn" href="#waitlist" data-use-case="Small business" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
         </article>
         <article class="price-card" data-plan="agency" data-price="89" data-brands="15" data-seats="10">
           <p class="eyebrow">Agency</p>
           <h3>$89<span>/mo</span></h3>
-          <p>For teams managing client brands.</p>
-          <ul>
-            <li>Up to 15 client brands</li>
-            <li>10 seats</li>
-            <li>Strict brand isolation</li>
-            <li>Client approval links</li>
-          </ul>
-          <a class="btn secondary" href="#waitlist" data-plan="agency" data-use-case="Agency managing multiple brands" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
+          <ul><li>Up to 15 client brands</li><li>10 seats</li><li>Client approval links</li></ul>
+          <a class="btn secondary" href="#waitlist" data-use-case="Agency managing multiple brands" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
         </article>
         <article class="price-card" data-plan="scale" data-price="199" data-brands="50" data-seats="unlimited">
           <p class="eyebrow">Scale</p>
           <h3>$199<span>/mo</span></h3>
-          <p>For high-volume agencies. Custom over 50 brands.</p>
-          <ul>
-            <li>Up to 50 client brands</li>
-            <li>Unlimited seats</li>
-            <li>Priority onboarding</li>
-            <li>SLA</li>
-          </ul>
-          <a class="btn secondary" href="#waitlist" data-plan="scale" data-use-case="Agency managing multiple brands" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
+          <ul><li>Up to 50 client brands</li><li>Unlimited seats</li><li>Custom over 50 brands</li></ul>
+          <a class="btn secondary" href="#waitlist" data-use-case="Agency managing multiple brands" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
         </article>
       </div>
-      <p class="fine">Auto-post is live in the product controls. Only the owner can turn on per-brand Auto-post. Public live publishing is still in owner pilot.</p>
+      <p class="fine">Auto-post is live. Only the owner can turn on per-brand Auto-post.</p>
+      <p class="pilot-callout">Managing 3+ brands? <a href="mailto:evan@1ststep.ai?subject=PostPath%20Multi-Brand%20Pilot%20Setup">Request a live pilot setup</a></p>
     </section>
 
     <section class="section wrap specs" id="specs" aria-labelledby="specs-title">
       <div class="section-head">
         <p class="eyebrow">Security, Specs &amp; Builder</p>
-        <h2 class="section-title" id="specs-title">Specs, without the wall of copy.</h2>
-        <p class="section-sub">Meta and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
+        <h2 class="section-title" id="specs-title">The operating limits.</h2>
       </div>
       <div class="specs-grid">
         <details class="spec-card">
           <summary>Networks and media</summary>
           <ul>
-            <li><strong>Facebook Pages.</strong> Publish needs a public <code>https</code> <code>media_url</code>. Caption, description, or title is sliced to 2,200 characters. The Page videos API receives that URL. A non-public privacy value finishes as an unpublished Page video.</li>
-            <li><strong>Instagram.</strong> A single item publishes as a Reel from a public <code>https</code> <code>media_url</code>. Two to ten image assets publish as a carousel. Caption cap is 2,200 characters. <code>media_publish</code> runs only when privacy is public.</li>
-            <li><strong>YouTube.</strong> Publish needs <code>media_path</code> under the PostPath media directory. Title is sliced to 100 characters, description to 5,000, and tags to 30 items of 40 characters. Default privacy is private; private, unlisted, and public are allowed. Upload is resumable and defaults to <code>video/mp4</code>.</li>
-            <li><strong>Media types PostPath accepts:</strong> JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM. <code>stage_media</code> is 1 byte to 8 MB. Upload and import cap at 100 MB. Media paths must stay inside the PostPath media directory.</li>
-            <li><strong>Alt text.</strong> The current publisher does not send an alt-text field to Facebook, Instagram, or YouTube.</li>
-            <li><strong>Roadmap.</strong> LinkedIn and TikTok are on the early-access roadmap. Hosted <code>connect_socials</code> discovery currently covers Meta Pages, linked Instagram accounts, and YouTube channels.</li>
+            <li>Facebook Pages, Instagram, and YouTube via official APIs. LinkedIn and TikTok are on the early-access roadmap.</li>
+            <li>Media stays in the PostPath media directory. JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM.</li>
           </ul>
         </details>
         <details class="spec-card">
-          <summary>Scheduling</summary>
+          <summary>Approval and OAuth</summary>
           <ul>
-            <li><code>scheduled_at</code> must be an ISO timestamp. PostPath parses it with <code>Date.parse</code> and stores UTC via <code>toISOString()</code>. There is no separate time-zone field.</li>
-            <li>A time more than 30 seconds in the past is rejected. Scheduling also clears any previous approval, so the owner reviews the new time.</li>
-            <li><code>publish_due</code> publishes scheduled posts whose stored time is due. Default batch is 5, maximum 20. Review drafts still need a valid owner approval.</li>
-            <li>While the desk or hosted server is running, due posts are checked every 30 seconds, or <code>SOCIAL_MCP_DUE_INTERVAL_MS</code> when that value is at least 1,000. Closing the process stops that loop.</li>
-            <li><code>cancel_scheduled_post</code> returns the post to draft and clears <code>scheduled_at</code>.</li>
-          </ul>
-        </details>
-        <details class="spec-card">
-          <summary>Publish safety</summary>
-          <ul>
-            <li>Pre-publish validation runs before any network call. Hard errors throw <code>validation_failed</code> and block publish. Length overages are warnings; publish still truncates to the platform cap.</li>
-            <li>A failed network call sets status to <code>failed</code> and stores the error code and message. Failed, draft, and scheduled posts can be retried. Published, publishing, and handed-off posts cannot be published again from those statuses.</li>
-            <li>There is no content-hash idempotency key on publish. Duplicate prevention is status-based: a successful publish leaves <code>published</code> or <code>handed_off</code>, and a second <code>publish_post</code> is refused.</li>
-            <li>Approval links last 30 minutes and are bound to a SHA-256 hash of brand, platform, copy, tags, privacy, media, and schedule. <code>update_draft</code> voids approval. A later edit that changes the hash also makes the old approval invalid.</li>
-          </ul>
-        </details>
-        <details class="spec-card">
-          <summary>OAuth and tokens</summary>
-          <ul>
-            <li>MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration. Access tokens last 15 minutes. Refresh tokens last 30 days. Default MCP scopes are <code>posts:read</code>, <code>drafts:write</code>, and <code>accounts:read</code>.</li>
-            <li>Meta scopes: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>instagram_basic</code>, <code>instagram_content_publish</code>, <code>business_management</code>. YouTube scopes: <code>youtube.upload</code> and <code>youtube.readonly</code>.</li>
-            <li>Social tokens are stored as AES-256-GCM envelopes in the PostPath vault. Local desk data lives in <code>~/.social-mcp</code>. Developer app secrets, when saved on the desk, go in <code>oauth.env</code> with mode 0600. The marketing site does not receive social tokens.</li>
-            <li>Brand isolation: each draft stores a <code>profile_id</code>. Publish loads the connection for that brand and platform only, so a Brand A draft uses Brand A’s mapped Page, Instagram account, or YouTube channel.</li>
-            <li>Revoke PostPath in the Meta or Google account security settings, or email <a href="mailto:evan@1ststep.ai?subject=PostPath%20data%20deletion">evan@1ststep.ai</a> to delete hosted drafts, media, tokens, and logs. Deleting a local vault removes that machine’s copy. This server does not currently expose an OAuth revoke endpoint.</li>
+            <li>MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration.</li>
+            <li>Approval is bound to brand, platform, copy, media, and schedule. An edit voids it.</li>
           </ul>
         </details>
         <article class="spec-card spec-card-wide">
@@ -465,7 +332,7 @@
 
     <section class="section wrap faq" id="faq" aria-labelledby="faq-title">
       <p class="eyebrow">FAQ</p>
-      <h2 class="section-title" id="faq-title">Straight answers before you join Early Access.</h2>
+      <h2 class="section-title" id="faq-title">Questions before Early Access.</h2>
       <details>
         <summary>What is PostPath?</summary>
         <p>PostPath is an MCP-native, multi-brand social publishing desk for founders, operators, and AI agents. You draft in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client, then route each post into a brand-isolated queue with owner approval.</p>
@@ -491,27 +358,63 @@
         <p>Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Every plan joins the Early Access waitlist until self-serve checkout opens, and Brand Command Center is an optional add-on for a unified portfolio view.</p>
       </details>
     </section>
+
+    <section class="section wrap waitlist-section" id="waitlist-section" aria-labelledby="waitlist-title">
+      <div class="section-head center">
+        <p class="eyebrow">Early Access</p>
+        <h2 class="section-title" id="waitlist-title">Join Early Access.</h2>
+      </div>
+      <div data-waitlist-mount="hero"></div>
+      <template id="waitlist-template">
+        <form class="waitlist-form" data-waitlist-form novalidate>
+          <p class="waitlist-kicker">Join Early Access</p>
+          <fieldset class="intent-block">
+            <legend class="intent-label">Primary AI client</legend>
+            <div class="intent-pills" data-intent-group="primary_ai_client">
+              <button type="button" data-value="ChatGPT">ChatGPT</button>
+              <button type="button" data-value="Claude">Claude</button>
+              <button type="button" data-value="Grok">Grok</button>
+              <button type="button" data-value="Gemini">Gemini</button>
+              <button type="button" data-value="Cursor">Cursor</button>
+              <button type="button" data-value="Other">Other</button>
+            </div>
+            <input type="hidden" name="primary_ai_client" />
+          </fieldset>
+          <fieldset class="intent-block">
+            <legend class="intent-label">Use case</legend>
+            <div class="intent-pills" data-intent-group="use_case">
+              <button type="button" data-value="Solo creator">Solo creator</button>
+              <button type="button" data-value="Small business">Small business</button>
+              <button type="button" data-value="Agency managing multiple brands">Agency managing multiple brands</button>
+            </div>
+            <input type="hidden" name="use_case" />
+          </fieldset>
+          <div class="waitlist-row">
+            <label class="sr-only" for="waitlist-email">Email</label>
+            <input id="waitlist-email" name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
+            <button class="btn" type="submit" data-cta="Join Early Access">Join Early Access</button>
+          </div>
+          <output class="waitlist-status" data-waitlist-status></output>
+        </form>
+      </template>
+    </section>
   </main>
 
   <footer class="footer wrap" id="footer-waitlist">
     <div class="footer-brand">
       <a class="brand" href="#top">
         <img src="/assets/postpath/postpath-mark-3d.png" width="30" height="30" alt="" />
-        <span class="brand-text">
-          <strong>Post<span>Path</span></strong>
-          <em>by 1stStep.ai</em>
-        </span>
+        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
       </a>
-      <p>One MCP connection for every brand you publish.</p>
+      <p>Built by Evan Pancis, Pancis Financial Consulting LLC / 1stStep.ai, NJ · <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a></p>
       <div class="footer-links">
         <a href="/docs" data-docs-link>Docs</a>
         <a href="/postpath/privacy/">Privacy</a>
         <a href="/postpath/terms/">Terms</a>
         <a href="https://www.1ststep.ai/">1stStep.ai</a>
-        <a href="mailto:evan@1ststep.ai?subject=PostPath%20inquiry">Contact →</a>
       </div>
     </div>
-    <div data-waitlist-mount="footer"></div>
+    <div data-waitlist-mount="footer" hidden></div>
   </footer>
   <script type="module" src="/src/analytics.js"></script>
   <script type="module" src="/postpath/postpath.js"></script>

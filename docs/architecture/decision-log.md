@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-23: PostPath marketing page uses a centered widescreen product stage
+
+- **Owner / status:** Evan rejected the previous PostPath preview layout and approved a centered widescreen overhaul. Draft PR only. No merge and no public deploy.
+- **Decision:** Replace the two-column hero with a centered obsidian stage. H1 is “Draft in AI. Approve once. Queue every brand.” Primary CTA stays Join Early Access. The waitlist form moves below the fold. The product stage uses Velo Running, Apex Coffee, and Northshore Studio instead of Brand A / Brand B placeholders. Keep owner-pilot / Meta App Review status, locked pricing, the 6 FAQ items, and builder attribution. The existing 28-second walkthrough stays in the demo player until a later recording replaces it.
+- **Rationale:** The previous preview was too wordy and did not show what the tool does. The approved layout has to make social publishing obvious in the first screen.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-23: PostPath marketing rebuild for Early Access, MCP desk, and AI search
 
 - **Owner / status:** Evan requested a PostPath marketing rebuild with Marketing Desk compliance copy. Draft PR only. No merge and no public deploy.
