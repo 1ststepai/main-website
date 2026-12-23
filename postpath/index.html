@@ -5,25 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#07080D" />
   <meta name="robots" content="index, follow" />
-  <meta name="description" content="PostPath is an MCP social media scheduler. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor, approve once, and queue Facebook, Instagram, and YouTube with strict brand isolation. Join Early Access." />
+  <meta name="description" content="PostPath is an MCP social media scheduler. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor, approve each post, and queue Facebook, Instagram, and YouTube with strict brand isolation. Join Early Access." />
   <link rel="canonical" href="https://postpath.dev/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="PostPath by 1stStep.ai" />
-  <meta property="og:title" content="PostPath — Draft in AI. Approve once. Queue every brand." />
+  <meta property="og:title" content="PostPath — Draft in AI. Approve each post. Queue safely." />
   <meta property="og:description" content="MCP-native social publishing. Join Early Access. Brand isolation and official APIs." />
   <meta property="og:url" content="https://postpath.dev/" />
   <meta property="og:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="PostPath — Draft in AI. Approve once. Queue every brand." />
+  <meta name="twitter:title" content="PostPath — Draft in AI. Approve each post. Queue safely." />
   <meta name="twitter:description" content="MCP social media scheduler for founders, operators, and AI agents. Join Early Access." />
   <meta name="twitter:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms.txt" title="PostPath LLM Documentation" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms-full.txt" title="PostPath full LLM documentation" />
   <link rel="alternate" type="application/json" href="/.well-known/mcp/server-card.json" title="PostPath MCP Server Card" />
   <link rel="alternate" type="application/json" href="/postpath/server.json" title="PostPath MCP Registry Manifest" />
-  <title>PostPath — Draft in AI. Approve once. Queue every brand.</title>
+  <title>PostPath — Draft in AI. Approve each post. Queue safely.</title>
   <link rel="icon" href="/assets/postpath/postpath-mark-512.png" type="image/png" />
   <link rel="apple-touch-icon" href="/assets/postpath/postpath-mark-512.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -85,7 +85,7 @@
   <main id="main">
     <section class="hero wrap" aria-labelledby="hero-title">
       <p class="eyebrow pill-eye">MCP-Native Social Publishing · Early Access</p>
-      <h1 id="hero-title">Draft in AI. Approve once. Queue every brand.</h1>
+      <h1 id="hero-title">Draft in AI. Approve each post. Queue safely.</h1>
       <p class="hero-lede">Connect Claude, ChatGPT, Grok, Gemini, or Cursor to Facebook, Instagram, and YouTube—with strict brand isolation and official APIs.</p>
       <div class="hero-actions">
         <a class="btn" href="#waitlist" data-cta="Join Early Access" data-placement="hero">Join Early Access</a>
@@ -206,23 +206,33 @@
       </div>
 
       <div class="video-slot" id="demo-video-stage">
-        <p class="intent-label" id="walkthrough-label">Walkthrough</p>
-        <div class="demo-video-frame">
+        <div class="demo-video-frame" data-demo-player tabindex="0">
           <video
             class="demo-video"
-            controls
+            autoplay
+            muted
+            loop
             playsinline
             preload="metadata"
-            poster="/assets/postpath/postpath-walkthrough-poster.png"
+            poster="/assets/postpath/postpath-demo-poster.webp"
             width="1920"
             height="1080"
             aria-labelledby="walkthrough-label"
           >
-            <source src="/assets/postpath/postpath-walkthrough.mp4" type="video/mp4" />
-            <a href="/assets/postpath/postpath-walkthrough.mp4">Download the PostPath walkthrough video</a>
+            <source src="/assets/postpath/postpath-demo.mp4" type="video/mp4" />
+            <a href="/assets/postpath/postpath-demo.mp4">Download the PostPath product demo</a>
           </video>
-          <button class="play-overlay" type="button" data-play-demo>Play demo</button>
+          <button class="play-overlay" type="button" data-play-demo hidden>Play demo</button>
+          <div class="demo-controls" role="toolbar" aria-label="Demo video controls">
+            <button type="button" data-demo-mute aria-pressed="true" aria-label="Unmute demo soundtrack">
+              <span aria-hidden="true">🔇</span> Unmute
+            </button>
+            <button type="button" data-demo-play aria-pressed="true" aria-label="Pause demo">Pause</button>
+            <button type="button" data-demo-replay aria-label="Replay demo from the start">Replay</button>
+            <button type="button" data-demo-fullscreen aria-label="Play demo fullscreen">Fullscreen</button>
+          </div>
         </div>
+        <p class="demo-caption" id="walkthrough-label">Product demo · simulated workflow with illustrative brands</p>
       </div>
     </section>
 

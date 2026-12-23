@@ -227,10 +227,10 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
   font-family: var(--display);
   font-weight: 700;
   letter-spacing: -0.045em;
-  font-size: clamp(2rem, 4.2vw, 3.35rem);
-  line-height: 1.02;
+  font-size: clamp(1.85rem, 3.5vw, 2.85rem);
+  line-height: 1.05;
   margin: 0.75rem 0 1rem;
-  max-width: 16ch;
+  max-width: none;
 }
 .hero-lede {
   margin: 0 auto;
@@ -422,20 +422,50 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 }
 
 .video-slot {
-  margin-top: 1rem;
-  border: 1px solid var(--glass-border);
-  border-radius: 16px;
-  padding: 0.85rem;
-  background: rgba(16, 24, 43, 0.72);
+  margin-top: 1.1rem;
 }
 .demo-video-frame {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border-radius: 12px;
-  background: #0B1020;
-  border: 1px solid rgba(248, 250, 252, 0.12);
+  border-radius: 18px;
+  background: #07080D;
+  border: 1px solid rgba(248, 250, 252, 0.14);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.demo-caption {
+  margin: 0.7rem 0 0;
+  color: #94A3B8;
+  font-size: 0.82rem;
+  text-align: center;
+}
+.demo-controls {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border: 1px solid rgba(248, 250, 252, 0.14);
+  border-radius: 999px;
+  background: rgba(7, 8, 13, 0.82);
+  backdrop-filter: blur(12px);
+}
+.demo-controls button {
+  border: 0;
+  background: transparent;
+  color: #F8FAFC;
+  border-radius: 999px;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.75rem;
+}
+.demo-controls button:focus-visible,
+.play-overlay:focus-visible {
+  outline: 2px solid #93C5FD;
+  outline-offset: 2px;
 }
 .demo-video {
   display: block;
@@ -1133,12 +1163,13 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 .chapter-btn.active { color: #fff; border-color: rgba(248, 250, 252, 0.28); }
 .play-overlay {
   position: absolute;
-  inset: auto 1rem 1rem auto;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
   border: 1px solid rgba(248, 250, 252, 0.16);
-  background: rgba(7, 8, 13, 0.82);
+  background: rgba(7, 8, 13, 0.86);
   color: #fff;
   border-radius: 999px;
-  padding: 0.45rem 0.8rem;
+  padding: 0.7rem 1rem;
 }
 .demo-video-frame { position: relative; }
 .bento, .ba-strip { display: grid; gap: 0.8rem; }

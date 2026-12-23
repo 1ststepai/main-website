@@ -229,19 +229,96 @@ document.querySelector("[data-approve]")?.addEventListener("click", () => {
   }, reduceMotion ? 0 : 450);
 });
 
-document.querySelector("[data-play-demo]")?.addEventListener("click", () => {
-  const video = document.querySelector(".demo-video");
-  const overlay = document.querySelector("[data-play-demo]");
-  video?.play?.();
-  if (overlay) overlay.hidden = true;
+const demoVideo = document.querySelector(".demo-video");
+const demoOverlay = document.querySelector("[data-play-demo]");
+const demoMute = document.querySelector("[data-demo-mute]");
+const demoPlay = document.querySelector("[data-demo-play]");
+const demoPlayer = document.querySelector("[data-demo-player]");
+
+function syncDemoControls() {
+  if (!demoVideo) return;
+  if (demoMute) {
+    demoMute.setAttribute("aria-pressed", demoVideo.muted ? "true" : "false");
+    demoMute.setAttribute("aria-label", demoVideo.muted ? "Unmute demo soundtrack" : "Mute demo soundtrack");
+    demoMute.innerHTML = demoVideo.muted
+      ? '<span aria-hidden="true">🔇</span> Unmute'
+      : '<span aria-hidden="true">🔊</span> Mute';
+  }
+  if (demoPlay) {
+    const playing = !demoVideo.paused;
+    demoPlay.setAttribute("aria-pressed", playing ? "true" : "false");
+    demoPlay.setAttribute("aria-label", playing ? "Pause demo" : "Play demo");
+    demoPlay.textContent = playing ? "Pause" : "Play";
+  }
+  if (demoOverlay) demoOverlay.hidden = !demoVideo.paused || !reduceMotion;
+}
+
+function playDemo({ restart = false, unmute = false } = {}) {
+  if (!demoVideo) return;
+  if (restart) demoVideo.currentTime = 0;
+  if (unmute) demoVideo.muted = false;
+  const attempt = demoVideo.play();
+  if (attempt?.catch) attempt.catch(() => {});
+  syncDemoControls();
+}
+
+if (demoVideo) {
+  if (reduceMotion) {
+    demoVideo.autoplay = false;
+    demoVideo.removeAttribute("autoplay");
+    demoVideo.pause();
+    if (demoOverlay) demoOverlay.hidden = false;
+  } else {
+    playDemo();
+  }
+  demoVideo.addEventListener("play", syncDemoControls);
+  demoVideo.addEventListener("pause", syncDemoControls);
+  demoVideo.addEventListener("volumechange", syncDemoControls);
+  syncDemoControls();
+}
+
+demoOverlay?.addEventListener("click", () => playDemo());
+
+demoMute?.addEventListener("click", () => {
+  if (!demoVideo) return;
+  demoVideo.muted = !demoVideo.muted;
+  syncDemoControls();
+});
+
+demoPlay?.addEventListener("click", () => {
+  if (!demoVideo) return;
+  if (demoVideo.paused) playDemo();
+  else demoVideo.pause();
+});
+
+document.querySelector("[data-demo-replay]")?.addEventListener("click", () => {
+  playDemo({ restart: true });
+});
+
+document.querySelector("[data-demo-fullscreen]")?.addEventListener("click", () => {
+  const target = demoPlayer || demoVideo;
+  if (target?.requestFullscreen) target.requestFullscreen();
+  else demoVideo?.webkitEnterFullscreen?.();
+});
+
+demoPlayer?.addEventListener("keydown", (event) => {
+  if (!demoVideo) return;
+  if (event.key === " " || event.key === "k") {
+    event.preventDefault();
+    if (demoVideo.paused) playDemo();
+    else demoVideo.pause();
+  } else if (event.key === "m") {
+    demoVideo.muted = !demoVideo.muted;
+    syncDemoControls();
+  } else if (event.key === "f") {
+    (demoPlayer || demoVideo).requestFullscreen?.();
+  }
 });
 
 document.querySelector("[data-watch-demo]")?.addEventListener("click", (event) => {
   event.preventDefault();
   document.getElementById("demo-video-stage")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
-  document.querySelector(".demo-video")?.play?.();
-  const overlay = document.querySelector("[data-play-demo]");
-  if (overlay) overlay.hidden = true;
+  playDemo({ restart: true, unmute: true });
 });
 
 document.querySelectorAll("[data-copy-target]").forEach((button) => {

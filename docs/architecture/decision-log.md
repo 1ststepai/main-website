@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-23: PostPath landing embeds the approved 45-second product demo
+
+- **Owner / status:** Evan approved the 45-second PostPath product demo and asked for it on PR #113. No merge and no public deploy.
+- **Decision:** Serve `public/assets/postpath/postpath-demo.mp4` and `postpath-demo-poster.webp` from the PostPath static assets folder. Embed the player in `#demo-video-stage` with muted autoplay, a control pill, and a caption that the workflow uses illustrative brands. Change the hero headline to “Draft in AI. Approve each post. Queue safely.” so one approval is not described as covering every brand. Keep Join Early Access, owner-pilot status, and brand isolation.
+- **Rationale:** The previous player used the older 28-second walkthrough. The approved demo is the current product recording, and the headline has to match the end card without implying one approval publishes every brand.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-23: PostPath marketing page uses a centered widescreen product stage
 
 - **Owner / status:** Evan rejected the previous PostPath preview layout and approved a centered widescreen overhaul. Draft PR only. No merge and no public deploy.
