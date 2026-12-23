@@ -94,12 +94,12 @@
       <div class="hero-copy">
         <p class="eyebrow">MCP-Native Multi-Brand Publishing Desk · Early Access</p>
         <h1 id="hero-title">One MCP connection for every brand you publish.</h1>
-        <p class="hero-lede">Draft social content in Claude, ChatGPT, Grok, Gemini, or Cursor and route it into one brand-isolated publishing desk—with media kept in the PostPath media directory, exact per-brand owner approval, and official API delivery. Add Brand Command Center to oversee every brand, queue, and status from one view.</p>
+        <p class="hero-lede">Draft in Claude, ChatGPT, Grok, Gemini, or Cursor. Approve once. Queue the brand.</p>
         <div class="hero-actions">
           <a class="btn" href="#waitlist" data-cta="Join Early Access" data-placement="hero">Join Early Access</a>
           <a class="btn secondary" href="/docs" data-docs-link data-cta="Read the MCP Docs" data-placement="hero">Read the MCP Docs</a>
         </div>
-        <p class="fine">Public self-serve onboarding and live publishing are not open yet. Join Early Access while PostPath stays in owner pilot.</p>
+        <p class="fine">Owner pilot. Public onboarding is not open yet.</p>
         <ul class="trust">
           <li>Strict brand isolation: a draft for Brand A can never publish to Brand B.</li>
           <li>Human-in-the-loop: exact owner approval per brand, platform, account, and revision.</li>
@@ -140,7 +140,7 @@
       </div>
 
       <div class="hero-visual" id="demo">
-        <div class="desk" aria-label="PostPath publishing desk preview">
+        <div class="story" data-story data-phase="prompt" aria-label="Founder asks an AI for brand-safe publishing">
           <div class="connector-row">
             <img src="/assets/postpath/postpath-mark-on-dark.svg" width="40" height="40" alt="" />
             <div>
@@ -150,24 +150,42 @@
             <span class="add-account">Add account</span>
             <span class="manage-pill">Manage</span>
           </div>
-          <div class="queue-tabs" role="tablist" aria-label="Queue status">
-            <button type="button" class="queue-tab active" data-queue-filter="all" aria-pressed="true">All</button>
-            <button type="button" class="queue-tab" data-queue-filter="draft" aria-pressed="false">Draft</button>
-            <button type="button" class="queue-tab" data-queue-filter="approved" aria-pressed="false">Approved</button>
-            <button type="button" class="queue-tab" data-queue-filter="scheduled" aria-pressed="false">Scheduled</button>
+          <div class="client-switch" role="tablist" aria-label="AI client">
+            <button type="button" class="client-pill active" data-client="Claude" aria-pressed="true">Claude</button>
+            <button type="button" class="client-pill" data-client="Grok Bot" aria-pressed="false">Grok Bot</button>
+            <button type="button" class="client-pill" data-client="ChatGPT" aria-pressed="false">ChatGPT</button>
+            <button type="button" class="client-pill" data-client="Cursor" aria-pressed="false">Cursor</button>
           </div>
-          <table class="queue-table">
-            <thead>
-              <tr><th>Brand</th><th>Network</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              <tr data-queue-status="draft"><td>Brand A</td><td>Instagram</td><td><span class="pill draft">Draft</span></td></tr>
-              <tr data-queue-status="approved"><td>Brand A</td><td>Facebook Pages</td><td><span class="pill approved">Approved</span></td></tr>
-              <tr data-queue-status="scheduled"><td>Brand B</td><td>YouTube · scheduled</td><td><span class="pill scheduled">Scheduled</span></td></tr>
-              <tr data-queue-status="draft"><td>Brand B</td><td>Instagram</td><td><span class="pill review">Needs review</span></td></tr>
-            </tbody>
-          </table>
-          <p class="desk-note">Owner-pilot desk preview. Strict brand isolation: a draft for Brand A can never publish to Brand B.</p>
+          <div class="chat-window">
+            <div class="app-chrome"><i></i><i></i><i></i><span data-client-label>Claude</span></div>
+            <div class="chat-body">
+              <p class="bubble user"><span data-typed></span><i class="caret" aria-hidden="true"></i></p>
+              <article class="mcp-card" data-mcp-card>
+                <div class="mcp-card-top">
+                  <img src="/assets/postpath/postpath-mark-on-dark.svg" width="22" height="22" alt="" />
+                  <strong>postpath · MCP connected</strong>
+                </div>
+                <p>Brand A draft staged. Brand B untouched.</p>
+                <div class="story-lanes">
+                  <div class="story-lane is-live" data-lane="a">
+                    <span>Brand A</span>
+                    <em>Locked lane</em>
+                    <b data-lane-status>Draft</b>
+                  </div>
+                  <div class="story-lane is-locked" data-lane="b">
+                    <span>Brand B</span>
+                    <em>Locked · untouched</em>
+                    <b>Idle</b>
+                  </div>
+                </div>
+                <div class="story-actions">
+                  <span class="pill draft" data-story-pill>Draft</span>
+                  <button class="btn tiny" type="button" data-approve>Owner Approve</button>
+                </div>
+                <p class="story-queue" data-queue-line hidden>YouTube · scheduled</p>
+              </article>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -178,10 +196,28 @@
 
     <section class="section wrap" id="desk" aria-labelledby="desk-title">
       <div class="section-head">
-        <p class="eyebrow">Publishing queue</p>
-        <h2 class="section-title" id="desk-title">A social media publishing desk for multiple brands.</h2>
-        <p class="section-sub">PostPath is a multi-brand social media approval workflow: draft, review, approve, then schedule. Each row stays bound to one brand profile.</p>
+        <p class="eyebrow">Brand isolation</p>
+        <h2 class="section-title" id="desk-title">Two brands. Two locked lanes.</h2>
       </div>
+      <div class="lanes" aria-label="Brand A and Brand B isolation lanes">
+        <article class="lane lane-a">
+          <header><span class="lane-lock" aria-hidden="true"></span><strong>Brand A</strong><span class="pill approved">Locked</span></header>
+          <div class="lane-node">Folder · Brand A</div>
+          <div class="lane-wire" aria-hidden="true"><i></i></div>
+          <div class="lane-node">OAuth token · Brand A</div>
+          <div class="lane-wire" aria-hidden="true"><i></i></div>
+          <div class="lane-node">Approval gate · Brand A</div>
+        </article>
+        <article class="lane lane-b">
+          <header><span class="lane-lock" aria-hidden="true"></span><strong>Brand B</strong><span class="pill scheduled">Locked</span></header>
+          <div class="lane-node">Folder · Brand B</div>
+          <div class="lane-wire" aria-hidden="true"><i></i></div>
+          <div class="lane-node">OAuth token · Brand B</div>
+          <div class="lane-wire" aria-hidden="true"><i></i></div>
+          <div class="lane-node">Approval gate · Brand B</div>
+        </article>
+      </div>
+      <p class="fine">Strict brand isolation: a draft for Brand A can never publish to Brand B.</p>
       <div class="video-slot">
         <p class="intent-label" id="walkthrough-label">Walkthrough</p>
         <div class="demo-video-frame">
@@ -199,26 +235,25 @@
             <a href="/assets/postpath/postpath-walkthrough.mp4">Download the PostPath walkthrough video</a>
           </video>
         </div>
-        <p class="fine">28-second walkthrough of the PostPath flow. <a href="#walkthrough-label">Jump to the walkthrough</a>.</p>
       </div>
     </section>
 
     <section class="section wrap" id="agents" aria-labelledby="agents-title">
       <div class="section-head">
         <p class="eyebrow">For AI agents and developers</p>
-        <h2 class="section-title" id="agents-title">Publish social media from Claude, Cursor, and other MCP clients.</h2>
-        <p class="section-sub">PostPath is a social media MCP server for an LLM social media workflow. An AI agent social media publishing loop can draft, attach media, and request approval. It cannot approve its own posts.</p>
+        <h2 class="section-title" id="agents-title">Publish from Claude, Cursor, and other MCP clients.</h2>
+        <p class="section-sub">Draft. Attach media. Request approval. The assistant cannot self-approve.</p>
       </div>
       <div class="split">
         <div>
           <div class="dev-card">
             <h3>Hosted MCP setup</h3>
-            <p>Canonical Streamable HTTP URL: <code>https://mcp.postpath.dev/mcp</code>. Until that host serves HTTPS, docs list the fallback <code>https://postpath-mcp.1ststep.ai/mcp</code>. Auth is OAuth 2.1 authorization code with PKCE S256.</p>
+            <p>MCP URL + OAuth 2.1 authorization code with PKCE S256.</p>
             <div class="mcp-url">
               <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
               <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
             </div>
-            <p class="fine">Local stdio MCP stays available by running the PostPath package and adding the <code>postpath</code> server. Cursor MCP social publishing uses the same tools.</p>
+            <p class="fine">Local stdio MCP uses the same <code>postpath</code> tools.</p>
           </div>
         </div>
         <div class="mcp-stage" aria-label="MCP command preview">
@@ -238,8 +273,8 @@
         <div>
           <p class="eyebrow">Optional add-on</p>
           <h2 class="section-title" id="command-title">Brand Command Center</h2>
-          <p>Running 3 to 50 brands? Pair PostPath's MCP publishing desk with Brand Command Center for one unified portfolio view—brand briefs, media folders, approval queues, calendars, and live permalinks in one place without burning model calls just to check status.</p>
-          <p class="fine">Live add-on: <a href="https://command.postpath.dev/">command.postpath.dev</a>. It is a multi-brand command center and portfolio marketing operations dashboard with health checks, triggers, and an action queue.</p>
+          <p>One portfolio view for 3 to 50 brands.</p>
+          <p class="fine"><a href="https://command.postpath.dev/">command.postpath.dev</a> · health, triggers, action queue</p>
         </div>
         <div class="command-stage" aria-label="Brand Command Center preview">
           <div class="app-chrome"><i></i><i></i><i></i><span>Brand Command Center</span></div>
@@ -265,23 +300,23 @@
       <div class="section-head">
         <p class="eyebrow">How it works</p>
         <h2 class="section-title" id="how-title">Draft. Approve. Queue.</h2>
-        <p class="section-sub">Human-in-the-loop AI social media publishing: the assistant drafts, the owner approves the exact revision, and official APIs stay behind that gate.</p>
+        <p class="section-sub">Prompt. Approve. Queue.</p>
       </div>
       <div class="steps">
         <article class="step-card">
           <div class="num">01</div>
           <h3>Join Early Access</h3>
-          <p>Public onboarding is not open yet. Join the waitlist and we will open the next owner-pilot seats from there.</p>
+          <p>Join the waitlist.</p>
         </article>
         <article class="step-card">
           <div class="num">02</div>
           <h3>Draft in your AI</h3>
-          <p>Ask ChatGPT, Claude, Grok, Gemini, or Cursor. The draft lands in one brand’s queue, ready for review.</p>
+          <p>One brand. One queue.</p>
         </article>
         <article class="step-card">
           <div class="num">03</div>
           <h3>Approve the revision</h3>
-          <p>Owner approval is bound to brand, platform, copy, media, and schedule. An edit voids the previous approval.</p>
+          <p>Edits void the last approval.</p>
         </article>
       </div>
     </section>
@@ -289,41 +324,28 @@
     <section class="section wrap" id="compare" aria-labelledby="compare-title">
       <div class="section-head">
         <p class="eyebrow">Why PostPath</p>
-        <h2 class="section-title" id="compare-title">A Buffer alternative with MCP, built as an official API social media scheduler.</h2>
-        <p class="section-sub">This is an architectural comparison, not a feature-score contest. Traditional schedulers are calendar-first products for people. PostPath is an MCP publishing desk for people and agents. It is also a Metricool alternative for AI workflows that need brand isolation and owner approval.</p>
+        <h2 class="section-title" id="compare-title">MCP desk vs calendar schedulers.</h2>
+        <p class="section-sub">Buffer or Metricool stay calendar-first. PostPath is MCP-native.</p>
       </div>
-      <div class="compare-wrap">
-        <table class="compare">
-          <thead>
-            <tr>
-              <th>Job</th>
-              <th>Calendar-first schedulers</th>
-              <th>PostPath</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Who drafts</td>
-              <td>A person in the scheduler UI, with AI often added later</td>
-              <td class="us">An MCP client drafts into a structured queue</td>
-            </tr>
-            <tr>
-              <td>Brand safety</td>
-              <td>Depends on workspace setup and operator care</td>
-              <td class="us">Agency social media tool with brand isolation via profile_id</td>
-            </tr>
-            <tr>
-              <td>Approval</td>
-              <td>Varies by product and plan</td>
-              <td class="us">Client approval links and exact owner approval per revision</td>
-            </tr>
-            <tr>
-              <td>Delivery path</td>
-              <td>Usually official APIs, with the human inside the scheduler</td>
-              <td class="us">Official API social media scheduler, no browser automation</td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="compare-cards">
+        <article class="compare-card">
+          <p class="eyebrow">Calendar-first</p>
+          <h3>Buffer or Metricool</h3>
+          <ul>
+            <li>Human in the scheduler</li>
+            <li>AI often added later</li>
+            <li>Brand safety depends on setup</li>
+          </ul>
+        </article>
+        <article class="compare-card us">
+          <p class="eyebrow">MCP-native</p>
+          <h3>PostPath</h3>
+          <ul>
+            <li>Agent drafts into a queue</li>
+            <li>Brand isolation via profile_id</li>
+            <li>Owner approval per revision</li>
+          </ul>
+        </article>
       </div>
     </section>
 
@@ -331,7 +353,7 @@
       <div class="section-head">
         <p class="eyebrow">Pricing</p>
         <h2 class="section-title" id="pricing-title">Start free. Grow when the brands do.</h2>
-        <p class="section-sub">Every plan joins the Early Access waitlist until checkout opens. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
+        <p class="section-sub">Every plan joins Early Access until checkout opens. Meta and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
       </div>
       <div class="price-grid">
         <article class="price-card" data-plan="free" data-price="0" data-brands="1" data-seats="1">
@@ -390,12 +412,12 @@
     <section class="section wrap specs" id="specs" aria-labelledby="specs-title">
       <div class="section-head">
         <p class="eyebrow">Security, Specs &amp; Builder</p>
-        <h2 class="section-title" id="specs-title">What PostPath actually does today.</h2>
-        <p class="section-sub">These limits come from the current PostPath MCP server. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
+        <h2 class="section-title" id="specs-title">Specs, without the wall of copy.</h2>
+        <p class="section-sub">Meta and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
       </div>
       <div class="specs-grid">
-        <article class="spec-card">
-          <h3>Supported networks and media specs</h3>
+        <details class="spec-card">
+          <summary>Networks and media</summary>
           <ul>
             <li><strong>Facebook Pages.</strong> Publish needs a public <code>https</code> <code>media_url</code>. Caption, description, or title is sliced to 2,200 characters. The Page videos API receives that URL. A non-public privacy value finishes as an unpublished Page video.</li>
             <li><strong>Instagram.</strong> A single item publishes as a Reel from a public <code>https</code> <code>media_url</code>. Two to ten image assets publish as a carousel. Caption cap is 2,200 characters. <code>media_publish</code> runs only when privacy is public.</li>
@@ -404,9 +426,9 @@
             <li><strong>Alt text.</strong> The current publisher does not send an alt-text field to Facebook, Instagram, or YouTube.</li>
             <li><strong>Roadmap.</strong> LinkedIn and TikTok are on the early-access roadmap. Hosted <code>connect_socials</code> discovery currently covers Meta Pages, linked Instagram accounts, and YouTube channels.</li>
           </ul>
-        </article>
-        <article class="spec-card">
-          <h3>Time-zone scheduling and execution</h3>
+        </details>
+        <details class="spec-card">
+          <summary>Scheduling</summary>
           <ul>
             <li><code>scheduled_at</code> must be an ISO timestamp. PostPath parses it with <code>Date.parse</code> and stores UTC via <code>toISOString()</code>. There is no separate time-zone field.</li>
             <li>A time more than 30 seconds in the past is rejected. Scheduling also clears any previous approval, so the owner reviews the new time.</li>
@@ -414,18 +436,18 @@
             <li>While the desk or hosted server is running, due posts are checked every 30 seconds, or <code>SOCIAL_MCP_DUE_INTERVAL_MS</code> when that value is at least 1,000. Closing the process stops that loop.</li>
             <li><code>cancel_scheduled_post</code> returns the post to draft and clears <code>scheduled_at</code>.</li>
           </ul>
-        </article>
-        <article class="spec-card">
-          <h3>Publish-failure handling and duplicate prevention</h3>
+        </details>
+        <details class="spec-card">
+          <summary>Publish safety</summary>
           <ul>
             <li>Pre-publish validation runs before any network call. Hard errors throw <code>validation_failed</code> and block publish. Length overages are warnings; publish still truncates to the platform cap.</li>
             <li>A failed network call sets status to <code>failed</code> and stores the error code and message. Failed, draft, and scheduled posts can be retried. Published, publishing, and handed-off posts cannot be published again from those statuses.</li>
             <li>There is no content-hash idempotency key on publish. Duplicate prevention is status-based: a successful publish leaves <code>published</code> or <code>handed_off</code>, and a second <code>publish_post</code> is refused.</li>
             <li>Approval links last 30 minutes and are bound to a SHA-256 hash of brand, platform, copy, tags, privacy, media, and schedule. <code>update_draft</code> voids approval. A later edit that changes the hash also makes the old approval invalid.</li>
           </ul>
-        </article>
-        <article class="spec-card">
-          <h3>OAuth scopes, token storage, and revocation</h3>
+        </details>
+        <details class="spec-card">
+          <summary>OAuth and tokens</summary>
           <ul>
             <li>MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration. Access tokens last 15 minutes. Refresh tokens last 30 days. Default MCP scopes are <code>posts:read</code>, <code>drafts:write</code>, and <code>accounts:read</code>.</li>
             <li>Meta scopes: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>instagram_basic</code>, <code>instagram_content_publish</code>, <code>business_management</code>. YouTube scopes: <code>youtube.upload</code> and <code>youtube.readonly</code>.</li>
@@ -433,7 +455,7 @@
             <li>Brand isolation: each draft stores a <code>profile_id</code>. Publish loads the connection for that brand and platform only, so a Brand A draft uses Brand A’s mapped Page, Instagram account, or YouTube channel.</li>
             <li>Revoke PostPath in the Meta or Google account security settings, or email <a href="mailto:evan@1ststep.ai?subject=PostPath%20data%20deletion">evan@1ststep.ai</a> to delete hosted drafts, media, tokens, and logs. Deleting a local vault removes that machine’s copy. This server does not currently expose an OAuth revoke endpoint.</li>
           </ul>
-        </article>
+        </details>
         <article class="spec-card spec-card-wide">
           <h3>Builder and support</h3>
           <p>Built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ). Support: <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>

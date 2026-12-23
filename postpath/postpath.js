@@ -79,6 +79,117 @@ document.querySelectorAll("[data-queue-filter]").forEach((button) => {
   button.addEventListener("click", () => setQueueFilter(button.dataset.queueFilter));
 });
 
+const story = document.querySelector("[data-story]");
+const typedEl = document.querySelector("[data-typed]");
+const promptText = "Draft our launch post for Brand A—keep it completely isolated from Brand B and don't publish without my sign-off.";
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let storyTimer = 0;
+let typeTimer = 0;
+let storyPaused = false;
+
+function setStoryPhase(phase) {
+  if (!story) return;
+  story.dataset.phase = phase;
+  const pill = document.querySelector("[data-story-pill]");
+  const laneStatus = document.querySelector("[data-lane-status]");
+  const queueLine = document.querySelector("[data-queue-line]");
+  const approve = document.querySelector("[data-approve]");
+  const map = {
+    prompt: ["draft", "Draft"],
+    card: ["draft", "Draft"],
+    route: ["draft", "Draft"],
+    approve: ["approved", "Approved"],
+    queued: ["scheduled", "Queued"],
+  };
+  const [cls, label] = map[phase] || map.prompt;
+  if (pill) {
+    pill.className = `pill ${cls}`;
+    pill.textContent = label;
+  }
+  if (laneStatus) laneStatus.textContent = phase === "queued" ? "Queued" : phase === "approve" ? "Approved" : "Draft";
+  if (queueLine) queueLine.hidden = phase !== "queued";
+  if (approve) approve.hidden = phase === "queued";
+}
+
+function typePrompt(done) {
+  if (!typedEl) return done?.();
+  typedEl.textContent = "";
+  if (reduceMotion) {
+    typedEl.textContent = promptText;
+    done?.();
+    return;
+  }
+  let i = 0;
+  window.clearInterval(typeTimer);
+  typeTimer = window.setInterval(() => {
+    typedEl.textContent = promptText.slice(0, i + 1);
+    i += 1;
+    if (i >= promptText.length) {
+      window.clearInterval(typeTimer);
+      done?.();
+    }
+  }, 18);
+}
+
+function runStory() {
+  if (!story || storyPaused) return;
+  setStoryPhase("prompt");
+  typePrompt(() => {
+    if (storyPaused) return;
+    setStoryPhase("card");
+    storyTimer = window.setTimeout(() => {
+      if (storyPaused) return;
+      setStoryPhase("route");
+      storyTimer = window.setTimeout(() => {
+        if (storyPaused) return;
+        setStoryPhase("approve");
+        storyTimer = window.setTimeout(() => {
+          if (storyPaused) return;
+          setStoryPhase("queued");
+          storyTimer = window.setTimeout(runStory, 2200);
+        }, 1400);
+      }, 1400);
+    }, 900);
+  });
+}
+
+document.querySelectorAll("[data-client]").forEach((button) => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll("[data-client]").forEach((item) => {
+      const on = item === button;
+      item.classList.toggle("active", on);
+      item.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    const label = document.querySelector("[data-client-label]");
+    if (label) label.textContent = button.dataset.client;
+  });
+});
+
+document.querySelector("[data-approve]")?.addEventListener("click", () => {
+  storyPaused = true;
+  window.clearTimeout(storyTimer);
+  window.clearInterval(typeTimer);
+  setStoryPhase("approve");
+  window.setTimeout(() => {
+    setStoryPhase("queued");
+    if (!reduceMotion) {
+      storyTimer = window.setTimeout(() => {
+        storyPaused = false;
+        runStory();
+      }, 2400);
+    }
+  }, reduceMotion ? 0 : 500);
+});
+
+if (story) {
+  if (reduceMotion) {
+    if (typedEl) typedEl.textContent = promptText;
+    setStoryPhase("queued");
+  } else {
+    runStory();
+  }
+}
+
 document.querySelectorAll("[data-copy-target]").forEach((button) => {
   button.addEventListener("click", async () => {
     const value = document.getElementById(button.dataset.copyTarget)?.textContent?.trim() || "";
