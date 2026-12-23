@@ -1,47 +1,49 @@
 # PostPath by 1stStep.ai
 
-> MCP-first social publishing. An AI assistant drafts. The owner approves. Official APIs publish.
+> MCP-native multi-brand publishing desk. An AI assistant drafts. The owner approves. Official APIs are the delivery path. Public self-serve onboarding is Early Access.
 
 - Product site: https://postpath.dev/
 - Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
+- Docs: https://postpath.dev/docs
 - Privacy Policy: https://postpath.dev/privacy
 - Terms of Service: https://postpath.dev/terms
 - LLM notes: https://postpath.dev/llms.txt
+- Full LLM notes: https://postpath.dev/llms-full.txt
 - MCP server card: https://postpath.dev/.well-known/mcp/server-card.json
 - Registry manifest: https://postpath.dev/server.json
+- Brand Command Center add-on: https://command.postpath.dev/
 - Publisher: 1stStep.ai, https://www.1ststep.ai/
 - Contact: evan@1ststep.ai
+- Builder: Built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ)
 
 ## What PostPath does
 
-PostPath lets a compatible AI client draft, stage, schedule, and request publication of social posts. It is built for MCP clients, not browser automation. New brands start in `review` mode. Assistants cannot approve their own posts or raise trust mode.
+PostPath is an MCP social media scheduler and social media MCP server for founders, operators, and AI agents. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. Assistants cannot approve their own posts or raise trust mode.
 
-Don’t get banned running browser bots on your socials. Connect PostPath via MCP to any AI — Grok Bot, Claude, ChatGPT, Gemini, or Muse — and publish through official APIs. Live today: Facebook Pages, Instagram, and YouTube via official APIs. LinkedIn and TikTok: on the waitlist.
+Join Early Access. Do not treat public live publishing or self-serve OAuth onboarding as open today. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
+
+Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
 ## Hosted MCP
 
 - Canonical Streamable HTTP URL: https://mcp.postpath.dev/mcp
-- Currently responding hosted URL: https://postpath-mcp.1ststep.ai/mcp
-- mcp.postpath.dev DNS resolves, but HTTPS was not serving a certificate when this file was updated. Use the currently responding URL until that host answers.
-- Unauthenticated requests to the live host return 401 until the client completes OAuth.
-- Protected resource metadata: https://postpath-mcp.1ststep.ai/.well-known/oauth-protected-resource
-- Authorization server metadata: https://postpath-mcp.1ststep.ai/.well-known/oauth-authorization-server
+- Fallback hosted URL listed in docs: https://postpath-mcp.1ststep.ai/mcp
+- mcp.postpath.dev DNS has resolved without a working HTTPS certificate in earlier checks. Confirm the live host before connecting a client.
+- Unauthenticated requests return 401 until the client completes OAuth.
 - Auth: OAuth 2.1 authorization code with PKCE S256
-- Dynamic client registration: https://postpath-mcp.1ststep.ai/oauth/register
-- Client ID metadata documents are supported
-- Token endpoint auth method: none
+- Dynamic client registration is supported
 - Scopes: posts:read, drafts:write, accounts:read, accounts:write, owner, queue:approve
 
 Local stdio MCP remains available by running the PostPath package and adding the `postpath` server in the client.
 
 ## Connect in any AI
 
-1. Add the Streamable HTTP MCP URL `https://mcp.postpath.dev/mcp` in Grok Bot, Cursor, Claude, ChatGPT, Gemini, or another MCP client. Until that host serves HTTPS, use `https://postpath-mcp.1ststep.ai/mcp`.
-2. Complete the OAuth 2.1 sign-in. The client registers if needed, then uses PKCE.
-3. Ask the assistant to run `connect_socials`. Open the returned connect link, sign in with Meta or Google, and map discovered Pages, Instagram accounts, or YouTube channels to brands.
-4. Let the assistant draft and stage media. Open the owner approval link. After approval, PostPath publishes through the official API for each connected network.
-
-Client menus differ. The URL, OAuth step, and `connect_socials` step stay the same.
+1. Join Early Access at https://postpath.dev/.
+2. Read https://postpath.dev/docs.
+3. When a seat is opened, add the Streamable HTTP MCP URL in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client.
+4. Complete OAuth 2.1 with PKCE.
+5. Ask the assistant to run `connect_socials` only after onboarding is opened for that workspace. The owner maps discovered Pages, Instagram accounts, or YouTube channels to brands.
+6. Let the assistant draft and stage media. Open the owner approval link. Review brands wait for the owner.
 
 ## Core MCP tools
 
@@ -49,13 +51,13 @@ Client menus differ. The URL, OAuth step, and `connect_socials` step stay the sa
 
 ## Supported networks
 
-Live today: Facebook Pages, Instagram, and YouTube via official APIs. LinkedIn and TikTok: on the waitlist.
+Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
 
 One-click discovery currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels. Hosted `connect_socials` discovery currently supports Meta and YouTube.
 
-Facebook Pages publish a public https `media_url` through the Page videos API. Captions slice to 2,200 characters. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs `media_path` under the PostPath media directory, with a 100-character title and 5,000-character description. The current publisher does not send alt text.
+Facebook Pages publish a public https `media_url`. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs `media_path` under the PostPath media directory. The current publisher does not send alt text.
 
-The local package still contains publisher modules for other networks. Those paths are not the live public product claim.
+The local package still contains publisher modules for other networks. Those paths are not the public Early Access claim.
 
 ## Owner-only approval model
 
@@ -64,12 +66,23 @@ The local package still contains publisher modules for other networks. Those pat
 - `create_draft` and `request_approval` return a signed approval URL bound to the draft content hash.
 - Any later edit voids that approval.
 - Assistants cannot self-approve.
-- An Owner PIN is optional. If no PIN is configured, the approval page says so.
 - Trust mode cannot be raised by the assistant.
+- Each draft stores a `profile_id`. Publish loads only that brand’s mapped account.
+
+## Pricing
+
+Every plan joins the Early Access waitlist until checkout opens.
+
+- Free: $0/mo, 1 brand, 1 seat
+- Pro: $29/mo, up to 3 brands, 2 seats
+- Agency: $89/mo, up to 15 client brands, 10 seats, client approval links
+- Scale: $199/mo, up to 50 client brands, unlimited seats, custom over 50 brands
+
+Brand Command Center at https://command.postpath.dev/ is an optional add-on for a unified portfolio view, health checks, triggers, and an action queue.
 
 ## Live vs roadmap
 
-Live now:
+Available in the product, with public onboarding still in Early Access:
 - Hosted Streamable HTTP MCP and local stdio MCP
 - OAuth 2.1 with dynamic client registration and PKCE
 - Brand profiles, Meta and YouTube discovery, media staging
@@ -79,10 +92,13 @@ Roadmap, coming soon:
 - MCP-native analytics
 - Unified comment and DM inbox over MCP
 - Keyword-triggered comment-to-DM flows
+- LinkedIn and TikTok on the early-access roadmap
 
 ## Honest limits
 
 - This marketing site does not receive social tokens.
-- Platform developer approval can still block live posting on some networks.
+- Public live publishing and self-serve OAuth onboarding are not claimed as open today.
+- Platform developer approval can still block posting on some networks.
+- This server does not currently expose an OAuth revoke endpoint.
 - PostPath is not listed here as featured by Grok, Cursor, Claude, ChatGPT, Perplexity, Gemini, Smithery, Glama, or the Official MCP Registry.
 - No user counts, rankings, or partner badges are claimed.

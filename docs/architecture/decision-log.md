@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-23: PostPath marketing rebuild for Early Access, MCP desk, and AI search
+
+- **Owner / status:** Evan requested a PostPath marketing rebuild with Marketing Desk compliance copy. Draft PR only. No merge and no public deploy.
+- **Decision:** Rebuild `postpath.dev` as an MCP-native multi-brand publishing desk in Early Access. Keep Join Early Access as the primary CTA. Do not claim public live publishing or self-serve OAuth onboarding is open. Keep locked pricing, brand isolation, official-API positioning, and builder attribution. Serve PostPath `/llms-full.txt` on PostPath hosts without replacing the 1stStep.ai file. Name Buffer and Metricool only in architectural comparison copy.
+- **Rationale:** The previous landing claimed live Facebook, Instagram, and YouTube publishing. Marketing Desk required Early Access language, owner-pilot / Meta App Review status, and exact FAQ/GEO copy. Hosted MCP certificates and public onboarding remain unverified as generally available.
+- **Affected systems:** `postpath/`, `public/postpath/`, `middleware.js`, `vercel.json`, sitemaps, PostPath tests.
+- **Rollback:** Close the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-23: PostPath waitlist persists in existing Vercel KV
 
 - **Owner / status:** Evan requested a draft PR that switches PostPath waitlist storage to the existing Vercel KV / Upstash Redis store on `main-website-repo`. No merge and no public deploy.

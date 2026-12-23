@@ -64,6 +64,21 @@ document.getElementById("copy-mcp")?.addEventListener("click", async (event) => 
   await copyText(value, event.currentTarget, "Copy URL");
 });
 
+function setQueueFilter(status) {
+  document.querySelectorAll("[data-queue-filter]").forEach((button) => {
+    const on = button.dataset.queueFilter === status;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  document.querySelectorAll("[data-queue-status]").forEach((row) => {
+    row.hidden = status !== "all" && row.dataset.queueStatus !== status;
+  });
+}
+
+document.querySelectorAll("[data-queue-filter]").forEach((button) => {
+  button.addEventListener("click", () => setQueueFilter(button.dataset.queueFilter));
+});
+
 document.querySelectorAll("[data-copy-target]").forEach((button) => {
   button.addEventListener("click", async () => {
     const value = document.getElementById(button.dataset.copyTarget)?.textContent?.trim() || "";

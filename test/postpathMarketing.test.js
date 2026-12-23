@@ -19,12 +19,19 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /rel="canonical" href="https:\/\/postpath\.dev\/"/);
   assert.match(html, /PostPath/);
   assert.match(html, /1stStep\.ai/);
-  assert.match(html, /Connect your brands once to any AI/);
-  assert.match(html, /No clunky schedulers\. No browser-bot ban risk/);
+  assert.match(html, /MCP-Native Multi-Brand Publishing Desk · Early Access/);
+  assert.match(html, /<h1 id="hero-title">One MCP connection for every brand you publish\.<\/h1>/);
   assert.match(html, /Join Early Access/);
-  assert.match(html, /Live today: Facebook Pages, Instagram, and YouTube via official APIs\. LinkedIn and TikTok: on the waitlist\./);
-  assert.match(html, /Strict brand isolation: a draft for Client A can never publish to Client B\./);
+  assert.match(html, /Read the MCP Docs/);
+  assert.match(html, /currently in owner pilot and Meta App Review/);
+  assert.match(html, /LinkedIn and TikTok on the early-access roadmap/);
+  assert.match(html, /Strict brand isolation: a draft for Brand A can never publish to Brand B\./);
   assert.match(html, /One MCP connection for every brand you publish\./);
+  assert.match(html, /Human-in-the-loop: exact owner approval per brand, platform, account, and revision\./);
+  assert.match(html, /Official APIs only: OAuth 2\.1 \+ PKCE, zero browser scraping, zero shared passwords\./);
+  assert.match(html, /command\.postpath\.dev/);
+  assert.doesNotMatch(html, /Live today: Facebook Pages, Instagram, and YouTube/);
+  assert.doesNotMatch(html, /publish through official APIs\. Live today/);
   assert.doesNotMatch(html, /Connect Free/);
   assert.doesNotMatch(html, /vidIQ/);
   assert.doesNotMatch(html, /publish everywhere through official APIs/);
@@ -103,7 +110,13 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.doesNotMatch(html, /epancis12@gmail\.com/);
   assert.doesNotMatch(html, /guaranteed revenue|fake review|#1 social tool/i);
   assert.doesNotMatch(html, /#D4FF3A|#d4ff3a/);
-  assert.doesNotMatch(html, new RegExp(["metri", "cool"].join(""), "i"));
+  assert.match(html, /Buffer or Metricool/);
+  assert.match(html, /What is PostPath\?/);
+  assert.match(html, /How does PostPath prevent an AI assistant from posting to the wrong client brand\?/);
+  assert.match(html, /Which AI assistants and social platforms does PostPath support\?/);
+  assert.match(html, /How is PostPath different from traditional schedulers like Buffer or Metricool\?/);
+  assert.match(html, /How does PostPath handle security, OAuth tokens, and revoking access\?/);
+  assert.match(html, /How does pricing work, and what is included in Early Access\?/);
 });
 
 test("PostPath docs page holds developer setup details", async () => {
@@ -116,9 +129,10 @@ test("PostPath docs page holds developer setup details", async () => {
   assert.match(html, /create_draft/);
   assert.match(html, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(html, /Copy JSON/);
-  assert.match(html, /Live today: Facebook Pages, Instagram, and YouTube via official APIs\. LinkedIn and TikTok: on the waitlist\./);
+  assert.match(html, /currently in owner pilot and Meta App Review/);
+  assert.match(html, /LinkedIn and TikTok on the early-access roadmap/);
+  assert.doesNotMatch(html, /Live today: Facebook Pages, Instagram, and YouTube/);
   assert.doesNotMatch(html, /Connect Free|vidIQ|publish everywhere through official APIs/);
-  assert.doesNotMatch(html, new RegExp(["metri", "cool"].join(""), "i"));
 });
 
 test("PostPath landing keeps the product palette", async () => {
@@ -129,9 +143,8 @@ test("PostPath landing keeps the product palette", async () => {
   assert.match(css, /#3B82F6/);
   assert.match(css, /#8B5CF6/);
   assert.doesNotMatch(css, /#D4FF3A|#d4ff3a/);
-  const banned = new RegExp(["metri", "cool"].join(""), "i");
-  assert.doesNotMatch(css, banned);
-  assert.doesNotMatch(js, banned);
+  assert.doesNotMatch(css, /vidIQ/);
+  assert.doesNotMatch(js, /vidIQ/);
   assert.match(analytics, /VITE_POSTHOG_KEY/);
   assert.match(analytics, /VITE_CF_ANALYTICS_TOKEN/);
   assert.match(analytics, /waitlist_started|cta_clicked/);
@@ -175,11 +188,11 @@ test("PostPath logo assets exist", async () => {
   assert.match(mark, /PostPath/);
 });
 
-test("PostPath discovery files describe the hosted MCP server without competitor names", async () => {
+test("PostPath discovery files describe the hosted MCP server and Early Access limits", async () => {
   const llms = await source("public/postpath/llms.txt");
+  const llmsFull = await source("public/postpath/llms-full.txt");
   const card = JSON.parse(await source("public/.well-known/mcp/server-card.json"));
   const manifest = JSON.parse(await source("public/postpath/server.json"));
-  const banned = new RegExp(["metri", "cool"].join(""), "i");
   assert.match(llms, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(llms, /https:\/\/postpath-mcp\.1ststep\.ai\/mcp/);
   assert.match(llms, /OAuth 2\.1/);
@@ -188,10 +201,15 @@ test("PostPath discovery files describe the hosted MCP server without competitor
   assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
   assert.match(llms, /https:\/\/postpath\.dev\/terms/);
   assert.match(llms, /Roadmap, coming soon/);
-  assert.match(llms, /Live today: Facebook Pages, Instagram, and YouTube via official APIs\. LinkedIn and TikTok: on the waitlist\./);
+  assert.match(llms, /currently in owner pilot and Meta App Review/);
+  assert.match(llms, /LinkedIn and TikTok on the early-access roadmap/);
+  assert.match(llms, /Join Early Access/);
+  assert.match(llmsFull, /https:\/\/postpath\.dev\/llms\.txt/);
+  assert.match(llmsFull, /Brand A can never publish to Brand B/);
+  assert.doesNotMatch(llms, /Live today: Facebook Pages, Instagram, and YouTube/);
   assert.doesNotMatch(llms, /publish safely across every network/);
   assert.doesNotMatch(llms, /Connect and publish paths exist for YouTube, Instagram, Facebook, TikTok, LinkedIn/);
-  assert.doesNotMatch(llms, banned);
+  assert.doesNotMatch(llms, /vidIQ/);
   assert.equal(card.websiteUrl, "https://postpath.dev/");
   assert.equal(card.transport.url, "https://mcp.postpath.dev/mcp");
   assert.equal(card.transport.liveFallbackUrl, "https://postpath-mcp.1ststep.ai/mcp");
@@ -199,8 +217,8 @@ test("PostPath discovery files describe the hosted MCP server without competitor
   assert.equal(manifest.websiteUrl, "https://postpath.dev/");
   assert.equal(manifest.remotes[0].url, "https://mcp.postpath.dev/mcp");
   assert.equal(manifest.remotes[0].type, "streamable-http");
-  assert.doesNotMatch(JSON.stringify(card), banned);
-  assert.doesNotMatch(JSON.stringify(manifest), banned);
+  assert.doesNotMatch(JSON.stringify(card), /vidIQ/);
+  assert.doesNotMatch(JSON.stringify(manifest), /vidIQ/);
 });
 
 test("robots.txt names the requested AI crawlers", async () => {
@@ -311,4 +329,5 @@ test("Vercel maps postpath host, docs, legal pages, and www path", async () => {
   assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath/index.html")));
   assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath/sitemap.xml")));
   assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath/robots.txt")));
+  assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath/llms-full.txt")));
 });

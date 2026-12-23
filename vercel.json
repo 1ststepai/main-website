@@ -22,6 +22,11 @@
       "destination": "/postpath/llms.txt"
     },
     {
+      "source": "/llms-full.txt",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/llms-full.txt"
+    },
+    {
       "source": "/server.json",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/server.json"
@@ -52,6 +57,11 @@
       "destination": "/postpath/llms.txt"
     },
     {
+      "source": "/llms-full.txt",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/llms-full.txt"
+    },
+    {
       "source": "/server.json",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/server.json"
@@ -80,6 +90,11 @@
       "source": "/llms.txt",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/llms.txt"
+    },
+    {
+      "source": "/llms-full.txt",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/llms-full.txt"
     },
     {
       "source": "/server.json",
