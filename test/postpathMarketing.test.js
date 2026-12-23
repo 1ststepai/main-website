@@ -92,6 +92,10 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /id="demo-video-stage"/);
   assert.match(html, /Velo Running/);
   assert.match(html, /Apex Coffee/);
+  assert.match(html, /Approve &amp; Queue/);
+  assert.match(html, /Interactive preview · Early Access workspace/);
+  assert.match(html, /\/assets\/postpath\/velo-shoe-s\.jpg/);
+  assert.doesNotMatch(html, /data-locked-brand="apex" disabled/);
   assert.match(html, /Request a live pilot setup/);
   assert.match(html, /href="\/postpath\/privacy\/"/);
   assert.match(html, /href="\/postpath\/terms\/"/);
@@ -196,6 +200,10 @@ test("PostPath logo assets exist", async () => {
   assert.equal(await exists("public/assets/postpath/postpath-brand-board.png"), true);
   assert.equal(await exists("public/assets/postpath/postpath-walkthrough.mp4"), true);
   assert.equal(await exists("public/assets/postpath/postpath-walkthrough-poster.png"), true);
+  assert.equal(await exists("public/assets/postpath/velo-shoe-s.jpg"), true);
+  assert.equal(await exists("public/assets/postpath/velo-hero-s.jpg"), true);
+  assert.equal(await exists("public/assets/postpath/apex-pour-s.jpg"), true);
+  assert.equal(await exists("public/assets/postpath/north-room-s.jpg"), true);
   const mark = await source("public/assets/postpath/postpath-mark.svg");
   assert.match(mark, /#3b82f6|#8b5cf6/i);
   assert.match(mark, /PostPath/);

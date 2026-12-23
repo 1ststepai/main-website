@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-23: PostPath hero stage becomes a clickable brand-isolated sandbox
+
+- **Owner / status:** Evan asked for the hero product card on PR #113 to become a clickable PostPath workspace. No merge and no public deploy.
+- **Decision:** Replace the sparse chapter card with a local interactive preview. Velo Running stays the active brand. Apex Coffee and Northshore Studio stay locked, with a scope-lock explanation and an owner-only read-only peek. Approval queues a draft and a later caption edit requires re-approval. The 45-second demo player is unchanged. The preview never claims public live publishing.
+- **Rationale:** The previous hero card showed one chat bubble and did not let a visitor try brand isolation or revision-locked approval.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-23: PostPath landing embeds the approved 45-second product demo
 
 - **Owner / status:** Evan approved the 45-second PostPath product demo and asked for it on PR #113. No merge and no public deploy.
