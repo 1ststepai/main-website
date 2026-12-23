@@ -30,7 +30,7 @@ Use the same CNAME target as `www.1ststep.ai` (currently `0366bb615042ced3.verce
 
 ## Conversion
 
-Early access posts to `/api/postpath-waitlist`. Signups persist in the existing Vercel KV store under `postpath:waitlist:` unless `POSTPATH_SUPABASE_URL` and `POSTPATH_SUPABASE_SERVICE_ROLE_KEY` are both set.
+Early access posts to `/api/postpath-waitlist`. Signups persist in the existing Vercel KV / Upstash Redis REST store under `postpath:waitlist:` when `KV_REST_API_URL` + `KV_REST_API_TOKEN`, `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or a prefixed pair of those names is set. `POSTPATH_SUPABASE_URL` and `POSTPATH_SUPABASE_SERVICE_ROLE_KEY` remain a fallback when no KV/Upstash pair is configured.
 
 ## Related
 
