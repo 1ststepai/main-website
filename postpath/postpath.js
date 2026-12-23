@@ -697,6 +697,8 @@ async function submitWaitlist(form) {
         primary_ai_client: primaryAiClient,
         use_case: useCase,
         referrer: attribution.referrer || document.referrer || "",
+        source: placement,
+        company_website: String(form.company_website?.value || ""),
         utm_source: attribution.utm_source || "",
         utm_medium: attribution.utm_medium || "",
         utm_campaign: attribution.utm_campaign || "",

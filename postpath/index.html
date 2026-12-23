@@ -451,6 +451,10 @@
       </div>
       <template id="waitlist-template">
         <form class="waitlist-form" data-waitlist-form novalidate>
+          <div class="sr-only" aria-hidden="true">
+            <label>Company website</label>
+            <input name="company_website" type="text" tabindex="-1" autocomplete="off" />
+          </div>
           <fieldset class="intent-block">
             <legend class="intent-label">Primary AI client</legend>
             <div class="intent-pills" data-intent-group="primary_ai_client">

@@ -1,6 +1,6 @@
 import { applyCors, getRequestHeader } from "../lib/http/cors.js";
 import { checkRateLimit, setRateLimitHeaders } from "../lib/http/rateLimit.js";
-import { insertWaitlistLead, normalizeWaitlistLead } from "../lib/postpath/waitlist.js";
+import { insertWaitlistLead, isWaitlistHoneypotTriggered, normalizeWaitlistLead } from "../lib/postpath/waitlist.js";
 
 const BODY_LIMIT = 4096;
 
@@ -46,7 +46,15 @@ export function createPostpathWaitlistHandler(options = {}) {
     }
 
     try {
-      const saved = await insertWaitlistLead(normalizeWaitlistLead(readJsonBody(req)), options);
+      const body = readJsonBody(req);
+      if (isWaitlistHoneypotTriggered(body)) {
+        return reply(res, 200, {
+          ok: true,
+          duplicate: false,
+          message: "You are on the PostPath early-access list.",
+        });
+      }
+      const saved = await insertWaitlistLead(normalizeWaitlistLead(body), options);
       return reply(res, saved.duplicate ? 200 : 201, {
         ok: true,
         duplicate: saved.duplicate,

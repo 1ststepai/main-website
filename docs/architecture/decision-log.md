@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-23: PostPath waitlist accepts Vercel KV and Upstash REST env names
+
+- **Owner / status:** Evan requested a follow-up so `/api/postpath-waitlist` keeps using the attached `main-website-repo` KV / Upstash Redis REST store, including standard Upstash and prefixed env names. No merge and no public deploy.
+- **Decision:** Resolve waitlist Redis REST credentials from `KV_REST_API_URL` + `KV_REST_API_TOKEN`, then `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, then a prefixed pair of those names. Prefer that KV backend whenever a pair is present. Keep `POSTPATH_SUPABASE_URL` + `POSTPATH_SUPABASE_SERVICE_ROLE_KEY` as the fallback. Do not truncate REST tokens. Keep namespaced `postpath:waitlist:` keys, lowercase-email dedupe, honeypot/rate/size hygiene, and fail-closed `503` when no store is configured.
+- **Rationale:** The shared project store is already attached as Vercel KV. Supporting the equivalent Upstash REST names and prefixed variants keeps preview or alternate integrations from returning `503 waitlist_unavailable`. Preferring KV matches the store already used by the rest of this project.
+- **Affected systems:** `api/postpath-waitlist.js`, `lib/postpath/waitlist.js`, `test/postpathWaitlist.test.js`, `postpath/index.html`, `postpath/postpath.js`, `.env.example`, `docs/POSTPATH.md`.
+- **Rollback:** Close the draft PR. Production stays on the current KV waitlist path until a later approved deploy.
+
 ## 2026-12-23: PostPath landing sells the three controls and keeps specs machine-readable
 
 - **Owner / status:** Evan reviewed the live PostPath page and asked to bundle conversion and UI fixes into the Grok/Gemini icon PR. No merge and no public deploy.
