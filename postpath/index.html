@@ -125,104 +125,107 @@
     </section>
 
     <section class="stage-wrap wrap" id="demo" aria-label="PostPath product stage">
-      <div class="stage sandbox" data-stage data-sandbox>
-        <div class="stage-chrome">
+      <div class="stage workspace" data-stage data-sandbox>
+        <header class="ws-bar">
           <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
-          <img src="/assets/postpath/postpath-mark-on-dark.svg" width="22" height="22" alt="" />
-          <strong>PostPath Hosted</strong>
-          <span><i class="status-dot"></i> Connected · 1 account</span>
-          <span class="queue-count">Queue <b data-queue-count>0</b></span>
-          <span class="add-account">Add account</span>
-        </div>
-        <div class="stage-body sandbox-body">
-          <aside class="brand-rail" aria-label="Brand desk">
-            <button type="button" class="brand-row is-active" data-brand="velo" aria-pressed="true">
-              <i class="brand-avatar velo" aria-hidden="true"></i>
-              <span><strong>Velo Running</strong><em>@velorunning</em></span>
+          <p class="ws-crumb"><span data-crumb-brand>SkillSprout</span> / Draft Queue</p>
+          <div class="ws-platforms" role="tablist" aria-label="Platforms">
+            <button type="button" class="active" data-platform="instagram" aria-pressed="true">
+              <img src="/assets/postpath/social/instagram.svg" width="14" height="14" alt="" /> Instagram
             </button>
-            <button type="button" class="brand-row is-locked" data-brand="apex" data-locked-brand="apex" aria-pressed="false">
-              <i class="brand-avatar apex" aria-hidden="true"></i>
-              <span><strong>Apex Coffee</strong><em>@apexcoffee · Locked</em></span>
-              <b class="shield" aria-hidden="true"></b>
+            <button type="button" data-platform="facebook" aria-pressed="false">
+              <img src="/assets/postpath/social/facebook.svg" width="14" height="14" alt="" /> Facebook
             </button>
-            <button type="button" class="brand-row is-locked" data-brand="north" data-locked-brand="north" aria-pressed="false">
-              <i class="brand-avatar north" aria-hidden="true"></i>
-              <span><strong>Northshore Studio</strong><em>@northshorestudio · Locked</em></span>
-              <b class="shield" aria-hidden="true"></b>
+            <button type="button" data-platform="youtube" aria-pressed="false">
+              <img src="/assets/postpath/social/youtube.svg" width="14" height="14" alt="" /> YouTube
             </button>
-            <div class="scope-lock" data-scope-lock hidden>
-              <p class="chat-kicker">Scope lock</p>
-              <p data-scope-copy>session scope: brand=velo-running · permissions: draft_only · cross-brand publish: blocked</p>
-              <button type="button" class="preview-toggle" data-preview-toggle aria-pressed="false">Preview isolated workspace (owner only)</button>
-              <p class="fine">Switching brands requires an explicit owner action. Drafts never cross brands.</p>
-            </div>
+          </div>
+          <span class="ws-queue">Queue <b data-queue-count>0</b></span>
+        </header>
+        <div class="ws-body">
+          <aside class="ws-side" aria-label="Workspaces">
+            <p class="ws-label">Workspaces</p>
+            <button type="button" class="ws-brand is-active" data-brand="skillsprout" aria-pressed="true">
+              <img src="/assets/postpath/skillsprout-mark.png" width="22" height="22" alt="" />
+              <span>SkillSprout</span>
+              <i class="ws-dot" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="ws-brand is-locked" data-brand="stp" data-locked-brand="stp" aria-pressed="false">
+              <img class="wide" src="/assets/postpath/swingtradepros-logo.png" width="22" height="22" alt="" />
+              <span>Swing Trade Pros</span>
+              <svg class="ws-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            </button>
+            <button type="button" class="ws-brand is-locked" data-brand="firststep" data-locked-brand="firststep" aria-pressed="false">
+              <img class="lockup" src="/assets/firststep-logo-transparent-cleaned.png" width="22" height="18" alt="" />
+              <span>1stStep.ai</span>
+              <svg class="ws-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+            </button>
+            <nav class="ws-nav" aria-label="App">
+              <button type="button" class="active" data-nav="queue"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg> Queue <b data-nav-queue>0</b></button>
+              <button type="button" data-nav="drafts"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.8h5.2L12.5 6v7.2H4z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M9.1 2.8V6h3.3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg> Drafts</button>
+              <button type="button" data-nav="calendar"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.6" y="3.4" width="10.8" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.6 6.4h10.8M5.4 2.4v2M10.6 2.4v2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg> Calendar</button>
+              <button type="button" data-nav="channels"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="11" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg> Channels</button>
+            </nav>
+            <p class="ws-status"><i></i> MCP Connected · Draft-only</p>
           </aside>
-          <div class="sandbox-split">
-            <section class="chat-pane" data-client-pane="claude" aria-label="AI client chat">
-              <div class="client-tabs" role="tablist" aria-label="AI clients">
-                <button type="button" class="client-tab active" data-sandbox-client="Claude" aria-pressed="true">Claude</button>
-                <button type="button" class="client-tab" data-sandbox-client="Grok" aria-pressed="false">Grok</button>
-                <button type="button" class="client-tab" data-sandbox-client="Cursor" aria-pressed="false">Cursor</button>
-                <button type="button" class="client-tab" data-sandbox-client="ChatGPT" aria-pressed="false">ChatGPT</button>
+          <div class="ws-main">
+            <article class="post-card" data-post-card data-platform-view="instagram">
+              <header class="post-head">
+                <img data-post-avatar src="/assets/postpath/skillsprout-mark.png" width="28" height="28" alt="" />
+                <div>
+                  <strong data-post-name>SkillSprout</strong>
+                  <span data-post-handle>@skillsproutworksheets</span>
+                </div>
+                <em data-post-platform>Instagram</em>
+              </header>
+              <img class="post-media" data-post-media src="/assets/postpath/skillsprout-worksheet.png" width="800" height="1000" alt="SkillSprout 2nd grade fractions worksheet" />
+              <div class="ig-actions" data-ig-actions aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.8C19 15.6 12 20 12 20z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+                <svg viewBox="0 0 24 24"><path d="M5 6.5h14v9.2H9.2L5 19.2z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+                <svg viewBox="0 0 24 24"><path d="M5 12h11M13 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
               </div>
-              <p class="chat-kicker" data-client-heading>Claude · Velo Running</p>
-              <p class="bubble" data-chat-bubble>Draft the spring launch for Instagram and Facebook. Keep Apex Coffee untouched.</p>
-              <div class="prompt-chips">
-                <button type="button" data-prompt="launch">Draft spring launch IG + FB</button>
-                <button type="button" data-prompt="repurpose">Repurpose blog to FB + YouTube</button>
-                <button type="button" data-prompt="reschedule">Reschedule Tuesday slot</button>
+              <p class="post-caption"><strong data-caption-handle>skillsproutworksheets</strong> <span data-caption-edit contenteditable="true" role="textbox" aria-label="Post caption">Friday fractions pack is ready to print.</span></p>
+            </article>
+            <aside class="ws-inspector" aria-label="Draft and approval">
+              <div class="seg" role="tablist" aria-label="AI clients">
+                <button type="button" class="active" data-sandbox-client="Claude" aria-pressed="true">Claude</button>
+                <button type="button" data-sandbox-client="Grok" aria-pressed="false">Grok</button>
+                <button type="button" data-sandbox-client="Cursor" aria-pressed="false">Cursor</button>
+                <button type="button" data-sandbox-client="ChatGPT" aria-pressed="false">ChatGPT</button>
               </div>
-              <button class="btn tiny" type="button" data-run-prompt>Run prompt</button>
-              <ol class="mcp-trace" data-mcp-trace aria-live="polite">
-                <li>postpath.create_draft · brand: velo-running · scope: draft_only · isolated: true</li>
-                <li>postpath.media_preflight ✓ 4:5</li>
-                <li>postpath.stage_for_approval ✓</li>
-              </ol>
-            </section>
-            <section class="desk-pane" aria-label="PostPath approval desk">
-              <div class="desk-toolbar">
-                <span class="pill draft" data-approval-badge>Pending Approval</span>
-                <span data-rev-hash>rev a94f</span>
-                <button type="button" class="text-btn" data-reset-sandbox>Reset</button>
+              <form class="prompt-bar" data-prompt-form>
+                <input data-prompt-input type="text" value="Draft Friday's fractions pack for IG" aria-label="Draft prompt" />
+                <button type="submit" aria-label="Draft post">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12.5 8 8.5 11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </form>
+              <div class="quick-pills">
+                <button type="button" data-prompt="repurpose">Repurpose for YouTube</button>
+                <button type="button" data-prompt="reschedule">Move to Fri 9 AM</button>
               </div>
-              <div class="platform-toggles" role="group" aria-label="Platforms">
-                <button type="button" data-platform="instagram" aria-pressed="true">Instagram</button>
-                <button type="button" data-platform="facebook" aria-pressed="true">Facebook</button>
-                <button type="button" data-platform="youtube" aria-pressed="false">YouTube</button>
+              <ul class="guardrails">
+                <li><span>Scope</span><b class="ok">SkillSprout only</b></li>
+                <li><span>Media</span><b class="ok" data-media-status>4:5 verified</b></li>
+                <li><span>Gate</span><b class="wait" data-gate-status>Owner approval</b></li>
+              </ul>
+              <div class="scope-lock" data-scope-lock hidden>
+                <p data-scope-copy>Locked to SkillSprout — AI cannot draft or post to Swing Trade Pros in this session</p>
+                <button type="button" class="ghost" data-preview-toggle aria-pressed="false">View read-only draft</button>
               </div>
-              <div class="preview-grid" data-preview-grid>
-                <article class="live-card" data-preview="instagram">
-                  <header><strong>@velorunning</strong><span>Instagram · 4:5</span></header>
-                  <img src="/assets/postpath/velo-shoe-s.jpg" width="480" height="600" alt="Coral running shoes for the Velo Running launch" data-preview-image="primary" />
-                  <p data-preview-caption>Launch week is here. New tempo shoe, same early miles.</p>
-                </article>
-                <article class="live-card" data-preview="facebook">
-                  <header><strong>Velo Running</strong><span>Facebook Page</span></header>
-                  <img src="/assets/postpath/velo-shoe-s.jpg" width="480" height="600" alt="Coral running shoes on the Velo Running Facebook Page" data-preview-image="secondary" />
-                  <p data-preview-caption>Launch week is here. New tempo shoe, same early miles.</p>
-                </article>
-                <article class="live-card" data-preview="youtube" hidden>
-                  <header><strong>Velo Running</strong><span>YouTube · scheduled</span></header>
-                  <img src="/assets/postpath/velo-hero-s.jpg" width="480" height="600" alt="Runner wearing the Velo Running launch shoe" />
-                  <p>Morning miles, same launch shoe.</p>
-                </article>
+              <div class="ws-footer">
+                <div class="seg slots" role="group" aria-label="Schedule">
+                  <button type="button" class="active" data-slot="Thu 7:30 PM" aria-pressed="true">Thu 7:30 PM</button>
+                  <button type="button" data-slot="Fri 9:00 AM" aria-pressed="false">Fri 9:00 AM</button>
+                  <button type="button" data-slot="Mon 8:00 AM" aria-pressed="false">Mon 8:00 AM</button>
+                </div>
+                <div class="approve-row">
+                  <button class="approve-btn" type="button" data-approve-queue>Approve &amp; Queue</button>
+                  <button class="icon-reset" type="button" data-reset-sandbox aria-label="Reset draft" hidden>
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 8A4.6 4.6 0 1 0 5 4.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M3.2 2.8v2.8H6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                  </button>
+                </div>
               </div>
-              <div class="peek-card" data-peek-card hidden>
-                <img src="/assets/postpath/apex-pour-s.jpg" width="480" height="600" alt="Apex Coffee pour-over preview" data-peek-image />
-                <p data-peek-copy>Read-only preview. Apex Coffee drafts stay in their own lane.</p>
-              </div>
-              <label class="caption-edit">Caption
-                <textarea data-caption-edit rows="3">Launch week is here. New tempo shoe, same early miles.</textarea>
-              </label>
-              <div class="slot-row" role="group" aria-label="Schedule slot">
-                <button type="button" data-slot="Thu 7:30 PM ET" aria-pressed="true">Thu 7:30 PM ET</button>
-                <button type="button" data-slot="Fri 9:00 AM ET" aria-pressed="false">Fri 9:00 AM ET</button>
-                <button type="button" data-slot="Mon 8:00 AM ET" aria-pressed="false">Mon 8:00 AM ET</button>
-              </div>
-              <button class="btn" type="button" data-approve-queue>Approve &amp; Queue</button>
-              <p class="audit-stamp" data-audit-stamp aria-live="polite"></p>
-              <p class="fine">Interactive preview · Early Access workspace · <a href="https://command.postpath.dev/">command.postpath.dev</a></p>
-            </section>
+            </aside>
           </div>
         </div>
       </div>
@@ -266,11 +269,11 @@
       <div class="bento">
         <article class="bento-card">
           <div class="mini-lanes" aria-hidden="true">
-            <span class="on">Velo Running</span>
-            <span>Apex Coffee · locked</span>
+            <span class="on">SkillSprout</span>
+            <span>Swing Trade Pros · locked</span>
           </div>
           <h3>Strict brand isolation</h3>
-          <p>A draft for Velo Running stays off Apex Coffee.</p>
+          <p>A draft for SkillSprout stays off Swing Trade Pros.</p>
         </article>
         <article class="bento-card">
           <div class="mini-hash" aria-hidden="true"><span>Caption edit</span><span>Approval reset</span></div>
@@ -280,7 +283,7 @@
         <article class="bento-card">
           <div class="mini-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           <h3>Brand Command Center</h3>
-          <p>Optional add-on for drafts, queues, and status in one view.</p>
+          <p>Optional add-on at <a href="https://command.postpath.dev/">command.postpath.dev</a>.</p>
         </article>
       </div>
     </section>

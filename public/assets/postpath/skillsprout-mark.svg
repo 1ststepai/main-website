@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #143024 !important; }
+      .shade { fill: #b7d7c4 !important; }
+      .leaf { fill: #e7f6ec !important; }
+      .stem { stroke: #f4fbf6 !important; }
+    }
+  </style>
+  <rect class="tile" width="32" height="32" rx="7" fill="#2c7a4b"/>
+  <g transform="translate(1.2 0.4) scale(0.8)">
+    <path class="shade" fill="#cfe8d6" d="M20 25C8 25 5 18 7 9c9 0 14 5 13 16Z"/>
+    <path class="leaf" fill="#e6f3e9" d="M20 18C19 8 26 4 34 6c0 9-5 13-14 12Z"/>
+    <path class="stem" d="M20 33.5V15.5" fill="none" stroke="#f7fbf4" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

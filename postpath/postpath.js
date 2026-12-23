@@ -230,16 +230,50 @@ document.querySelector("[data-approve]")?.addEventListener("click", () => {
 });
 
 const sandbox = document.querySelector("[data-sandbox]");
+const brandDrafts = {
+  skillsprout: {
+    name: "SkillSprout",
+    handle: "@skillsproutworksheets",
+    captionHandle: "skillsproutworksheets",
+    avatar: "/assets/postpath/skillsprout-mark.png",
+    image: "/assets/postpath/skillsprout-worksheet.png",
+    youtube: "/assets/postpath/skillsprout-youtube.png",
+    alt: "SkillSprout 2nd grade fractions worksheet",
+    caption: "Friday fractions pack is ready to print.",
+  },
+  stp: {
+    name: "Swing Trade Pros",
+    handle: "@swingtradepros",
+    captionHandle: "swingtradepros",
+    avatar: "/assets/postpath/swingtradepros-logo.png",
+    image: "/assets/postpath/swingtradepros-chart.png",
+    youtube: "/assets/postpath/swingtradepros-chart.png",
+    alt: "Swing Trade Pros sample Bitcoin falling wedge chart",
+    caption: "BTC falling wedge study. Education only.",
+  },
+  firststep: {
+    name: "1stStep.ai",
+    handle: "@1ststepai",
+    captionHandle: "1ststepai",
+    avatar: "/assets/firststep-logo-transparent-cleaned.png",
+    image: "/assets/postpath/firststep-desk.png",
+    youtube: "/assets/postpath/firststep-desk.png",
+    alt: "1stStep.ai editorial card",
+    caption: "Three brands. One approval desk.",
+  },
+};
 const sandboxState = {
   client: "Claude",
   prompt: "launch",
-  caption: "Launch week is here. New tempo shoe, same early miles.",
+  platform: "instagram",
+  caption: brandDrafts.skillsprout.caption,
   approvedCaption: "",
-  rev: "a94f",
-  slot: "Thu 7:30 PM ET",
+  slot: "Thu 7:30 PM",
   queued: false,
+  needsReapprove: false,
   queueCount: 0,
   peek: "",
+  lockBrand: "",
 };
 
 function sandboxEl(selector) {
@@ -254,98 +288,100 @@ function setPressed(buttons, attr, value) {
   });
 }
 
-function renderSandbox() {
-  if (!sandbox) return;
-  const heading = sandboxEl("[data-client-heading]");
-  const pane = sandboxEl("[data-client-pane]");
-  const badge = sandboxEl("[data-approval-badge]");
-  const hash = sandboxEl("[data-rev-hash]");
-  const count = document.querySelector("[data-queue-count]");
-  if (heading) heading.textContent = `${sandboxState.client} · Velo Running`;
-  if (pane) pane.dataset.clientPane = sandboxState.client.toLowerCase();
-  sandbox.querySelectorAll("[data-preview-caption]").forEach((node) => {
-    node.textContent = sandboxState.caption;
-  });
-  if (hash) hash.textContent = `rev ${sandboxState.rev}`;
-  if (count) count.textContent = String(sandboxState.queueCount);
-  if (!badge) return;
-  if (sandboxState.queued) {
-    badge.className = "pill scheduled";
-    badge.textContent = `Queued for ${sandboxState.slot}`;
-  } else if (sandboxState.approvedCaption && sandboxState.approvedCaption !== sandboxState.caption) {
-    badge.className = "pill draft";
-    badge.textContent = "Re-approval required";
-  } else {
-    badge.className = "pill draft";
-    badge.textContent = "Pending Approval";
-  }
+function activeDraft() {
+  return brandDrafts[sandboxState.peek || "skillsprout"];
 }
 
-function showTrace(lines) {
-  const trace = sandboxEl("[data-mcp-trace]");
-  if (!trace) return;
-  trace.replaceChildren();
-  lines.forEach((line, index) => {
-    const item = document.createElement("li");
-    item.textContent = line;
-    if (!reduceMotion) item.style.animationDelay = `${index * 80}ms`;
-    trace.appendChild(item);
-  });
+function renderSandbox() {
+  if (!sandbox) return;
+  const draft = activeDraft();
+  const peeking = Boolean(sandboxState.peek);
+  const card = sandboxEl("[data-post-card]");
+  const media = sandboxEl("[data-post-media]");
+  const caption = sandboxEl("[data-caption-edit]");
+  const approve = sandboxEl("[data-approve-queue]");
+  const reset = sandboxEl("[data-reset-sandbox]");
+  const gate = sandboxEl("[data-gate-status]");
+  const mediaStatus = sandboxEl("[data-media-status]");
+  const count = sandboxEl("[data-queue-count]");
+  const navCount = sandboxEl("[data-nav-queue]");
+  if (card) card.dataset.platformView = sandboxState.platform;
+  if (sandboxEl("[data-crumb-brand]")) sandboxEl("[data-crumb-brand]").textContent = peeking ? draft.name : "SkillSprout";
+  if (sandboxEl("[data-post-avatar]")) sandboxEl("[data-post-avatar]").src = draft.avatar;
+  if (sandboxEl("[data-post-name]")) sandboxEl("[data-post-name]").textContent = draft.name;
+  if (sandboxEl("[data-post-handle]")) sandboxEl("[data-post-handle]").textContent = draft.handle;
+  if (sandboxEl("[data-caption-handle]")) sandboxEl("[data-caption-handle]").textContent = draft.captionHandle;
+  if (sandboxEl("[data-post-platform]")) {
+    sandboxEl("[data-post-platform]").textContent = sandboxState.platform === "youtube" ? "YouTube" : sandboxState.platform === "facebook" ? "Facebook" : "Instagram";
+  }
+  if (media) {
+    media.src = sandboxState.platform === "youtube" && !peeking ? draft.youtube : draft.image;
+    media.style.objectFit = peeking || sandboxState.platform === "youtube" ? "contain" : "cover";
+    media.alt = draft.alt;
+  }
+  if (caption && document.activeElement !== caption && caption.textContent !== (peeking ? draft.caption : sandboxState.caption)) {
+    caption.textContent = peeking ? draft.caption : sandboxState.caption;
+  }
+  if (caption) caption.contentEditable = peeking ? "false" : "true";
+  if (mediaStatus) mediaStatus.textContent = sandboxState.platform === "youtube" ? "16:9 verified" : "4:5 verified";
+  if (count) count.textContent = String(sandboxState.queueCount);
+  if (navCount) navCount.textContent = String(sandboxState.queueCount);
+  if (gate) {
+    gate.className = sandboxState.queued ? "done" : "wait";
+    gate.textContent = sandboxState.queued ? "Approved" : sandboxState.needsReapprove ? "Re-approve" : "Owner approval";
+  }
+  if (approve) {
+    approve.disabled = peeking;
+    approve.classList.toggle("is-queued", sandboxState.queued);
+    approve.classList.toggle("is-reapprove", sandboxState.needsReapprove && !sandboxState.queued);
+    approve.textContent = sandboxState.queued
+      ? `Queued · ${sandboxState.slot}`
+      : sandboxState.needsReapprove
+        ? "Re-approve"
+        : "Approve & Queue";
+  }
+  if (reset) reset.hidden = !sandboxState.queued && !sandboxState.needsReapprove;
 }
 
 function applyPrompt(prompt) {
   sandboxState.prompt = prompt;
   sandboxState.queued = false;
-  sandboxState.approvedCaption = "";
-  const bubble = sandboxEl("[data-chat-bubble]");
-  const youtube = sandboxEl('[data-preview="youtube"]');
-  const instagram = sandboxEl('[data-preview="instagram"]');
-  const facebook = sandboxEl('[data-preview="facebook"]');
-  const primary = sandboxEl('[data-preview-image="primary"]');
-  const secondary = sandboxEl('[data-preview-image="secondary"]');
+  sandboxState.needsReapprove = false;
+  sandboxState.peek = "";
+  const input = sandboxEl("[data-prompt-input]");
   if (prompt === "repurpose") {
-    sandboxState.caption = "Morning miles, same launch shoe.";
-    if (bubble) bubble.textContent = "Repurpose the launch blog for Facebook and YouTube.";
-    if (primary) primary.src = "/assets/postpath/velo-hero-s.jpg";
-    if (secondary) secondary.src = "/assets/postpath/velo-hero-s.jpg";
-    if (instagram) instagram.hidden = true;
-    if (facebook) facebook.hidden = false;
-    if (youtube) youtube.hidden = false;
-    setPressed([...sandbox.querySelectorAll("[data-platform]")], "data-platform", "facebook");
-    sandboxEl('[data-platform="youtube"]')?.setAttribute("aria-pressed", "true");
-    sandboxEl('[data-platform="instagram"]')?.setAttribute("aria-pressed", "false");
+    sandboxState.platform = "youtube";
+    sandboxState.caption = "Print Friday’s fractions pack with me.";
+    if (input) input.value = "Repurpose for YouTube";
   } else if (prompt === "reschedule") {
-    sandboxState.slot = "Mon 8:00 AM ET";
-    if (bubble) bubble.textContent = "Move the Velo Running draft to the Tuesday morning slot. Keep the same caption.";
+    sandboxState.slot = "Fri 9:00 AM";
+    if (input) input.value = "Move to Fri 9 AM";
     setPressed([...sandbox.querySelectorAll("[data-slot]")], "data-slot", sandboxState.slot);
   } else {
-    sandboxState.caption = "Launch week is here. New tempo shoe, same early miles.";
-    if (bubble) bubble.textContent = "Draft the spring launch for Instagram and Facebook. Keep Apex Coffee untouched.";
-    if (primary) primary.src = "/assets/postpath/velo-shoe-s.jpg";
-    if (secondary) secondary.src = "/assets/postpath/velo-shoe-s.jpg";
-    if (instagram) instagram.hidden = false;
-    if (facebook) facebook.hidden = false;
-    if (youtube) youtube.hidden = true;
-    sandboxEl('[data-platform="instagram"]')?.setAttribute("aria-pressed", "true");
-    sandboxEl('[data-platform="facebook"]')?.setAttribute("aria-pressed", "true");
-    sandboxEl('[data-platform="youtube"]')?.setAttribute("aria-pressed", "false");
+    sandboxState.platform = "instagram";
+    sandboxState.caption = brandDrafts.skillsprout.caption;
+    if (input) input.value = "Draft Friday's fractions pack for IG";
   }
-  const editor = sandboxEl("[data-caption-edit]");
-  if (editor) editor.value = sandboxState.caption;
-  showTrace([
-    "postpath.create_draft · brand: velo-running · scope: draft_only · isolated: true",
-    "postpath.media_preflight ✓ 4:5",
-    "postpath.stage_for_approval ✓",
-  ]);
+  setPressed([...sandbox.querySelectorAll("[data-platform]")], "data-platform", sandboxState.platform);
   renderSandbox();
 }
 
 function openScopeLock(brand) {
   const lock = sandboxEl("[data-scope-lock]");
+  const copy = sandboxEl("[data-scope-copy]");
+  sandboxState.lockBrand = brand;
+  sandboxState.peek = "";
   if (lock) lock.hidden = false;
+  if (copy) {
+    copy.textContent = brand === "firststep"
+      ? "Locked to SkillSprout — AI cannot draft or post to 1stStep.ai in this session"
+      : "Locked to SkillSprout — AI cannot draft or post to Swing Trade Pros in this session";
+  }
   sandbox.querySelectorAll("[data-locked-brand]").forEach((button) => {
     button.setAttribute("aria-pressed", button.dataset.lockedBrand === brand ? "true" : "false");
   });
+  sandboxEl("[data-preview-toggle]")?.setAttribute("aria-pressed", "false");
+  renderSandbox();
 }
 
 sandbox?.querySelectorAll("[data-sandbox-client]").forEach((button) => {
@@ -360,56 +396,40 @@ sandbox?.querySelectorAll("[data-prompt]").forEach((button) => {
   button.addEventListener("click", () => applyPrompt(button.dataset.prompt));
 });
 
-sandboxEl("[data-run-prompt]")?.addEventListener("click", () => applyPrompt(sandboxState.prompt));
+sandboxEl("[data-prompt-form]")?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  applyPrompt("launch");
+});
 
 sandbox?.querySelectorAll("[data-locked-brand]").forEach((button) => {
   button.addEventListener("click", () => openScopeLock(button.dataset.lockedBrand));
 });
 
-sandboxEl("[data-brand='velo']")?.addEventListener("click", () => {
+sandboxEl("[data-brand='skillsprout']")?.addEventListener("click", () => {
   const lock = sandboxEl("[data-scope-lock]");
-  const peek = sandboxEl("[data-peek-card]");
   if (lock) lock.hidden = true;
-  if (peek) peek.hidden = true;
   sandboxState.peek = "";
+  sandboxState.lockBrand = "";
   sandboxEl("[data-preview-toggle]")?.setAttribute("aria-pressed", "false");
+  sandbox.querySelectorAll("[data-locked-brand]").forEach((button) => button.setAttribute("aria-pressed", "false"));
+  renderSandbox();
 });
 
 sandboxEl("[data-preview-toggle]")?.addEventListener("click", () => {
   const toggle = sandboxEl("[data-preview-toggle]");
-  const peek = sandboxEl("[data-peek-card]");
-  const image = sandboxEl("[data-peek-image]");
-  const copy = sandboxEl("[data-peek-copy]");
-  const pressed = toggle?.getAttribute("aria-pressed") === "true";
-  const brand = sandbox.querySelector("[data-locked-brand][aria-pressed='true']")?.dataset.lockedBrand || "apex";
-  if (!toggle || !peek) return;
-  if (pressed) {
-    toggle.setAttribute("aria-pressed", "false");
-    peek.hidden = true;
-    return;
-  }
-  toggle.setAttribute("aria-pressed", "true");
-  peek.hidden = false;
-  if (brand === "north") {
-    if (image) {
-      image.src = "/assets/postpath/north-room-s.jpg";
-      image.alt = "Northshore Studio interior preview";
-    }
-    if (copy) copy.textContent = "Read-only preview. Northshore Studio drafts stay in their own lane.";
-  } else {
-    if (image) {
-      image.src = "/assets/postpath/apex-pour-s.jpg";
-      image.alt = "Apex Coffee pour-over preview";
-    }
-    if (copy) copy.textContent = "Read-only preview. Apex Coffee drafts stay in their own lane.";
-  }
+  if (!toggle) return;
+  const pressed = toggle.getAttribute("aria-pressed") === "true";
+  toggle.setAttribute("aria-pressed", pressed ? "false" : "true");
+  sandboxState.peek = pressed ? "" : (sandboxState.lockBrand || "stp");
+  renderSandbox();
 });
 
 sandboxEl("[data-caption-edit]")?.addEventListener("input", (event) => {
-  const next = event.target.value;
+  if (sandboxState.peek) return;
+  const next = event.target.textContent.trim();
   if (sandboxState.queued || sandboxState.approvedCaption) {
-    sandboxState.rev = "c31b";
     sandboxState.queued = false;
+    sandboxState.needsReapprove = true;
   }
   sandboxState.caption = next;
   renderSandbox();
@@ -418,7 +438,10 @@ sandboxEl("[data-caption-edit]")?.addEventListener("input", (event) => {
 sandbox?.querySelectorAll("[data-slot]").forEach((button) => {
   button.addEventListener("click", () => {
     sandboxState.slot = button.dataset.slot;
-    sandboxState.queued = false;
+    if (sandboxState.queued) {
+      sandboxState.queued = false;
+      sandboxState.needsReapprove = true;
+    }
     setPressed([...sandbox.querySelectorAll("[data-slot]")], "data-slot", sandboxState.slot);
     renderSandbox();
   });
@@ -426,33 +449,32 @@ sandbox?.querySelectorAll("[data-slot]").forEach((button) => {
 
 sandbox?.querySelectorAll("[data-platform]").forEach((button) => {
   button.addEventListener("click", () => {
-    const on = button.getAttribute("aria-pressed") !== "true";
-    button.setAttribute("aria-pressed", on ? "true" : "false");
-    const preview = sandboxEl(`[data-preview="${button.dataset.platform}"]`);
-    if (preview) preview.hidden = !on;
+    sandboxState.platform = button.dataset.platform;
+    setPressed([...sandbox.querySelectorAll("[data-platform]")], "data-platform", sandboxState.platform);
+    renderSandbox();
   });
 });
 
 sandboxEl("[data-approve-queue]")?.addEventListener("click", () => {
+  if (sandboxState.peek) return;
   sandboxState.queued = true;
+  sandboxState.needsReapprove = false;
   sandboxState.approvedCaption = sandboxState.caption;
-  sandboxState.queueCount += 1;
-  const stamp = sandboxEl("[data-audit-stamp]");
-  const platforms = [...sandbox.querySelectorAll("[data-platform][aria-pressed='true']")]
-    .map((button) => button.textContent)
-    .join(" + ");
-  if (stamp) stamp.textContent = `Owner approved rev ${sandboxState.rev} · Velo Running · ${platforms}`;
+  sandboxState.queueCount = 1;
   renderSandbox();
 });
 
 sandboxEl("[data-reset-sandbox]")?.addEventListener("click", () => {
   sandboxState.client = "Claude";
-  sandboxState.rev = "a94f";
-  sandboxState.slot = "Thu 7:30 PM ET";
+  sandboxState.slot = "Thu 7:30 PM";
   sandboxState.queueCount = 0;
   sandboxState.approvedCaption = "";
-  const stamp = sandboxEl("[data-audit-stamp]");
-  if (stamp) stamp.textContent = "";
+  sandboxState.queued = false;
+  sandboxState.needsReapprove = false;
+  sandboxState.peek = "";
+  sandboxState.lockBrand = "";
+  const lock = sandboxEl("[data-scope-lock]");
+  if (lock) lock.hidden = true;
   setPressed([...sandbox.querySelectorAll("[data-sandbox-client]")], "data-sandbox-client", "Claude");
   setPressed([...sandbox.querySelectorAll("[data-slot]")], "data-slot", sandboxState.slot);
   applyPrompt("launch");

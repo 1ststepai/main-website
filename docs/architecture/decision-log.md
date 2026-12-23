@@ -1,5 +1,21 @@
 # Architecture Decision Log
 
+## 2026-12-23: PostPath hero workspace uses a compact two-column SaaS layout
+
+- **Owner / status:** Evan rejected the previous hero sandbox screenshot as amateur and asked for a Linear / Vercel / Raycast-grade workspace on PR #113. No merge and no public deploy.
+- **Decision:** Replace the three-column sandbox with a compact app window: 208px workspace sidebar, one platform post card with inline caption editing, and a right approval rail. Keep SkillSprout active, Swing Trade Pros and 1stStep.ai locked, owner approval, and caption-edit re-approval. Remove debug traces, revision hashes, duplicate preview cards, and the separate caption textarea. The 45-second demo player stays unchanged. The preview never claims public live publishing.
+- **Rationale:** The previous stage had empty columns, duplicate images, raw form chrome, and developer copy that made the product look unfinished.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-23: PostPath sandbox uses SkillSprout, Swing Trade Pros, and 1stStep.ai
+
+- **Owner / status:** Evan asked the PostPath hero sandbox on PR #113 to use his real owned brands. No merge and no public deploy.
+- **Decision:** Replace the Velo Running, Apex Coffee, and Northshore Studio placeholders with SkillSprout as the active brand and Swing Trade Pros plus 1stStep.ai as locked brands. Use the live SkillSprout icon and worksheet, the live Swing Trade Pros logo and sample dashboard chart, and the canonical 1stStep.ai logo. Keep owner approval, revision-hash reset, and the 45-second demo player. The preview never claims public live publishing.
+- **Rationale:** Placeholder brands did not show the actual multi-brand desk Evan runs. Authentic marks and product visuals make brand isolation readable without inventing client logos.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this commit on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-23: PostPath hero stage becomes a clickable brand-isolated sandbox
 
 - **Owner / status:** Evan asked for the hero product card on PR #113 to become a clickable PostPath workspace. No merge and no public deploy.
