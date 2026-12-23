@@ -87,12 +87,26 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Unlimited seats/);
   assert.doesNotMatch(html, /\$29–\$39|\$79–\$99|\$199–\$299|Multiple brands/);
   assert.match(html, /id="how"/);
-  assert.match(html, /id="specs"/);
+  assert.doesNotMatch(html, /id="specs"/);
+  assert.doesNotMatch(html, /The operating limits/);
+  assert.doesNotMatch(html, /Security, Specs &amp; Builder/);
   assert.match(html, /id="faq"/);
   assert.match(html, /id="demo"/);
-  assert.ok(html.indexOf('id="specs"') < html.indexOf('id="faq"'), "Security, Specs & Builder must sit above FAQ");
-  assert.match(html, /Security, Specs &amp; Builder/);
+  assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="faq"'), "Pricing must sit above FAQ");
   assert.match(html, /Built by Evan Pancis, Pancis Financial Consulting LLC \(1stStep\.ai, NJ\)/);
+  assert.match(html, /data-iso-demo/);
+  assert.match(html, /Test cross-brand post/);
+  assert.match(html, /Blocked · Wrong brand token/);
+  assert.match(html, /data-approve-demo/);
+  assert.match(html, /5th-grade fractions pack — free PDF/);
+  assert.match(html, /Edit caption/);
+  assert.match(html, /Re-approve/);
+  assert.match(html, /command-matrix/);
+  assert.match(html, /3 queued/);
+  assert.match(html, /1 review/);
+  assert.match(html, /Lock in Early Access/);
+  assert.match(html, /No credit card required · Revoke access anytime · Official APIs/);
+  assert.match(html, /JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM/);
   assert.match(html, /YouTube/);
   assert.match(html, /data-docs-link/);
   assert.match(html, /Auto-post is live/);
@@ -177,6 +191,10 @@ test("PostPath landing keeps the product palette", async () => {
   assert.match(analytics, /waitlist_started|cta_clicked/);
   assert.match(js, /\/api\/postpath-waitlist/);
   assert.match(js, /sessionStorage|getAttribution/);
+  assert.match(js, /data-iso-test/);
+  assert.match(js, /Approval reset · Re-approve v2/);
+  assert.match(css, /\.waitlist-card/);
+  assert.match(css, /\.command-matrix/);
 });
 
 test("PostPath product demo video and poster are published with the landing player", async () => {
@@ -248,6 +266,8 @@ test("PostPath discovery files describe the hosted MCP server and Early Access l
   assert.match(llms, /currently in owner pilot and Meta App Review/);
   assert.match(llms, /LinkedIn and TikTok on the early-access roadmap/);
   assert.match(llms, /Join Early Access/);
+  assert.match(llms, /JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM/);
+  assert.match(llms, /OAuth 2\.1/);
   assert.match(llmsFull, /https:\/\/postpath\.dev\/llms\.txt/);
   assert.match(llmsFull, /Brand A can never publish to Brand B/);
   assert.doesNotMatch(llms, /Live today: Facebook Pages, Instagram, and YouTube/);

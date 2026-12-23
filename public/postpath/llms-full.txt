@@ -12,7 +12,7 @@ Primary CTA: Join Early Access. Secondary CTA: Read the MCP Docs.
 
 ## Positioning
 
-Draft social content in Claude, ChatGPT, Grok, Gemini, or Cursor and route it into one brand-isolated publishing desk. Media stays in the PostPath media directory. Owner approval is exact per brand, platform, account, and revision. Brand Command Center is the optional add-on at https://command.postpath.dev/.
+Draft social content in Claude, ChatGPT, Grok, Gemini, or Cursor and route it into one brand-isolated publishing desk. Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM. Owner approval is exact per brand, platform, account, and revision. Brand Command Center is the optional add-on at https://command.postpath.dev/.
 
 Useful queries this product is built to answer:
 - MCP social media scheduler
