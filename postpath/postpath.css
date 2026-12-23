@@ -1202,16 +1202,15 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 
 .icon-row {
   display: flex;
+  align-items: center;
   gap: 0.35rem;
   margin: 0.35rem 0;
 }
-.icon-row img { width: 22px; height: 22px; }
-.icon-chip {
-  border: 1px solid rgba(248, 250, 252, 0.14);
+.icon-row img {
+  width: 22px;
+  height: 22px;
   border-radius: 6px;
-  padding: 0.1rem 0.35rem;
-  font-size: 0.68rem;
-  color: #E2E8F0;
+  flex-shrink: 0;
 }
 .stage-main { min-height: 390px; }
 .footer [data-waitlist-mount="footer"] { display: none; }

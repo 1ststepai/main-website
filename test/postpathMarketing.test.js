@@ -57,6 +57,14 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Grok/);
   assert.match(html, /Gemini/);
   assert.match(html, /Cursor/);
+  assert.match(html, /assets\/postpath\/mcp\/claude\.svg/);
+  assert.match(html, /assets\/postpath\/mcp\/openai\.svg/);
+  assert.match(html, /assets\/postpath\/mcp\/grok\.svg/);
+  assert.match(html, /assets\/postpath\/mcp\/gemini\.svg/);
+  assert.match(html, /assets\/postpath\/mcp\/cursor\.svg/);
+  assert.match(html, /aria-label="Grok"/);
+  assert.match(html, /aria-label="Gemini"/);
+  assert.doesNotMatch(html, /icon-chip/);
   assert.match(html, /Solo creator/);
   assert.match(html, /Small business/);
   assert.match(html, /Agency managing multiple brands/);
@@ -160,6 +168,7 @@ test("PostPath landing keeps the product palette", async () => {
   assert.match(css, /#0B1020/);
   assert.match(css, /#3B82F6/);
   assert.match(css, /#8B5CF6/);
+  assert.doesNotMatch(css, /icon-chip/);
   assert.doesNotMatch(css, /#D4FF3A|#d4ff3a/);
   assert.doesNotMatch(css, /vidIQ/);
   assert.doesNotMatch(js, /vidIQ/);
@@ -197,6 +206,11 @@ test("PostPath product demo video and poster are published with the landing play
 });
 
 test("PostPath logo assets exist", async () => {
+  assert.equal(await exists("public/assets/postpath/mcp/claude.svg"), true);
+  assert.equal(await exists("public/assets/postpath/mcp/openai.svg"), true);
+  assert.equal(await exists("public/assets/postpath/mcp/grok.svg"), true);
+  assert.equal(await exists("public/assets/postpath/mcp/gemini.svg"), true);
+  assert.equal(await exists("public/assets/postpath/mcp/cursor.svg"), true);
   assert.equal(await exists("public/assets/postpath/postpath-mark.svg"), true);
   assert.equal(await exists("public/assets/postpath/postpath-mark-on-dark.svg"), true);
   assert.equal(await exists("public/assets/postpath/postpath-lockup.svg"), true);
