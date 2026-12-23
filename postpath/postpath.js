@@ -733,3 +733,37 @@ document.querySelectorAll("[data-waitlist-form]").forEach((form) => {
     void submitWaitlist(form);
   });
 });
+
+const isoDemo = document.querySelector("[data-iso-demo]");
+isoDemo?.querySelector("[data-iso-test]")?.addEventListener("click", () => {
+  const badge = isoDemo.querySelector("[data-iso-block]");
+  isoDemo.classList.remove("is-blocked");
+  if (badge) badge.hidden = false;
+  void isoDemo.offsetWidth;
+  isoDemo.classList.add("is-blocked");
+});
+
+const approveDemo = document.querySelector("[data-approve-demo]");
+const approveCaption = approveDemo?.querySelector("[data-approve-caption]");
+const approveStatus = approveDemo?.querySelector("[data-approve-status]");
+const approveRev = approveDemo?.querySelector("[data-approve-rev]");
+const approveEdit = approveDemo?.querySelector("[data-approve-edit]");
+const approveReapprove = approveDemo?.querySelector("[data-approve-reapprove]");
+const originalCaption = "5th-grade fractions pack — free PDF";
+const editedCaption = '5th-grade fractions pack — <del>free</del> <ins>printable</ins> PDF';
+
+function setApproveDemo(state) {
+  if (!approveDemo || !approveCaption || !approveStatus || !approveRev || !approveEdit || !approveReapprove) return;
+  const reset = state === "reset";
+  const approvedV2 = state === "approved-v2";
+  approveCaption.innerHTML = reset || approvedV2 ? editedCaption : originalCaption;
+  approveStatus.textContent = reset ? "Approval reset · Re-approve v2" : approvedV2 ? "Approved v2" : "Approved v1";
+  approveStatus.classList.toggle("is-ok", !reset);
+  approveStatus.classList.toggle("is-reset", reset);
+  approveRev.textContent = reset ? "v2 · Approval reset" : approvedV2 ? "v2 · Approved ✓" : "v1 · Approved ✓";
+  approveEdit.hidden = reset;
+  approveReapprove.hidden = !reset;
+}
+
+approveEdit?.addEventListener("click", () => setApproveDemo("reset"));
+approveReapprove?.addEventListener("click", () => setApproveDemo("approved-v2"));

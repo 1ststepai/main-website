@@ -57,6 +57,8 @@ One-click discovery currently covers Meta Pages, linked Instagram Business accou
 
 Facebook Pages publish a public https `media_url`. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs `media_path` under the PostPath media directory. The current publisher does not send alt text.
 
+Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM.
+
 The local package still contains publisher modules for other networks. Those paths are not the public Early Access claim.
 
 ## Owner-only approval model
