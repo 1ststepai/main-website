@@ -1,3 +1,4 @@
+import {publishFeed} from './facebookFeed.js';
 import { mcpError } from "../errors.js";
 
 const META_GRAPH = "https://graph.facebook.com/v22.0";
@@ -23,6 +24,7 @@ export async function publishMetaReel({
   secrets,
   fetchImpl = fetch,
 }) {
+  if(platform==='facebook'&&post.operation==='facebook_feed')return publishFeed(post,connection,secrets,fetchImpl);
   const mediaUrl = String(post.media_url || "").trim();
   const carouselUrls = Array.isArray(post.media_urls) ? post.media_urls.filter((item) => /^https:\/\//i.test(item)) : [];
   if (!/^https:\/\//i.test(mediaUrl) && carouselUrls.length < 2) {

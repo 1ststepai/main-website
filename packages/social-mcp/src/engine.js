@@ -1,4 +1,14 @@
+import {brandWorkspace,saveBrandVersion,saveWorkingDraft} from './brandWorkspace.js';
+import {readMetaFeedGrant} from './oauth/metaFeedGrant.js';
+import {assertFeedGrant} from './publish/facebookFeed.js';
+import {createGrowth,assertPreparationPostCurrent} from './growth.js';
+import {createPreparations} from './preparations.js';
+import { reviewInbox } from './reviewInbox.js';
+import { reviewQueueSnapshot } from './reviewQueue.js';
+import { clipAssetView, readVerifiedClip } from './sourceClipAssets.js';
+import { sourceBundle } from './sources.js';
 import { PLATFORMS } from "./home.js";
+import { accountIdentity } from "./desk/public/scheduleModel.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
@@ -106,6 +116,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       const license = getLicenseState(env);
       assertProfileAllowed(profiles.length + 1, license);
     }
+    if(!existing)brandWorkspace(store,normalizeProfileId(input?.id),true);
     const profile = store.upsertProfile(input);
     store.appendAudit({
       id: store.newId("aud"),
@@ -126,6 +137,10 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
 
   async function connectAccounts(profileId, options) {
     requireProfile(profileId);
+    if(options?.platforms?.includes('facebook')){
+      if(options.platforms.length!==1)throw mcpError('separate_consent','Connect Facebook Page separately from other networks.',400);
+      return connectSocials({profile_id:profileId,network:'facebook'});
+    }
     return oauth.connectAccounts(profileId, options);
   }
 
@@ -153,12 +168,18 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     const profile = requireProfile(input.profile_id);
     const platform = String(input.platform || "");
     if (!PLATFORMS.includes(platform)) throw mcpError("invalid_platform", `Platform must be one of: ${PLATFORMS.join(", ")}`);
+    if(input.operation==='facebook_feed'){
+      if(typeof input.idempotency_key!=='string'||input.idempotency_key.length<8||input.idempotency_key.length>100)throw mcpError('invalid_request','Feed draft requires a stable 8-100 character idempotency key.');
+      const prior=store.listPosts({profileId:profile.id}).find(p=>p.operation==='facebook_feed'&&p.feed_request_key===input.idempotency_key);
+      if(prior){if(prior.caption!==String(input.caption||'')||prior.expected_page_id!==String(input.expected_page_id||'')||prior.link_url!==(input.link_url||null)){throw mcpError('conflict','Request key already used for different content; reconcile instead of duplicating.',409);}return {post:prior,...approvalFields(prior),idempotent:true};}
+    }
     const stamp = new Date(now()).toISOString();
     const post = {
       id: store.newId("post"),
       profile_id: profile.id,
       platform,
       status: "draft",
+      ...(input.operation==="facebook_feed"?{operation:input.operation,feed_request_key:input.idempotency_key,expected_page_id:String(input.expected_page_id||""),link_url:input.link_url||null,review_only:true}:{}),
       title: String(input.title || "").slice(0, 100),
       description: String(input.description || "").slice(0, 5000),
       caption: String(input.caption || input.description || "").slice(0, 2200),
@@ -201,10 +222,15 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     const assets = media.map((id) => {
       const asset = store.getAsset(id);
       if (!asset) throw mcpError("invalid_media", `Unknown media asset ${id}.`);
+      if (asset.source_id && (!post.source_id || asset.source_id !== post.source_id)) throw mcpError("invalid_media", "Clip belongs to a different source.", 404);
+      if (post.review_only || asset.source_id) readVerifiedClip(store, asset, { profile_id: post.profile_id, source_id: post.source_id });
       return asset;
     });
+    if(assets.some(asset=>asset.sample_only))post.sample_only=true;
+    post.media_checksums = assets.map(asset => asset.sha256 || null);
     validateCarousel(post.platform, assets);
     post.media = assets.map((asset) => asset.id);
+    if (!assets.length) { post.media_path = null; post.media_url = null; }
     if (assets[0]) {
       post.media_path = assets[0].media_path;
       post.media_content_type = assets[0].mime;
@@ -215,9 +241,11 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function updateDraft(input) {
     const post = store.getPost(input.post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Verify the platform outcome before changing or retrying this post.", 409);
     if (!["draft", "scheduled", "failed"].includes(post.status)) {
       throw mcpError("invalid_status", "Only draft, scheduled, or failed posts can be edited.", 409);
     }
+    if(post.operation==='facebook_feed'&&input.link_url!==undefined)post.link_url=input.link_url||null;
     if (input.title !== undefined) post.title = String(input.title).slice(0, 100);
     if (input.description !== undefined) post.description = String(input.description).slice(0, 5000);
     if (input.caption !== undefined) post.caption = String(input.caption).slice(0, 2200);
@@ -228,26 +256,35 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     }
     if (input.media_content_type !== undefined) post.media_content_type = String(input.media_content_type).slice(0, 80);
     if (input.media_url !== undefined) post.media_url = input.media_url ? String(input.media_url).slice(0, 2000) : null;
+    if (post.review_only && (input.media_path !== undefined || input.media_url !== undefined)) throw mcpError("invalid_media", "Imported drafts accept registered scoped asset IDs, not paths or URLs.");
     if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
     if (Array.isArray(input.tags)) {
       post.tags = input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30);
     }
     if (input.media !== undefined) applyMediaList(post, input.media);
     post.approval = null;
+    saveWorkingDraft(store,post);
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     return { post, ...approvalFields(post) };
   }
 
   async function schedulePost({ post_id, scheduled_at }) {
+    if(env.POSTPATH_PREPARE_ONLY==='1')throw mcpError('prepare_only','Dispatch and scheduling disabled in prepare-only runtime.',403);
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (post.sample_only) throw mcpError("sample_only", "Practice drafts cannot be scheduled or published.",409);
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Verify the platform outcome before changing or retrying this post.", 409);
+    if (!["draft", "scheduled", "failed"].includes(post.status)) {
+      throw mcpError("invalid_status", `Cannot schedule from status ${post.status}.`, 409);
+    }
     const when = Date.parse(String(scheduled_at || ""));
     if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
     if (when < now() - 30_000) throw mcpError("invalid_schedule", "scheduled_at must be in the future.");
     post.scheduled_at = new Date(when).toISOString();
     post.status = "scheduled";
     post.approval = null;
+    saveWorkingDraft(store,post);
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     store.appendAudit({
@@ -300,7 +337,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   function assertApprovedForAssistant(post) {
     const profile = store.getProfile(post.profile_id);
     const trust = profileTrust(profile);
-    if (trust.mode === "full_auto_post") return;
+    if (!post.review_only && trust.mode === "full_auto_post") return;
     if (approvalIsValid(post)) return;
     const fields = approvalFields(post);
     const error = mcpError(
@@ -315,6 +352,10 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function ownerDecide({ post_id, decision, scheduled_at }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Verify the platform outcome before changing or retrying this post.", 409);
+    if (!["draft", "scheduled", "failed"].includes(post.status)) {
+      throw mcpError("invalid_status", `Cannot review from status ${post.status}.`, 409);
+    }
     const hash = draftContentHash(post);
     if (decision === "reject") {
       post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString() };
@@ -323,13 +364,16 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       return { post, ...approvalFields(post) };
     }
     if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
-    post.approval = { status: "approved", content_hash: hash, at: new Date(now()).toISOString() };
+    assertPreparationPostCurrent(store,post);
     if (scheduled_at) {
+      if(env.POSTPATH_PREPARE_ONLY==='1')throw mcpError('prepare_only','Scheduling disabled in prepare-only runtime.',403);
+    if(post.sample_only)throw mcpError("sample_only","Practice drafts cannot be scheduled.",409);
       const when = Date.parse(String(scheduled_at));
       if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
       post.scheduled_at = new Date(when).toISOString();
       post.status = "scheduled";
     }
+    post.approval = { status: "approved", content_hash: draftContentHash(post), at: new Date(now()).toISOString() };
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     store.appendAudit({
@@ -353,6 +397,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
 
   function pendingPosts() {
     return store.listPosts().filter((post) => {
+      if (post.delivery_uncertain) return false;
       if (!["draft", "scheduled", "failed"].includes(post.status)) return false;
       return !approvalIsValid(post);
     });
@@ -481,9 +526,15 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   function assertPublishable(post, force) {
+    assertPreparationPostCurrent(store,post);
+    if(post.sample_only)throw mcpError("sample_only","Practice drafts can never publish.",409);
+    for (const [index,id] of (post.media || []).entries()) { const asset = store.getAsset(id); if(asset?.sample_only)throw mcpError('sample_only','Practice media can never publish.',409); if (asset?.source_id || post.review_only) { if(post.media_checksums?.[index]!==asset?.sha256)throw mcpError("media_unavailable","Attached media revision no longer matches the reviewed checksum.",409); readVerifiedClip(store, asset, {profile_id:post.profile_id,source_id:post.source_id}); } }
+    if (post.review_only && !approvalIsValid(post)) throw mcpError("approval_required", "Imported content requires exact owner approval, including in Auto-post mode.", 403);
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Delivery outcome is unknown. Check the target platform before any retry.", 409);
     if (!force && post.status === "scheduled" && post.scheduled_at && Date.parse(post.scheduled_at) > now()) {
       throw mcpError("not_due", "Post is scheduled for later. Pass force=true to publish now.", 409);
     }
+    if (post.delivery_uncertain) throw mcpError("delivery_uncertain", "Verify the platform outcome before changing or retrying this post.", 409);
     if (!["draft", "scheduled", "failed"].includes(post.status)) {
       throw mcpError("invalid_status", `Cannot publish from status ${post.status}.`, 409);
     }
@@ -554,6 +605,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   async function publishPost({ post_id, force = false }) {
+    if(env.POSTPATH_PREPARE_ONLY==='1')throw mcpError('prepare_only','Dispatch disabled in prepare-only runtime.',403);
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     assertPublishable(post, force);
@@ -581,6 +633,8 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     const secrets = store.readSecrets(post.profile_id, post.platform);
     if (!secrets) throw mcpError("not_connected", `${post.platform} secrets are missing. Reconnect.`, 409);
 
+    if(post.operation==='facebook_feed')assertFeedGrant(post,connection,secrets,now());
+    post.delivery_target = { profile_id: post.profile_id, platform: post.platform, account_id: accountIdentity(connection), account_label: connection.account_label || "Connected account" };
     post.status = "publishing";
     post.error = null;
     post.updated_at = new Date(now()).toISOString();
@@ -606,6 +660,9 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       return { post, result, warnings: validation.warnings };
     } catch (error) {
       post.status = "failed";
+      // A transport/dispatch failure may happen after the platform accepted the request.
+      // Never automatically replay it after restart or let an edit silently clear that uncertainty.
+      post.delivery_uncertain = true;
       post.error = { code: error.code || "publish_failed", message: error.message || "Publish failed." };
       post.updated_at = new Date(now()).toISOString();
       store.savePost(post);
@@ -614,11 +671,16 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   async function publishDue({ profile_id, limit = 5 } = {}) {
+    if(env.POSTPATH_PREPARE_ONLY==='1')throw mcpError('prepare_only','Dispatch and scheduling disabled in prepare-only runtime.',403);
     const due = store
       .listPosts({ profileId: profile_id, status: "scheduled" })
       .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= now())
       .slice(0, Math.max(1, Math.min(20, Number(limit) || 5)));
-    const settled = await Promise.allSettled(due.map((post) => publishPost({ post_id: post.id, force: true })));
+    const settled = await Promise.allSettled(due.map(async (post) => {
+      // The desktop timer must honor the same owner review gate as the MCP tool.
+      assertApprovedForAssistant(post);
+      return publishPost({ post_id: post.id, force: true });
+    }));
     const results = settled.map((item, index) => {
       if (item.status === "fulfilled") return item.value;
       return {
@@ -721,6 +783,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       id,
       profile_id: profile_id || null,
       network: network || null,
+      page_only: network==='facebook',
       status: "pending",
       created_at: new Date(now()).toISOString(),
     });
@@ -738,6 +801,9 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function startDiscoveryOAuth(discoveryId, provider) {
     const discovery = store.getDiscovery(discoveryId);
     if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
+    if((discovery.page_only||discovery.network==='facebook')&&provider!=='meta_page')throw mcpError('separate_consent','This owner request permits Facebook Page scopes only.',403);
+    if(provider==='meta_page'&&!discovery.profile_id)throw mcpError('unknown_profile','Select an existing brand for Page-only consent.',400);
+    if(discovery.status==='linked')throw mcpError('invalid_state','This account selection is already complete.',409);
     const profileId = discovery.profile_id || store.listProfiles()[0]?.id;
     if (!profileId) throw mcpError("unknown_profile", "Create a brand before connecting socials.");
     const started = await oauth.beginProvider(profileId, provider, [], {
@@ -751,11 +817,12 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function finishDiscovery({ state, code, config }) {
     const discovery = store.getDiscovery(state.discovery_id);
     if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
-    if (state.provider === "meta") {
+    if (state.provider === "meta" || state.provider === "meta_page") {
       const { userToken, expiresIn } = await exchangeMetaUserToken(code, config, fetchImpl);
-      const pages = await listMetaPages(userToken, fetchImpl);
+      const pages = await listMetaPages(userToken, fetchImpl, {pageOnly:state.provider==='meta_page'});
       discovery.status = "discovered";
       discovery.network = "meta";
+      discovery.consent_intent=state.provider==='meta_page'?'facebook_page':'legacy_meta';
       discovery.user_token_enc = null;
       discovery.expires_in = expiresIn;
       discovery.accounts = pages.map((page) => ({
@@ -800,6 +867,14 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     };
   }
 
+  async function refreshFacebookFeedGrant({profile_id,expected_page_id}) {
+      requireProfile(profile_id);const connection=store.getConnection(profile_id,'facebook');
+      if(!connection||connection.page_id!==expected_page_id)throw mcpError('wrong_page','Confirm the existing exact brand/Page mapping before consent/readback.',403);
+      const secrets=store.readSecrets(profile_id,'facebook'),config=oauthConfig(env,oauth.redirectUri).meta;
+      try{const grant=await readMetaFeedGrant({pageId:connection.page_id,userToken:secrets?.user_access_token,pageToken:secrets?.page_access_token,appId:config.appId,appSecret:config.appSecret,fetchImpl,now:now()});store.saveConnection({...connection,feed_grant:grant},secrets);return {profile_id,page_id:grant.page_id,grant,publication_verified:false};}
+      catch{if(secrets)store.saveConnection({...connection,feed_grant:null},secrets);throw mcpError('meta_grant_unverified','Grant readback failed or consent is missing; Feed access revoked/unverified. No publication.',403);}
+  }
+
   async function linkDiscoveredAccounts({ discovery_id, links }) {
     const discovery = store.getDiscovery(discovery_id);
     if (!discovery?.secrets_enc) throw mcpError("not_found", "No discovered accounts to link.", 404);
@@ -808,11 +883,16 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     if (!chosen.length) throw mcpError("invalid_request", "Select at least one account to link.");
     if (discovery.network === "meta") {
       const pages = secretsTmp.pages || [];
+      if(discovery.consent_intent==='facebook_page'){
+        const selected=chosen[0],page=pages.find(p=>p.id===selected?.page_id);
+        if(chosen.length!==1||!page||selected.profile_id!==discovery.profile_id||selected.instagram||selected.facebook===false||!page.tasks?.includes('CREATE_CONTENT'))throw mcpError('wrong_page','Select one discovered owned Page with CREATE_CONTENT for this exact brand; no Instagram mapping.',403);
+      }
       for (const link of chosen) {
         const page = pages.find((row) => row.id === link.page_id);
         if (!page) continue;
         const profileId = normalizeProfileId(link.profile_id || discovery.profile_id);
         if (!store.getProfile(profileId)) {
+          brandWorkspace(store,profileId,true);
           store.upsertProfile({ id: profileId, name: link.brand_name || page.name });
         }
         const secrets = {
@@ -832,6 +912,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
             secrets,
           );
         }
+        if(link.facebook!==false){try{await refreshFacebookFeedGrant({profile_id:profileId,expected_page_id:page.id});}catch{/* Mapping remains visible, Feed grant stays unverified/revoked. */}}
         if (link.instagram && page.instagram_id) {
           store.saveConnection(
             {
@@ -851,7 +932,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
         const channel = (secretsTmp.channels || []).find((row) => row.channel_id === link.channel_id);
         if (!channel) continue;
         const profileId = normalizeProfileId(link.profile_id || discovery.profile_id);
-        if (!store.getProfile(profileId)) store.upsertProfile({ id: profileId, name: link.brand_name || channel.title });
+        if (!store.getProfile(profileId)){brandWorkspace(store,profileId,true);store.upsertProfile({ id: profileId, name: link.brand_name || channel.title });}
         store.saveConnection(
           {
             profile_id: profileId,
@@ -882,6 +963,53 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     connectAccounts,
     connectBluesky,
     createDraft,
+    growth: createGrowth(store,now),
+    preparations: createPreparations(store,now),
+    refreshFacebookFeedGrant,
+    getFacebookFeedPreflight: ({profile_id,post_id}) => {requireProfile(profile_id);const p=store.getPost(post_id);if(!p||p.profile_id!==profile_id||p.operation!=='facebook_feed'){throw mcpError('not_found','Feed draft not in this brand.',404);}let eligible=false,reason='Exact approval required.';try{assertFeedGrant(p,store.getConnection(profile_id,'facebook'),store.readSecrets(profile_id,'facebook'),now());eligible=approvalIsValid(p)&&!p.delivery_uncertain&&['draft','scheduled'].includes(p.status);reason=eligible?'Local metadata/approval checks pass; actual provider authorization and release remain unverified.':'Exact approval/status reconciliation required.';}catch{reason='Missing/expired/revoked/mismatched grant or Page evidence.';}return {profile_id,post_id,page_id:p.expected_page_id,operation:'Page Feed TEXT/LINK',locally_eligible:eligible,live_verified:false,dispatch_ready:false,reason};},
+    getReviewInbox: () => reviewInbox(store,now()),
+    ownerApproveSelected: async ({items,confirmed}) => {
+      if(confirmed!==true)throw mcpError("confirmation_required","Explicit owner confirmation is required.",400);
+      if(!Array.isArray(items)||!items.length||items.length>100||items.some(i=>!i||typeof i.id!=="string"||!/^[a-f0-9]{64}$/.test(i.binding||"")))throw mcpError("invalid_request","Select 1-100 reviewed drafts.");
+      const approved=[],skipped=[],seen=new Set();
+      for(const item of items){
+        const row=reviewInbox(store,now()).rows.find(r=>r.id===item.id);
+        const reason=seen.has(item.id)?"Duplicate selection.":!row?"Item no longer needs review.":row.binding!==item.binding?"Revision, media, destination or time changed; review again.":!row.eligible?row.blockers.join(" "):null;
+        seen.add(item.id);
+        if(reason){skipped.push({id:item.id,reason});continue;}
+        await ownerDecide({post_id:row.id,decision:"approve"});approved.push({id:row.id,revision:row.revision,sample_only:row.sample_only});
+      }
+      return {approved,skipped,...reviewInbox(store,now())};
+    },
+    createSampleReview: async () => {
+      const id="postpath-sample",existing=store.getProfile(id);
+      if(existing&&(existing.name!=="PostPath sample (never publishes)"||store.listConnections(id).length))throw mcpError("sample_conflict","Sample brand is in use; use an empty fixture workspace.",409);
+      if(!existing){brandWorkspace(store,id,true);store.upsertProfile({id,name:"PostPath sample (never publishes)"});}
+      const bundle=sourceBundle({profile_id:id,name:"sample.txt",text:"Sample launch update\nPractice reviewing this draft. It never connects an account or publishes.",channels:["x"]},{store,now:now()});
+      const result=store.importSourceBundle(bundle.source,bundle.drafts.map(p=>({...p,sample_only:true})));
+      if(result.posts.some(p=>!p.sample_only))throw mcpError("sample_conflict","Existing content is not a practice item.",409);
+      return {source_id:result.source.id,...reviewInbox(store,now())};
+    },
+    getReviewQueue: async ({profile_id}) => { requireProfile(profile_id); return reviewQueueSnapshot(store,profile_id,now()); },
+    listSourceClips: async ({ profile_id, source_id }) => {
+      requireProfile(profile_id);
+      return { assets: store.listSourceAssets(profile_id, source_id).map(asset => { try {readVerifiedClip(store,asset,{profile_id,source_id});return {...clipAssetView(asset),available:true};}catch{return {...clipAssetView(asset),available:false};} }) };
+    },
+    attachSourceClip: async ({profile_id,post_id,asset_id,sha256}) => {
+      const post=store.getPost(post_id), asset=store.getAsset(asset_id);
+      if(!post?.review_only || post.profile_id!==profile_id || post.platform!=="youtube") throw mcpError("invalid_media","Select a YouTube review draft in this brand; other video operations are not supported in this source slice.",404);
+      readVerifiedClip(store,asset,{profile_id,source_id:post.source_id});
+      if(asset.sha256!==sha256)throw mcpError("invalid_media","Clip checksum does not match selected revision.",409);
+      const result=await updateDraft({post_id,media:[asset_id]});
+      return {...result,asset:clipAssetView(asset)};
+    },
+    importSource: async (input) => {
+      const { source, drafts } = sourceBundle(input, { store, now: now() });
+      saveBrandVersion(store,source.profile_id,'Originals',Buffer.from(source.text),'txt');
+      const result = store.importSourceBundle(source, drafts);for(const post of result.posts)saveWorkingDraft(store,post);
+      return { ...result, posts: result.posts.map(post => ({ ...post, ...approvalFields(post) })) };
+    },
+    listSources: async ({ profile_id }) => { requireProfile(profile_id); return { sources: store.listSources(profile_id) }; },
     updateDraft,
     schedulePost,
     cancelScheduledPost,

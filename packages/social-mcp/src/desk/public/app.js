@@ -1,3 +1,4 @@
+import { mountScheduleCalendar } from "./scheduleCalendar.js";
 const NETWORKS = [
   { key: "youtube", label: "YouTube" },
   { key: "instagram", label: "Instagram" },
@@ -109,33 +110,30 @@ profileId.addEventListener("input", () => {
 });
 
 function renderStatus(data) {
-  const byPlatform = new Map((data.connections || []).map((row) => [row.platform, row]));
-  networkList.innerHTML = NETWORKS.map((network) => {
-    const row = byPlatform.get(network.key);
-    const detail = row
-      ? row.account_label || "Connected"
-      : network.limited
-        ? "API approval required"
-        : "Not connected";
-    const on = Boolean(row);
-    const pill = on ? "Live" : network.limited ? "Limited" : "Needed";
-    return `<li>
-      <div>
-        <strong>${network.label}</strong>
-        <div class="meta" style="margin:0.2rem 0 0">${detail}</div>
-      </div>
-      <span class="pill ${on ? "on" : "off"}">${pill}</span>
-    </li>`;
-  }).join("");
+  const dashboardLink = document.getElementById("business-dashboard");
+  dashboardLink.hidden = !data.brand_dashboard_url;
+  if (data.brand_dashboard_url) dashboardLink.href = data.brand_dashboard_url;
+  if (data.profiles?.[0] && !profileId.dataset.touched) {
+    profileId.value = data.profiles[0].id;
+    profileName.value = data.profiles[0].name;
+  }
+  document.getElementById("status-title").textContent = `Status / ${profileName.value || profileId.value || "Choose a brand"}${data.prepare_only ? " / Prepare only: publishing and scheduling disabled" : ""}`;
+  // A network connection belongs to one brand; never show another brand's account as connected.
+  const byPlatform = new Map((data.connections || []).filter((row) => row.profile_id === profileId.value).map((row) => [row.platform, row]));
+  networkList.replaceChildren();
+  for(const network of NETWORKS){
+    const row=byPlatform.get(network.key),item=document.createElement('li'),box=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('div'),pill=document.createElement('span');
+    name.textContent=network.label;detail.className='meta';detail.textContent=row?(row.account_label||'Mapped account'):network.limited?'API approval required':'Not connected';
+    pill.className='pill '+(row?'on':'off');pill.textContent=row?'Mapped / unverified':network.limited?'Limited':'Needed';box.append(name,detail);item.append(box,pill);networkList.append(item);
+  }
+  const mapped=byPlatform.get('facebook');metaFeedCandidate=mapped?.page_id?{profile_id:profileId.value,expected_page_id:mapped.page_id}:null;
+  document.getElementById('meta-feed-target').textContent=metaFeedCandidate?(profileName.value||profileId.value)+' / Facebook Page '+mapped.page_id+' / '+(mapped.account_label||'Unverified name'):'Choose a confirmed brand and mapped Facebook Page first.';
+  document.getElementById('meta-feed-confirm').checked=false;document.getElementById('meta-feed-readback').disabled=true;
 
   redirectUri.textContent = data.oauth_redirect_uri || "http://127.0.0.1:47831/oauth/callback";
   const cursor = data.cursor?.installed ? "PostPath enabled in Cursor" : "PostPath not enabled in Cursor yet";
   pathMeta.textContent = `${cursor} · vault ${data.home || ""} · media ${data.media_dir || ""}`;
 
-  if (data.profiles?.[0] && !profileId.dataset.touched) {
-    profileId.value = data.profiles[0].id;
-    profileName.value = data.profiles[0].name;
-  }
 
   const oauth = data.oauth || {};
   for (const [key, value] of Object.entries(oauth)) {
@@ -158,7 +156,43 @@ function renderStatus(data) {
   renderScheduled(data.scheduled_posts);
 }
 
+const calendar = mountScheduleCalendar(document.getElementById("schedule-calendar"), {
+  load: () => api("/api/schedule"),
+});
+
+let ownerTasks = [];
+let ownerReadiness = [];
+let ownerBrand = "";
+function renderOwnerTasks() {
+  const readiness = document.getElementById("owner-readiness");
+  readiness.replaceChildren();
+  const brands = ownerReadiness.filter(row => !ownerBrand || row.profile_id === ownerBrand);
+  for (const row of brands) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary"); summary.textContent = `${row.brand}: live verification unconfirmed`; details.append(summary);
+    for (const operation of row.operations || []) {
+      const p = document.createElement("p");
+      p.textContent = `${operation.platform} / ${operation.operation} / ${operation.account_label || operation.account_id || "Unmapped"}: ${operation.status}. ${operation.reason} ${operation.grants}`;
+      details.append(p);
+    }
+    const link = document.createElement("a"); link.href = `/owner/distribution?brand=${encodeURIComponent(row.profile_id)}`; link.textContent = "Review account evidence and receipts"; details.append(link); readiness.append(details);
+  }
+  if (!brands.length) readiness.textContent = "No brand readiness evidence available. No live readiness is implied.";
+  const target = document.getElementById("owner-actions");
+  target.replaceChildren();
+  const tasks = ownerTasks.filter((task) => !ownerBrand || task.profile_id === ownerBrand);
+  if (!tasks.length) { const p = document.createElement("p"); p.textContent = "No approval, failed-post or connection actions for this view."; target.append(p); }
+  for (const task of tasks) {
+    const link = document.createElement("a"); link.className = "owner-task"; link.href = task.href;
+    link.textContent = `${task.label} / ${task.brand} / ${task.platform} / ${String(task.title).slice(0, 110)}`;
+    target.append(link);
+  }
+}
+document.addEventListener("postpath:brand", (event) => { ownerBrand = event.detail; const ask=document.getElementById("ask-ai-link");if(ask){ask.href="/owner/prepare"+(ownerBrand?"?brand="+encodeURIComponent(ownerBrand):"");} renderOwnerTasks(); });
 async function refresh() {
+  await calendar.refresh();
+  try { const home = await api("/api/owner-home"); ownerTasks = home?.tasks || []; ownerReadiness = home?.readiness || []; renderOwnerTasks(); }
+  catch { ownerTasks = []; ownerReadiness = []; renderOwnerTasks(); document.getElementById("owner-actions").textContent = "Sign in as owner to see required actions."; }
   const data = await api("/api/status");
   renderStatus(data);
   return data;
@@ -180,6 +214,7 @@ scheduledList.addEventListener("click", async (event) => {
       body: JSON.stringify({ post_id: postId }),
     });
     renderStatus(data);
+    await calendar.refresh();
     showToast("Schedule cancelled — post is a draft again");
   } catch (error) {
     showToast(error.message, true);
@@ -196,9 +231,13 @@ document.getElementById("copy-redirect").addEventListener("click", async () => {
   }
 });
 
-document.getElementById("connect-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = document.getElementById("connect-btn");
+document.getElementById("create-brand-btn").addEventListener("click", async () => {
+  const button=document.getElementById("create-brand-btn");button.disabled=true;
+  try {if(!profileId.value.trim()||!profileName.value.trim())throw new Error("Enter a brand name and stable id first.");await api("/api/profile",{method:"POST",body:JSON.stringify({id:profileId.value.trim(),name:profileName.value.trim()})});await refresh();showToast("Brand created in Review mode. No account connected. Import notes to start.");}
+  catch(error){showToast(error.message,true);}finally{button.disabled=false;}
+});
+
+async function connectSelected(platforms,button) {
   button.disabled = true;
   try {
     const data = await api("/api/connect", {
@@ -206,6 +245,7 @@ document.getElementById("connect-form").addEventListener("submit", async (event)
       body: JSON.stringify({
         id: profileId.value.trim(),
         name: profileName.value.trim() || profileId.value.trim(),
+        ...(platforms?{platforms}:{}),
       }),
     });
     renderStatus(data);
@@ -226,7 +266,9 @@ document.getElementById("connect-form").addEventListener("submit", async (event)
   } finally {
     button.disabled = false;
   }
-});
+}
+document.getElementById("connect-form").addEventListener("submit",async event=>{event.preventDefault();await connectSelected(undefined,document.getElementById('connect-btn'));});
+document.getElementById('connect-facebook-page-btn').addEventListener('click',async()=>{await connectSelected(['facebook'],document.getElementById('connect-facebook-page-btn'));});
 
 document.getElementById("cursor-btn").addEventListener("click", async () => {
   const button = document.getElementById("cursor-btn");
@@ -287,3 +329,10 @@ refresh().catch((error) => showToast(error.message, true));
 setInterval(() => {
   refresh().catch(() => {});
 }, 5000);
+
+function revealOwnerSetup(){if(location.hash==="#connection-setup")document.getElementById("connection-setup").open=true;}
+window.addEventListener("hashchange",revealOwnerSetup);revealOwnerSetup();
+
+let metaFeedCandidate=null;
+document.getElementById('meta-feed-confirm').addEventListener('change',event=>{document.getElementById('meta-feed-readback').disabled=!event.target.checked||!metaFeedCandidate;});
+document.getElementById('meta-feed-readback').addEventListener('click',async()=>{if(!metaFeedCandidate||!document.getElementById('meta-feed-confirm').checked)return;const selected={...metaFeedCandidate};const button=document.getElementById('meta-feed-readback');button.disabled=true;try{const consent=await api('/api/meta-feed-consent');const result=await api('/api/meta-feed-readback',{method:'POST',body:JSON.stringify({...selected,confirmed:true,csrf:consent.csrf})});document.getElementById('meta-feed-result').textContent='Provider access checked for Page '+result.page_id+' at '+result.grant.verified_at+'; recheck by '+result.grant.expires_at+'. Publishing remains unverified and disabled in prepare-only mode.';}catch(error){document.getElementById('meta-feed-result').textContent=error.message;}finally{document.getElementById('meta-feed-confirm').checked=false;}});

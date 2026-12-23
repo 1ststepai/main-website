@@ -1,0 +1,16 @@
+/* Reuse the owner page palette; keep source editing readable on narrow screens. */
+#source-import { display:grid; gap:1rem; }
+#source-import label { display:block; }
+#source-import select, #source-import input[type=file] { display:block; max-width:100%; margin-top:.4rem; }
+#source-import fieldset label { display:inline-block; margin:.5rem 1rem .5rem 0; }
+#source-list section { border-top:1px solid #526077; margin-top:1.5rem; padding-top:1rem; }
+#source-list form { display:grid; gap:.7rem; margin-block:1.5rem; }
+#source-list input, #source-list textarea { box-sizing:border-box; width:100%; background:#0b1224; color:#eef2ff; border:1px solid #526077; border-radius:.4rem; padding:.7rem; font:inherit; }
+#source-list textarea { min-height:8rem; }
+#source-list pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+#source-list p { overflow-wrap:anywhere; }
+
+#source-import textarea {box-sizing:border-box;display:block;width:100%;min-height:5rem;background:#0b1224;color:#eef2ff;border:1px solid #526077;border-radius:.4rem;padding:.7rem;}
+#source-list form {min-width:0;}
+#source-list select {box-sizing:border-box;width:100%;min-width:0;max-width:100%;}
+#source-list video {width:100%;height:auto;}

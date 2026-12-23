@@ -129,6 +129,7 @@ export function ownerInboxPage({
   needsOwnerConfirm = false,
   error = "",
 } = {}) {
+  if(ownerSignedIn)return htmlShell("Needs Review", `<link rel="stylesheet" href="/ownerReview.css"><h1>Needs Review</h1><p>Pending approvals across your brands.</p><p>One inbox for every brand. Review exact copy, account, media, visibility and time. This screen never sends or enables Auto-post.</p><nav><a href="/owner/sources">Import your content</a> - <a href="/owner/get-started">Quick setup / AI</a> - <a href="/#scheduled-title">Upcoming</a></nav><p><button id="try-review-sample" type="button" disabled>Try a sample - no account needed</button></p><div id="review-inbox"></div><details><summary>Advanced account setup and trust</summary>${trustControls(profiles, {pinRequired,ownerSignedIn,needsOwnerConfirm})}<h2>Account changes - separate from content approval</h2>${approveAllForm(items.filter(item => item.kind === "account_action"), "").replace(">Approve all<", ">Approve all listed account changes<")}${setupDrawer()}</details><script type="module" src="/ownerReview.js"></script>`);
   const gate = ownerSignedIn
     ? ""
     : pinRequired
@@ -140,6 +141,7 @@ export function ownerInboxPage({
     "Pending approvals",
     `${trustControls(profiles, { pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <h1>Pending approvals</h1>
+<p><a href="/#scheduled-title">View scheduled content calendar</a></p>
 ${error ? `<p>${esc(error)}</p>` : ""}
 ${approveAllForm(items, gate) || inboxItemsHtml(items)}
 ${setupDrawer()}`,
@@ -167,12 +169,14 @@ export function approvalPage({
 <h1>Review this post</h1>
 ${error ? `<p>${esc(error)}</p>` : ""}
 <div class="card"><strong>Brand</strong><p>${esc(post.profile_id)} · ${esc(post.platform)}</p></div>
-<div class="card"><strong>Caption</strong><p>${esc(post.caption || post.description || post.title || "")}</p></div>
-<div class="card"><strong>Media</strong><p>${esc(media)}</p>${post.media_url ? `<p><a href="${esc(post.media_url)}">${esc(post.media_url)}</a></p>` : ""}</div>
+${post.operation==="facebook_feed"?`<p>Page Feed TEXT/LINK / exact Page ${esc(post.expected_page_id)} / link ${esc(post.link_url||"none")}</p>`:""}<div class="card"><strong>Caption</strong><p>${esc(post.caption || post.description || post.title || "")}</p></div>
+<div class="card"><strong>Media</strong><p>${esc(media)}</p>${(post.media || []).map((id, i) => post.media_checksums?.[i] ? `<p>SHA-256: ${esc(post.media_checksums[i])}</p><video controls preload="metadata" src="/media/assets/${encodeURIComponent(id)}" aria-label="Review attached clip"></video>` : "").join("")}${post.media_url ? `<p><a href="${esc(post.media_url)}">${esc(post.media_url)}</a></p>` : ""}</div>
 <div class="card"><strong>Target accounts</strong><p>${accounts}</p></div>
 <div class="card"><strong>Privacy</strong><p>${esc(privacyStatus || post.privacy_status || "public")}</p></div>
 <div class="card"><strong>Schedule</strong><p>${esc(post.scheduled_at || "Publish after approval")}</p></div>
 <form method="post" action="/approve/${encodeURIComponent(token)}">
+<label>Schedule (ISO date/time with timezone; optional)<input name="scheduled_at" value="${esc(post.scheduled_at || "")}" placeholder="2030-05-07T10:30:00-04:00" /></label>
+<p>Use an explicit timezone offset or Z (UTC). Approval applies to the saved time shown here.</p>
 ${ownerSignedIn ? `<p>This browser is signed in as the PostPath owner.</p>` : pinRequired ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : needsOwnerConfirm ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : `<p>No owner PIN is configured. Confirm below as the owner.</p>`}
 <p>
 <button class="yes" name="decision" value="approve">Approve</button>
@@ -186,14 +190,15 @@ ${setupDrawer()}`,
   );
 }
 
-export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false }) {
+export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false, pageCsrf="" }) {
+  const pageOnly=discovery?.consent_intent==='facebook_page';
   const accounts = discovery?.accounts || [];
   const profileOptions = (profiles || [])
     .map((profile) => `<option value="${esc(profile.id)}">${esc(profile.name || profile.id)}</option>`)
     .join("");
   const rows = accounts
     .map((account, index) => {
-      const ig = account.instagram_id
+      const ig = !pageOnly && account.instagram_id
         ? `<label><input type="checkbox" name="instagram_${index}" value="1" checked /> Instagram ${esc(account.instagram_username ? `@${account.instagram_username}` : account.instagram_id)}</label>`
         : "";
       const idField = account.page_id
@@ -201,9 +206,9 @@ export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = 
         : `<input type="hidden" name="channel_id_${index}" value="${esc(account.channel_id)}" />`;
       return `<div class="card">
 ${idField}
-<label><input type="checkbox" name="pick_${index}" value="1" checked /> ${esc(account.name)}</label>
+${pageOnly?`<label><input type="radio" name="selected_page" value="${index}" required /> ${esc(account.name)} / Page ${esc(account.page_id)}</label><input type="hidden" name="profile_id_${index}" value="${esc(discovery.profile_id)}" />`:`<label><input type="checkbox" name="pick_${index}" value="1" checked /> ${esc(account.name)}</label>`}
 ${account.page_id ? `<label><input type="checkbox" name="facebook_${index}" value="1" checked /> Facebook Page</label>${ig}` : ""}
-<label>Brand <select name="profile_id_${index}"><option value="${esc(account.suggested_profile_id || "")}">${esc(account.suggested_profile_id || "new brand")}</option>${profileOptions}</select></label>
+${pageOnly?`<p>Exact brand: ${esc(discovery.profile_id)}</p>`:`<label>Brand <select name="profile_id_${index}"><option value="${esc(account.suggested_profile_id || "")}">${esc(account.suggested_profile_id || "new brand")}</option>${profileOptions}</select></label>`}
 </div>`;
     })
     .join("");
@@ -211,9 +216,9 @@ ${account.page_id ? `<label><input type="checkbox" name="facebook_${index}" valu
     ? `<form method="post" action="/connect/${esc(discovery.id)}/link">${rows || "<p>No accounts were discovered.</p>"}
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <p><button class="yes" type="submit">Link selected</button></p></form>`
-    : `<p>Connect a network. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
-<p><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Meta</a>
-<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></p>`;
+    : `<p>Choose a connection flow and review its permissions before sign-in.</p>
+<form method="post" action="/connect/${esc(discovery.id)}/start"><input type="hidden" name="provider" value="meta_page" /><input type="hidden" name="csrf" value="${esc(pageCsrf)}" /><p>Facebook Page only for brand ${esc(discovery.profile_id||'choose a brand first')}: pages_show_list, pages_read_engagement, pages_manage_posts. No Instagram or business_management. Select the exact owned Page after sign-in. No publishing.</p>${ownerGateFields({pinRequired,ownerSignedIn,needsOwnerConfirm})}<button class="yes" type="submit">Continue to Facebook Page consent</button></form>
+${discovery.network==='facebook'?'':`<details><summary>Other networks and legacy combined Meta access</summary><p><a href="/connect/${esc(discovery.id)}/start?provider=meta">Legacy Instagram + Facebook (also requests business_management)</a></p><a href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></details>`}`;
   return htmlShell("Connect socials", `<h1>Connect your socials</h1>${start}`);
 }
 

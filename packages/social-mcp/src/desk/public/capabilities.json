@@ -1,0 +1,80 @@
+{
+  "name": "PostPath owner pilot",
+  "status": "unreleased-owner-pilot",
+  "manifest_kind": "informational; not an official client directory registration",
+  "human_entry": "/owner",
+  "mcp": {
+    "endpoint": "/mcp",
+    "transport": "Streamable HTTP",
+    "tool_discovery": "MCP initialize then tools/list",
+    "protected_resource_metadata": "/.well-known/oauth-protected-resource",
+    "authorization_server_metadata": "/.well-known/oauth-authorization-server"
+  },
+  "source_workflow": {
+    "tools": [
+      "get_review_inbox",
+      "import_source",
+      "list_sources",
+      "list_source_clips",
+      "attach_source_clip",
+      "get_review_queue",
+      "list_posts",
+      "update_draft",
+      "request_approval",
+      "schedule_post",
+      "cancel_scheduled_post",
+      "get_post_status"
+    ],
+    "scopes": [
+      "posts:read",
+      "drafts:write",
+      "accounts:read"
+    ],
+    "import": "explicit text bytes only; no host paths, folder scan or symlink traversal",
+    "draft_channels": [
+      "x",
+      "linkedin",
+      "youtube"
+    ],
+    "generation": "deterministic excerpts, owner editing required",
+    "approval": "imported content requires exact owner approval even in Auto-post mode",
+    "email": "export only",
+    "recording_ingest": "Owner-supplied recording references and time cues; bytes remain local. Explicit checksum-bound CLI clip export, never automatic publishing."
+  },
+  "availability": "Desktop publishing worker must be running. HTTP failure/offline means unknown, never always-on.",
+  "verification": "Adapter acceptance, handoff and constructed URL are not verified publication or playable visibility.",
+  "client_evidence": "Verified: Codex CLI 0.177.4 read-only local synthetic owner-created queue; official MCP SDK fixture transport and dashboard client integration. No other client app certification, recommendation or automatic discovery claim.",
+  "human_setup_entry": "/owner/get-started",
+  "verified_clients": [
+    {
+      "name": "Codex CLI",
+      "version": "0.177.4",
+      "verified_scope": "read-only authenticated local synthetic owner-created queue"
+    },
+    {
+      "name": "Official MCP SDK",
+      "verified_scope": "fixture transport and workflow handlers"
+    },
+    {
+      "name": "Brand Command Center",
+      "verified_scope": "actual SDK and authenticated Next API fixture integration"
+    }
+  ],
+  "grant_limit": "Operation scopes are workspace-wide; external multi-tenant/brand grant ACLs are not implemented.",
+  "review_inbox": "Human owner /owner: filter, preview, select eligible revisions and explicitly confirm. AI posts:read may list the same inbox; it cannot approve. Sample practice cannot schedule or publish.",
+  "preparation_workflow": {
+    "human_entry": "/owner/prepare",
+    "scope": "jobs:work only; separate owner consent, exact grant assigned per request",
+    "tools": [
+      "list_preparations",
+      "claim_preparation",
+      "update_preparation"
+    ],
+    "limits": "Bounded existing brand/source clip IDs and supplied transcript data; 30-second claims; atomic review-only drafts; no model/shell/provider/publish/approval capabilities. Actual worker-client acceptance: official SDK deterministic fixture only."
+  },
+  "weekly_growth": {
+    "human_entry": "/owner/growth",
+    "reads": "Stored owner evidence only. No platform checklist API, model request or implied verified result.",
+    "brief": "Owner-revisioned brand brief on assigned preparation claims. Edits block stale claims/review/dispatch; explicit owner retry required."
+  }
+}

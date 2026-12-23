@@ -22,10 +22,29 @@
           PostPath
         </p>
         <p class="byline">by 1stStep.ai</p>
-        <h1>Connect once. Any AI can post.</h1>
-        <p class="lede">
-          Link YouTube, Instagram, TikTok, LinkedIn, X, Threads, Pinterest, Bluesky, Google Business, Reddit, and more on this machine. Cursor and other MCP clients use the same vault.
+        <nav class="owner-nav" aria-label="Owner workspace"><a href="#scheduled-title">Upcoming</a><a href="/owner/get-started">Get started</a><a href="/owner/sources">Import and review</a><a href="/owner/growth">Weekly Growth</a><a id="ask-ai-link" href="/owner/prepare">Ask AI</a><a href="/owner">Needs Review</a><a href="/owner/distribution">Distribution readiness</a><a href="#connection-setup">Accounts</a><a id="business-dashboard" hidden>Business dashboard</a></nav>
+        <p class="pilot-label">Private owner pilot</p><h1>Your brands. One posting desk.</h1>
+        <p class="lede">Upcoming content first. Review the exact account and visibility before approving.</p>
+
+      </header>
+
+      <section class="panel" aria-labelledby="scheduled-title">
+        <div class="panel-head">
+          <h2 id="scheduled-title">Scheduled</h2>
+          <p class="panel-note"><a href="/owner">Owner approvals</a></p>
+        </div>
+        <p class="hint" id="schedule-honesty">
+          Schedules run while the PostPath server is running. Closing the browser does not stop a hosted server. Scheduled content may still need owner approval; this view does not publish.
         </p>
+        <div id="schedule-calendar"></div>
+        <details class="legacy-schedule"><summary>Manage scheduled posts</summary>
+          <ul class="scheduled-list" id="scheduled-list"></ul>
+        </details>
+      </section>
+
+      <section class="panel" aria-labelledby="actions-title"><h2 id="actions-title">Needs your attention</h2><div id="owner-actions" aria-live="polite"></div></section>
+      <details class="panel"><summary>Distribution readiness by brand and account</summary><div id="owner-readiness" aria-live="polite">Owner sign-in and backend evidence required.</div></details>
+      <details id="connection-setup" class="setup-drawer"><summary>Accounts and setup</summary>
         <form id="connect-form" class="connect-form">
           <label class="field">
             <span>Brand or profile</span>
@@ -36,31 +55,20 @@
             <input id="profile-id" name="id" type="text" placeholder="acme" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" required />
           </label>
           <div class="cta-row">
-            <button type="submit" class="btn primary" id="connect-btn">Connect accounts</button>
+            <button type="button" class="btn" id="create-brand-btn">Create brand without connecting</button>
+            <button type="button" class="btn primary" id="connect-facebook-page-btn">Connect Facebook Page only</button>
+            <button type="submit" class="btn" id="connect-btn">Connect accounts (advanced chain)</button>
             <button type="button" class="btn ghost" id="cursor-btn">Enable in Cursor</button>
           </div>
           <p class="hint" id="connect-hint">One click opens each configured OAuth provider. Leave this window open.</p>
         </form>
-      </header>
-
       <section class="panel" aria-labelledby="status-title">
         <div class="panel-head">
           <h2 id="status-title">Status</h2>
           <button type="button" class="btn tiny" id="refresh-btn">Refresh</button>
         </div>
         <ul class="network-list" id="network-list"></ul>
-        <p class="meta" id="path-meta"></p>
-      </section>
-
-      <section class="panel" aria-labelledby="scheduled-title">
-        <div class="panel-head">
-          <h2 id="scheduled-title">Scheduled</h2>
-          <p class="panel-note">Local queue</p>
-        </div>
-        <p class="hint" id="schedule-honesty">
-          Schedules only fire while PostPath is running. Closing this desk pauses the due checker until you open it again.
-        </p>
-        <ul class="scheduled-list" id="scheduled-list"></ul>
+        <p class="meta" id="path-meta"></p><details><summary>Check this brand's Facebook Page access</summary><p id="meta-feed-target"></p><label><input type="checkbox" id="meta-feed-confirm"> I confirm this exact brand/Page. Read provider access and revoke stale approvals; do not publish.</label><button type="button" id="meta-feed-readback" disabled>Check selected Page access</button><p id="meta-feed-result" role="status"></p><p>Use the existing official account connection flow only when separately authorized. This is owner-pilot readback, not public-customer readiness or publication proof.</p></details>
       </section>
 
       <section class="panel" aria-labelledby="bluesky-title">
@@ -133,6 +141,7 @@
         </div>
       </section>
 
+      </details>
       <p class="toast" id="toast" hidden></p>
       <footer class="foot">
         <span>Local vault on this computer</span>

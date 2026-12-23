@@ -57,6 +57,7 @@ test("schedule then advance clock then publish_due", async () => {
       scheduled_at: "2026-10-27T12:05:00.000Z",
     });
 
+    await engine.ownerDecide({ post_id: post.id, decision: "approve" });
     const early = await engine.publishDue({ profile_id: "acme" });
     assert.equal(early.count, 0);
 
@@ -176,7 +177,7 @@ test("desk cancel-scheduled API restores draft", async () => {
     assert.equal(cancelled.post.scheduled_at, null);
     assert.equal(cancelled.scheduled_posts.length, 0);
     const html = await fetch(url).then((res) => res.text());
-    assert.match(html, /Schedules only fire while PostPath is running/);
+    assert.match(html, /Schedules run while the PostPath server is running/);
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });

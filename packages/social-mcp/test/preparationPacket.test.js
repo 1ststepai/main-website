@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {compactClaimPacket,compactJobList} from '../src/preparationPacket.js';
+import {createEngine} from '../src/engine.js';
+import {createSocialMcpServer} from '../src/mcp/tools.js';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
+test('compact source packet deduplicates provenance and explicitly blocks partial/oversized context',()=>{
+ const source={source_id:'source-a',asset_id:'clip-a',text:'Synthetic original. '.repeat(250),cues:[{start_seconds:0,end_seconds:1,label:'Blue'}]};
+ const base={brand_brief:{exclusions:'Never promise results'},instruction:'Review only',assets:[{id:'clip-a'},{id:'clip-b'}],sources:[source,{...source,asset_id:'clip-b'}]};
+ const packet=compactClaimPacket(base);assert.equal(packet.context_complete,true);assert.equal(packet.sources.length,1);assert.deepEqual(packet.sources[0].asset_ids,['clip-a','clip-b']);assert.equal(packet.sources[0].text,source.text);assert.match(packet.sources[0].sha256,/^[a-f0-9]{64}$/);assert.deepEqual(packet.brand_brief,base.brand_brief);assert.ok(Buffer.byteLength(JSON.stringify(packet))<Buffer.byteLength(JSON.stringify(base)));
+ const partial=compactClaimPacket({...base,sources:[{...source,text:'x'.repeat(24000)}]});assert.equal(partial.context_complete,false);assert.equal(partial.sources[0].text.length,6000);assert.equal(partial.sources[0].original_characters,24000);assert.match(partial.next_action,/Do not draft/);assert.throws(()=>compactClaimPacket({...base,instruction:'x'.repeat(24001)}),/exceeds/);
+ const jobs=Array.from({length:21},(_,i)=>({id:String(i),profile_id:'alpha',revision:1,state:'queued',destination:{platform:'x',account_id:null},asset_ids:[],instruction:'DO NOT REPEAT',drafts:[{caption:'private history'}]}));const page=compactJobList(jobs);assert.equal(page.jobs.length,20);assert.equal(page.next_offset,20);assert.equal(compactJobList(jobs,20).next_offset,null);assert.ok(!JSON.stringify(page).includes('DO NOT REPEAT'));assert.ok(!JSON.stringify(page).includes('private history'));
+});
+test('actual SDK compact discovery/claim/result keeps brand, revoke, expiry and owner review boundaries',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'postpath-compact-sdk-'));let clock=Date.now(),network=0,client,server;const e=createEngine({home,now:()=>clock,env:{POSTPATH_PREPARE_ONLY:'1'},fetchImpl:async()=>{network++;throw Error('No external calls');}});
+ try{for(const id of ['alpha','beta'])await e.upsertProfile({id,name:id});e.store.withMcpAuth(a=>{a.clients.worker={client_id:'worker',client_name:'Synthetic compact SDK'};a.grants.worker={client_id:'worker',scope:'jobs:work',revoked:false,jobs_policy:{brand_ids:['alpha'],expires_at:clock+3600000}};});const auth={clientId:'worker',grantId:'worker',scopes:['jobs:work']};
+ const id=e.preparations.ownerCommand({action:'create',profile_id:'alpha',connector_id:'worker',platform:'x',asset_ids:[],instruction:'Synthetic one-pass review draft'}).job_id;
+ ({server}=createSocialMcpServer({engine:e,env:{},auth}));client=new Client({name:'deterministic compact SDK',version:'1'});const [ct,st]=InMemoryTransport.createLinkedPair();await server.connect(st);await client.connect(ct);const call=async(name,args={})=>{const result=await client.callTool({name,arguments:args});if(result.isError)throw Error(result.content[0].text);assert.ok(!result.content[0].text.includes('\n'));return JSON.parse(result.content[0].text);};
+ const schema=await client.listTools();assert.deepEqual(schema.tools.map(t=>t.name).sort(),['claim_preparation','list_preparations','update_preparation']);assert.ok(!JSON.stringify(schema).includes('publish_post'));
+ const listed=await call('list_preparations',{compact:true,job_id:id});assert.equal(listed.jobs.length,1);assert.equal(listed.jobs[0].profile_id,'alpha');assert.equal(listed.jobs[0].instruction,undefined);assert.equal((await call('list_preparations',{compact:true,job_id:'foreign'})).jobs.length,0);
+ const c=await call('claim_preparation',{job_id:id,revision:1,compact:true});assert.equal(c.context_complete,true);assert.equal(c.brand_brief.profile_id,'alpha');assert.deepEqual(c.sources,[]);const output={job_id:id,revision:1,claim_token:c.claim_token,drafts:[{title:'Practice',caption:'Synthetic review-only practice.'}]};const result=await call('update_preparation',output);const post=e.store.getPost(result.draft_ids[0]);assert.equal(post.profile_id,'alpha');assert.equal(post.status,'draft');assert.equal(post.approval,null);assert.equal(post.scheduled_at,null);assert.equal((await call('update_preparation',output)).idempotent,true);assert.equal(e.store.listPosts({profileId:'beta'}).length,0);
+ e.preparations.ownerCommand({action:'retry',id,revision:1});await assert.rejects(call('claim_preparation',{job_id:id,revision:1,compact:true}),/changed/);const next=await call('claim_preparation',{job_id:id,revision:2,compact:true});e.store.preparationTransaction(db=>{db.preparations[id].claim_context_complete=false;});await assert.rejects(call('update_preparation',{...output,revision:2,claim_token:next.claim_token}),/context is incomplete/);await call('update_preparation',{job_id:id,revision:2,claim_token:next.claim_token,state:'blocked',progress:'Shorter reviewed source required.'});
+ clock+=3600001;await assert.rejects(call('list_preparations',{compact:true}),/consent/);clock-=3600001;e.store.withMcpAuth(a=>a.grants.worker.revoked=true);await assert.rejects(call('list_preparations',{compact:true}),/consent/);assert.equal(network,0);
+ }finally{await client?.close();await server?.close();rmSync(home,{recursive:true,force:true});}
+});

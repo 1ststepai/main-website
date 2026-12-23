@@ -789,3 +789,47 @@
 - **Data contract:** Shared allowlist canonicalizes waitlist `startDates` in calendar order, dedupes and rejects invalid types/keys with `invalid-request`. Dates participate in existing idempotency hashing and map only to `course-date-{key}` tags after existing tags. Library date input is dropped. UI clears conflicting none/Sunday selections; server deliberately accepts any allowlisted combination. No new GHL fields. Localhost persists one anonymous simulation record, never an email, and never contacts GHL.
 - **Rationale/affected systems:** Make inclusions and scheduling choices explicit without enrollment, payment or reservation. Scope: course HTML/CSS, form adapter, signup normalization and mocked tests. Existing same-origin endpoint, server-side token handling and upsert-then-tag delivery remain intact.
 - **Evidence/dependencies:** `evidence/course-date-vote/README.md`, screenshots and browser checks. Full tests/build and local preview only; no real GHL, production or deployment checks. Evan reviews screenshots before any publication; future deployment needs separate approval and release gates. Rollback: revert this task's commit.
+
+
+## 2026-12-21 - PostPath persisted schedule calendar and review gate
+
+- **Owner/authority:** Evan requested a per-brand/per-social visual schedule in the existing desktop product. Codex integration owner; branch `codex/postpath-schedule-calendar`, baseline `07e20616793fb857aa26b27aa5cf2a46d2e229b6`. Status: local release candidate only; no merge/deployment/live publishing authorized.
+- **Decision:** Reuse the desktop Scheduled section with a read-only weekly calendar and responsive agenda. Fetch persisted scheduled records through an owner-authenticated, non-cacheable endpoint; combine brand, platform and account filters. Show browser-local timezone, current brand/platform connection identity, approval/connection readiness, and read-only details. Exclude every non-scheduled status and invalid timestamps. Keep existing cancel management and owner approval surfaces linked.
+- **Rationale:** GrokBot Marketing Desk history confirms the hosted desk is the real app, with six brands/32 migrated drafts claimed on Dec 19 and an unresolved account mapping/OAuth refresh check on Dec 20. Those production data claims were not independently verified; no existing vault or credential file contents were inspected or printed. Runtime checkout `C:/postpath-mcp/main-website` and its untracked log stay untouched.
+- **Contract:** This store supports one current account per brand/platform. Accounts on the same network across brands remain distinguishable by label and identifier; the view does not invent multiple accounts within one brand/platform or a historical target snapshot. Scheduling a completed/in-flight post is rejected. Approving with a schedule binds approval to the final saved time. The desktop timer honors the existing MCP Review approval gate. Rescheduling continues to void approval.
+- **Evidence/dependencies:** See `docs/qa/postpath-calendar.md`. Production account connection, OAuth refresh, install/signing, and live publishing remain unverified. Separate approval and release gates required before live effects. Rollback is reverting this branch's commit.
+
+
+### 2026-12-21 follow-up - compatible PostPath release dependencies
+
+- **Authority/status:** Same Evan-authorized draft #111 workstream; local release checks only. Update the two lockfiles within their current compatible ranges to remove the CI audit blocker, including MCP runtime transitives. No dependency suppressions, major migration, gate weakening or production action.
+- **Evidence:** Root and social-mcp audits each report zero vulnerabilities; 65 PostPath tests and Vite 6.4.6 build pass. Fixed the pre-existing file-URL conversion in the Windows logo test without changing its assertions. Root now passes 292/293; unchanged DPAPI test remains blocked before execution by the child Windows PowerShell Restricted policy. See `docs/qa/postpath-calendar.md` for exact versions, execution-context evidence and screenshot export limitation.
+
+
+## 2026-12-21 - Owner-first PostPath pilot and existing dashboard boundary
+
+- **Authority:** Evan requires personal brands working first and inclusion/redesign of his existing dashboard. Public launch/marketing parked. Same #111 workstream plus a linked `brand-command-center` draft because it is a separate verified repository.
+- **Decision:** One schedule/approval home in social-mcp; preserve business data/actions/connectors in the actual add-on and link navigation without copying credentials or introducing another scheduler. Use official MCP client/session handling and explicit brand ID mappings. No live configuration changes.
+- **Safety/functional contract:** Account reconnect revokes exact approvals and old review links; uncertain dispatches cannot be blindly retried, including after restart. Owner approval may set explicit offset time. Source and generated Windows launchers no longer depend on bypassing PowerShell execution policy. These are local pilot safeguards, not a production sign-off.
+- **Evidence/gates:** `docs/qa/postpath-owner-pilot.md` contains fixture/client/Windows evidence, current hosted 502 limitation, exact private YouTube proposal and remaining release gates. No real publishing, credentials, merge, deployment or spending authorized.
+
+## PostPath prepare-only runtime and Meta owner evidence
+
+- **Owner/status:** Evan-authorized existing draft #111; local release candidate. No live restart, launcher/old queue change, provider grant, publication or release.
+- **Decision:** Add explicit prepare-only startup before engine boot, disable due timer and direct dispatch/scheduling, reuse owner UI and existing AI queue. Keep read-only recovery separately available. Require owner-session/Origin/CSRF confirmation for exact mapped Meta Page readback; persist bounded provider evidence in the existing encrypted connection, clear failed evidence and revoke old approvals.
+- **Rationale:** Owner preparation must be recoverable independently of uncertain old dispatch. A stored mapping or accepted post ID cannot establish authorization or publication. CREATE_CONTENT/task, app, scopes and expiry need authenticated provider evidence; owner pilot does not establish public customer readiness.
+- **Evidence/dependencies:** docs/qa/postpath-recovery-feed.md and prepareRuntimeGrant.test.js. Fixtures/SDK/CLI only; actual app roles, exact PCP mapping and provider acceptance remain unknown. Exact-head Sonar gate remains a separate unresolved release check. Rollback is reverting this draft change, never modifying the production queue.
+
+
+## 2026-12-22 — Bounded PostPath preparation context
+
+- Authority/owner: Evan's explicit plan-usage and easy-onboarding priority; same #111 integrator, draft-only. Installed dd8416a pilot and owner edits untouched.
+- Decision: jobs-only MCP discovery advertises only the three authorized preparation tools and concise instructions; opt-in compact list/claim deduplicates source context with explicit byte/character limits. Partial context cannot produce draft results; existing consent/brand/revision/approval and revocation remain authoritative.
+- Evidence/status: deterministic/official SDK fixtures, no new model or provider calls. Previous real session totals do not establish savings or precise host/PostPath attribution. See docs/qa/postpath-compact-worker.md for recipe, limits, Meta identity gate and public fresh-user acceptance checklist. Public launch and real provider setup remain separate authorization/verification gates.
+
+
+## 2026-12-22 — Minimal Page-only consent and isolated callback boundary
+
+- Authority/owner: Evan's E2E owner-pilot request and explicit draft-only Page-scope implementation; same #111 integrator. Installed pilot/app/certificates untouched.
+- Decision: Facebook-only owner intent requests exactly the Page trio and keeps legacy Instagram/business consent separate. Exact owner Origin/CSRF, one-use App/brand/redirect state and one selected CREATE_CONTENT Page bind the existing grant readback; HTTP Page callbacks fail closed. No speculative Meta PKCE or automatic private/public test.
+- Evidence/dependency: inert real-HTTP fixtures preserve legacy and X S256 behavior; owner screenshots prove the three existing HTTPS allowlist entries, none for the current isolated HTTP callback. Private loopback HTTPS proxy/certificate trust and a new exact allowlist entry need separate owner approval and verified rehearsal; no production routing or warning bypass. See docs/qa/postpath-page-consent.md.

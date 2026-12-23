@@ -6,8 +6,13 @@ const APPROVAL_TTL_MS = 30 * 60 * 1000;
 export function draftContentHash(post) {
   const media = Array.isArray(post?.media) ? post.media.map(String) : [];
   const payload = {
+    ...(post?.operation==="facebook_feed"?{operation:post.operation,expected_page_id:post.expected_page_id||"",link_url:post.link_url||""}:{}),
+    source_id: post?.source_id || "",
+    review_only: Boolean(post?.review_only),
+    sample_only: Boolean(post?.sample_only),
     profile_id: post?.profile_id || "",
     platform: post?.platform || "",
+    connection_revision: post?.connection_revision || "",
     title: post?.title || "",
     description: post?.description || "",
     caption: post?.caption || "",
@@ -16,6 +21,7 @@ export function draftContentHash(post) {
     media_path: post?.media_path || "",
     media_url: post?.media_url || "",
     media,
+    media_checksums: Array.isArray(post?.media_checksums) ? post.media_checksums : [],
     scheduled_at: post?.scheduled_at || "",
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");

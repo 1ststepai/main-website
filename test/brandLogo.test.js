@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   LOGO_SRC,
   LOGO_SRC_2X,
@@ -47,7 +48,7 @@ test("public pages keep one canonical logo path and the plugin is wired once", a
       else if (extname(entry.name) === ".html") files.push(path);
     }
   }
-  await walk(new URL(".", root).pathname);
+  await walk(fileURLToPath(root));
   let pngHits = 0;
   for (const file of files) {
     const html = await readFile(file, "utf8");

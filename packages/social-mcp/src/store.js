@@ -11,6 +11,7 @@ function emptyMcpAuth() {
 function emptyDb() {
   return {
     version: 1,
+    sources: {},
     profiles: {},
     connections: {},
     posts: {},
@@ -110,6 +111,15 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
       connected_at: existing?.connected_at || stamp,
       updated_at: stamp,
     };
+    // Reconnecting can change the target account. Revoke both approvals and outstanding review links.
+    for (const post of Object.values(db.posts)) {
+      if (post.profile_id === record.profile_id && post.platform === record.platform
+          && ["draft", "scheduled", "failed"].includes(post.status)) {
+        post.approval = null;
+        post.connection_revision = socialId("conn");
+        post.updated_at = stamp;
+      }
+    }
     persist();
     return publicConnection(db.connections[keyName]);
   }
@@ -240,8 +250,27 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     return profile;
   }
 
+  function importSourceBundle(source, drafts) {
+    reload();
+    if (!db.profiles[source.profile_id]) throw mcpError("unknown_profile", "Unknown brand.", 404);
+    db.sources ||= {};
+    const existing = db.sources[source.id];
+    if (existing) return { source: existing, posts: Object.values(db.posts).filter(p => p.source_id === source.id && p.profile_id === source.profile_id), deduplicated: true };
+    db.sources[source.id] = source;
+    for (const post of drafts) db.posts[post.id] = post;
+    persist();
+    return { source, posts: drafts, deduplicated: false };
+  }
+  function listSources(profileId) {
+    reload();
+    return Object.values(db.sources || {}).filter(row => row.profile_id === profileId);
+  }
+
   return {
     key,
+    preparationTransaction: (fn, write=true) => { reload(); db.preparations ||= {}; const result=fn(db); if(write){persist();} return result; },
+    importSourceBundle,
+    listSources,
     homePaths,
     listProfiles,
     getProfile,
@@ -257,6 +286,7 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     getPost,
     savePost,
     saveAsset,
+    listSourceAssets: (profileId, sourceId) => { reload(); return Object.values(db.assets).filter(a => a.source_id && a.profile_id === profileId && (!sourceId || a.source_id === sourceId)); },
     getAsset,
     saveDiscovery,
     getDiscovery,

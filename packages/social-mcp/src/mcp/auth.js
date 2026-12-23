@@ -179,6 +179,7 @@ export function issueCode(store, consent, scopes) {
       redirect_uri: consent.redirect_uri,
       code_challenge: consent.code_challenge,
       scope: scopes,
+      jobs_policy: consent.jobs_policy || null,
       resource: consent.resource,
       expires_at: Date.now() + CODE_TTL_MS,
       used: false,
@@ -235,7 +236,7 @@ export function exchangeCode(store, { code, redirectUri, verifier, resource }) {
     }
     record.used = true;
     const grantId = randomId("grant_", 16);
-    auth.grants[grantId] = { client_id: record.client_id, scope: record.scope, resource: record.resource, revoked: false };
+    auth.grants[grantId] = { client_id: record.client_id, scope: record.scope, resource: record.resource, revoked: false, jobs_policy: record.jobs_policy || null };
     return issuePair(auth, grantId);
   });
 }
@@ -245,7 +246,7 @@ export function rotateRefresh(store, { refreshToken, resource }) {
     const hash = tokenHash(refreshToken);
     const token = auth.tokens[hash];
     const grant = token ? auth.grants[token.grant_id] : null;
-    if (!token || token.kind !== "refresh" || !grant || grant.revoked || token.expires_at < Date.now()) {
+    if (!token || token.kind !== "refresh" || !grant || grant.revoked || (grant.jobs_policy && grant.jobs_policy.expires_at <= Date.now()) || token.expires_at < Date.now()) {
       const error = new Error("Refresh token is invalid or expired.");
       error.code = "invalid_grant";
       error.statusCode = 400;
@@ -268,7 +269,7 @@ export function authenticateBearer(store, presented, resource) {
   const auth = store.readMcpAuth();
   const token = auth.tokens?.[hash];
   const grant = token ? auth.grants?.[token.grant_id] : null;
-  if (!token || token.kind !== "access" || !grant || grant.revoked || token.expires_at < Date.now()) return null;
+  if (!token || token.kind !== "access" || !grant || grant.revoked || (grant.jobs_policy && grant.jobs_policy.expires_at <= Date.now()) || token.expires_at < Date.now()) return null;
   if (grant.resource !== resource) return null;
   return {
     kind: "oauth",

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {recoveryReport} from '../src/recovery.js';
 import { writeFileSync } from "node:fs";
 import { startStdioServer, createEngine } from "../src/index.js";
 import { paths } from "../src/home.js";
@@ -17,6 +18,7 @@ function bootEngine() {
 }
 
 async function main() {
+  if(args.includes('--read-only-recovery')){console.log(JSON.stringify(recoveryReport(process.env.SOCIAL_MCP_HOME)));return;}
   if (!command || command === "serve" || command === "mcp") {
     loadOAuthEnvFile(paths(), process.env);
     await startStdioServer();
@@ -24,10 +26,12 @@ async function main() {
   }
 
   if (command === "app" || command === "desktop" || command === "ui") {
+    if(args.includes('--prepare-only'))process.env.POSTPATH_PREPARE_ONLY='1';
     const engine = bootEngine();
     const desk = createDeskServer({ engine });
     const { url } = await desk.start({ open: !args.includes("--no-open") });
     console.log(`${PRODUCT_TITLE} desk: ${url}`);
+    if(process.env.POSTPATH_PREPARE_ONLY==='1')console.log('PREPARE_ONLY_NO_DISPATCH: owner UI and AI preparation; dispatch/scheduling disabled.');
     console.log("Leave this process running. Press Ctrl+C to stop.");
     await new Promise(() => {});
     return;
