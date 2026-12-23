@@ -29,7 +29,7 @@ Use the same CNAME target as `www.1ststep.ai` (currently `0366bb615042ced3.verce
 
 ## Conversion
 
-Early access form opens a prefilled email to `evan@1ststep.ai`. No waitlist database on this page yet.
+Early access posts to `/api/postpath-waitlist`. Signups persist in the existing Vercel KV store under `postpath:waitlist:` unless `POSTPATH_SUPABASE_URL` and `POSTPATH_SUPABASE_SERVICE_ROLE_KEY` are both set.
 
 ## Related
 

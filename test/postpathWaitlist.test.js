@@ -2,7 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createPostpathWaitlistHandler } from "../api/postpath-waitlist.js";
-import { normalizeWaitlistLead, readWaitlistConfig } from "../lib/postpath/waitlist.js";
+import {
+  countWaitlistLeads,
+  insertWaitlistLead,
+  listWaitlistLeads,
+  normalizeWaitlistLead,
+  readWaitlistConfig,
+  waitlistEmailKey,
+  waitlistIndexKey,
+  waitlistLeadKey,
+} from "../lib/postpath/waitlist.js";
 import { resetRateLimit } from "../lib/http/rateLimit.js";
 
 const lead = {
@@ -12,6 +21,11 @@ const lead = {
   use_case: "Solo creator",
   referrer: "https://example.com",
   utm_source: "launch",
+};
+
+const kvEnv = {
+  KV_REST_API_URL: "https://kv.example.test",
+  KV_REST_API_TOKEN: "test-kv-token",
 };
 
 let ip = 0;
@@ -47,6 +61,65 @@ async function invoke(body = lead, extra = {}, options = {}) {
   return res;
 }
 
+function createMemoryKv() {
+  const values = new Map();
+  const zsets = new Map();
+  const commands = [];
+
+  async function fetchImpl(url, options) {
+    assert.equal(url, "https://kv.example.test");
+    assert.equal(options.headers.Authorization, "Bearer test-kv-token");
+    const command = JSON.parse(options.body);
+    commands.push(command);
+    const [op, key, ...rest] = command;
+
+    if (op === "GET") {
+      return jsonResult(values.has(key) ? values.get(key) : null);
+    }
+    if (op === "SET") {
+      const value = rest[0];
+      const nx = rest.includes("NX");
+      if (nx && values.has(key)) {
+        return jsonResult(null);
+      }
+      values.set(key, String(value));
+      return jsonResult("OK");
+    }
+    if (op === "DEL") {
+      values.delete(key);
+      return jsonResult(1);
+    }
+    if (op === "ZADD") {
+      const score = Number(rest[0]);
+      const member = rest[1];
+      const set = zsets.get(key) || new Map();
+      set.set(member, score);
+      zsets.set(key, set);
+      return jsonResult(1);
+    }
+    if (op === "ZCARD") {
+      return jsonResult((zsets.get(key) || new Map()).size);
+    }
+    if (op === "ZREVRANGE") {
+      const members = [...(zsets.get(key) || new Map()).entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([member]) => member);
+      return jsonResult(members);
+    }
+    throw new Error(`Unexpected KV command ${op}`);
+  }
+
+  return { values, zsets, commands, fetchImpl };
+}
+
+function jsonResult(result) {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({ result }),
+  };
+}
+
 test("waitlist normalization accepts valid intent fields and rejects bad input", () => {
   assert.equal(normalizeWaitlistLead({ ...lead, email: " Alex@Studio.com " }).email, "alex@studio.com");
   assert.throws(() => normalizeWaitlistLead({ ...lead, email: "bad" }), (error) => error.code === "invalid_email");
@@ -54,25 +127,96 @@ test("waitlist normalization accepts valid intent fields and rejects bad input",
   assert.throws(() => normalizeWaitlistLead({ ...lead, use_case: "Enterprise" }), (error) => error.code === "invalid_use_case");
 });
 
-test("waitlist config prefers PostPath-specific Supabase env vars", () => {
-  const config = readWaitlistConfig({
+test("waitlist config uses PostPath Supabase only when those vars are explicit, otherwise KV", () => {
+  const supabase = readWaitlistConfig({
     SUPABASE_URL: "https://shared.supabase.co",
     SUPABASE_SERVICE_ROLE_KEY: "shared",
     POSTPATH_SUPABASE_URL: "https://postpath.supabase.co",
     POSTPATH_SUPABASE_SERVICE_ROLE_KEY: "postpath",
+    KV_REST_API_URL: "https://kv.example.test",
+    KV_REST_API_TOKEN: "test-kv-token",
   });
-  assert.equal(config.url, "https://postpath.supabase.co");
-  assert.equal(config.key, "postpath");
+  assert.equal(supabase.backend, "supabase");
+  assert.equal(supabase.url, "https://postpath.supabase.co");
+  assert.equal(supabase.key, "postpath");
+
+  const kv = readWaitlistConfig({
+    SUPABASE_URL: "https://shared.supabase.co",
+    SUPABASE_SERVICE_ROLE_KEY: "shared",
+    ...kvEnv,
+  });
+  assert.equal(kv.backend, "kv");
+  assert.equal(kv.kvUrl, "https://kv.example.test");
+  assert.equal(kv.configured, true);
+
+  const missing = readWaitlistConfig({});
+  assert.equal(missing.backend, null);
+  assert.equal(missing.configured, false);
 });
 
-test("waitlist handler validates, stores, and treats duplicates as success", async () => {
-  resetRateLimit();
-  assert.equal((await invoke()).statusCode, 503);
+test("waitlist KV storage writes namespaced keys and preserves lead fields", async () => {
+  const kv = createMemoryKv();
+  const saved = await insertWaitlistLead(normalizeWaitlistLead(lead), {
+    env: kvEnv,
+    fetchImpl: kv.fetchImpl,
+  });
+  assert.equal(saved.duplicate, false);
+  assert.match(saved.id, /^[0-9a-f-]{36}$/i);
 
+  const record = JSON.parse(kv.values.get(waitlistLeadKey(saved.id)));
+  assert.equal(record.id, saved.id);
+  assert.equal(record.brand, "postpath");
+  assert.equal(record.email, "alex@studio.com");
+  assert.equal(record.primary_ai_client, "Claude");
+  assert.equal(record.use_case, "Solo creator");
+  assert.equal(record.referrer, "https://example.com");
+  assert.equal(record.utm_source, "launch");
+  assert.equal(record.utm_medium, null);
+  assert.equal(record.utm_campaign, null);
+  assert.equal(record.utm_content, null);
+  assert.equal(record.created_at, saved.created_at);
+  assert.equal(kv.values.get(waitlistEmailKey("postpath", "alex@studio.com")), saved.id);
+  assert.equal(kv.zsets.get(waitlistIndexKey("postpath")).has(saved.id), true);
+  assert.equal([...kv.values.keys()].every((key) => key.startsWith("postpath:waitlist:")), true);
+  assert.equal(await countWaitlistLeads("postpath", { env: kvEnv, fetchImpl: kv.fetchImpl }), 1);
+  assert.equal((await listWaitlistLeads("postpath", { env: kvEnv, fetchImpl: kv.fetchImpl }))[0].id, saved.id);
+});
+
+test("waitlist KV storage treats brand plus lowercase email as a duplicate", async () => {
+  const kv = createMemoryKv();
+  const first = await insertWaitlistLead(normalizeWaitlistLead(lead), {
+    env: kvEnv,
+    fetchImpl: kv.fetchImpl,
+  });
+  const duplicate = await insertWaitlistLead(normalizeWaitlistLead({ ...lead, email: "Alex@Studio.com" }), {
+    env: kvEnv,
+    fetchImpl: kv.fetchImpl,
+  });
+  assert.equal(first.duplicate, false);
+  assert.equal(duplicate.duplicate, true);
+  assert.equal(await countWaitlistLeads("postpath", { env: kvEnv, fetchImpl: kv.fetchImpl }), 1);
+});
+
+test("waitlist handler stores through KV and treats duplicates as success", async () => {
+  resetRateLimit();
+  const kv = createMemoryKv();
+  const created = await invoke(lead, {}, { env: kvEnv, fetchImpl: kv.fetchImpl });
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.body.ok, true);
+  assert.equal(created.body.duplicate, false);
+
+  const duplicate = await invoke({ ...lead, email: "ALEX@studio.com" }, {}, { env: kvEnv, fetchImpl: kv.fetchImpl });
+  assert.equal(duplicate.statusCode, 200);
+  assert.equal(duplicate.body.duplicate, true);
+});
+
+test("waitlist handler still supports explicit PostPath Supabase storage", async () => {
+  resetRateLimit();
   const calls = [];
   const env = {
-    SUPABASE_URL: "https://example.supabase.co",
-    SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    POSTPATH_SUPABASE_URL: "https://example.supabase.co",
+    POSTPATH_SUPABASE_SERVICE_ROLE_KEY: "service-role-test",
+    ...kvEnv,
   };
   const created = await invoke(lead, {}, {
     env,
@@ -82,7 +226,6 @@ test("waitlist handler validates, stores, and treats duplicates as success", asy
     },
   });
   assert.equal(created.statusCode, 201);
-  assert.equal(created.body.ok, true);
   assert.equal(calls[0].url, "https://example.supabase.co/rest/v1/waitlist_leads");
   assert.equal(calls[0].body.brand, "postpath");
   assert.equal(calls[0].options.headers.Authorization, "Bearer service-role-test");
@@ -99,12 +242,33 @@ test("waitlist handler validates, stores, and treats duplicates as success", asy
   assert.equal(duplicate.body.duplicate, true);
 });
 
+test("waitlist handler returns 503 when neither KV nor PostPath Supabase is configured", async () => {
+  resetRateLimit();
+  const unavailable = await invoke(lead, {}, { env: {} });
+  assert.equal(unavailable.statusCode, 503);
+  assert.equal(unavailable.body.code, "waitlist_unavailable");
+});
+
+test("waitlist handler returns 502 when KV rejects the write", async () => {
+  resetRateLimit();
+  const failed = await invoke(lead, {}, {
+    env: kvEnv,
+    fetchImpl: async () => ({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: "unavailable" }),
+    }),
+  });
+  assert.equal(failed.statusCode, 502);
+  assert.equal(failed.body.code, "waitlist_unavailable");
+});
+
 test("waitlist handler enforces method, JSON, and validation", async () => {
   resetRateLimit();
-  assert.equal((await invoke(lead, { method: "GET" })).statusCode, 405);
-  assert.equal((await invoke(lead, { headers: { "content-type": "text/plain", host: "postpath.dev" } })).statusCode, 415);
-  assert.equal((await invoke({ ...lead, email: "nope" })).statusCode, 400);
-  assert.equal((await invoke(lead, { method: "OPTIONS" })).statusCode, 204);
+  assert.equal((await invoke(lead, { method: "GET" }, { env: {} })).statusCode, 405);
+  assert.equal((await invoke(lead, { headers: { "content-type": "text/plain", host: "postpath.dev" } }, { env: {} })).statusCode, 415);
+  assert.equal((await invoke({ ...lead, email: "nope" }, {}, { env: {} })).statusCode, 400);
+  assert.equal((await invoke(lead, { method: "OPTIONS" }, { env: {} })).statusCode, 204);
 });
 
 test("waitlist migration enables RLS and a brand/email unique index", async () => {
