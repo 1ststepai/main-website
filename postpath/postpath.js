@@ -247,7 +247,7 @@ const brandDrafts = {
     captionHandle: "swingtradepros",
     avatar: "/assets/postpath/swingtradepros-logo.png",
     image: "/assets/postpath/swingtradepros-chart.png",
-    youtube: "/assets/postpath/swingtradepros-chart.png",
+    youtube: "/assets/postpath/swingtradepros-youtube.png",
     alt: "Swing Trade Pros sample Bitcoin falling wedge chart",
     caption: "BTC falling wedge study. Education only.",
   },
@@ -257,7 +257,7 @@ const brandDrafts = {
     captionHandle: "1ststepai",
     avatar: "/assets/firststep-logo-transparent-cleaned.png",
     image: "/assets/postpath/firststep-desk.png",
-    youtube: "/assets/postpath/firststep-desk.png",
+    youtube: "/assets/postpath/firststep-youtube.png",
     alt: "1stStep.ai editorial card",
     caption: "Three brands. One approval desk.",
   },
@@ -307,7 +307,11 @@ function renderSandbox() {
   const navCount = sandboxEl("[data-nav-queue]");
   if (card) card.dataset.platformView = sandboxState.platform;
   if (sandboxEl("[data-crumb-brand]")) sandboxEl("[data-crumb-brand]").textContent = peeking ? draft.name : "SkillSprout";
-  if (sandboxEl("[data-post-avatar]")) sandboxEl("[data-post-avatar]").src = draft.avatar;
+  if (sandboxEl("[data-post-avatar]")) {
+    const avatar = sandboxEl("[data-post-avatar]");
+    avatar.src = draft.avatar;
+    avatar.classList.toggle("lockup", draft.avatar.includes("firststep-logo"));
+  }
   if (sandboxEl("[data-post-name]")) sandboxEl("[data-post-name]").textContent = draft.name;
   if (sandboxEl("[data-post-handle]")) sandboxEl("[data-post-handle]").textContent = draft.handle;
   if (sandboxEl("[data-caption-handle]")) sandboxEl("[data-caption-handle]").textContent = draft.captionHandle;
@@ -315,8 +319,8 @@ function renderSandbox() {
     sandboxEl("[data-post-platform]").textContent = sandboxState.platform === "youtube" ? "YouTube" : sandboxState.platform === "facebook" ? "Facebook" : "Instagram";
   }
   if (media) {
-    media.src = sandboxState.platform === "youtube" && !peeking ? draft.youtube : draft.image;
-    media.style.objectFit = peeking || sandboxState.platform === "youtube" ? "contain" : "cover";
+    media.src = sandboxState.platform === "youtube" ? draft.youtube : draft.image;
+    media.style.objectFit = "cover";
     media.alt = draft.alt;
   }
   if (caption && document.activeElement !== caption && caption.textContent !== (peeking ? draft.caption : sandboxState.caption)) {
@@ -330,6 +334,7 @@ function renderSandbox() {
     gate.className = sandboxState.queued ? "done" : "wait";
     gate.textContent = sandboxState.queued ? "Approved" : sandboxState.needsReapprove ? "Re-approve" : "Owner approval";
   }
+  sandboxEl("[data-gate-dot]")?.classList.toggle("is-done", sandboxState.queued);
   if (approve) {
     approve.disabled = peeking;
     approve.classList.toggle("is-queued", sandboxState.queued);

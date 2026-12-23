@@ -208,7 +208,9 @@ test("PostPath logo assets exist", async () => {
   assert.equal(await exists("public/assets/postpath/skillsprout-worksheet.png"), true);
   assert.equal(await exists("public/assets/postpath/skillsprout-youtube.png"), true);
   assert.equal(await exists("public/assets/postpath/swingtradepros-chart.png"), true);
+  assert.equal(await exists("public/assets/postpath/swingtradepros-youtube.png"), true);
   assert.equal(await exists("public/assets/postpath/firststep-desk.png"), true);
+  assert.equal(await exists("public/assets/postpath/firststep-youtube.png"), true);
   assert.equal(await exists("public/assets/postpath/skillsprout-mark.png"), true);
   assert.equal(await exists("public/assets/postpath/swingtradepros-logo.png"), true);
   const mark = await source("public/assets/postpath/postpath-mark.svg");

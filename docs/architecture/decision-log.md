@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-23: PostPath hero workspace shows full brand creatives
+
+- **Owner / status:** Follow-up polish on the PR #113 hero workspace after the first compact layout still cropped the SkillSprout worksheet and letterboxed locked-brand previews. No merge and no public deploy.
+- **Decision:** Show each brand creative at its native 4:5 or 16:9 frame inside a centered platform card. Use the canonical 1stStep.ai logo on the 1stStep drafts. Keep the approval rail, scope lock, and 45-second demo player unchanged in behavior.
+- **Rationale:** A cropped worksheet and a postage-stamp chart made the workspace look unfinished even after the developer chrome was removed.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/assets/postpath/`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this follow-up on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-23: PostPath hero workspace uses a compact two-column SaaS layout
 
 - **Owner / status:** Evan rejected the previous hero sandbox screenshot as amateur and asked for a Linear / Vercel / Raycast-grade workspace on PR #113. No merge and no public deploy.

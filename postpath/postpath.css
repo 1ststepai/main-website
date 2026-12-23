@@ -1271,7 +1271,7 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
   display: grid;
   grid-template-columns: 208px 1fr;
   min-height: 540px;
-  height: 560px;
+  height: 588px;
   overflow: hidden;
 }
 .ws-side {
@@ -1330,45 +1330,49 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 .ws-status i { width: 6px; height: 6px; border-radius: 50%; background: #34D399; }
 .ws-main {
   display: grid;
-  grid-template-columns: minmax(0, 1.27fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(392px, 0.92fr) minmax(340px, 1.08fr);
   min-width: 0;
   min-height: 0;
-  background: #0B0D12;
+  background: #0F1219;
 }
 .post-card {
   display: flex;
   flex-direction: column;
+  width: min(calc(100% - 1.7rem), 352px);
   min-width: 0;
   min-height: 0;
-  margin: 0.85rem 0.7rem 0.85rem 0.85rem;
+  margin: auto;
+  align-self: center;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
   background: #141821;
   overflow: hidden;
 }
+.post-card[data-platform-view="youtube"] { width: min(calc(100% - 1.7rem), 468px); }
 .post-head {
   display: flex;
   align-items: center;
   gap: 0.55rem;
   padding: 0.65rem 0.75rem;
 }
-.post-head img { width: 28px; height: 28px; object-fit: contain; border-radius: 50%; background: #0B0D12; }
+.post-head img { width: 28px; height: 28px; object-fit: contain; border-radius: 7px; background: transparent; }
+.post-head img.lockup { width: 46px; height: 38px; border-radius: 0; }
 .post-head strong { display: block; font-size: 0.8rem; }
 .post-head span, .post-head em { color: #94A3B8; font-size: 0.7rem; font-style: normal; }
 .post-head em { margin-left: auto; }
 .post-media {
   width: 100%;
-  flex: 1 1 auto;
-  min-height: 0;
+  height: auto;
+  flex: 0 0 auto;
   aspect-ratio: 4 / 5;
-  max-height: 318px;
   object-fit: cover;
-  object-position: top center;
+  object-position: center;
   background: #10141c;
 }
-.post-card[data-platform-view="youtube"] .post-media { aspect-ratio: 16 / 9; max-height: 220px; object-fit: contain; background: #123524; }
+.post-card[data-platform-view="youtube"] .post-media { aspect-ratio: 16 / 9; object-fit: cover; background: #0B0D12; }
 .ig-actions { display: flex; gap: 0.7rem; padding: 0.55rem 0.75rem 0.15rem; color: #E2E8F0; }
 .ig-actions svg { width: 18px; height: 18px; }
+.ig-actions .ig-save { margin-left: auto; }
 .post-card[data-platform-view="facebook"] .ig-actions,
 .post-card[data-platform-view="youtube"] .ig-actions { display: none; }
 .post-caption {
@@ -1387,7 +1391,9 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
   gap: 0.7rem;
   min-width: 0;
   min-height: 0;
-  padding: 0.85rem 0.85rem 0.85rem 0.35rem;
+  padding: 0.85rem;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0B0D12;
 }
 .prompt-bar {
   display: flex;
@@ -1432,6 +1438,7 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 .guardrails li {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 0.6rem;
   padding: 0.42rem 0.55rem;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1439,7 +1446,10 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
   background: #141821;
   font-size: 0.74rem;
 }
-.guardrails span { color: #94A3B8; }
+.guardrails span { display: inline-flex; align-items: center; gap: 0.4rem; color: #94A3B8; }
+.guardrails svg { width: 14px; height: 14px; color: #6EE7B7; }
+.gate-dot { width: 7px; height: 7px; border-radius: 50%; background: #FBBF24; }
+.gate-dot.is-done { background: #34D399; }
 .guardrails .ok { color: #6EE7B7; font-weight: 600; }
 .guardrails .wait { color: #FBBF24; font-weight: 600; }
 .guardrails .done { color: #34D399; font-weight: 600; }
@@ -1482,9 +1492,8 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
   .ws-side { border-right: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
   .ws-bar { flex-wrap: wrap; padding: 0.65rem 0.75rem; }
   .ws-platforms { margin-left: 0; }
-  .post-card { margin: 0.75rem; }
-  .ws-inspector { padding: 0 0.75rem 0.85rem; }
-  .post-media { max-height: 280px; }
+  .post-card, .post-card[data-platform-view="youtube"] { width: calc(100% - 1.5rem); margin: 0.75rem; }
+  .ws-inspector { padding: 0 0.75rem 0.85rem; border-left: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
