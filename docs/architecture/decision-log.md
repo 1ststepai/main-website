@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-23: PostPath waitlist persists in existing Vercel KV
+
+- **Owner / status:** Evan requested a draft PR that switches PostPath waitlist storage to the existing Vercel KV / Upstash Redis store on `main-website-repo`. No merge and no public deploy.
+- **Decision:** Persist `/api/postpath-waitlist` signups in the shared KV store already used by this project through `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Keep optional Supabase writes only when `POSTPATH_SUPABASE_URL` and `POSTPATH_SUPABASE_SERVICE_ROLE_KEY` are both set. Namespace KV keys under `postpath:waitlist:` with a per-lead record, a brand + lowercase email claim key, and a brand sorted-set index.
+- **Rationale:** Production currently returns `503 waitlist_unavailable` because Supabase waitlist env vars are unset, while the attached KV store is already available at no extra service.
+- **Affected systems:** `api/postpath-waitlist.js`, `lib/postpath/waitlist.js`, `test/postpathWaitlist.test.js`, `.env.example`, `docs/POSTPATH.md`.
+- **Rollback:** Close the draft PR. Production stays on the current fail-closed waitlist until a later approved deploy.
+
 ## 2026-12-19: PostPath walkthrough video on the landing page
 
 - **Owner / status:** Evan requested a draft PR that embeds the approved 28-second 16:9 PostPath walkthrough and poster. No merge and no public deploy.
