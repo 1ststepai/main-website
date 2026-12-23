@@ -35,7 +35,7 @@
   {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://postpath.dev/#organization","name":"PostPath","url":"https://postpath.dev/","logo":"https://postpath.dev/assets/postpath/postpath-mark-512.png","parentOrganization":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"sameAs":["https://www.facebook.com/profile.php?id=61597651775266"]},{"@type":"WebSite","@id":"https://postpath.dev/#website","name":"PostPath","url":"https://postpath.dev/","publisher":{"@id":"https://postpath.dev/#organization"}}]}
   </script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Windows, macOS, Linux, Web","description":"PostPath is an MCP-native multi-brand social publishing desk. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor, keep each brand isolated, and join Early Access. Built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn and TikTok are on the early-access roadmap.","url":"https://postpath.dev/","creator":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"publisher":{"@id":"https://postpath.dev/#organization"},"offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","price":"29","priceCurrency":"USD"},{"@type":"Offer","name":"Agency","price":"89","priceCurrency":"USD"},{"@type":"Offer","name":"Scale","price":"199","priceCurrency":"USD"}]}
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Windows, macOS, Linux, Web","description":"PostPath is an MCP-native multi-brand social publishing desk. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor, keep each brand isolated, and join Early Access. Built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn and TikTok are on the early-access roadmap. MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration. Social tokens are stored as AES-256-GCM envelopes. Approval is bound to brand, platform, copy, media, and schedule; an edit voids it. Media stays in the PostPath media directory and accepts JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM.","url":"https://postpath.dev/","creator":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"publisher":{"@id":"https://postpath.dev/#organization"},"offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","price":"29","priceCurrency":"USD"},{"@type":"Offer","name":"Agency","price":"89","priceCurrency":"USD"},{"@type":"Offer","name":"Scale","price":"199","priceCurrency":"USD"}]}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
@@ -95,11 +95,11 @@
         <li>
           <span>AI clients</span>
           <div class="icon-row">
-            <img src="/assets/postpath/mcp/claude.svg" width="22" height="22" alt="Claude" />
-            <img src="/assets/postpath/mcp/openai.svg" width="22" height="22" alt="ChatGPT" />
-            <span class="icon-chip">Grok</span>
-            <span class="icon-chip">Gemini</span>
-            <img src="/assets/postpath/mcp/cursor.svg" width="22" height="22" alt="Cursor" />
+            <img src="/assets/postpath/mcp/claude.svg" width="22" height="22" alt="Claude" title="Claude" />
+            <img src="/assets/postpath/mcp/openai.svg" width="22" height="22" alt="ChatGPT" title="ChatGPT" />
+            <img src="/assets/postpath/mcp/grok.svg" width="22" height="22" alt="Grok" title="Grok" aria-label="Grok" />
+            <img src="/assets/postpath/mcp/gemini.svg" width="22" height="22" alt="Gemini" title="Gemini" aria-label="Gemini" />
+            <img src="/assets/postpath/mcp/cursor.svg" width="22" height="22" alt="Cursor" title="Cursor" />
           </div>
           <strong>Claude · ChatGPT · Grok · Gemini · Cursor</strong>
         </li>
@@ -278,20 +278,83 @@
       </div>
       <div class="bento">
         <article class="bento-card">
-          <div class="mini-lanes" aria-hidden="true">
-            <span class="on">SkillSprout</span>
-            <span>Swing Trade Pros · locked</span>
+          <div class="mini-ui iso-demo" data-iso-demo>
+            <div class="iso-brands">
+              <div class="iso-brand is-active">
+                <i class="iso-dot" aria-hidden="true"></i>
+                <strong>SkillSprout</strong>
+                <span class="iso-channels">
+                  <img src="/assets/postpath/social/instagram.svg" width="14" height="14" alt="Instagram" />
+                  <img src="/assets/postpath/social/facebook.svg" width="14" height="14" alt="Facebook" />
+                </span>
+              </div>
+              <div class="iso-brand is-locked">
+                <svg class="iso-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+                <strong>Swing Trade Pros</strong>
+              </div>
+            </div>
+            <div class="iso-preview">
+              <img src="/assets/postpath/skillsprout-mark.png" width="22" height="22" alt="" />
+              <div>
+                <strong>SkillSprout draft</strong>
+                <p>Friday fractions pack is ready to print.</p>
+              </div>
+            </div>
+            <button type="button" class="mini-ui-btn" data-iso-test>Test cross-brand post</button>
+            <p class="iso-block" data-iso-block hidden>Blocked · Wrong brand token</p>
           </div>
           <h3>Strict brand isolation</h3>
           <p>A draft for SkillSprout stays off Swing Trade Pros.</p>
         </article>
         <article class="bento-card">
-          <div class="mini-hash" aria-hidden="true"><span>Caption edit</span><span>Approval reset</span></div>
+          <div class="mini-ui approve-demo" data-approve-demo>
+            <div class="approve-demo-head">
+              <span>SkillSprout · Instagram</span>
+              <em class="status-pill is-ok" data-approve-status>Approved v1</em>
+            </div>
+            <p class="approve-rev" data-approve-rev>v1 · Approved ✓</p>
+            <p class="approve-caption" data-approve-caption>5th-grade fractions pack — free PDF</p>
+            <div class="approve-demo-actions">
+              <button type="button" class="mini-ui-btn" data-approve-edit>Edit caption</button>
+              <button type="button" class="mini-ui-btn is-primary" data-approve-reapprove hidden>Re-approve</button>
+            </div>
+          </div>
           <h3>Revision-locked approval</h3>
           <p>Edit the caption and the last approval no longer counts.</p>
         </article>
         <article class="bento-card">
-          <div class="mini-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="mini-ui command-demo">
+            <div class="command-demo-bar">
+              <span>command.postpath.dev</span>
+              <em>Add-on preview</em>
+            </div>
+            <ul class="command-matrix">
+              <li>
+                <i class="brand-dot skillsprout" aria-hidden="true"></i>
+                <strong>SkillSprout</strong>
+                <span>IG · FB</span>
+                <b>3 queued</b>
+              </li>
+              <li>
+                <i class="brand-dot stp" aria-hidden="true"></i>
+                <strong>Swing Trade Pros</strong>
+                <span>YT</span>
+                <b class="is-live">Live</b>
+              </li>
+              <li>
+                <i class="brand-dot firststep" aria-hidden="true"></i>
+                <strong>1stStep.ai</strong>
+                <span>IG · FB · YT</span>
+                <b class="is-review">1 review</b>
+              </li>
+              <li>
+                <i class="brand-dot postpath" aria-hidden="true"></i>
+                <strong>PostPath</strong>
+                <span>IG</span>
+                <b class="is-live">Live</b>
+              </li>
+            </ul>
+          </div>
           <h3>Brand Command Center</h3>
           <p>Optional add-on at <a href="https://command.postpath.dev/">command.postpath.dev</a>.</p>
         </article>
@@ -348,33 +411,6 @@
       <p class="pilot-callout">Managing 3+ brands? <a href="mailto:evan@1ststep.ai?subject=PostPath%20Multi-Brand%20Pilot%20Setup">Request a live pilot setup</a></p>
     </section>
 
-    <section class="section wrap specs" id="specs" aria-labelledby="specs-title">
-      <div class="section-head">
-        <p class="eyebrow">Security, Specs &amp; Builder</p>
-        <h2 class="section-title" id="specs-title">The operating limits.</h2>
-      </div>
-      <div class="specs-grid">
-        <details class="spec-card">
-          <summary>Networks and media</summary>
-          <ul>
-            <li>Facebook Pages, Instagram, and YouTube via official APIs. LinkedIn and TikTok are on the early-access roadmap.</li>
-            <li>Media stays in the PostPath media directory. JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM.</li>
-          </ul>
-        </details>
-        <details class="spec-card">
-          <summary>Approval and OAuth</summary>
-          <ul>
-            <li>MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration.</li>
-            <li>Approval is bound to brand, platform, copy, media, and schedule. An edit voids it.</li>
-          </ul>
-        </details>
-        <article class="spec-card spec-card-wide">
-          <h3>Builder and support</h3>
-          <p>Built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ). Support: <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>
-        </article>
-      </div>
-    </section>
-
     <section class="section wrap faq" id="faq" aria-labelledby="faq-title">
       <p class="eyebrow">FAQ</p>
       <h2 class="section-title" id="faq-title">Questions before Early Access.</h2>
@@ -405,29 +441,31 @@
     </section>
 
     <section class="section wrap waitlist-section" id="waitlist-section" aria-labelledby="waitlist-title">
-      <div class="section-head center">
-        <p class="eyebrow">Early Access</p>
-        <h2 class="section-title" id="waitlist-title">Join Early Access.</h2>
+      <div class="waitlist-card">
+        <div class="section-head center">
+          <p class="eyebrow pill-eye">Join Early Access</p>
+          <h2 class="section-title" id="waitlist-title">Lock in Early Access</h2>
+          <p class="section-sub">Early-access pricing and priority onboarding while self-serve checkout stays closed.</p>
+        </div>
+        <div data-waitlist-mount="hero"></div>
       </div>
-      <div data-waitlist-mount="hero"></div>
       <template id="waitlist-template">
         <form class="waitlist-form" data-waitlist-form novalidate>
-          <p class="waitlist-kicker">Join Early Access</p>
           <fieldset class="intent-block">
             <legend class="intent-label">Primary AI client</legend>
             <div class="intent-pills" data-intent-group="primary_ai_client">
-              <button type="button" data-value="ChatGPT">ChatGPT</button>
-              <button type="button" data-value="Claude">Claude</button>
-              <button type="button" data-value="Grok">Grok</button>
-              <button type="button" data-value="Gemini">Gemini</button>
-              <button type="button" data-value="Cursor">Cursor</button>
-              <button type="button" data-value="Other">Other</button>
+              <button type="button" data-value="ChatGPT"><img src="/assets/postpath/mcp/openai.svg" width="16" height="16" alt="" />ChatGPT</button>
+              <button type="button" data-value="Claude"><img src="/assets/postpath/mcp/claude.svg" width="16" height="16" alt="" />Claude</button>
+              <button type="button" data-value="Grok"><img src="/assets/postpath/mcp/grok.svg" width="16" height="16" alt="" />Grok</button>
+              <button type="button" data-value="Gemini"><img src="/assets/postpath/mcp/gemini.svg" width="16" height="16" alt="" />Gemini</button>
+              <button type="button" data-value="Cursor"><img src="/assets/postpath/mcp/cursor.svg" width="16" height="16" alt="" />Cursor</button>
+              <button type="button" data-value="Other"><span class="intent-other" aria-hidden="true">+</span>Other</button>
             </div>
             <input type="hidden" name="primary_ai_client" />
           </fieldset>
           <fieldset class="intent-block">
             <legend class="intent-label">Use case</legend>
-            <div class="intent-pills" data-intent-group="use_case">
+            <div class="intent-pills use-case-pills" data-intent-group="use_case">
               <button type="button" data-value="Solo creator">Solo creator</button>
               <button type="button" data-value="Small business">Small business</button>
               <button type="button" data-value="Agency managing multiple brands">Agency managing multiple brands</button>
@@ -439,6 +477,7 @@
             <input id="waitlist-email" name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
             <button class="btn" type="submit" data-cta="Join Early Access">Join Early Access</button>
           </div>
+          <p class="waitlist-trust">No credit card required · Revoke access anytime · Official APIs</p>
           <output class="waitlist-status" data-waitlist-status></output>
         </form>
       </template>
@@ -451,7 +490,7 @@
         <img src="/assets/postpath/postpath-mark-3d.png" width="30" height="30" alt="" />
         <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
       </a>
-      <p>Built by Evan Pancis, Pancis Financial Consulting LLC / 1stStep.ai, NJ · <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a></p>
+      <p>Built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ) · <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a></p>
       <div class="footer-links">
         <a href="/docs" data-docs-link>Docs</a>
         <a href="/postpath/privacy/">Privacy</a>

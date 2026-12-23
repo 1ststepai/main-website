@@ -8,6 +8,15 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-23: PostPath landing sells the three controls and keeps specs machine-readable
+
+- **Owner / status:** Evan reviewed the live PostPath page and asked to bundle conversion and UI fixes into the Grok/Gemini icon PR. No merge and no public deploy.
+- **Decision:** Replace the three flat “Three controls” wireframes with interactive mini-UI demos for brand isolation, revision-locked approval, and Brand Command Center. Remove the visible Security, Specs & Builder section from the human page flow. Keep builder attribution in the footer. Keep MCP, OAuth, media, and network specs in JSON-LD and `llms.txt`. Restyle the Join Early Access form as a premium conversion card without changing the waitlist endpoint, locked pricing, H1, or primary CTA text.
+- **Rationale:** Human visitors need product proof and a clear waitlist path. Technical operating limits still need to stay available to AI search without interrupting the conversion flow.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/postpath/llms.txt`, `public/postpath/llms-full.txt`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this follow-up on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
+
 ## 2026-12-23: PostPath hero workspace shows full brand creatives
 
 - **Owner / status:** Follow-up polish on the PR #113 hero workspace after the first compact layout still cropped the SkillSprout worksheet and letterboxed locked-brand previews. No merge and no public deploy.
