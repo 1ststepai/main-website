@@ -258,7 +258,7 @@ function playDemo({ restart = false, unmute = false } = {}) {
   if (restart) demoVideo.currentTime = 0;
   if (unmute) demoVideo.muted = false;
   const attempt = demoVideo.play();
-  if (attempt?.catch) attempt.catch(() => {});
+  if (attempt) void attempt.catch(() => {});
   syncDemoControls();
 }
 
@@ -295,25 +295,16 @@ document.querySelector("[data-demo-replay]")?.addEventListener("click", () => {
   playDemo({ restart: true });
 });
 
-document.querySelector("[data-demo-fullscreen]")?.addEventListener("click", () => {
+function enterDemoFullscreen() {
   const target = demoPlayer || demoVideo;
-  if (target?.requestFullscreen) target.requestFullscreen();
-  else demoVideo?.webkitEnterFullscreen?.();
-});
-
-demoPlayer?.addEventListener("keydown", (event) => {
-  if (!demoVideo) return;
-  if (event.key === " " || event.key === "k") {
-    event.preventDefault();
-    if (demoVideo.paused) playDemo();
-    else demoVideo.pause();
-  } else if (event.key === "m") {
-    demoVideo.muted = !demoVideo.muted;
-    syncDemoControls();
-  } else if (event.key === "f") {
-    (demoPlayer || demoVideo).requestFullscreen?.();
+  if (target?.requestFullscreen) {
+    void target.requestFullscreen().catch(() => {});
+    return;
   }
-});
+  demoVideo?.webkitEnterFullscreen?.();
+}
+
+document.querySelector("[data-demo-fullscreen]")?.addEventListener("click", enterDemoFullscreen);
 
 document.querySelector("[data-watch-demo]")?.addEventListener("click", (event) => {
   event.preventDefault();
