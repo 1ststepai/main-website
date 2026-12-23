@@ -7,6 +7,7 @@ const POSTPATH_HOSTS = new Set([
 export const POSTPATH_HOST_REWRITES = {
   "/": "/postpath/index.html",
   "/llms.txt": "/postpath/llms.txt",
+  "/llms-full.txt": "/postpath/llms-full.txt",
   "/sitemap.xml": "/postpath/sitemap.xml",
   "/robots.txt": "/postpath/robots.txt",
   "/server.json": "/postpath/server.json",
@@ -38,5 +39,5 @@ export default function middleware(request) {
 }
 
 export const config = {
-  matcher: ["/", "/llms.txt", "/sitemap.xml", "/robots.txt", "/server.json"],
+  matcher: ["/", "/llms.txt", "/llms-full.txt", "/sitemap.xml", "/robots.txt", "/server.json"],
 };

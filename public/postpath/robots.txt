@@ -27,3 +27,5 @@ User-agent: MistralAI-User
 Allow: /
 
 Sitemap: https://postpath.dev/sitemap.xml
+# LLM notes: https://postpath.dev/llms.txt
+# Full LLM notes: https://postpath.dev/llms-full.txt
