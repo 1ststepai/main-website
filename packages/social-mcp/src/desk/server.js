@@ -302,6 +302,16 @@ function slugifyBrand(name) {
   );
 }
 
+function uniqueBrandId(engine, name) {
+  const base = slugifyBrand(name);
+  if (!engine.store.getProfile(base)) return base;
+  for (let i = 2; i < 100; i += 1) {
+    const id = `${base.slice(0, 60)}-${i}`;
+    if (!engine.store.getProfile(id)) return id;
+  }
+  return `${base.slice(0, 48)}-${Date.now().toString(36)}`;
+}
+
 const PAID_PLANS = new Set(["pro", "agency", "scale"]);
 
 /** A second Checkout would bill the workspace twice, so plan changes go through the portal. */
@@ -579,8 +589,6 @@ export function createDeskServer({
     return {
       product: PRODUCT_NAME,
       product_title: PRODUCT_TITLE,
-      home: status.home,
-      media_dir: status.media_dir,
       oauth_redirect_uri: status.oauth_redirect_uri || "",
       connections_setup: connectionsSetupState(env),
       desk_url: `${publicBase(env, port)}/`,
@@ -638,6 +646,7 @@ export function createDeskServer({
       tenantId: snap.tenant_id || "",
       setupBlocked: Boolean(snap.connections_setup?.public_configured && !snap.connections_setup?.ready),
       upgraded: url.searchParams.get("upgraded") === "1",
+      selectedBrandId: String(url.searchParams.get("brand") || extra.selectedBrandId || ""),
       ...accountView(engine.tenantId),
       saved: url.searchParams.get("saved") === "1",
       ...extra,
@@ -674,6 +683,31 @@ export function createDeskServer({
     try {
       assertLocalHost(req, port, env);
       const url = new URL(req.url || "/", `${publicBase(env, port)}`);
+
+      if (req.method === "GET" && url.pathname === "/robots.txt") {
+        sendText(
+          res,
+          200,
+          [
+            "User-agent: *",
+            "Disallow: /workspace",
+            "Disallow: /owner",
+            "Disallow: /legacy",
+            "Disallow: /sandbox",
+            "Disallow: /auth/",
+            "Disallow: /connect/",
+            "Disallow: /approve/",
+            "Disallow: /billing/",
+            "Disallow: /api/",
+            "Disallow: /mcp",
+            "Disallow: /media/",
+            "Allow: /guide",
+            "Sitemap: https://postpath.dev/sitemap.xml",
+            "",
+          ].join("\n"),
+        );
+        return;
+      }
 
       if (url.pathname.startsWith("/api/")) {
         const tenant = deskRuntime.tenantFromRequest(req);
@@ -996,8 +1030,43 @@ export function createDeskServer({
         const body = await readForm(req);
         const name = String(body.name || "").trim();
         if (!name) throw mcpError("invalid_profile", "Enter a brand or business name.", 400);
-        await scoped.upsertProfile({ id: slugifyBrand(name), name });
-        res.writeHead(303, { location: "/?tab=socials", ...SECURITY_HEADERS });
+        const voice = String(body.voice || "").trim();
+        const id = uniqueBrandId(scoped, name);
+        try {
+          await scoped.upsertProfile({ id, name, voice });
+        } catch (error) {
+          if (error.code === "brand_limit" && wantsHtmlPage(req)) {
+            sendText(
+              res,
+              200,
+              workspaceView(scoped, new URL("/?tab=socials", publicBase(env, port)), {
+                error: error.message,
+                brandLimitHit: true,
+              }),
+              "text/html; charset=utf-8",
+            );
+            return;
+          }
+          throw error;
+        }
+        res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(id)}`, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/disconnect") {
+        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const profileId = String(body.profile_id || "").trim();
+        const platform = String(body.platform || "").trim();
+        if (!profileId || !["facebook", "instagram", "youtube"].includes(platform)) {
+          throw mcpError("invalid_request", "Choose a brand and a connected account to disconnect.", 400);
+        }
+        scoped.store.deleteConnection(profileId, platform);
+        if (platform === "facebook") scoped.store.deleteConnection(profileId, "instagram");
+        res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(profileId)}`, ...SECURITY_HEADERS });
         res.end();
         return;
       }
@@ -1334,7 +1403,9 @@ export function createDeskServer({
         if (!engine.store.listProfiles().length) {
           await engine.upsertProfile({ id: "brand", name: "My brand" });
         }
-        const started = await engine.connectSocials({ profile_id: engine.store.listProfiles()[0].id, network: provider });
+        const requested = String(url.searchParams.get("brand") || "").trim();
+        const profileId = engine.store.getProfile(requested)?.id || engine.store.listProfiles()[0].id;
+        const started = await engine.connectSocials({ profile_id: profileId, network: provider });
         res.writeHead(302, { location: `/connect/${started.discovery_id}/start?provider=${provider}`, ...SECURITY_HEADERS });
         res.end();
         return;

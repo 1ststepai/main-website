@@ -162,8 +162,6 @@ export function createEngine({
 
   function publicStatus() {
     return {
-      home: store.homePaths.root,
-      media_dir: mediaRoot,
       tenant_id: tenantId,
       profiles: store.listProfiles(),
       connections: store.listConnections(),

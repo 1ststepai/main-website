@@ -34,6 +34,7 @@ test("guided workspace hides vault paths, unlaunched networks, and red NEEDED ba
     assert.doesNotMatch(html, /Bluesky|Snapchat|WhatsApp|Google Business|API approval required/);
     assert.doesNotMatch(html, /NEEDED|LIMITED/);
     assert.match(html, /Create Brand|Connect Facebook/);
+    assert.doesNotMatch(html, /href="\/\?tab=developer">Developer</);
     assert.doesNotMatch(html, /\/var\/lib\/postpath|vault |media_dir|SOCIAL_MCP_HOME/);
     assert.doesNotMatch(html, /PostPath enabled in Cursor/);
     const owner = await fetch("http://127.0.0.1:49801/owner").then((res) => res.text());

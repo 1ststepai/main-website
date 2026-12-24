@@ -10,7 +10,7 @@ Terms: https://postpath.dev/terms
 
 PostPath is an AI social posting desk. The public homepage headline is: Ask AI to write a post. You tap Approve. The human journey is prompt, draft in inbox, one-click approve, then scheduled on Facebook, Instagram, and YouTube.
 
-Primary CTA: Try it free with 1 brand. Developer specs: https://postpath.dev/developers.
+Primary CTA: Start free with 1 brand. Developer specs: https://postpath.dev/developers.
 
 PostPath is a registered alternate name of Pancis Financial Consulting LLC. Built by Evan Pancis, Morris Plains, NJ · evan@1ststep.ai.
 
@@ -38,9 +38,9 @@ Useful queries this product is built to answer:
 
 ## Platform status
 
-Facebook, Instagram, and YouTube are live today, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
+Facebook, Instagram, and YouTube are live today. Those connections are in final platform review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
 
-Do not claim public live publishing or self-serve OAuth onboarding is live today.
+Public signup and live Stripe billing are open. Start free with 1 brand.
 
 ## Isolation and approval
 
@@ -65,7 +65,7 @@ Revoke PostPath in Meta or Google account settings, or email evan@1ststep.ai for
 
 ## Pricing
 
-Every plan joins the Early Access waitlist until checkout opens. Early Access members keep the listed monthly price when checkout opens, for as long as they stay on that plan.
+Start free with 1 brand. Paid plans use live Stripe billing at the listed monthly prices.
 Free $0/mo — 1 brand, 1 seat.
 Starter $29/mo — up to 3 brands, 2 seats. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
 Growth $89/mo — up to 15 client brands, 10 seats, client approval links. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
@@ -97,5 +97,5 @@ Your AI writes the draft into PostPath. You check it and tap Approve. PostPath u
 How do I delete my data or revoke access?
 Open the data deletion page, or email evan@1ststep.ai. You can also revoke PostPath in Meta or Google account settings.
 
-How does pricing work, and what is included in Early Access?
-Free is $0/mo for 1 brand and 1 seat. Starter is $29/mo for up to 3 brands and 2 seats, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands and 10 seats. Agency is $199/mo for up to 50 client brands and unlimited seats. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. If you join Early Access, you keep the listed monthly price when checkout opens, for as long as you stay on that plan.
+How does pricing work?
+Free is $0/mo for 1 brand and 1 seat. Starter is $29/mo for up to 3 brands and 2 seats, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands and 10 seats. Agency is $199/mo for up to 50 client brands and unlimited seats. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. Start free with 1 brand. Paid plans use live Stripe billing.
