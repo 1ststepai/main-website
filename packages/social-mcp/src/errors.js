@@ -13,7 +13,8 @@ export function nextActionFor(error) {
     return "Open the reconnect_url from list_accounts and ask the owner to sign in again.";
   }
   if (code === "approval_required") return "Send the owner the approval_url and wait. Do not approve it yourself.";
-  if (code === "unknown_profile") return "Call list_accounts to see brand ids, or create the brand first.";
+  if (code === "unknown_profile") return "Call upsert_profile to create the brand, or list_accounts to see existing brand ids.";
+  if (code === "invalid_profile") return "Retry upsert_profile with an id of 2–64 characters using letters, numbers, _ or -.";
   if (code === "duplicate_post") return "Open the earlier post instead of creating the same draft again.";
   if (code === "idempotency_conflict") return "Create a new draft with the changed content.";
   if (code === "sample_only") return "Leave the Practice post alone and create a real draft.";

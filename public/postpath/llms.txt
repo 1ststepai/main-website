@@ -20,7 +20,7 @@
 
 ## What PostPath does
 
-PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
+PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
 Try it free with 1 brand. Do not treat public live publishing or self-serve OAuth onboarding as open today. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok is still on the roadmap.
 
@@ -29,9 +29,8 @@ Strict brand isolation: a draft for Brand A can never publish to Brand B.
 ## Hosted MCP
 
 - Canonical Streamable HTTP URL: https://mcp.postpath.dev/mcp
-- Fallback hosted URL listed in docs: https://postpath-mcp.1ststep.ai/mcp
-- mcp.postpath.dev DNS has resolved without a working HTTPS certificate in earlier checks. Confirm the live host before connecting a client.
 - Unauthenticated requests return 401 until the client completes OAuth.
+- Default MCP surface: 12 tools. Advanced and legacy tools stay behind `POSTPATH_MCP_TOOLS=full`.
 - Auth: OAuth 2.1 authorization code with PKCE S256
 - Dynamic client registration is supported
 - Scopes: posts:read, drafts:write, accounts:read, accounts:write, owner, queue:approve
@@ -44,20 +43,21 @@ Local stdio MCP remains available by running the PostPath package and adding the
 2. Read https://postpath.dev/docs.
 3. When a seat is opened, add the Streamable HTTP MCP URL in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client.
 4. Complete OAuth 2.1 with PKCE.
-5. Ask the assistant to run `connect_accounts` only after onboarding is opened for that workspace. The owner maps discovered Pages, Instagram accounts, or YouTube channels to brands.
-6. Let the assistant draft and attach media with `stage_media`, a public https `media_url`, or a `media_path`. Open the owner approval link. Review brands wait in the approval inbox for the owner.
+5. If the workspace has no brand yet, ask the assistant to call `upsert_profile` to create or rename a brand workspace.
+6. Ask the assistant to run `connect_socials` only after onboarding is opened for that workspace. The owner maps discovered Pages, Instagram accounts, or YouTube channels to brands.
+7. Let the assistant draft and attach media with `upload_media`. Open the owner approval link. Review brands wait in the approval inbox for the owner.
 
 ## Core MCP tools
 
-`status`, `get_posting_permissions`, `upsert_profile`, `list_accounts`, `check_account_health`, `connect_accounts`, `connect_bluesky`, `stage_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
+Default compact surface (12 tools): `status`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`
 
-Attach media on `create_draft` with `media_url`, `media_path`, or a staged asset id. There is no MCP analytics tool.
+Attach media with `upload_media`. Advanced and legacy tools stay behind `POSTPATH_MCP_TOOLS=full`. There is no MCP analytics tool.
 
 ## Supported networks
 
 Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok is still on the roadmap.
 
-Account connection currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels. Hosted `connect_accounts` discovery currently supports Meta and YouTube.
+Account connection currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels. Hosted `connect_socials` discovery currently supports Meta and YouTube.
 
 Facebook Pages publish a public https `media_url`. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs `media_path` under the PostPath media directory. The current publisher does not send alt text.
 
@@ -92,7 +92,7 @@ Brand Command Center at https://command.postpath.dev/ is included on Growth and 
 Available in the product, with public onboarding still in Early Access:
 - Hosted Streamable HTTP MCP and local stdio MCP
 - OAuth 2.1 with dynamic client registration and PKCE
-- Brand profiles, Meta and YouTube discovery, media staging
+- Brand profiles, Meta and YouTube discovery, media upload
 - Drafts, owner approval links, per-brand Auto-post, scheduling, official-API publishing
 
 Roadmap:

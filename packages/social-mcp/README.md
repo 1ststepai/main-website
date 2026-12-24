@@ -112,7 +112,9 @@ social-mcp connect <id>         CLI fallback
 
 ## MCP tools (for agents)
 
-`status`, `get_posting_permissions`, `upsert_profile`, `list_accounts`, `check_account_health`, `connect_socials`, `connect_accounts`, `connect_bluesky`, `stage_media`, `create_upload_url`, `import_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
+Default compact surface (12 tools): `status`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`.
+
+Use `upsert_profile` to create or rename a brand workspace. Attach media with `upload_media`. Advanced and legacy tools, including `stage_media`, stay behind `POSTPATH_MCP_TOOLS=full`.
 
 ## Scheduling
 
