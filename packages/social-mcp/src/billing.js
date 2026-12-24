@@ -1,5 +1,5 @@
 /**
- * Stripe checkout / webhook scaffolding for PostPath.
+ * Stripe checkout / webhook handling for PostPath.
  *
  * Live charges stay off until Evan approves Stripe Price IDs and
  * POSTPATH_STRIPE_LIVE=true. This module never submits a checkout or
@@ -61,7 +61,22 @@ export const POSTPATH_TIERS = Object.freeze({
     addon: true,
     stripe_price_env: "STRIPE_PRICE_BRAND_COMMAND_CENTER",
   },
+  founding: {
+    id: "founding",
+    name: "Done-For-You Founding Spot",
+    marketing_aliases: ["founding", "founding_spot"],
+    price_usd: 250,
+    interval: "one_time",
+    brand_limit: null,
+    seats: null,
+    one_time: true,
+    stripe_price_env: "STRIPE_PRICE_FOUNDING",
+  },
 });
+
+const STRIPE_CHECKOUT_URL = "https://api.stripe.com/v1/checkout/sessions";
+const STRIPE_PORTAL_URL = "https://api.stripe.com/v1/billing_portal/sessions";
+const PAID_CHECKOUT_TIERS = new Set(["starter", "growth", "agency", "brand_command_center", "founding"]);
 
 export function normalizeTierId(value) {
   const raw = String(value || "free").trim().toLowerCase().replace(/[\s-]+/g, "_");
@@ -74,8 +89,27 @@ export function normalizeTierId(value) {
   return "free";
 }
 
+export function stripeLiveEnabled(env = process.env) {
+  return String(env.POSTPATH_STRIPE_LIVE || "").toLowerCase() === "true";
+}
+
+export function checkoutPathForPlan(plan, bcc = false) {
+  const raw = String(plan || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (!raw || raw === "free" || raw === "trial") return "/";
+  const id = normalizeTierId(raw);
+  if (!PAID_CHECKOUT_TIERS.has(id)) return "/";
+  const params = new URLSearchParams({ tier: id });
+  if (bcc && id === "starter") params.set("bcc", "1");
+  return `/billing/checkout?${params.toString()}`;
+}
+
+export function intendedPlanNext({ plan, bcc = false, next } = {}) {
+  if (plan) return checkoutPathForPlan(plan, bcc);
+  return next;
+}
+
 export function getBillingState(env = process.env) {
-  const live = String(env.POSTPATH_STRIPE_LIVE || "").toLowerCase() === "true";
+  const live = stripeLiveEnabled(env);
   const tier = POSTPATH_TIERS[normalizeTierId(env.POSTPATH_TIER || env.POSTPATH_PLAN || "free")];
   const commandCenter = String(env.POSTPATH_BRAND_COMMAND_CENTER || "").toLowerCase() === "true";
   return {
@@ -118,18 +152,29 @@ export function checkoutReadiness(env = process.env) {
     ready_to_wire: missing.length === 0 && state.configured && state.webhook_configured,
     live_charges: state.live,
     missing_price_envs: missing,
-    note: "Checkout is scaffolded only. Do not submit live Stripe sessions until Price IDs and Evan's approval are in place.",
+    note: "Live Checkout stays off until POSTPATH_STRIPE_LIVE=true and Price IDs are configured.",
   };
 }
 
 export function planFromStripeTier(tier) {
   const raw = String(tier || "").trim().toLowerCase();
+  if (raw === "founding" || raw === "founding_spot") {
+    return { plan: "founding", max_brands: null, bcc_enabled: false, founding: true };
+  }
   if (raw === "scale" || raw === "agency_scale") return { plan: "scale", max_brands: 50, bcc_enabled: true };
   const id = normalizeTierId(tier);
   if (id === "starter") return { plan: "pro", max_brands: 3, bcc_enabled: false };
   if (id === "growth") return { plan: "agency", max_brands: 15, bcc_enabled: true };
   if (id === "agency") return { plan: "scale", max_brands: 50, bcc_enabled: true };
   return { plan: "free", max_brands: 1, bcc_enabled: false };
+}
+
+function checkoutMetadata({ plan, tenantId, includeBcc }) {
+  return {
+    postpath_tier: plan.id,
+    tenant_id: tenantId,
+    bcc: includeBcc || plan.id === "growth" || plan.id === "agency" ? "1" : "0",
+  };
 }
 
 export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = false, tenantId, env = process.env } = {}) {
@@ -147,23 +192,26 @@ export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = 
     line_items.push({ price: bccPrice, quantity: 1 });
   }
   const tenant_id = String(tenantId || "").trim();
+  const metadata = checkoutMetadata({ plan, tenantId: tenant_id, includeBcc });
   const draft = {
-    mode: "subscription",
-    payment_behavior: "pending_if_incomplete",
-    subscription_data: {
-      payment_behavior: "pending_if_incomplete",
-      metadata: { postpath_tier: plan.id, tenant_id, bcc: includeBcc || id === "growth" || id === "agency" ? "1" : "0" },
-    },
+    mode: plan.one_time ? "payment" : "subscription",
     line_items,
     success_url: successUrl || "",
     cancel_url: cancelUrl || "",
     client_reference_id: tenant_id,
-    metadata: { postpath_tier: plan.id, tenant_id, bcc: includeBcc || id === "growth" || id === "agency" ? "1" : "0" },
+    metadata,
   };
-  if (String(env.POSTPATH_STRIPE_LIVE || "").toLowerCase() !== "true") {
+  if (!plan.one_time) {
+    draft.payment_behavior = "pending_if_incomplete";
+    draft.subscription_data = {
+      payment_behavior: "pending_if_incomplete",
+      metadata,
+    };
+  }
+  if (!stripeLiveEnabled(env)) {
     return { submitted: false, draft, note: "Dry-run only. POSTPATH_STRIPE_LIVE is not true." };
   }
-  throw mcpError("stripe_live_blocked", "Live Stripe submission is not enabled in this change set.", 501);
+  return { submitted: false, draft, note: "Draft ready for live Stripe Checkout." };
 }
 
 export function createPortalSessionDraft({ customerId, returnUrl, env = process.env } = {}) {
@@ -171,29 +219,157 @@ export function createPortalSessionDraft({ customerId, returnUrl, env = process.
     customer: customerId || "",
     return_url: returnUrl || "",
   };
-  if (String(env.POSTPATH_STRIPE_LIVE || "").toLowerCase() !== "true") {
+  if (!stripeLiveEnabled(env)) {
     return { submitted: false, draft, note: "Dry-run only. POSTPATH_STRIPE_LIVE is not true." };
   }
-  throw mcpError("stripe_live_blocked", "Live Stripe submission is not enabled in this change set.", 501);
+  return { submitted: false, draft, note: "Draft ready for live Stripe Billing Portal." };
+}
+
+export function encodeStripeForm(value, prefix = "") {
+  const params = new URLSearchParams();
+  function walk(current, key) {
+    if (current == null || current === "") return;
+    if (Array.isArray(current)) {
+      current.forEach((item, index) => walk(item, `${key}[${index}]`));
+      return;
+    }
+    if (typeof current === "object") {
+      for (const [childKey, childValue] of Object.entries(current)) {
+        walk(childValue, key ? `${key}[${childKey}]` : childKey);
+      }
+      return;
+    }
+    params.append(key, String(current));
+  }
+  walk(value, prefix);
+  return params;
+}
+
+export function safeStripeRedirectUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(String(url || ""));
+  } catch {
+    throw mcpError("stripe_request_failed", "Stripe did not return a billing URL.", 502);
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw mcpError("stripe_request_failed", "Stripe did not return a billing URL.", 502);
+  }
+  if (parsed.hostname === "checkout.stripe.com") {
+    return `https://checkout.stripe.com${parsed.pathname}${parsed.search}`;
+  }
+  if (parsed.hostname === "billing.stripe.com") {
+    return `https://billing.stripe.com${parsed.pathname}${parsed.search}`;
+  }
+  throw mcpError("stripe_request_failed", "Stripe did not return a billing URL.", 502);
+}
+
+async function postStripeForm({ url, secret, body, fetchImpl }) {
+  const response = await fetchImpl(url, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${secret}`,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: encodeStripeForm(body).toString(),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw mcpError("stripe_request_failed", "Stripe could not start this billing session.", 502);
+  }
+  return payload;
+}
+
+export async function createCheckoutSession({
+  tier,
+  successUrl,
+  cancelUrl,
+  bcc = false,
+  tenantId,
+  env = process.env,
+  fetchImpl = fetch,
+} = {}) {
+  const prepared = createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc, tenantId, env });
+  if (!stripeLiveEnabled(env)) return prepared;
+  const secret = String(env.STRIPE_SECRET_KEY || "").trim();
+  if (!secret) {
+    throw mcpError("stripe_unconfigured", "STRIPE_SECRET_KEY is required before live Checkout.", 503);
+  }
+  if (!prepared.draft.line_items.length) {
+    throw mcpError("stripe_price_missing", "A paid Price ID is required before live Checkout.", 503);
+  }
+  const session = await postStripeForm({
+    url: STRIPE_CHECKOUT_URL,
+    secret,
+    body: prepared.draft,
+    fetchImpl,
+  });
+  return {
+    submitted: true,
+    id: session.id || null,
+    url: safeStripeRedirectUrl(session.url),
+    draft: prepared.draft,
+  };
+}
+
+export async function createPortalSession({
+  customerId,
+  returnUrl,
+  env = process.env,
+  fetchImpl = fetch,
+} = {}) {
+  const prepared = createPortalSessionDraft({ customerId, returnUrl, env });
+  if (!stripeLiveEnabled(env)) return prepared;
+  const secret = String(env.STRIPE_SECRET_KEY || "").trim();
+  if (!secret) {
+    throw mcpError("stripe_unconfigured", "STRIPE_SECRET_KEY is required before live Billing Portal.", 503);
+  }
+  if (!String(customerId || "").trim()) {
+    throw mcpError("stripe_customer_missing", "This workspace does not have a Stripe customer yet.", 409);
+  }
+  const session = await postStripeForm({
+    url: STRIPE_PORTAL_URL,
+    secret,
+    body: prepared.draft,
+    fetchImpl,
+  });
+  return {
+    submitted: true,
+    id: session.id || null,
+    url: safeStripeRedirectUrl(session.url),
+    draft: prepared.draft,
+  };
+}
+
+function parseStripeSignatureHeader(header) {
+  let timestamp = "";
+  const signatures = [];
+  for (const item of String(header || "").split(",")) {
+    const trimmed = item.trim();
+    const eq = trimmed.indexOf("=");
+    if (eq < 1) continue;
+    const key = trimmed.slice(0, eq);
+    const value = trimmed.slice(eq + 1);
+    if (key === "t" && !timestamp) timestamp = value;
+    if (key === "v1" && value) signatures.push(value);
+  }
+  return { timestamp, signatures };
+}
+
+function signaturesMatch(signature, expected) {
+  const left = Buffer.from(String(signature || ""));
+  const right = Buffer.from(String(expected || ""));
+  if (!left.length || left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
 }
 
 export function verifyStripeWebhookSignature({ payload, header, secret }) {
-  const parts = Object.fromEntries(
-    String(header || "")
-      .split(",")
-      .map((item) => item.split("=").map((part) => part.trim()))
-      .filter((pair) => pair.length === 2),
-  );
-  const timestamp = parts.t;
-  const signature = parts.v1;
-  if (!timestamp || !signature || !secret) return false;
+  const { timestamp, signatures } = parseStripeSignatureHeader(header);
+  if (!timestamp || !signatures.length || !secret) return false;
   const ageMs = Math.abs(Date.now() - Number(timestamp) * 1000);
   if (!Number.isFinite(ageMs) || ageMs > 5 * 60 * 1000) return false;
   const expected = createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex");
-  const left = Buffer.from(signature);
-  const right = Buffer.from(expected);
-  if (left.length !== right.length) return false;
-  return timingSafeEqual(left, right);
+  return signatures.some((signature) => signaturesMatch(signature, expected));
 }
 
 function checkoutSubscriptionStatus(type, paid, status) {
@@ -225,6 +401,16 @@ export function applyStripeEvent(event, tenantBilling = {}) {
       type === "checkout.session.completed"
         ? checkoutSessionPaid(object)
         : status === "active" || status === "trialing";
+    if (mapped.founding) {
+      return {
+        ...tenantBilling,
+        founding_spot: paid ? true : Boolean(tenantBilling.founding_spot),
+        trial_conversion_status: tenantBilling.trial_conversion_status,
+        subscription_status: tenantBilling.subscription_status || checkoutSubscriptionStatus(type, paid, status),
+        stripe_customer_id: object.customer || tenantBilling.stripe_customer_id || null,
+        updated_from: type,
+      };
+    }
     return {
       ...tenantBilling,
       plan: paid ? mapped.plan : tenantBilling.plan || "free",

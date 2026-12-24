@@ -46,7 +46,55 @@ function firstDraftStatus(pendingDraft, onboarding) {
   return onboarding?.first_draft?.status || "idle";
 }
 
-export function onboardingView({ onboarding, profiles, connections, mcpUrl, pendingDraft }) {
+function approvedPostCount(posts) {
+  return (posts || []).filter((post) => {
+    if (post?.sample_only) return false;
+    const status = String(post?.status || "");
+    return status === "approved" || status === "scheduled" || status === "published" || post?.approval?.status === "approved";
+  }).length;
+}
+
+export function firstRunChecklist({ connections, posts, pendingDraft, mcpUrl } = {}) {
+  const socialsConnected = (connections || []).length > 0;
+  const approved = approvedPostCount(posts);
+  const hasDraft = Boolean(pendingDraft) || (posts || []).some((post) => !post?.sample_only && String(post?.status || "") === "draft");
+  return {
+    show: !socialsConnected || approved === 0,
+    socials_connected: socialsConnected,
+    ai_ready: socialsConnected,
+    draft_received: hasDraft,
+    first_post_approved: approved > 0,
+    mcp_url: mcpUrl || "",
+    steps: [
+      {
+        id: "connect_socials",
+        title: "Connect your socials",
+        detail: "Sign in to Facebook, Instagram, or YouTube and match each account to a brand.",
+        done: socialsConnected,
+        action_label: "Connect accounts",
+        action_href: "#connect-form",
+      },
+      {
+        id: "connect_ai",
+        title: "Connect your AI",
+        detail: "Add PostPath in Claude, ChatGPT, Cursor, Grok, or Gemini, then ask it to write a post.",
+        done: socialsConnected && hasDraft,
+        action_label: "Copy PostPath address",
+        action_href: "#ai-title",
+      },
+      {
+        id: "approve_post",
+        title: "Approve your first post",
+        detail: "Open the approval inbox, check the draft, and tap Approve. Nothing publishes until you do.",
+        done: approved > 0,
+        action_label: "Open approval inbox",
+        action_href: "/owner",
+      },
+    ],
+  };
+}
+
+export function onboardingView({ onboarding, profiles, connections, mcpUrl, pendingDraft, posts }) {
   const brands = (profiles || []).map((profile) => {
     const linked = (connections || []).filter((row) => row.profile_id === profile.id);
     return {
@@ -77,6 +125,7 @@ export function onboardingView({ onboarding, profiles, connections, mcpUrl, pend
         cannot_approve_or_publish: true,
       },
     },
+    checklist: firstRunChecklist({ connections, posts, pendingDraft, mcpUrl }),
   };
 }
 

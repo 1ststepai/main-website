@@ -37,7 +37,16 @@ import {
   resolveWorkspaceForEmail,
   startGoogleLogin,
 } from "../userAuth.js";
-import { applyStripeEvent, createCheckoutSessionDraft, createPortalSessionDraft, verifyStripeWebhookSignature } from "../billing.js";
+import {
+  applyStripeEvent,
+  checkoutPathForPlan,
+  createCheckoutSession,
+  createPortalSession,
+  intendedPlanNext,
+  normalizeTierId,
+  safeStripeRedirectUrl,
+  verifyStripeWebhookSignature,
+} from "../billing.js";
 import { dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
 import {
@@ -232,6 +241,34 @@ function attachIdentitySession(res, tenantId) {
 function signedInRedirect(next) {
   const path = workspaceReturnPath(next || "/");
   return path === "/workspace" ? "/" : path;
+}
+
+function planIntentFromUrl(url) {
+  const plan = url.searchParams.get("plan") || "";
+  const bcc = url.searchParams.get("bcc") === "1";
+  if (plan) return checkoutPathForPlan(plan, bcc);
+  return url.searchParams.get("next") || "";
+}
+
+function loginNextFromRequest(url, fallback = "/workspace") {
+  return workspaceReturnPath(planIntentFromUrl(url) || fallback);
+}
+
+function wantsJson(req) {
+  return String(req.headers.accept || "").includes("application/json");
+}
+
+function redirectSeeOther(res, location) {
+  const target = location === "/" ? "/" : safeStripeRedirectUrl(location);
+  res.writeHead(303, { location: target, ...SECURITY_HEADERS });
+  res.end();
+}
+
+async function readCheckoutBody(req) {
+  if (req.method !== "POST") return {};
+  const contentType = String(req.headers["content-type"] || "");
+  if (contentType.includes("application/json")) return readJson(req);
+  return readForm(req);
 }
 
 function attachOwnerCookie(res, engine, env, session, req) {
@@ -620,15 +657,16 @@ export function createDeskServer({
       }
 
       if (req.method === "GET" && url.pathname === "/workspace") {
+        const intended = planIntentFromUrl(url) || url.searchParams.get("next") || "/";
         if (deskRuntime.tenantFromRequest(req)) {
-          res.writeHead(302, { location: signedInRedirect(url.searchParams.get("next") || "/"), ...SECURITY_HEADERS });
+          res.writeHead(302, { location: signedInRedirect(intended), ...SECURITY_HEADERS });
           res.end();
           return;
         }
         sendText(
           res,
           200,
-          workspaceSignInPage(loginPageOpts(workspaceReturnPath(url.searchParams.get("next") || "/workspace"))),
+          workspaceSignInPage(loginPageOpts(loginNextFromRequest(url, "/workspace"))),
           "text/html; charset=utf-8",
         );
         return;
@@ -655,7 +693,11 @@ export function createDeskServer({
             env,
             port,
             key: rootEngine.store.key,
-            next: workspaceReturnPath(url.searchParams.get("next") || "/"),
+            next: workspaceReturnPath(intendedPlanNext({
+              plan: url.searchParams.get("plan"),
+              bcc: url.searchParams.get("bcc") === "1",
+              next: url.searchParams.get("next") || "/",
+            })),
           });
           res.writeHead(302, { location: started.location, "set-cookie": started.cookie, ...SECURITY_HEADERS });
           res.end();
@@ -709,7 +751,11 @@ export function createDeskServer({
       if (req.method === "POST" && url.pathname === "/auth/email") {
         assertIpLimit(req, "magic-link", 5, 15 * 60 * 1000, env);
         const body = await readForm(req);
-        const next = workspaceReturnPath(body.next || "/");
+        const next = workspaceReturnPath(intendedPlanNext({
+          plan: body.plan || url.searchParams.get("plan"),
+          bcc: body.bcc === "1" || url.searchParams.get("bcc") === "1",
+          next: body.next || "/",
+        }));
         try {
           const issued = magicLinks.issue({ email: body.email, next });
           const link = `${publicBase(env, port)}/auth/email/callback?token=${encodeURIComponent(issued.token)}`;
@@ -837,7 +883,7 @@ export function createDeskServer({
             sendText(
               res,
               200,
-              workspaceSignInPage(loginPageOpts(workspaceReturnPath(`${url.pathname}${url.search}`))),
+              workspaceSignInPage(loginPageOpts(loginNextFromRequest(url, `${url.pathname}${url.search}`))),
               "text/html; charset=utf-8",
             );
             return;
@@ -1146,28 +1192,55 @@ export function createDeskServer({
       }
 
       if ((req.method === "POST" || req.method === "GET") && url.pathname === "/billing/checkout") {
-        const body = req.method === "POST" ? await readJson(req) : {};
+        const body = await readCheckoutBody(req);
         const tenant = deskRuntime.tenantFromRequest(req);
-        const draft = createCheckoutSessionDraft({
-          tier: body.tier || url.searchParams.get("tier") || "pro",
+        const tier = body.tier || body.plan || url.searchParams.get("tier") || url.searchParams.get("plan") || "pro";
+        if (normalizeTierId(tier) === "free") {
+          if (req.method === "GET" && !wantsJson(req)) {
+            redirectSeeOther(res, "/");
+            return;
+          }
+          sendJson(res, 200, { ok: true, tenant_id: tenant?.id || engine.tenantId, checkout: { submitted: false, free: true } });
+          return;
+        }
+        const checkout = await createCheckoutSession({
+          tier,
           bcc: body.bcc === true || body.bcc === "1" || url.searchParams.get("bcc") === "1",
           successUrl: `${publicBase(env, port)}/?upgraded=1`,
           cancelUrl: `${publicBase(env, port)}/`,
           tenantId: tenant?.id || engine.tenantId,
           env,
+          fetchImpl,
         });
-        sendJson(res, 200, { ok: true, tenant_id: tenant?.id || engine.tenantId, checkout: draft });
+        if (checkout.submitted && checkout.url) {
+          if (wantsJson(req)) {
+            sendJson(res, 200, { ok: true, url: safeStripeRedirectUrl(checkout.url), tenant_id: tenant?.id || engine.tenantId });
+            return;
+          }
+          redirectSeeOther(res, checkout.url);
+          return;
+        }
+        sendJson(res, 200, { ok: true, tenant_id: tenant?.id || engine.tenantId, checkout });
         return;
       }
 
-      if (req.method === "POST" && url.pathname === "/billing/portal") {
+      if ((req.method === "POST" || req.method === "GET") && url.pathname === "/billing/portal") {
         const tenant = deskRuntime.tenants.getTenant(engine.tenantId);
-        const draft = createPortalSessionDraft({
+        const portal = await createPortalSession({
           customerId: tenant?.stripe_customer_id,
           returnUrl: `${publicBase(env, port)}/`,
           env,
+          fetchImpl,
         });
-        sendJson(res, 200, { ok: true, portal: draft });
+        if (portal.submitted && portal.url) {
+          if (wantsJson(req)) {
+            sendJson(res, 200, { ok: true, url: safeStripeRedirectUrl(portal.url) });
+            return;
+          }
+          redirectSeeOther(res, portal.url);
+          return;
+        }
+        sendJson(res, 200, { ok: true, portal });
         return;
       }
 
