@@ -81,8 +81,8 @@ test("Meta user ID cannot stack a second trial workspace", () => {
   const env = hostedEnv(home);
   const tenants = createTenantRuntime({ home, env });
   try {
-    const a = tenants.createTenant({ name: "A", pin: "aaaa", email: "a@example.com", email_normalized: "a@example.com" });
-    const b = tenants.createTenant({ name: "B", pin: "bbbb", email: "b@example.com", email_normalized: "b@example.com" });
+    const a = tenants.createTenant({ name: "A", pin: "aaaa-pin", email: "a@example.com", email_normalized: "a@example.com" });
+    const b = tenants.createTenant({ name: "B", pin: "bbbb-pin", email: "b@example.com", email_normalized: "b@example.com" });
     tenants.bindOAuthIdentity({ tenantId: a.tenant.id, provider: "meta", accountId: "meta-user-1" });
     assert.throws(
       () => tenants.bindOAuthIdentity({ tenantId: b.tenant.id, provider: "meta", accountId: "meta-user-1" }),

@@ -887,7 +887,7 @@ export function createEngine({
       throw mcpError("invalid_media", "size must be between 1 byte and 100 MB.");
     }
     const assetId = store.newId("asset");
-    const token = signUploadToken({ assetId, mime: cleanMime, size: bytes }, store.key);
+    const token = signUploadToken({ assetId, mime: cleanMime, size: bytes, tenantId }, store.key);
     store.saveAsset({
       id: assetId,
       filename: safeMediaName(filename),
@@ -910,6 +910,9 @@ export function createEngine({
   async function completeUpload(token, req) {
     const { verifyUploadToken, writeUploadStream } = await import("./mediaAssets.js");
     const payload = verifyUploadToken(token, store.key);
+    if (String(payload.tenant_id || "owner") !== String(tenantId || "owner")) {
+      throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+    }
     const pending = store.getAsset(payload.asset_id);
     if (!pending) throw mcpError("not_found", "Upload asset was not found.", 404);
     if (!pending.pending || pending.media_path) {
@@ -965,7 +968,7 @@ export function createEngine({
         unlinkQuietly(tempPath);
         throw error;
       }
-    });
+    }, tenantId);
   }
 
   async function connectSocials({ profile_id, network } = {}) {

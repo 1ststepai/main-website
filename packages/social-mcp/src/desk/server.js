@@ -12,7 +12,7 @@ import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js
 import { handleRemoteMcp } from "../mcp/http.js";
 import { approvalPage, connectPage, esc, htmlShell, ownerInboxPage, ownerSignInPage, workspaceSignInPage } from "../pages.js";
 import { createRuntime } from "../runtime.js";
-import { OWNER_TENANT_ID, clearTenantCookieHeader } from "../tenants.js";
+import { OWNER_TENANT_ID, clearTenantCookieHeader, publicSignupAllowed } from "../tenants.js";
 import { applyStripeEvent, createCheckoutSessionDraft, createPortalSessionDraft, verifyStripeWebhookSignature } from "../billing.js";
 import { dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
@@ -24,7 +24,7 @@ import {
   normalizeEmail,
   recordPinFailure,
 } from "../rateLimit.js";
-import { verifyMediaQuery } from "../mediaAssets.js";
+import { uploadTokenTenantId, verifyMediaQuery } from "../mediaAssets.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
 import {
@@ -299,14 +299,28 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
   }
 
   function ownerActionSession(req, engine, body) {
-    return assertOwnerSession(req, {
-      key: engine.store.key,
-      env,
-      pin: body.owner_pin,
-      confirm: ownerConfirmFlag(body),
-      verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
-      ...ownerSessionOpts(req, engine, env),
-    });
+    const opts = ownerSessionOpts(req, engine, env);
+    const existing = currentOwnerSession(req, engine.store.key, env, opts);
+    if (existing) return existing;
+    const pin = body?.owner_pin || body?.pin || "";
+    if (pinRequired(env)) assertPinNotLocked(req, Date.now(), env, opts.tenantId);
+    try {
+      const session = assertOwnerSession(req, {
+        key: engine.store.key,
+        env,
+        pin: body.owner_pin,
+        confirm: ownerConfirmFlag(body),
+        verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (value) => verifyRequestPin(req, value),
+        ...opts,
+      });
+      if (pinRequired(env) && pin) clearPinFailures(req, env, opts.tenantId);
+      return session;
+    } catch (error) {
+      if (pinRequired(env) && pin && (error.statusCode === 401 || error.code === "owner_auth_required")) {
+        recordPinFailure(req, Date.now(), env, opts.tenantId);
+      }
+      throw error;
+    }
   }
   const dueIntervalMs = resolveDueIntervalMs(env);
   let dueTimer = null;
@@ -429,19 +443,15 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       if (req.method === "PUT" && url.pathname.startsWith("/media/upload/")) {
         const token = decodeURIComponent(url.pathname.slice("/media/upload/".length));
-        const engines = deskRuntime.enabled
-          ? deskRuntime.tenants.listTenants().map((tenant) => deskRuntime.engineFor(tenant.id))
-          : [rootEngine];
-        const { verifyUploadToken } = await import("../mediaAssets.js");
-        const match = engines.find((candidate) => {
-          try {
-            verifyUploadToken(token, candidate.store.key);
-            return true;
-          } catch {
-            return false;
-          }
-        });
-        if (!match) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+        const tenantId = uploadTokenTenantId(token) || (deskRuntime.enabled ? "" : "owner");
+        if (!tenantId) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+        let match = rootEngine;
+        if (deskRuntime.enabled) {
+          if (!deskRuntime.tenants.getTenant(tenantId)) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+          match = deskRuntime.engineFor(tenantId);
+        } else if (tenantId !== "owner" && tenantId !== (rootEngine.tenantId || "owner")) {
+          throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+        }
         const asset = await match.completeUpload(token, req);
         sendJson(res, 200, { ok: true, asset });
         return;
@@ -531,7 +541,11 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         sendText(
           res,
           200,
-          workspaceSignInPage({ next: workspaceReturnPath(url.searchParams.get("next") || "/workspace"), sandbox: deskRuntime.sandboxEnabled }),
+          workspaceSignInPage({
+            next: workspaceReturnPath(url.searchParams.get("next") || "/workspace"),
+            sandbox: deskRuntime.sandboxEnabled,
+            allowPublicSignup: publicSignupAllowed(env),
+          }),
           "text/html; charset=utf-8",
         );
         return;
@@ -557,6 +571,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       if (req.method === "POST" && url.pathname === "/workspace/create") {
         if (!deskRuntime.enabled) throw mcpError("tenants_disabled", "Workspaces are available in hosted mode.", 409);
+        if (!publicSignupAllowed(env)) throw mcpError("public_signup_closed", "Public signups are closed. Join the waitlist at https://postpath.dev/#waitlist.", 403);
         assertIpLimit(req, "workspace-create", 3, 24 * 60 * 60 * 1000, env);
         const body = await readForm(req);
         const email = normalizeEmail(body.email);
@@ -570,7 +585,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         sendText(
           res,
           200,
-          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Save this PIN. It cannot be recovered.</p><p><a href="/">Open desk</a></p>`),
+          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Save this PIN. It cannot be recovered.</p><p><a href="${deskRuntime.enabled || isHostedMode(env) ? "/workspace" : "/"}">Open desk</a></p>`),
           "text/html; charset=utf-8",
         );
         return;
@@ -591,7 +606,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           200,
           htmlShell(
             "Reviewer sandbox",
-            `<h1>Isolated reviewer sandbox</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Sandbox PIN: <code>${esc(created.pin)}</code></p><p>This workspace cannot see owner brands, tokens, or the queue.</p><p><a href="/">Open sandbox desk</a></p>`,
+            `<h1>Isolated reviewer sandbox</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Sandbox PIN: <code>${esc(created.pin)}</code></p><p>This workspace cannot see owner brands, tokens, or the queue.</p><p><a href="${deskRuntime.enabled || isHostedMode(env) ? "/workspace" : "/"}">Open sandbox desk</a></p>`,
           ),
           "text/html; charset=utf-8",
         );
@@ -611,6 +626,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
               workspaceSignInPage({
                 next: workspaceReturnPath(`${url.pathname}${url.search}`),
                 sandbox: deskRuntime.sandboxEnabled,
+                allowPublicSignup: publicSignupAllowed(env),
               }),
               "text/html; charset=utf-8",
             );

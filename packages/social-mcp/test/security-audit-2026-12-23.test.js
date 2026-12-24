@@ -242,7 +242,7 @@ test("P0-3 unauthenticated media is rejected and a signed URL works", async () =
 
     const created = runtime.tenants.createTenant({
       name: "Other",
-      pin: "oooo",
+      pin: "oooo-pin",
       email: "other@example.com",
       email_normalized: "other@example.com",
     });
@@ -333,14 +333,14 @@ test("P1-3 checkout stamps tenant_id and complete/paid upgrades the tenant", asy
     async ({ base, runtime, origin }) => {
       const created = runtime.tenants.createTenant({
         name: "Pay",
-        pin: "pay1",
+        pin: "pay1-pin",
         email: "pay@example.com",
         email_normalized: "pay@example.com",
       });
       const login = await fetch(`${base}/workspace/session`, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ tenant_id: created.tenant.id, pin: "pay1", next: "/" }),
+        body: new URLSearchParams({ tenant_id: created.tenant.id, pin: "pay1-pin", next: "/" }),
         redirect: "manual",
       });
       const cookie = /postpath_tenant=[^;]+/.exec(login.headers.get("set-cookie") || "")?.[0];
@@ -409,8 +409,8 @@ test("P1-4 connect_accounts Meta exchange binds OAuth identity", async () => {
   };
   const runtime = createRuntime({ home, env, fetchImpl });
   try {
-    const a = runtime.tenants.createTenant({ name: "A", pin: "aaaa", email: "a4@example.com", email_normalized: "a4@example.com" });
-    const b = runtime.tenants.createTenant({ name: "B", pin: "bbbb", email: "b4@example.com", email_normalized: "b4@example.com" });
+    const a = runtime.tenants.createTenant({ name: "A", pin: "aaaa-pin", email: "a4@example.com", email_normalized: "a4@example.com" });
+    const b = runtime.tenants.createTenant({ name: "B", pin: "bbbb-pin", email: "b4@example.com", email_normalized: "b4@example.com" });
     const engineA = runtime.engineFor(a.tenant.id);
     const engineB = runtime.engineFor(b.tenant.id);
     await engineA.upsertProfile({ id: "acme", name: "Acme" });
@@ -574,14 +574,14 @@ test("P1-10 consent decision rejects a tenant mismatch", async () => {
     const ownerCookie = await ownerWorkspaceCookie(base, "owner-pin-audit");
     const other = runtime.tenants.createTenant({
       name: "Other",
-      pin: "zzzz",
+      pin: "zzzz-pin",
       email: "mismatch@example.com",
       email_normalized: "mismatch@example.com",
     });
     const otherLogin = await fetch(`${base}/workspace/session`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ tenant_id: other.tenant.id, pin: "zzzz", next: "/" }),
+      body: new URLSearchParams({ tenant_id: other.tenant.id, pin: "zzzz-pin", next: "/" }),
       redirect: "manual",
     });
     const otherCookie = /postpath_tenant=[^;]+/.exec(otherLogin.headers.get("set-cookie") || "")?.[0];
@@ -593,7 +593,7 @@ test("P1-10 consent decision rejects a tenant mismatch", async () => {
         consent_id: consent,
         decision: "approve",
         scope: "posts:read",
-        owner_pin: "zzzz",
+        owner_pin: "zzzz-pin",
       }),
       redirect: "manual",
     });

@@ -27,8 +27,16 @@ export function htmlShell(title, body) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
 }
 
-export function workspaceSignInPage({ next = "/workspace", sandbox = false, error = "" } = {}) {
+export function workspaceSignInPage({ next = "/workspace", sandbox = false, error = "", allowPublicSignup = true } = {}) {
   const safeNext = workspaceReturnPath(next);
+  const signup = allowPublicSignup
+    ? `<form method="post" action="/workspace/create">
+<label>New workspace name <input name="name" placeholder="My brands" /></label>
+<label>Email <input name="email" type="email" required /></label>
+<label>New workspace PIN <input type="password" name="pin" minlength="8" required /></label>
+<p><button class="yes" type="submit">Create isolated workspace</button></p>
+</form>`
+    : `<p>Public signups open soon — join the waitlist at <a href="https://postpath.dev/#waitlist">postpath.dev</a>.</p>`;
   return htmlShell(
     "Workspace sign-in",
     `<h1>Sign in to your workspace</h1>
@@ -40,12 +48,7 @@ ${error ? `<p>${esc(error)}</p>` : ""}
 <label>PIN <input type="password" name="pin" required /></label>
 <p><button class="yes" type="submit">Open workspace</button></p>
 </form>
-<form method="post" action="/workspace/create">
-<label>New workspace name <input name="name" placeholder="My brands" /></label>
-<label>Email <input name="email" type="email" required /></label>
-<label>New workspace PIN <input type="password" name="pin" required /></label>
-<p><button class="yes" type="submit">Create isolated workspace</button></p>
-</form>
+${signup}
 ${sandbox ? `<form method="post" action="/sandbox"><label>Sandbox token <input type="password" name="sandbox_token" required /></label><p><button class="no" type="submit">Open reviewer sandbox</button></p></form>` : ""}`,
   );
 }

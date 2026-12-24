@@ -139,6 +139,7 @@ test("hosted workspace create requires email and sandbox requires a token", asyn
     POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test",
     POSTPATH_OWNER_PIN: "owner-pin-audit",
     POSTPATH_MULTI_TENANT: "true",
+    POSTPATH_ALLOW_PUBLIC_SIGNUP: "true",
     POSTPATH_NO_BROWSER: "1",
     SOCIAL_MCP_DESK_PORT: "48701",
     SOCIAL_MCP_OAUTH_PORT: "48702",
@@ -151,7 +152,7 @@ test("hosted workspace create requires email and sandbox requires a token", asyn
     const missingEmail = await fetch("http://127.0.0.1:48701/workspace/create", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "No Email", pin: "abcd" }),
+      body: new URLSearchParams({ name: "No Email", pin: "abcd-pin" }),
     });
     assert.equal(missingEmail.status, 400);
     const sandbox = await fetch("http://127.0.0.1:48701/sandbox", { method: "POST" });

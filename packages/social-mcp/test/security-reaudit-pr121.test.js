@@ -176,8 +176,8 @@ test("tenants sharing an IP do not share authenticated API rate-limit buckets", 
   const desk = createDeskServer({ engine, env, port: 49121, runtime });
   try {
     await desk.start({ open: false });
-    const createdA = runtime.tenants.createTenant({ name: "A", pin: "aaaa", email: "rata@example.com", email_normalized: "rata@example.com" });
-    const createdB = runtime.tenants.createTenant({ name: "B", pin: "bbbb", email: "ratb@example.com", email_normalized: "ratb@example.com" });
+    const createdA = runtime.tenants.createTenant({ name: "A", pin: "aaaa-pin", email: "rata@example.com", email_normalized: "rata@example.com" });
+    const createdB = runtime.tenants.createTenant({ name: "B", pin: "bbbb-pin", email: "ratb@example.com", email_normalized: "ratb@example.com" });
     runtime.tenants.updateTenant(createdA.tenant.id, { plan: "free" });
     runtime.tenants.updateTenant(createdB.tenant.id, { plan: "free" });
     const login = async (id, pin) => {
@@ -189,8 +189,8 @@ test("tenants sharing an IP do not share authenticated API rate-limit buckets", 
       });
       return /postpath_tenant=[^;]+/.exec(res.headers.get("set-cookie") || "")?.[0];
     };
-    const cookieA = await login(createdA.tenant.id, "aaaa");
-    const cookieB = await login(createdB.tenant.id, "bbbb");
+    const cookieA = await login(createdA.tenant.id, "aaaa-pin");
+    const cookieB = await login(createdB.tenant.id, "bbbb-pin");
     let lastA = 200;
     for (let i = 0; i < 61; i += 1) {
       const res = await fetch("http://127.0.0.1:49121/api/status", { headers: { cookie: cookieA } });
