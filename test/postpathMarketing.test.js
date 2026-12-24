@@ -396,6 +396,8 @@ test("PostPath beginner guide is plain English and copy-paste ready", async () =
   assert.match(html, /coming soon/);
   assert.match(html, /Copy Link/);
   assert.match(html, /Copy Starter Prompt/);
+  assert.match(html, /Your connected AI sees post status live/);
+  assert.match(html, /one daily recap on active days/);
   assert.match(html, /same Google account or email you used here/);
   assert.match(html, /twitter:card/);
   assert.match(html, /HowTo/);

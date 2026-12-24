@@ -49,6 +49,7 @@ import { publishSnapchatScaffold, publishWhatsAppScaffold } from "./publish/rest
 import { validateDraftForPublish } from "./publish/validate.js";
 import { assertProfileAllowed, getLicenseState } from "./license.js";
 import { classifyAuthFailure, probeMetaToken, probeYouTubeToken } from "./accountHealth.js";
+import { workspaceActivitySummary } from "./notifications.js";
 import { assertBrandLimit } from "./billing.js";
 import {
   APPROVAL_REMOVED_STATUS,
@@ -174,6 +175,7 @@ export function createEngine({
       trial: typeof getTrialState === "function" ? getTrialState() : null,
       notices: store.listNotices(),
       onboarding: deskOnboarding(),
+      ...workspaceActivitySummary({ store, listPendingApprovals, now }),
     };
   }
 
