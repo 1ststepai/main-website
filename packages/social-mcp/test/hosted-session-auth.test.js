@@ -86,6 +86,7 @@ async function authorizeAndToken(base, { resource, origin, pin, clientName = "Gr
     redirect: "manual",
   });
   assert.equal(decision.status, 302);
+  assert.doesNotMatch(decision.headers.get("set-cookie") || "", /postpath_owner=/);
   const code = new URL(decision.headers.get("location")).searchParams.get("code");
   const tokens = await fetch(`${base}/oauth/token`, {
     method: "POST",
@@ -288,10 +289,21 @@ test("hosted desk fails closed without a PIN and owner pages require the PIN", a
   const pin = "hosted-owner-pin";
   await withDesk({ port: 48253, oauthPort: 48254, envExtra: { POSTPATH_OWNER_PIN: pin } }, async ({ engine, base, origin, resource }) => {
     const { decision } = await authorizeAndToken(base, { resource, origin, pin });
-    assertOwnerCookieFlags(decision);
-    const cookie = cookieFrom(decision);
-    assert.ok(cookie);
+    assert.doesNotMatch(decision.headers.get("set-cookie") || "", /postpath_owner=/);
     const workspace = await ownerWorkspaceCookie(base, pin);
+    const ownerCsrfPage = await fetch(`${base}/owner?next=/`, { headers: { cookie: workspace } }).then((res) => res.text());
+    const ownerCsrf = /name="csrf" value="([^"]+)"/.exec(ownerCsrfPage)?.[1];
+    assert.ok(ownerCsrf);
+    const ownerLogin = await fetch(`${base}/owner/session`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
+      body: new URLSearchParams({ next: "/", csrf: ownerCsrf, owner_pin: pin }),
+      redirect: "manual",
+    });
+    assert.equal(ownerLogin.status, 302);
+    assertOwnerCookieFlags(ownerLogin);
+    const cookie = cookieFrom(ownerLogin);
+    assert.ok(cookie);
 
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const discoveryId = seedYoutubeDiscovery(engine);

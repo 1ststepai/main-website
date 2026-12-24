@@ -1,6 +1,9 @@
 import { mcpError } from "./errors.js";
+import { isHostedMode, isLoopbackHost } from "./publicUrl.js";
 
 const buckets = new Map();
+const BUCKET_TTL_MS = 24 * 60 * 60 * 1000;
+let lastPrune = 0;
 
 export const TIER_LIMITS = Object.freeze({
   free: { api_per_min: 60, mcp_per_min: 20, drafts_per_day: 20, publishes_per_day: 5 },
@@ -10,12 +13,48 @@ export const TIER_LIMITS = Object.freeze({
   scale: { api_per_min: 600, mcp_per_min: 400, drafts_per_day: 4000, publishes_per_day: 1250 },
 });
 
-export function clientIp(req) {
-  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  return forwarded || req.socket?.remoteAddress || "unknown";
+function socketIp(req) {
+  return String(req.socket?.remoteAddress || "").replace(/^::ffff:/, "") || "unknown";
+}
+
+function loopbackAddress(value) {
+  const host = String(value || "").replace(/^::ffff:/, "").replace(/^\[|\]$/g, "");
+  return host === "127.0.0.1" || host === "::1" || isLoopbackHost(host);
+}
+
+export function trustedProxy(req, env = process.env) {
+  const remote = socketIp(req);
+  if (!loopbackAddress(remote)) return false;
+  const flag = String(env.POSTPATH_TRUST_PROXY || "").trim().toLowerCase();
+  if (flag === "0" || flag === "false" || flag === "off") return false;
+  if (flag === "1" || flag === "true" || flag === "on") return true;
+  return isHostedMode(env);
+}
+
+export function clientIp(req, env = process.env) {
+  if (trustedProxy(req, env)) {
+    const realIp = String(req.headers["x-real-ip"] || "").trim();
+    if (realIp) return realIp;
+    const hops = String(req.headers["x-forwarded-for"] || "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (hops.length) return hops[hops.length - 1];
+  }
+  return socketIp(req);
+}
+
+export function pruneRateLimits(now = Date.now()) {
+  if (now - lastPrune < 30_000 && buckets.size < 5_000) return;
+  lastPrune = now;
+  for (const [key, row] of buckets) {
+    const stale = (row.reset && now > row.reset + BUCKET_TTL_MS) || (row.lockUntil && now > row.lockUntil + BUCKET_TTL_MS);
+    if (stale || (!row.reset && !row.lockUntil)) buckets.delete(key);
+  }
 }
 
 function hit(key, limit, windowMs, now = Date.now()) {
+  pruneRateLimits(now);
   const row = buckets.get(key) || { count: 0, reset: now + windowMs, failures: 0, lockUntil: 0 };
   if (now > row.reset) {
     row.count = 0;
@@ -29,12 +68,12 @@ function hit(key, limit, windowMs, now = Date.now()) {
   return row;
 }
 
-export function assertIpLimit(req, name, limit, windowMs) {
-  hit(`${name}:${clientIp(req)}`, limit, windowMs);
+export function assertIpLimit(req, name, limit, windowMs, env = process.env) {
+  hit(`${name}:${clientIp(req, env)}`, limit, windowMs);
 }
 
-export function recordPinFailure(req, now = Date.now()) {
-  const key = `pin:${clientIp(req)}`;
+export function recordPinFailure(req, now = Date.now(), env = process.env) {
+  const key = `pin:${clientIp(req, env)}`;
   const row = buckets.get(key) || { count: 0, reset: now + 15 * 60 * 1000, failures: 0, lockUntil: 0 };
   if (now > row.reset) {
     row.failures = 0;
@@ -48,23 +87,33 @@ export function recordPinFailure(req, now = Date.now()) {
   buckets.set(key, row);
 }
 
-export function assertPinNotLocked(req, now = Date.now()) {
-  const row = buckets.get(`pin:${clientIp(req)}`);
+export function assertPinNotLocked(req, now = Date.now(), env = process.env) {
+  const row = buckets.get(`pin:${clientIp(req, env)}`);
   if (row?.lockUntil && now < row.lockUntil) {
     throw mcpError("pin_locked", "Too many PIN failures. Try again later.", 429);
   }
 }
 
-export function clearPinFailures(req) {
-  buckets.delete(`pin:${clientIp(req)}`);
+export function clearPinFailures(req, env = process.env) {
+  buckets.delete(`pin:${clientIp(req, env)}`);
 }
 
 export function limitsForPlan(plan) {
   return TIER_LIMITS[String(plan || "free").toLowerCase()] || TIER_LIMITS.free;
 }
 
+export function assertPlanRateLimit(req, { plan, tenantId, kind = "api", env = process.env } = {}) {
+  const limits = limitsForPlan(plan);
+  const perMin = kind === "mcp" ? limits.mcp_per_min : limits.api_per_min;
+  const ip = clientIp(req, env);
+  hit(`${kind}:ip:${ip}`, perMin, 60_000);
+  hit(`${kind}:global`, 4_000, 60_000);
+  if (tenantId) hit(`${kind}:tenant:${tenantId}`, perMin, 60_000);
+}
+
 export function resetRateLimits() {
   buckets.clear();
+  lastPrune = 0;
 }
 
 const DISPOSABLE = new Set([

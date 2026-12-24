@@ -59,6 +59,7 @@ export function createOAuthRuntime({
   onDiscovery,
   tenantId = "owner",
   stateKey,
+  bindOAuthIdentity,
 } = {}) {
   const signingKey = stateKey || store.key;
   let server = null;
@@ -105,6 +106,45 @@ export function createOAuthRuntime({
       fetchImpl,
       codeVerifier: state.code_verifier || "",
     });
+    if (typeof bindOAuthIdentity === "function") {
+      const firstSecrets = Object.values(exchanged.platforms || {})[0]?.secrets || {};
+      if (state.provider === "meta") {
+        let metaUserId = "";
+        try {
+          const meUrl = new URL("https://graph.facebook.com/v22.0/me");
+          meUrl.searchParams.set("fields", "id");
+          const me = await fetchImpl(meUrl, {
+            headers: { authorization: `Bearer ${firstSecrets.user_access_token || ""}` },
+          });
+          const mePayload = JSON.parse(await me.text());
+          metaUserId = String(mePayload?.id || "");
+        } catch {
+          metaUserId = "";
+        }
+        if (metaUserId) bindOAuthIdentity({ tenantId, provider: "meta", accountId: metaUserId });
+        for (const bundle of Object.values(exchanged.platforms || {})) {
+          if (bundle.record?.page_id) bindOAuthIdentity({ tenantId, provider: "page", accountId: bundle.record.page_id });
+          if (bundle.record?.instagram_id) {
+            bindOAuthIdentity({ tenantId, provider: "instagram", accountId: bundle.record.instagram_id });
+          }
+        }
+      }
+      if (state.provider === "youtube" || state.provider === "google_business") {
+        let googleId = "";
+        try {
+          const me = await fetchImpl("https://www.googleapis.com/oauth2/v2/userinfo", {
+            headers: { authorization: `Bearer ${firstSecrets.access_token || ""}` },
+          });
+          const payload = JSON.parse(await me.text());
+          googleId = String(payload?.id || payload?.sub || "");
+        } catch {
+          googleId = "";
+        }
+        if (googleId) bindOAuthIdentity({ tenantId, provider: "google", accountId: googleId });
+        const channelId = exchanged.platforms?.youtube?.record?.channel_id;
+        if (channelId) bindOAuthIdentity({ tenantId, provider: "youtube_channel", accountId: channelId });
+      }
+    }
     for (const [platform, bundle] of Object.entries(exchanged.platforms || {})) {
       store.saveConnection(
         {

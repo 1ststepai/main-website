@@ -161,6 +161,13 @@ export function createConsent(store, fields) {
   return consent;
 }
 
+export function peekConsent(store, id) {
+  const auth = store.readMcpAuth();
+  const consent = auth.consents?.[id];
+  if (!consent || consent.expires_at < Date.now()) return null;
+  return consent;
+}
+
 export function takeConsent(store, id) {
   return store.withMcpAuth((auth) => {
     const consent = auth.consents[id];

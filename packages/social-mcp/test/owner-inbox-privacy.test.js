@@ -58,6 +58,9 @@ test("approving a coerced Instagram draft does not hit the private publish trap"
       if (String(url).includes("/media_publish")) {
         return { ok: true, text: async () => JSON.stringify({ id: "ig_pub_1" }) };
       }
+      if (String(url).includes("fields=status_code")) {
+        return { ok: true, text: async () => JSON.stringify({ status_code: "FINISHED" }) };
+      }
       return { ok: true, text: async () => JSON.stringify({ id: "ig_container_1" }) };
     },
   });

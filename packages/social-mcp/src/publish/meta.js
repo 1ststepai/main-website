@@ -20,6 +20,30 @@ function throwMetaFailure(response, payload, fallbackCode, fallbackMessage) {
   throw mcpError(fallbackCode, payload?.error?.message || fallbackMessage, 502);
 }
 
+function isVideoMedia(post) {
+  const mime = String(post.media_content_type || "").toLowerCase();
+  if (mime.startsWith("video/")) return true;
+  if (mime.startsWith("image/")) return false;
+  return /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(String(post.media_url || ""));
+}
+
+async function waitForInstagramContainer(containerId, token, fetchImpl, { timeoutMs = 60_000, intervalMs = 1500 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const statusRes = await fetchImpl(
+      `${META_GRAPH}/${containerId}?fields=status_code&access_token=${encodeURIComponent(token)}`,
+    );
+    const payload = await readJson(statusRes);
+    const code = String(payload.status_code || payload.status || "").toUpperCase();
+    if (code === "FINISHED" || code === "PUBLISHED") return payload;
+    if (code === "ERROR" || code === "EXPIRED") {
+      throw mcpError("instagram_publish_failed", `Instagram container ${code.toLowerCase()}.`, 502);
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  throw mcpError("instagram_publish_failed", "Instagram container did not finish processing in time.", 504);
+}
+
 /**
  * Meta Reels APIs expect a reachable media URL (not a raw local path).
  * Local MCP accepts media_url on the post for Instagram/Facebook publish.
@@ -78,6 +102,7 @@ export async function publishMetaReel({
     if (!carousel.ok || !created.id) {
       throwMetaFailure(carousel, created, "instagram_publish_failed", "Instagram carousel create failed.");
     }
+    await waitForInstagramContainer(created.id, token, fetchImpl);
     const publish = await fetchImpl(`${META_GRAPH}/${igId}/media_publish`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -93,15 +118,24 @@ export async function publishMetaReel({
   if (platform === "instagram") {
     const igId = connection.instagram_id;
     if (!igId) throw mcpError("instagram_not_connected", "No Instagram business account on this Meta connection.", 409);
+    const video = isVideoMedia(post);
     const create = await fetchImpl(`${META_GRAPH}/${igId}/media`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        media_type: "REELS",
-        video_url: mediaUrl,
-        caption,
-        access_token: token,
-      }),
+      body: new URLSearchParams(
+        video
+          ? {
+              media_type: "REELS",
+              video_url: mediaUrl,
+              caption,
+              access_token: token,
+            }
+          : {
+              image_url: mediaUrl,
+              caption,
+              access_token: token,
+            },
+      ),
     });
     const created = await readJson(create);
     if (!create.ok || !created.id) {
@@ -115,6 +149,7 @@ export async function publishMetaReel({
         note: "Container created. media_publish runs only when privacy_status is public.",
       };
     }
+    await waitForInstagramContainer(created.id, token, fetchImpl);
     const publish = await fetchImpl(`${META_GRAPH}/${igId}/media_publish`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },

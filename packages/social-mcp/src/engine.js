@@ -25,6 +25,7 @@ import {
   publicAsset,
   safeMediaName,
   signUploadToken,
+  signedMediaUrl,
   validateCarousel,
   writeAssetFile,
 } from "./mediaAssets.js";
@@ -71,6 +72,7 @@ export function createEngine({
     tenantId,
     stateKey: stateKey || store.key,
     onDiscovery: (payload) => finishDiscovery(payload),
+    bindOAuthIdentity,
   });
 
   function requireProfile(profileId) {
@@ -284,7 +286,7 @@ export function createEngine({
     if (assets[0]) {
       post.media_path = assets[0].media_path;
       post.media_content_type = assets[0].mime;
-      if (assets[0].public_url) post.media_url = assets[0].public_url;
+      if (assets[0].public_url) post.media_url = refreshAssetPublicUrl(assets[0]) || assets[0].public_url;
     }
   }
 
@@ -327,9 +329,15 @@ export function createEngine({
     const when = Date.parse(String(scheduled_at || ""));
     if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
     if (when < now() - 30_000) throw mcpError("invalid_schedule", "scheduled_at must be in the future.");
-    post.scheduled_at = new Date(when).toISOString();
+    const previous = post.scheduled_at;
+    const nextScheduled = new Date(when).toISOString();
+    const reschedule = Boolean(previous) && previous !== nextScheduled;
+    post.scheduled_at = nextScheduled;
     post.status = "scheduled";
-    post.approval = null;
+    if (reschedule) {
+      post.schedule_bound = true;
+      post.approval = null;
+    }
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     store.appendAudit({
@@ -677,7 +685,7 @@ export function createEngine({
       post.media_urls = post.media
         .map((id) => store.getAsset(id))
         .filter(Boolean)
-        .map((asset) => asset.public_url || post.media_url)
+        .map((asset) => refreshAssetPublicUrl(asset) || post.media_url)
         .filter(Boolean);
     }
     const publishView = {
@@ -794,6 +802,13 @@ export function createEngine({
     return { count: results.length, results };
   }
 
+  function refreshAssetPublicUrl(asset) {
+    if (!asset?.id) return null;
+    asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
+    store.saveAsset(asset);
+    return asset.public_url;
+  }
+
   function saveImportedAsset({ filename, mime, bytes, source }) {
     const written = writeAssetFile(mediaRoot, filename, bytes);
     const asset = {
@@ -805,7 +820,7 @@ export function createEngine({
       source: source || "upload",
       created_at: new Date(now()).toISOString(),
     };
-    asset.public_url = `${baseUrl()}/media/assets/${asset.id}`;
+    asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
     store.saveAsset(asset);
     return publicAsset(asset);
   }
@@ -850,6 +865,9 @@ export function createEngine({
     const payload = verifyUploadToken(token, store.key);
     const pending = store.getAsset(payload.asset_id);
     if (!pending) throw mcpError("not_found", "Upload asset was not found.", 404);
+    if (!pending.pending || pending.media_path) {
+      throw mcpError("upload_reused", "This upload link was already used.", 409);
+    }
     const written = await writeUploadStream(mediaRoot, pending.filename, req, payload.size);
     const asset = {
       ...pending,
@@ -857,6 +875,7 @@ export function createEngine({
       size: written.size,
       pending: false,
     };
+    asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
     store.saveAsset(asset);
     return publicAsset(asset);
   }

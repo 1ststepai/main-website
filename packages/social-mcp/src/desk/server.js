@@ -19,24 +19,28 @@ import { createMailer, trialReminderTemplate } from "../mailer.js";
 import {
   assertIpLimit,
   assertPinNotLocked,
+  assertPlanRateLimit,
   clearPinFailures,
   normalizeEmail,
   recordPinFailure,
 } from "../rateLimit.js";
+import { verifyMediaQuery } from "../mediaAssets.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
 import {
   assertOwnerBrowserRequest,
   assertOwnerSession,
   assertPublicAuthReady,
+  clearOwnerCookieHeader,
   currentOwnerSession,
   issueOwnerCsrf,
+  ownerPinFingerprint,
   ownerSessionCookie,
   pinRequired,
-  requestHasAssistantBearer,
   safeOwnerReturnPath,
   verifyOwnerCsrf,
 } from "../ownerAuth.js";
+import { clearTenantCookieHeader } from "../tenants.js";
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), "public");
 const CONTENT_TYPES = {
@@ -99,12 +103,19 @@ async function readJson(req, limit = 64_000) {
   }
 }
 
+const SECURITY_HEADERS = {
+  "x-frame-options": "DENY",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+};
+
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(body),
+    ...SECURITY_HEADERS,
   });
   res.end(body);
 }
@@ -115,18 +126,38 @@ function localOwnerBrowser(req, env) {
   return host.startsWith("127.0.0.1:") || host.startsWith("localhost:");
 }
 
+function pinFingerprintFor(engine, tenantId) {
+  if (deskRuntimeRef?.pinFingerprint) return deskRuntimeRef.pinFingerprint(tenantId || engine.tenantId || "owner");
+  const material = envRef.POSTPATH_OWNER_PIN_HASH || envRef.POSTPATH_OWNER_PIN || "";
+  return ownerPinFingerprint(engine.store.key, material);
+}
+
+let deskRuntimeRef = null;
+let envRef = process.env;
+
+function ownerSessionOpts(req, engine, env) {
+  const tenant = deskRuntimeRef?.tenantFromRequest(req);
+  const tenantId = tenant?.id || engine.tenantId || "owner";
+  return { tenantId, pinFp: pinFingerprintFor(engine, tenantId) };
+}
+
 function ownerPageState(req, engine, env) {
-  const ownerSignedIn = Boolean(currentOwnerSession(req, engine.store.key, env) || localOwnerBrowser(req, env));
+  const ownerSignedIn = Boolean(currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) || localOwnerBrowser(req, env));
   return {
     ownerSignedIn,
     needsOwnerConfirm: isHostedMode(env) && !pinRequired(env) && !ownerSignedIn,
   };
 }
 
-function attachOwnerCookie(res, engine, env, session) {
+function attachOwnerCookie(res, engine, env, session, req) {
+  const opts = ownerSessionOpts(req, engine, env);
   res.setHeader(
     "set-cookie",
-    ownerSessionCookie(engine.store.key, env, { pinOk: Boolean(session.pin_ok || session.local || session.hosted || !pinRequired(env)) }),
+    ownerSessionCookie(engine.store.key, env, {
+      pinOk: Boolean(session.pin_ok || session.local || session.hosted || !pinRequired(env)),
+      tenantId: opts.tenantId,
+      pinFp: opts.pinFp,
+    }),
   );
 }
 
@@ -159,6 +190,7 @@ function sendText(res, status, text, type = "text/plain; charset=utf-8") {
     "content-type": type,
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(text),
+    ...SECURITY_HEADERS,
   });
   res.end(text);
 }
@@ -176,7 +208,7 @@ function serveStatic(urlPath, res) {
   }
   const type = CONTENT_TYPES[extname(file)] || "application/octet-stream";
   const body = readFileSync(file);
-  res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
+  res.writeHead(200, { "content-type": type, "cache-control": "no-store", ...SECURITY_HEADERS });
   res.end(body);
 }
 
@@ -205,6 +237,8 @@ function resolveDueIntervalMs(env) {
 
 export function createDeskServer({ engine: rootEngine, env = process.env, port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT), runtime } = {}) {
   const deskRuntime = runtime || createRuntime({ home: rootEngine.store.homePaths.root, env, engine: rootEngine });
+  deskRuntimeRef = deskRuntime;
+  envRef = env;
   const homePaths = rootEngine.store.homePaths;
   const mailer = createMailer({ env });
 
@@ -327,23 +361,38 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       assertLocalHost(req, port, env);
       const url = new URL(req.url || "/", `${publicBase(env, port)}`);
 
+      if (url.pathname.startsWith("/api/")) {
+        const tenant = deskRuntime.tenantFromRequest(req);
+        const plan = tenant?.id ? deskRuntime.tenants.getTenant(tenant.id)?.plan : "free";
+        assertPlanRateLimit(req, { plan: plan || "free", tenantId: tenant?.id, kind: "api", env });
+      }
+
       if (await handleRemoteMcp(req, res, { engine: rootEngine, env, port, runtime: deskRuntime })) return;
 
       if (req.method === "POST" && url.pathname === "/billing/webhook") {
         const raw = await readRaw(req);
         const secret = String(env.STRIPE_WEBHOOK_SECRET || "").trim();
-        if (secret && !verifyStripeWebhookSignature({ payload: raw, header: req.headers["stripe-signature"], secret })) {
-          throw mcpError("stripe_signature", "Stripe webhook signature is invalid.", 400);
+        if (!secret) {
+          throw mcpError("stripe_webhook_unconfigured", "Stripe webhook secret is not configured.", 503);
+        }
+        if (!verifyStripeWebhookSignature({ payload: raw, header: req.headers["stripe-signature"], secret })) {
+          throw mcpError("stripe_signature", "Stripe webhook signature is invalid.", 401);
         }
         const event = raw ? JSON.parse(raw) : {};
         if (event.id && deskRuntime.tenants.rememberEvent(event.id)) {
           sendJson(res, 200, { ok: true, received: true, duplicate: true });
           return;
         }
-        const tenantId = event?.data?.object?.metadata?.tenant_id || event?.data?.object?.client_reference_id;
+        const object = event?.data?.object || {};
+        const tenantId =
+          object?.metadata?.tenant_id ||
+          object?.client_reference_id ||
+          deskRuntime.tenants.tenantIdForCustomer(object?.customer);
         if (tenantId && deskRuntime.tenants.getTenant(tenantId)) {
           const current = deskRuntime.tenants.getTenant(tenantId);
-          deskRuntime.tenants.updateTenant(tenantId, applyStripeEvent(event, current));
+          const next = applyStripeEvent(event, current);
+          deskRuntime.tenants.updateTenant(tenantId, next);
+          if (next.stripe_customer_id) deskRuntime.tenants.bindStripeCustomer(tenantId, next.stripe_customer_id);
           deskRuntime.engineFor(tenantId).store.applyReadOnlyOverflow();
         }
         sendJson(res, 200, { ok: true, received: true, live: false });
@@ -372,22 +421,50 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       if (req.method === "GET" && url.pathname.startsWith("/media/assets/")) {
         const assetId = decodeURIComponent(url.pathname.slice("/media/assets/".length));
-        const engines = deskRuntime.enabled
-          ? deskRuntime.tenants.listTenants().map((tenant) => deskRuntime.engineFor(tenant.id))
-          : [rootEngine];
-        for (const candidate of engines) {
-          const asset = candidate.store.getAsset(assetId);
-          if (!asset?.media_path || !existsSync(asset.media_path)) continue;
-          const stat = statSync(asset.media_path);
-          res.writeHead(200, {
-            "content-type": asset.mime || "application/octet-stream",
-            "cache-control": "no-store",
-            "content-length": stat.size,
-          });
-          createReadStream(asset.media_path).pipe(res);
-          return;
+        const signedTenant = url.searchParams.get("tid") || "";
+        const signedEngine =
+          signedTenant && deskRuntime.enabled ? deskRuntime.engineFor(signedTenant) : rootEngine;
+        const signedOk = verifyMediaQuery(
+          {
+            assetId,
+            tenantId: signedTenant || signedEngine.tenantId || "owner",
+            exp: url.searchParams.get("exp"),
+            sig: url.searchParams.get("sig"),
+          },
+          signedEngine.store.key,
+        );
+        let candidate = null;
+        if (signedOk) {
+          candidate = signedEngine;
+        } else {
+          const tenant = deskRuntime.tenantFromRequest(req);
+          const ownerOk = Boolean(
+            currentOwnerSession(req, rootEngine.store.key, env, {
+              tenantId: tenant?.id || rootEngine.tenantId || "owner",
+              pinFp: pinFingerprintFor(rootEngine, tenant?.id || rootEngine.tenantId || "owner"),
+            }) || localOwnerBrowser(req, env),
+          );
+          if (!tenant && !ownerOk) {
+            throw mcpError("media_auth_required", "A signed media URL or workspace session is required.", 401);
+          }
+          if (deskRuntime.enabled && !tenant) {
+            throw mcpError("forbidden", "This media asset belongs to another workspace.", 403);
+          }
+          candidate = tenant ? deskRuntime.engineFor(tenant.id) : rootEngine;
         }
-        throw mcpError("not_found", "Media asset not found.", 404);
+        const asset = candidate.store.getAsset(assetId);
+        if (!asset?.media_path || !existsSync(asset.media_path)) {
+          throw mcpError("not_found", "Media asset not found.", 404);
+        }
+        const stat = statSync(asset.media_path);
+        res.writeHead(200, {
+          "content-type": asset.mime || "application/octet-stream",
+          "cache-control": "no-store",
+          "content-length": stat.size,
+          ...SECURITY_HEADERS,
+        });
+        createReadStream(asset.media_path).pipe(res);
+        return;
       }
 
       if (url.pathname === "/oauth/callback") {
@@ -417,14 +494,14 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       }
 
       if (req.method === "POST" && url.pathname === "/workspace/session") {
-        assertPinNotLocked(req);
+        assertPinNotLocked(req, Date.now(), env);
         const body = await readForm(req);
         let tenant;
         try {
           tenant = deskRuntime.signInTenant({ tenantId: body.tenant_id || OWNER_TENANT_ID, pin: body.pin || body.owner_pin });
-          clearPinFailures(req);
+          clearPinFailures(req, env);
         } catch (error) {
-          recordPinFailure(req);
+          recordPinFailure(req, Date.now(), env);
           throw error;
         }
         deskRuntime.attachTenantCookie(res, tenant.id);
@@ -435,7 +512,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       if (req.method === "POST" && url.pathname === "/workspace/create") {
         if (!deskRuntime.enabled) throw mcpError("tenants_disabled", "Workspaces are available in hosted mode.", 409);
-        assertIpLimit(req, "workspace-create", 3, 24 * 60 * 60 * 1000);
+        assertIpLimit(req, "workspace-create", 3, 24 * 60 * 60 * 1000, env);
         const body = await readForm(req);
         const email = normalizeEmail(body.email);
         const created = deskRuntime.tenants.createTenant({
@@ -456,7 +533,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       if (req.method === "POST" && url.pathname === "/sandbox") {
         if (!deskRuntime.sandboxEnabled) throw mcpError("sandbox_disabled", "Reviewer sandbox is disabled.", 403);
-        assertIpLimit(req, "sandbox-create", 3, 24 * 60 * 60 * 1000);
+        assertIpLimit(req, "sandbox-create", 3, 24 * 60 * 60 * 1000, env);
         const body = await readForm(req);
         const sandboxToken = String(env.POSTPATH_SANDBOX_TOKEN || env.POSTPATH_OWNER_PIN || "").trim();
         if (!sandboxToken || String(body.sandbox_token || body.owner_pin || "") !== sandboxToken) {
@@ -481,7 +558,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       if (gated) {
         const scoped = requestEngine(req);
         const publicStatic = url.pathname !== "/" && Boolean(extname(url.pathname)) && !url.pathname.startsWith("/media/");
-        if (!scoped && !publicStatic && !requestHasAssistantBearer(req) && url.pathname !== "/billing/webhook") {
+        if (!scoped && !publicStatic && url.pathname !== "/billing/webhook") {
           if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
             sendText(
               res,
@@ -497,7 +574,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           throw mcpError("owner_auth_required", "Sign in to your isolated PostPath workspace.", 401);
         }
         if (scoped) deskEngine = scoped;
-        if (pinRequired(env) && !currentOwnerSession(req, deskEngine.store.key, env) && !localOwnerBrowser(req, env)) {
+        if (pinRequired(env) && !currentOwnerSession(req, deskEngine.store.key, env, ownerSessionOpts(req, deskEngine, env)) && !localOwnerBrowser(req, env)) {
           const ownerExempt =
             url.pathname.startsWith("/owner") ||
             url.pathname.startsWith("/workspace") ||
@@ -524,7 +601,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       engine = deskEngine;
 
       if (req.method === "GET" && (url.pathname === "/owner" || url.pathname === "/owner/session")) {
-        const signedIn = Boolean(currentOwnerSession(req, engine.store.key, env) || localOwnerBrowser(req, env));
+        const signedIn = Boolean(currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) || localOwnerBrowser(req, env));
         if (signedIn && url.pathname === "/owner" && !url.searchParams.get("next")) {
           sendText(
             res,
@@ -561,8 +638,9 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
           verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
+          ...ownerSessionOpts(req, engine, env),
         });
-        attachOwnerCookie(res, engine, env, session);
+        attachOwnerCookie(res, engine, env, session, req);
         await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
         sendText(
           res,
@@ -586,8 +664,9 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
           verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
+          ...ownerSessionOpts(req, engine, env),
         });
-        attachOwnerCookie(res, engine, env, session);
+        attachOwnerCookie(res, engine, env, session, req);
         const result = await engine.ownerApproveAll({ items: listedApprovalItems(body) });
         const skipped = result.skipped.length
           ? `<p>${result.skipped.length} item(s) changed and were not approved.</p>`
@@ -617,11 +696,23 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
           verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
+          ...ownerSessionOpts(req, engine, env),
         });
+        const opts = ownerSessionOpts(req, engine, env);
         const cookie = ownerSessionCookie(engine.store.key, env, {
           pinOk: Boolean(session.pin_ok || session.local || session.hosted || !pinRequired(env)),
+          tenantId: opts.tenantId,
+          pinFp: opts.pinFp,
         });
-        res.writeHead(302, { location: next, "set-cookie": cookie });
+        res.writeHead(302, { location: next, "set-cookie": cookie, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && (url.pathname === "/owner/logout" || url.pathname === "/workspace/logout")) {
+        const cookies = [clearOwnerCookieHeader({ secure: isHostedMode(env) })];
+        if (url.pathname === "/workspace/logout") cookies.push(clearTenantCookieHeader({ secure: isHostedMode(env) }));
+        res.writeHead(302, { location: "/workspace", "set-cookie": cookies, ...SECURITY_HEADERS });
         res.end();
         return;
       }
@@ -660,8 +751,9 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
           verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
+          ...ownerSessionOpts(req, engine, env),
         });
-        attachOwnerCookie(res, engine, env, session);
+        attachOwnerCookie(res, engine, env, session, req);
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
         if (engine.approvalFields(post).content_hash !== payload.content_hash) {
@@ -710,8 +802,9 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
           verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
+          ...ownerSessionOpts(req, engine, env),
         });
-        attachOwnerCookie(res, engine, env, session);
+        attachOwnerCookie(res, engine, env, session, req);
         const discovery = engine.getDiscoveryPublic(id);
         const links = [];
         for (let i = 0; i < 50; i += 1) {
@@ -739,8 +832,9 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
           verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
+          ...ownerSessionOpts(req, engine, env),
         });
-        attachOwnerCookie(res, engine, env, session);
+        attachOwnerCookie(res, engine, env, session, req);
         const result = await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
         sendJson(res, 200, { ok: true, ...result });
         return;
@@ -759,6 +853,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           bcc: body.bcc === true || body.bcc === "1" || url.searchParams.get("bcc") === "1",
           successUrl: `${publicBase(env, port)}/?upgraded=1`,
           cancelUrl: `${publicBase(env, port)}/`,
+          tenantId: tenant?.id || engine.tenantId,
           env,
         });
         sendJson(res, 200, { ok: true, tenant_id: tenant?.id || engine.tenantId, checkout: draft });
@@ -791,7 +886,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         if (deskRuntime.enabled && tenant?.id !== OWNER_TENANT_ID) {
           throw mcpError("forbidden", "Only the server owner can change app credentials.", 403);
         }
-        if (pinRequired(env) && !currentOwnerSession(req, rootEngine.store.key, env)) {
+        if (pinRequired(env) && !currentOwnerSession(req, rootEngine.store.key, env, ownerSessionOpts(req, rootEngine, env))) {
           throw mcpError("owner_auth_required", "Owner PIN is required to change app credentials.", 401);
         }
         const body = await readJson(req);

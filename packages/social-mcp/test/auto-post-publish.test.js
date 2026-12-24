@@ -101,7 +101,7 @@ async function authorizeAndToken(base, { resource, origin, pin, scope }) {
     redirect: "manual",
   });
   assert.equal(decision.status, 302);
-  const cookie = (decision.headers.get("set-cookie") || "").split(";")[0];
+  assert.doesNotMatch(decision.headers.get("set-cookie") || "", /postpath_owner=/);
   const code = new URL(decision.headers.get("location")).searchParams.get("code");
   const tokens = await fetch(`${base}/oauth/token`, {
     method: "POST",
@@ -115,7 +115,7 @@ async function authorizeAndToken(base, { resource, origin, pin, scope }) {
     }),
   }).then((res) => res.json());
   assert.ok(tokens.access_token);
-  return { tokens, cookie: `${tenantCookie}; ${cookie}`.replace(/^; /, ""), consentHtml: html, tenantCookie };
+  return { tokens, cookie: tenantCookie, consentHtml: html, tenantCookie };
 }
 
 async function mcpCall(base, accessToken, sid, name, args, id = 2) {

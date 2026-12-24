@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath closes 2026-12-23 P0/P1 social-mcp security findings
+
+- **Owner / status:** Independent post-merge audit follow-up for `packages/social-mcp`. Implemented on `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
+- **Decision:** Fail closed on Stripe webhooks without `STRIPE_WEBHOOK_SECRET`. Stop minting `postpath_owner` from MCP OAuth consent. Bind owner/workspace cookies to `tenant_id` and PIN fingerprint, reject garbage Bearer as a desk gate bypass, and require signed media URLs or a workspace session for `/media/assets/:id`. Map public Agency to 50 brands, stamp Checkout `tenant_id`, bind Meta/Google identities on direct `connect_accounts`, preserve approval across first schedule, sign upload `public_url`, poll Instagram containers, block SSRF redirects, and enforce plan MCP/API rate limits.
+- **Rationale:** The 2026-12-23 audit reproduced unsigned billing events, owner-session minting, cross-tenant media reads, and the listed P1 control gaps on hosted PostPath.
+- **Affected systems:** `packages/social-mcp` desk, billing, OAuth, media, publish, rate limits, tests.
+- **Rollback:** Revert this branch. Production stays on the previous hosted PostPath until a later approved deploy.
+
 ## 2026-12-24: PostPath host about/pricing pages, approval-first copy, and hosted MCP tool list
 
 - **Owner / status:** Audit follow-up for `postpath.dev`. Implemented on `cursor/postpath-audit-fixes-4117`. No merge and no public deploy.

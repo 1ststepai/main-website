@@ -1,13 +1,17 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { lookup as dnsLookup } from "node:dns/promises";
 import { createWriteStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { isIP } from "node:net";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 
 export const STAGE_MEDIA_MAX_BYTES = 8 * 1024 * 1024;
 export const UPLOAD_MAX_BYTES = 100 * 1024 * 1024;
 const UPLOAD_TTL_MS = 15 * 60 * 1000;
+export const MEDIA_URL_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_MEDIA_REDIRECTS = 5;
 
 const ALLOWED_MIME = new Set([
   "image/jpeg",
@@ -66,13 +70,36 @@ export function verifyUploadToken(token, key) {
   return payload;
 }
 
+function ipv4Private(host) {
+  if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^127\./.test(host) || host === "0.0.0.0") return true;
+  const match = /^172\.(\d+)\./.exec(host);
+  if (match && Number(match[1]) >= 16 && Number(match[1]) <= 31) return true;
+  return false;
+}
+
+function ipv6Private(host) {
+  const value = String(host || "").toLowerCase();
+  if (value === "::1" || value === "::") return true;
+  if (value.startsWith("fc") || value.startsWith("fd")) return true;
+  if (value.startsWith("fe8") || value.startsWith("fe9") || value.startsWith("fea") || value.startsWith("feb")) return true;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
+  if (mapped) return ipv4Private(mapped[1]);
+  return false;
+}
+
+export function privateIp(address) {
+  const host = String(address || "").toLowerCase().replace(/^\[|\]$/g, "");
+  const version = isIP(host);
+  if (version === 4) return ipv4Private(host);
+  if (version === 6) return ipv6Private(host);
+  return false;
+}
+
 function privateHost(hostname) {
   const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "0.0.0.0") return true;
   if (host.endsWith(".local") || host === "metadata.google.internal") return true;
-  if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^127\./.test(host)) return true;
-  const match = /^172\.(\d+)\./.exec(host);
-  if (match && Number(match[1]) >= 16 && Number(match[1]) <= 31) return true;
+  if (privateIp(host)) return true;
   return false;
 }
 
@@ -89,6 +116,26 @@ export function assertPublicHttpsUrl(source) {
   return url;
 }
 
+export async function assertPublicResolvedHost(hostname, lookupImpl = dnsLookup) {
+  const host = String(hostname || "").replace(/^\[|\]$/g, "");
+  if (privateHost(host)) throw mcpError("invalid_media", "Media URLs must not target private hosts.");
+  if (isIP(host)) return [host];
+  let records;
+  try {
+    records = await lookupImpl(host, { all: true, verbatim: true });
+  } catch {
+    throw mcpError("invalid_media", "Media host could not be resolved.", 400);
+  }
+  const addresses = (Array.isArray(records) ? records : [records]).map((row) => row.address || row).filter(Boolean);
+  if (!addresses.length) throw mcpError("invalid_media", "Media host could not be resolved.", 400);
+  for (const address of addresses) {
+    if (privateIp(address) || privateHost(address)) {
+      throw mcpError("invalid_media", "Media URLs must not target private hosts.");
+    }
+  }
+  return addresses;
+}
+
 export function writeAssetFile(mediaDir, filename, bytes) {
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
   const name = `${Date.now()}-${safeMediaName(filename)}`;
@@ -97,15 +144,83 @@ export function writeAssetFile(mediaDir, filename, bytes) {
   return { path, name, size: bytes.length };
 }
 
-export async function downloadHttpsMedia(url, fetchImpl = fetch) {
-  const response = await fetchImpl(url, { redirect: "follow", signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
-  const mime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  const buf = Buffer.from(await response.arrayBuffer());
-  if (!buf.length || buf.length > UPLOAD_MAX_BYTES) {
-    throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+export function signMediaAccess({ assetId, tenantId, exp }, key) {
+  const payload = {
+    asset_id: String(assetId),
+    tenant_id: String(tenantId || "owner"),
+    exp: Number(exp) || Date.now() + MEDIA_URL_TTL_MS,
+  };
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = createHmac("sha256", key).update(`media:${body}`).digest("base64url");
+  return { ...payload, sig, token: `${body}.${sig}` };
+}
+
+export function verifyMediaAccess({ assetId, exp, sig, token }, key) {
+  let payload;
+  let signature = sig;
+  if (token) {
+    const [body, signed, extra] = String(token).split(".");
+    if (!body || !signed || extra) return null;
+    const expected = createHmac("sha256", key).update(`media:${body}`).digest("base64url");
+    if (!safeEqual(signed, expected)) return null;
+    try {
+      payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    } catch {
+      return null;
+    }
+  } else {
+    if (!assetId || !exp || !sig) return null;
+    payload = { asset_id: String(assetId), tenant_id: "", exp: Number(exp) };
+    const body = Buffer.from(JSON.stringify({ asset_id: String(assetId), tenant_id: "", exp: Number(exp) }), "utf8").toString("base64url");
+    signature = sig;
+    // Query-string signatures bind assetId + tenantId + expiry. Caller supplies tenant via payload reconstruction below.
+    void body;
   }
-  return { bytes: buf, mime: ALLOWED_MIME.has(mime) ? mime : "application/octet-stream" };
+  if (!payload?.asset_id || Number(payload.exp) < Date.now()) return null;
+  if (assetId && payload.asset_id !== String(assetId)) return null;
+  if (token) return payload;
+  return null;
+}
+
+export function signedMediaUrl(base, { assetId, tenantId, key, ttlMs = MEDIA_URL_TTL_MS }) {
+  const exp = Date.now() + ttlMs;
+  const signed = signMediaAccess({ assetId, tenantId, exp }, key);
+  const url = new URL(`${String(base).replace(/\/$/, "")}/media/assets/${encodeURIComponent(assetId)}`);
+  url.searchParams.set("exp", String(exp));
+  url.searchParams.set("sig", signed.sig);
+  url.searchParams.set("tid", String(tenantId || "owner"));
+  return url.toString();
+}
+
+export function verifyMediaQuery({ assetId, tenantId, exp, sig }, key) {
+  if (!assetId || !tenantId || !exp || !sig) return false;
+  if (Number(exp) < Date.now()) return false;
+  const expected = signMediaAccess({ assetId, tenantId, exp: Number(exp) }, key).sig;
+  return safeEqual(sig, expected);
+}
+
+export async function downloadHttpsMedia(url, fetchImpl = fetch, { lookupImpl = dnsLookup } = {}) {
+  let current = assertPublicHttpsUrl(url);
+  for (let hop = 0; hop <= MAX_MEDIA_REDIRECTS; hop += 1) {
+    await assertPublicResolvedHost(current.hostname, lookupImpl);
+    const response = await fetchImpl(current, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
+    const status = Number(response.status || 0);
+    if (status >= 300 && status < 400) {
+      if (hop === MAX_MEDIA_REDIRECTS) throw mcpError("invalid_media", "Media URL redirected too many times.");
+      const location = response.headers.get("location");
+      if (!location) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
+      current = assertPublicHttpsUrl(new URL(location, current).toString());
+      continue;
+    }
+    if (!response.ok) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
+    const mime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (!buf.length || buf.length > UPLOAD_MAX_BYTES) {
+      throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+    }
+    return { bytes: buf, mime: ALLOWED_MIME.has(mime) ? mime : "application/octet-stream" };
+  }
+  throw mcpError("invalid_media", "Media URL redirected too many times.");
 }
 
 export async function writeUploadStream(mediaDir, filename, req, expectedSize) {
@@ -155,6 +270,7 @@ export function publicAsset(asset) {
     mime: asset.mime,
     size: asset.size,
     media_path: asset.media_path,
+    public_url: asset.public_url || null,
     created_at: asset.created_at,
   };
 }
