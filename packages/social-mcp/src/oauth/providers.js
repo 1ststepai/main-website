@@ -140,7 +140,7 @@ export function authorizationUrl(provider, { state, config, pkce }) {
       scope: YOUTUBE_SCOPES.join(" "),
       access_type: "offline",
       prompt: "consent",
-      include_granted_scopes: "true",
+      include_granted_scopes: "false",
       state,
     })}`;
   }
