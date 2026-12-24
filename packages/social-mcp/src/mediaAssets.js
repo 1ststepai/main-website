@@ -392,7 +392,9 @@ export async function withMediaImportSlot(fn, tenantId = "owner") {
   }
 }
 
-function readFilePrefix(path, length = 32) {
+export const MEDIA_SIGNATURE_PREFIX_BYTES = 64;
+
+export function readMediaSignaturePrefix(path, length = MEDIA_SIGNATURE_PREFIX_BYTES) {
   const fd = openSync(path, "r");
   try {
     const buf = Buffer.alloc(length);
@@ -401,6 +403,14 @@ function readFilePrefix(path, length = 32) {
   } finally {
     closeSync(fd);
   }
+}
+
+function readFilePrefix(path, length = MEDIA_SIGNATURE_PREFIX_BYTES) {
+  return readMediaSignaturePrefix(path, length);
+}
+
+export function assertMediaSignatureFile(path, mime) {
+  return assertMediaSignature(readMediaSignaturePrefix(path), mime);
 }
 
 export async function streamResponseToFile(response, destPath, maxBytes = UPLOAD_MAX_BYTES) {
@@ -660,10 +670,14 @@ export async function writeUploadStream(mediaDir, filename, req, expectedSize) {
   });
   try {
     await pipeline(req, out);
-    if (!existsSync(path) || statSync(path).size < 1) {
+    const writtenSize = existsSync(path) ? statSync(path).size : 0;
+    if (writtenSize < 1) {
       throw mcpError("invalid_media", "Uploaded media is empty.");
     }
-    return { path, name, size: statSync(path).size };
+    if (writtenSize > UPLOAD_MAX_BYTES || (expectedSize && writtenSize > expectedSize + 1024)) {
+      throw mcpError("invalid_media", "Uploaded media is larger than the signed upload size.");
+    }
+    return { path, name, size: writtenSize };
   } catch (error) {
     unlinkQuietly(path);
     throw error;

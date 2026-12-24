@@ -21,6 +21,7 @@ import {
   UPLOAD_MAX_BYTES,
   assertMime,
   assertMediaSignature,
+  assertMediaSignatureFile,
   assertPublicHttpsUrl,
   downloadHttpsMediaToFile,
   publicAsset,
@@ -32,7 +33,7 @@ import {
   validateCarousel,
   writeAssetFile,
 } from "./mediaAssets.js";
-import { mkdirSync, readFileSync, renameSync } from "node:fs";
+import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { publishTikTokInboxFromFile } from "./publish/tiktok.js";
@@ -1205,7 +1206,7 @@ export function createEngine({
     let written;
     try {
       written = await writeUploadStream(mediaRoot, pending.filename, req, payload.size);
-      assertMediaSignature(readFileSync(written.path), pending.mime);
+      assertMediaSignatureFile(written.path, pending.mime);
     } catch (error) {
       unlinkQuietly(written?.path);
       throw error;
