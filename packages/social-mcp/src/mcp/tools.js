@@ -17,6 +17,7 @@ const HINTS = {
 
 export const DEFAULT_MCP_TOOLS = [
   "status",
+  "upsert_profile",
   "list_accounts",
   "connect_socials",
   "upload_media",
@@ -85,7 +86,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "upsert_profile",
-    "Create or update a brand.",
+    "Create or rename a brand workspace. Use this first when a new workspace has no brands yet. Pass a stable id and an optional display name. Returns compact JSON with the brand profile. If the call fails, follow next_action.",
     {
       id: z.string().min(2).max(64),
       name: z.string().min(1).max(120).optional(),

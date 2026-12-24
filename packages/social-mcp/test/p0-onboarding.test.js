@@ -388,7 +388,8 @@ test("MCP ergonomics: compact tools, upload_media, reconnect_url, idempotency, n
     const { server } = createSocialMcpServer({ engine });
     const names = Object.keys(server._registeredTools || {});
     assert.deepEqual(names.sort(), [...DEFAULT_MCP_TOOLS].sort());
-    assert.ok(names.length <= 12);
+    assert.equal(names.length, 12);
+    assert.equal(names.includes("upsert_profile"), true);
     assert.equal(names.includes("stage_media"), false);
     assert.equal(names.includes("create_upload_url"), false);
 

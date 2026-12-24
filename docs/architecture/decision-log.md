@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath default MCP surface includes brand creation
+
+- **Owner / status:** Launch-readiness Step 2 for PostPath MCP and public docs. Implemented on `cursor/postpath-compact-upsert-profile-6181`. Draft PR only. No merge and no public deploy.
+- **Decision:** Add `upsert_profile` to the default compact MCP toolset so a new workspace can create or rename its first brand from an AI client. Keep the default surface at 12 tools: `status`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`. Keep advanced and legacy tools, including `stage_media`, behind `POSTPATH_MCP_TOOLS=full`. Publish `https://mcp.postpath.dev/mcp` as the live hosted MCP URL and sync `postpath.dev` docs plus `llms.txt` to that 12-tool surface.
+- **Rationale:** The compact default omitted brand creation, so a brand-new workspace could not create its first brand from Claude, ChatGPT, Cursor, or Grok. Public docs still listed the old 17-tool set, `stage_media`, and the previous fallback host after `mcp.postpath.dev` began serving HTTPS.
+- **Affected systems:** `packages/social-mcp` MCP tools and instructions, PostPath docs, `llms.txt`, MCP server card, registry manifest, tests.
+- **Rollback:** Revert this branch. Production stays on the previous compact 11-tool surface and stale public docs until a later approved deploy.
+
 ## 2026-12-24: PostPath hosted sign-in uses Google or email magic link
 
 - **Owner / status:** Pre-launch P0 onboarding and auth overhaul for `packages/social-mcp`. Implemented on `cursor/postpath-prelaunch-auth-76e8`. Draft PR only. No merge and no public deploy.
