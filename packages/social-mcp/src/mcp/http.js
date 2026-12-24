@@ -27,6 +27,23 @@ import {
 import { consentPage, workspaceSignInPage } from "../pages.js";
 
 const sessions = new Map();
+const SESSION_IDLE_MS = 30 * 60 * 1000;
+const SESSION_MAX = 200;
+
+function pruneSessions(now = Date.now()) {
+  for (const [sid, session] of sessions) {
+    if (now - (session.lastSeen || 0) > SESSION_IDLE_MS) {
+      session.transport.close?.();
+      sessions.delete(sid);
+    }
+  }
+  while (sessions.size > SESSION_MAX) {
+    const oldest = [...sessions.entries()].sort((a, b) => (a[1].lastSeen || 0) - (b[1].lastSeen || 0))[0];
+    if (!oldest) break;
+    oldest[1].transport.close?.();
+    sessions.delete(oldest[0]);
+  }
+}
 
 function sendJson(res, status, payload, extra = {}) {
   const body = JSON.stringify(payload);
@@ -258,6 +275,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
   const presented = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   const auth = presented ? authenticateBearer(ctx.store, presented, ctx.resource) : null;
   if (!auth) return unauthorized(res, ctx);
+  pruneSessions();
   const sid = String(req.headers["mcp-session-id"] || "");
   if (sid) {
     const session = sessions.get(sid);
@@ -277,6 +295,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
       return;
     }
     session.tokenHash = auth.tokenHash;
+    session.lastSeen = Date.now();
     await session.transport.handleRequest(req, res, parsedBody);
     return;
   }
@@ -293,6 +312,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
       grantId: auth.grantId,
       clientId: auth.clientId,
       tenantId: auth.tenantId || "owner",
+      lastSeen: Date.now(),
     });
     transport.onclose = () => sessions.delete(transport.sessionId);
   }
@@ -322,6 +342,8 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
   }
   if (url.pathname === "/oauth/register" && req.method === "POST") {
     try {
+      const { assertIpLimit } = await import("../rateLimit.js");
+      assertIpLimit(req, "oauth-register", 10, 60 * 60 * 1000);
       const body = JSON.parse(await readBody(req));
       sendJson(res, 201, registerClient(store, body));
     } catch (error) {
@@ -338,6 +360,8 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
     return true;
   }
   if (url.pathname === "/oauth/token" && req.method === "POST") {
+    const { assertIpLimit } = await import("../rateLimit.js");
+    assertIpLimit(req, "oauth-token", 30, 60 * 1000);
     await handleToken(req, res, ctx);
     return true;
   }

@@ -33,7 +33,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     const createdA = await fetch("http://127.0.0.1:48601/workspace/create", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "User A", pin: "aaaa" }),
+      body: new URLSearchParams({ name: "User A", pin: "aaaa", email: "a@example.com" }),
     }).then((res) => res.text());
     const tenantA = /Workspace id: <code>([^<]+)<\/code>/.exec(createdA)?.[1];
     assert.ok(tenantA);
@@ -41,7 +41,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     const createdB = await fetch("http://127.0.0.1:48601/workspace/create", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "User B", pin: "bbbb" }),
+      body: new URLSearchParams({ name: "User B", pin: "bbbb", email: "b@example.com" }),
     }).then((res) => res.text());
     const tenantB = /Workspace id: <code>([^<]+)<\/code>/.exec(createdB)?.[1];
     assert.ok(tenantB);
@@ -71,7 +71,11 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
 
     await assert.rejects(() => engineB.createDraft({ profile_id: "brand-a", platform: "x", caption: "steal" }), /Unknown profile/);
 
-    const sandboxHtml = await fetch("http://127.0.0.1:48601/sandbox", { method: "POST" }).then((res) => res.text());
+    const sandboxHtml = await fetch("http://127.0.0.1:48601/sandbox", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ sandbox_token: "owner-pin-tenant" }),
+    }).then((res) => res.text());
     const sandboxId = /Workspace id: <code>([^<]+)<\/code>/.exec(sandboxHtml)?.[1];
     assert.ok(sandboxId);
     const sandbox = runtime.engineFor(sandboxId);

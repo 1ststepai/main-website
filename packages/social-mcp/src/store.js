@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
 import { paths } from "./home.js";
@@ -45,13 +46,15 @@ export function normalizeProfileId(id) {
 export function createStore({ home, env = process.env, now = () => Date.now(), getBillingPolicy } = {}) {
   const homePaths = paths(home);
   const key = loadOrCreateKey(homePaths, env);
-  let db = loadDb(homePaths.dbFile);
+  const sqlite = openSqlite(homePaths);
+  let db = loadDb(homePaths, sqlite);
 
   function reload() {
-    db = loadDb(homePaths.dbFile);
+    db = loadDb(homePaths, sqlite);
   }
 
   function persist() {
+    persistSqlite(sqlite, db);
     const tmp = `${homePaths.dbFile}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(db, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     renameSync(tmp, homePaths.dbFile);
@@ -161,6 +164,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     const stamp = new Date(now()).toISOString();
     const keyName = connectionKey(record.profile_id, record.platform);
     const existing = db.connections[keyName];
+    if (existing) assertReplacementAllowed(existing, record, now());
     db.connections[keyName] = {
       ...record,
       status: record.status || "connected",
@@ -168,6 +172,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
       status_changed_at: record.status_changed_at || stamp,
       secrets_enc: encryptJson(secrets, `conn:${record.platform}`, key),
       connected_at: existing?.connected_at || stamp,
+      account_bound_at: existing?.account_bound_at || stamp,
       updated_at: stamp,
     };
     persist();
@@ -211,6 +216,16 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
 
   function listPosts({ profileId, status } = {}) {
     reload();
+    if (status || profileId) {
+      const rows = sqlite
+        .prepare(
+          `SELECT json FROM posts WHERE (?1 IS NULL OR profile_id = ?1) AND (?2 IS NULL OR status = ?2) ORDER BY updated_at DESC`,
+        )
+        .all(profileId || null, status || null);
+      if (rows.length || Object.keys(db.posts).length === 0) {
+        return rows.map((row) => publicPost(JSON.parse(row.json)));
+      }
+    }
     return Object.values(db.posts)
       .filter((post) => !profileId || post.profile_id === profileId)
       .filter((post) => !status || post.status === status)
@@ -343,6 +358,9 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     appendAudit,
     exportPublic,
     newId: socialId,
+    sqlite,
+    incrementCounter: (scope, name, period) => incrementCounter(sqlite, scope, name, period),
+    readCounter: (scope, name, period) => readCounter(sqlite, scope, name, period),
     assertBrandSlotAvailable,
     assertProfileWritable,
     applyReadOnlyOverflow: () => {
@@ -353,7 +371,112 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   };
 }
 
-function loadDb(file) {
+function openSqlite(homePaths) {
+  const sqlite = new DatabaseSync(homePaths.sqliteFile);
+  sqlite.exec("PRAGMA journal_mode=WAL");
+  sqlite.exec("PRAGMA synchronous=NORMAL");
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS posts (
+    id TEXT PRIMARY KEY,
+    profile_id TEXT,
+    status TEXT,
+    scheduled_at TEXT,
+    updated_at TEXT,
+    json TEXT NOT NULL
+  )`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS posts_status_sched ON posts(status, scheduled_at)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS posts_workspace_brand ON posts(profile_id, status)`);
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS counters (
+    scope TEXT NOT NULL,
+    name TEXT NOT NULL,
+    period TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    PRIMARY KEY (scope, name, period)
+  )`);
+  return sqlite;
+}
+
+function persistSqlite(sqlite, db) {
+  sqlite.prepare("INSERT INTO kv(k, v) VALUES('db', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(JSON.stringify(db));
+  sqlite.exec("DELETE FROM posts");
+  const insert = sqlite.prepare(
+    "INSERT INTO posts(id, profile_id, status, scheduled_at, updated_at, json) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  for (const post of Object.values(db.posts || {})) {
+    insert.run(post.id, post.profile_id || "", post.status || "", post.scheduled_at || null, post.updated_at || "", JSON.stringify(post));
+  }
+}
+
+function incrementCounter(sqlite, scope, name, period) {
+  sqlite
+    .prepare(
+      `INSERT INTO counters(scope, name, period, value) VALUES (?, ?, ?, 1)
+       ON CONFLICT(scope, name, period) DO UPDATE SET value = value + 1`,
+    )
+    .run(scope, name, period);
+  return readCounter(sqlite, scope, name, period);
+}
+
+function readCounter(sqlite, scope, name, period) {
+  const row = sqlite.prepare("SELECT value FROM counters WHERE scope = ? AND name = ? AND period = ?").get(scope, name, period);
+  return Number(row?.value || 0);
+}
+
+function assertReplacementAllowed(existing, next, nowMs) {
+  const fields = ["page_id", "instagram_id", "channel_id"];
+  for (const field of fields) {
+    const before = existing[field] ? String(existing[field]) : "";
+    const after = next[field] ? String(next[field]) : "";
+    if (!before || !after || before === after) continue;
+    const changedAt = Date.parse(existing.account_bound_at || existing.connected_at || existing.updated_at || "");
+    if (Number.isFinite(changedAt) && nowMs - changedAt < 30 * 24 * 60 * 60 * 1000) {
+      throw mcpError("account_swap_cooldown", "This brand cannot swap to a different social account for 30 days. Reconnect the same account instead.", 409);
+    }
+  }
+}
+
+function loadDb(homePaths, sqlite) {
+  const row = sqlite?.prepare("SELECT v FROM kv WHERE k = 'db'").get();
+  if (row?.v) {
+    try {
+      return normalizeDb(JSON.parse(row.v));
+    } catch {
+      throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
+    }
+  }
+  const file = homePaths.dbFile;
+  if (!existsSync(file)) return emptyDb();
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    const db = normalizeDb(parsed);
+    persistSqlite(sqlite, db);
+    return db;
+  } catch (error) {
+    if (error.code === "db_corrupt") throw error;
+    throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
+  }
+}
+
+function normalizeDb(parsed) {
+  try {
+    return {
+      ...emptyDb(),
+      ...parsed,
+      profiles: parsed.profiles || {},
+      connections: parsed.connections || {},
+      posts: parsed.posts || {},
+      assets: parsed.assets || {},
+      discoveries: parsed.discoveries || {},
+      accountActions: parsed.accountActions || {},
+      mcpAuth: { ...emptyMcpAuth(), ...(parsed.mcpAuth || {}) },
+      audit: Array.isArray(parsed.audit) ? parsed.audit : [],
+    };
+  } catch {
+    throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
+  }
+}
+
+function loadDbLegacy(file) {
   if (!existsSync(file)) return emptyDb();
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8"));

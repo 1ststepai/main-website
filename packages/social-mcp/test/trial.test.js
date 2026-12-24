@@ -24,17 +24,19 @@ function hostedEnv(nowHome) {
   };
 }
 
-test("new tenants start a 30-day Pro trial with a 3-brand allowance", async () => {
+test("trial starts on first Meta/Google link and then allows 3 brands", async () => {
   const home = tempHome();
   const env = hostedEnv(home);
   const runtime = createRuntime({ home, env });
   try {
-    const created = runtime.tenants.createTenant({ name: "Trial Co", pin: "trial-pin" });
-    assert.equal(created.tenant.plan, "trial");
-    assert.equal(created.tenant.max_brands, 3);
-    assert.equal(created.tenant.trial_conversion_status, "active");
-    assert.ok(created.tenant.trial_started_at);
-    assert.ok(created.tenant.trial_ends_at);
+    const created = runtime.tenants.createTenant({ name: "Trial Co", pin: "trial-pin", email: "trial@example.com", email_normalized: "trial@example.com" });
+    assert.equal(created.tenant.plan, "free");
+    assert.equal(created.tenant.max_brands, 1);
+    runtime.tenants.bindOAuthIdentity({ tenantId: created.tenant.id, provider: "meta", accountId: "meta-trial-1" });
+    const started = runtime.tenants.getTenant(created.tenant.id);
+    assert.equal(started.plan, "trial");
+    assert.equal(started.max_brands, 3);
+    assert.equal(started.trial_conversion_status, "active");
     const engine = runtime.engineFor(created.tenant.id);
     await engine.upsertProfile({ id: "one", name: "One" });
     await engine.upsertProfile({ id: "two", name: "Two" });
@@ -52,7 +54,8 @@ test("expired trial downgrades to Free and marks extra brands read-only", async 
   const env = hostedEnv(home);
   const runtime = createRuntime({ home, env, now: () => nowMs });
   try {
-    const created = runtime.tenants.createTenant({ name: "Expire Co", pin: "trial-pin" });
+    const created = runtime.tenants.createTenant({ name: "Expire Co", pin: "trial-pin", email: "expire@example.com", email_normalized: "expire@example.com" });
+    runtime.tenants.bindOAuthIdentity({ tenantId: created.tenant.id, provider: "meta", accountId: "meta-expire-1" });
     const engine = runtime.engineFor(created.tenant.id);
     await engine.upsertProfile({ id: "one", name: "One" });
     await engine.upsertProfile({ id: "two", name: "Two" });
@@ -78,8 +81,8 @@ test("Meta user ID cannot stack a second trial workspace", () => {
   const env = hostedEnv(home);
   const tenants = createTenantRuntime({ home, env });
   try {
-    const a = tenants.createTenant({ name: "A", pin: "aaaa" });
-    const b = tenants.createTenant({ name: "B", pin: "bbbb" });
+    const a = tenants.createTenant({ name: "A", pin: "aaaa", email: "a@example.com", email_normalized: "a@example.com" });
+    const b = tenants.createTenant({ name: "B", pin: "bbbb", email: "b@example.com", email_normalized: "b@example.com" });
     tenants.bindOAuthIdentity({ tenantId: a.tenant.id, provider: "meta", accountId: "meta-user-1" });
     assert.throws(
       () => tenants.bindOAuthIdentity({ tenantId: b.tenant.id, provider: "meta", accountId: "meta-user-1" }),
@@ -100,7 +103,8 @@ test("linkDiscoveredAccounts uses the store brand-slot choke point", async () =>
   const env = hostedEnv(home);
   const runtime = createRuntime({ home, env });
   try {
-    const created = runtime.tenants.createTenant({ name: "Link Co", pin: "trial-pin" });
+    const created = runtime.tenants.createTenant({ name: "Link Co", pin: "trial-pin", email: "link@example.com", email_normalized: "link@example.com" });
+    runtime.tenants.bindOAuthIdentity({ tenantId: created.tenant.id, provider: "meta", accountId: "meta-link-owner" });
     const engine = runtime.engineFor(created.tenant.id);
     await engine.upsertProfile({ id: "one", name: "One" });
     await engine.upsertProfile({ id: "two", name: "Two" });

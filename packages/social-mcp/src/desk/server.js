@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFileSync, existsSync } from "node:fs";
+import { createReadStream, readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_DESK_PORT } from "../home.js";
@@ -17,6 +17,15 @@ import { OWNER_TENANT_ID } from "../tenants.js";
 import { applyStripeEvent, createCheckoutSessionDraft, createPortalSessionDraft, verifyStripeWebhookSignature } from "../billing.js";
 import { dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
+import {
+  assertIpLimit,
+  assertPinNotLocked,
+  clearPinFailures,
+  clientIp,
+  normalizeEmail,
+  recordPinFailure,
+} from "../rateLimit.js";
+import { verifyOwnerPin } from "../ownerAuth.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
 import {
@@ -335,6 +344,10 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           throw mcpError("stripe_signature", "Stripe webhook signature is invalid.", 400);
         }
         const event = raw ? JSON.parse(raw) : {};
+        if (event.id && deskRuntime.tenants.rememberEvent(event.id)) {
+          sendJson(res, 200, { ok: true, received: true, duplicate: true });
+          return;
+        }
         const tenantId = event?.data?.object?.metadata?.tenant_id || event?.data?.object?.client_reference_id;
         if (tenantId && deskRuntime.tenants.getTenant(tenantId)) {
           const current = deskRuntime.tenants.getTenant(tenantId);
@@ -343,6 +356,46 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         }
         sendJson(res, 200, { ok: true, received: true, live: false });
         return;
+      }
+
+      if (req.method === "PUT" && url.pathname.startsWith("/media/upload/")) {
+        const token = decodeURIComponent(url.pathname.slice("/media/upload/".length));
+        const engines = deskRuntime.enabled
+          ? deskRuntime.tenants.listTenants().map((tenant) => deskRuntime.engineFor(tenant.id))
+          : [rootEngine];
+        const { verifyUploadToken } = await import("../mediaAssets.js");
+        const match = engines.find((candidate) => {
+          try {
+            verifyUploadToken(token, candidate.store.key);
+            return true;
+          } catch {
+            return false;
+          }
+        });
+        if (!match) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+        const asset = await match.completeUpload(token, req);
+        sendJson(res, 200, { ok: true, asset });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/media/assets/")) {
+        const assetId = decodeURIComponent(url.pathname.slice("/media/assets/".length));
+        const engines = deskRuntime.enabled
+          ? deskRuntime.tenants.listTenants().map((tenant) => deskRuntime.engineFor(tenant.id))
+          : [rootEngine];
+        for (const candidate of engines) {
+          const asset = candidate.store.getAsset(assetId);
+          if (!asset?.media_path || !existsSync(asset.media_path)) continue;
+          const stat = statSync(asset.media_path);
+          res.writeHead(200, {
+            "content-type": asset.mime || "application/octet-stream",
+            "cache-control": "no-store",
+            "content-length": stat.size,
+          });
+          createReadStream(asset.media_path).pipe(res);
+          return;
+        }
+        throw mcpError("not_found", "Media asset not found.", 404);
       }
 
       if (url.pathname === "/oauth/callback") {
@@ -372,8 +425,16 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       }
 
       if (req.method === "POST" && url.pathname === "/workspace/session") {
+        assertPinNotLocked(req);
         const body = await readForm(req);
-        const tenant = deskRuntime.signInTenant({ tenantId: body.tenant_id || OWNER_TENANT_ID, pin: body.pin || body.owner_pin });
+        let tenant;
+        try {
+          tenant = deskRuntime.signInTenant({ tenantId: body.tenant_id || OWNER_TENANT_ID, pin: body.pin || body.owner_pin });
+          clearPinFailures(req);
+        } catch (error) {
+          recordPinFailure(req);
+          throw error;
+        }
         deskRuntime.attachTenantCookie(res, tenant.id);
         res.writeHead(302, { location: safeOwnerReturnPath(body.next || "/") });
         res.end();
@@ -382,8 +443,15 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       if (req.method === "POST" && url.pathname === "/workspace/create") {
         if (!deskRuntime.enabled) throw mcpError("tenants_disabled", "Workspaces are available in hosted mode.", 409);
+        assertIpLimit(req, "workspace-create", 3, 24 * 60 * 60 * 1000);
         const body = await readForm(req);
-        const created = deskRuntime.tenants.createTenant({ name: body.name, pin: body.pin });
+        const email = normalizeEmail(body.email);
+        const created = deskRuntime.tenants.createTenant({
+          name: body.name,
+          pin: body.pin,
+          email: email.email,
+          email_normalized: email.normalized,
+        });
         deskRuntime.attachTenantCookie(res, created.tenant.id);
         sendText(
           res,
@@ -396,6 +464,12 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       if (req.method === "POST" && url.pathname === "/sandbox") {
         if (!deskRuntime.sandboxEnabled) throw mcpError("sandbox_disabled", "Reviewer sandbox is disabled.", 403);
+        assertIpLimit(req, "sandbox-create", 3, 24 * 60 * 60 * 1000);
+        const body = await readForm(req);
+        const sandboxToken = String(env.POSTPATH_SANDBOX_TOKEN || env.POSTPATH_OWNER_PIN || "").trim();
+        if (!sandboxToken || String(body.sandbox_token || body.owner_pin || "") !== sandboxToken) {
+          throw mcpError("sandbox_forbidden", "Reviewer sandbox requires the sandbox token or owner PIN.", 403);
+        }
         const created = deskRuntime.tenants.createTenant({ name: "Reviewer sandbox", pin: `sandbox-${Date.now()}`, sandbox: true });
         deskRuntime.attachTenantCookie(res, created.tenant.id);
         sendText(
@@ -453,22 +527,6 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         }
       }
       engine = deskEngine;
-
-      if (req.method === "GET" && url.pathname.startsWith("/media/assets/")) {
-        const asset = engine.store.getAsset(decodeURIComponent(url.pathname.slice("/media/assets/".length)));
-        if (!asset?.media_path) throw mcpError("not_found", "Media asset not found.", 404);
-        const body = readFileSync(asset.media_path);
-        res.writeHead(200, { "content-type": asset.mime || "application/octet-stream", "cache-control": "no-store" });
-        res.end(body);
-        return;
-      }
-
-      if (req.method === "PUT" && url.pathname.startsWith("/media/upload/")) {
-        const token = decodeURIComponent(url.pathname.slice("/media/upload/".length));
-        const asset = await engine.completeUpload(token, req);
-        sendJson(res, 200, { ok: true, asset });
-        return;
-      }
 
       if (req.method === "GET" && (url.pathname === "/owner" || url.pathname === "/owner/session")) {
         const signedIn = Boolean(currentOwnerSession(req, engine.store.key, env) || localOwnerBrowser(req, env));
@@ -734,6 +792,13 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       }
 
       if (req.method === "POST" && url.pathname === "/api/oauth-config") {
+        const tenant = deskRuntime.tenantFromRequest(req);
+        if (deskRuntime.enabled && tenant?.id !== OWNER_TENANT_ID) {
+          throw mcpError("forbidden", "Only the server owner can change app credentials.", 403);
+        }
+        if (pinRequired(env) && !currentOwnerSession(req, rootEngine.store.key, env)) {
+          throw mcpError("owner_auth_required", "Owner PIN is required to change app credentials.", 401);
+        }
         const body = await readJson(req);
         const saved = saveOAuthEnvFile(body, homePaths);
         loadOAuthEnvFile(homePaths, env);

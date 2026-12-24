@@ -65,6 +65,8 @@ export const POSTPATH_TIERS = Object.freeze({
 
 export function normalizeTierId(value) {
   const raw = String(value || "free").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (raw === "agency") return "growth";
+  if (raw === "scale") return "agency";
   if (POSTPATH_TIERS[raw]) return raw;
   for (const tier of Object.values(POSTPATH_TIERS)) {
     if (tier.marketing_aliases.includes(raw)) return tier.id;
@@ -121,6 +123,8 @@ export function checkoutReadiness(env = process.env) {
 }
 
 export function planFromStripeTier(tier) {
+  const raw = String(tier || "").trim().toLowerCase();
+  if (raw === "scale" || raw === "agency_scale") return { plan: "scale", max_brands: 50, bcc_enabled: true };
   const id = normalizeTierId(tier);
   if (id === "starter") return { plan: "pro", max_brands: 3, bcc_enabled: false };
   if (id === "growth") return { plan: "agency", max_brands: 15, bcc_enabled: true };
@@ -178,6 +182,8 @@ export function verifyStripeWebhookSignature({ payload, header, secret }) {
   const timestamp = parts.t;
   const signature = parts.v1;
   if (!timestamp || !signature || !secret) return false;
+  const ageMs = Math.abs(Date.now() - Number(timestamp) * 1000);
+  if (!Number.isFinite(ageMs) || ageMs > 5 * 60 * 1000) return false;
   const expected = createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex");
   const left = Buffer.from(signature);
   const right = Buffer.from(expected);
@@ -190,18 +196,20 @@ export function applyStripeEvent(event, tenantBilling = {}) {
   const object = event?.data?.object || {};
   const mapped = planFromStripeTier(object.metadata?.postpath_tier || tenantBilling.plan || tenantBilling.tier);
   const bcc = object.metadata?.bcc === "1" || mapped.bcc_enabled || Boolean(tenantBilling.bcc_enabled);
+  const status = String(object.status || "active");
   if (
     type === "checkout.session.completed" ||
     type === "customer.subscription.created" ||
     type === "customer.subscription.updated"
   ) {
+    const paid = status === "active" || status === "trialing";
     return {
       ...tenantBilling,
-      plan: mapped.plan,
-      max_brands: mapped.max_brands,
-      bcc_enabled: mapped.plan === "pro" ? bcc : mapped.bcc_enabled,
-      trial_conversion_status: "converted",
-      subscription_status: object.status || "active",
+      plan: paid ? mapped.plan : tenantBilling.plan || "free",
+      max_brands: paid ? mapped.max_brands : tenantBilling.max_brands || 1,
+      bcc_enabled: paid ? (mapped.plan === "pro" ? bcc : mapped.bcc_enabled) : false,
+      trial_conversion_status: paid ? "converted" : tenantBilling.trial_conversion_status,
+      subscription_status: status,
       stripe_customer_id: object.customer || tenantBilling.stripe_customer_id || null,
       updated_from: type,
     };

@@ -25,7 +25,11 @@ export function sandboxEnabled(env = process.env) {
 }
 
 function emptyRegistry() {
-  return { version: 1, tenants: {}, identities: {} };
+  return { version: 1, tenants: {}, identities: {}, claims: {}, emails: {}, processed_events: {} };
+}
+
+function keyedHash(rootKey, value) {
+  return createHmac("sha256", String(rootKey || "postpath")).update(String(value)).digest("hex");
 }
 
 function registryPath(home) {
@@ -164,10 +168,43 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     }
     registry.identities[identity] = tenantId;
     persistRegistry();
-    return tenant;
+    startTrialIfEligible(tenantId, identity);
+    return getTenant(tenantId);
   }
 
-  function createTenant({ name, pin, sandbox = false, kind = "user" } = {}) {
+  function claimKey(kind, value) {
+    return `${kind}:${keyedHash(root, value)}`;
+  }
+
+  function startTrialIfEligible(tenantId, identity) {
+    const tenant = registry.tenants[tenantId];
+    if (!tenant || tenant.kind === "owner") return tenant;
+    if (!registry.claims) registry.claims = {};
+    const emailClaim = tenant.email_normalized ? claimKey("email", tenant.email_normalized) : null;
+    const identityClaim = claimKey("oauth", identity);
+    if (registry.claims[identityClaim] || (emailClaim && registry.claims[emailClaim])) {
+      return tenant;
+    }
+    if (tenant.trial_conversion_status === "active" || tenant.trial_conversion_status === "converted") return tenant;
+    const started = { ...tenant, ...startTrialFields(now()) };
+    registry.tenants[tenantId] = started;
+    registry.claims[identityClaim] = { tenant_id: tenantId, kind: "trial", at: new Date(now()).toISOString() };
+    if (emailClaim) registry.claims[emailClaim] = { tenant_id: tenantId, kind: "trial", at: new Date(now()).toISOString() };
+    persistRegistry();
+    return started;
+  }
+
+  function rememberEvent(eventId) {
+    if (!eventId) return false;
+    registry = loadJson(registryPath(root), emptyRegistry);
+    if (!registry.processed_events) registry.processed_events = {};
+    if (registry.processed_events[eventId]) return true;
+    registry.processed_events[eventId] = Date.now();
+    persistRegistry();
+    return false;
+  }
+
+  function createTenant({ name, pin, sandbox = false, kind = "user", email, email_normalized } = {}) {
     if (!enabled) throw mcpError("tenants_disabled", "Multi-tenant workspaces are only available in hosted mode.", 409);
     const pinValue = String(pin || "").trim();
     if (pinValue.length < 4) throw mcpError("invalid_pin", "Workspace PIN must be at least 4 characters.", 400);
@@ -179,7 +216,16 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
       kind: sandbox ? "sandbox" : kind,
       sandbox: Boolean(sandbox),
       pin_hash: hashTenantSecret(pinValue),
-      ...startTrialFields(now()),
+      email: email || null,
+      email_normalized: email_normalized || null,
+      plan: "free",
+      max_brands: 1,
+      bcc_enabled: false,
+      trial_conversion_status: null,
+      trial_started_at: null,
+      trial_ends_at: null,
+      trial_reminders_sent: { day7: false, day23: false, day28: false },
+      subscription_status: "none",
       created_at: stamp,
       updated_at: stamp,
     };
@@ -230,6 +276,8 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     getTenant,
     updateTenant,
     bindOAuthIdentity,
+    startTrialIfEligible,
+    rememberEvent,
     createTenant,
     verifyTenantPin,
     publicTenant,

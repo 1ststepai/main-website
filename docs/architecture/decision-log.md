@@ -8,6 +8,14 @@
 - **Affected systems:** `packages/social-mcp` store, desk, MCP OAuth, publish health, tests, readiness docs.
 - **Rollback:** Revert this branch. Localhost desk stays single-owner when `POSTPATH_PUBLIC_BASE_URL` is unset.
 
+## 2026-12-24: PostPath audit fixes for approval, signup, billing, and SQLite
+
+- **Owner / status:** Independent audit follow-up on PR #119. No merge and no live Stripe/Meta submission.
+- **Decision:** Rejected scheduled posts are unscheduled. `publishDue` rechecks approval, destination lock, and past-due billing. OAuth `state` uses a separate HMAC purpose, one-time nonce, and no PKCE verifier in the token. Self-signup cannot write server OAuth app credentials. Workspace signup needs a normalized email and IP cap. Trial starts on first Meta/Google link. `$89` Agency is 15 brands; `$199` Scale is 50. Storage uses SQLite WAL with `db.json` migration.
+- **Rationale:** The audit reproduced approval bypasses, credential overwrite, open media, unlimited workspaces, and billing mistakes on this branch.
+- **Affected systems:** `packages/social-mcp` desk, engine, store, billing, OAuth, MCP tools, tests.
+- **Rollback:** Revert the audit-fix commit. Earlier tenant/PIN/trial commits remain.
+
 ## 2026-12-24: PostPath hosted tenants start a 30-day Pro trial
 
 - **Owner / status:** Added to the same launch-audit PR after the tenant isolation work. No merge, no live Stripe, no Meta submission.

@@ -91,7 +91,7 @@ export function createEngine({
         headers: { authorization: `Bearer ${accessToken}` },
       });
       const payload = JSON.parse(await response.text());
-      return String(payload?.id || "");
+      return String(payload?.sub || payload?.id || "");
     } catch {
       return "";
     }
@@ -311,6 +311,11 @@ export function createEngine({
     }
     if (input.media !== undefined) applyMediaList(post, input.media);
     post.approval = null;
+    post.destination = null;
+    if (post.status === "scheduled") {
+      post.status = "draft";
+      post.scheduled_at = null;
+    }
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     return { post, ...approvalFields(post) };
@@ -392,15 +397,38 @@ export function createEngine({
   async function ownerDecide({ post_id, decision, scheduled_at }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    const connection = store.getConnection(post.profile_id, post.platform);
+    post.destination = connection
+      ? {
+          platform: post.platform,
+          page_id: connection.page_id || null,
+          instagram_id: connection.instagram_id || null,
+          channel_id: connection.channel_id || null,
+        }
+      : null;
     const hash = draftContentHash(post);
     if (decision === "reject") {
       post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString() };
+      post.status = "draft";
+      post.scheduled_at = null;
       post.updated_at = post.approval.at;
       store.savePost(post);
       return { post, ...approvalFields(post) };
     }
     if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
-    post.approval = { status: "approved", content_hash: hash, at: new Date(now()).toISOString() };
+    post.approval = {
+      status: "approved",
+      content_hash: hash,
+      at: new Date(now()).toISOString(),
+      destination: connection
+        ? {
+            platform: post.platform,
+            page_id: connection.page_id || null,
+            instagram_id: connection.instagram_id || null,
+            channel_id: connection.channel_id || null,
+          }
+        : null,
+    };
     if (scheduled_at) {
       const when = Date.parse(String(scheduled_at));
       if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
@@ -635,6 +663,15 @@ export function createEngine({
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     store.assertProfileWritable(post.profile_id);
     assertPublishable(post, force);
+    if (post.approval?.status === "rejected") {
+      throw mcpError("approval_rejected", "This post was rejected and cannot be published.", 409);
+    }
+    const day = new Date(now()).toISOString().slice(0, 10);
+    const used = store.readCounter(tenantId, "publishes", day);
+    const plan = typeof getBillingPolicy === "function" ? getBillingPolicy()?.plan : "scale";
+    const cap = { free: 5, trial: 75, pro: 75, agency: 375, scale: 1250 }[plan] || 5;
+    if (used >= cap) throw mcpError("rate_limited", "Daily publish limit reached for this workspace.", 429);
+    store.incrementCounter(tenantId, "publishes", day);
 
     if (Array.isArray(post.media) && post.media.length) {
       post.media_urls = post.media
@@ -656,6 +693,7 @@ export function createEngine({
 
     const connection = store.getConnection(post.profile_id, post.platform);
     if (!connection) throw mcpError("not_connected", `${post.platform} is not connected for this profile.`, 409);
+    assertLockedDestination(post, connection);
     if (connection.status && connection.status !== "connected") {
       throw mcpError(
         "needs_reconnect",
@@ -699,19 +737,60 @@ export function createEngine({
     }
   }
 
+  function assertPublishEntitlements(post) {
+    const policy = typeof getBillingPolicy === "function" ? getBillingPolicy() : null;
+    if (policy?.subscription_status === "past_due") {
+      throw mcpError("plan_past_due", "Publishing is paused while the subscription is past due.", 402);
+    }
+    if (post.approval?.status === "rejected") {
+      throw mcpError("approval_rejected", "This post was rejected and cannot be published.", 409);
+    }
+    const profile = store.getProfile(post.profile_id);
+    if (profileTrust(profile).mode !== "full_auto_post") {
+      if (!approvalIsValid(post)) {
+        throw mcpError("approval_required", "This scheduled post needs a current owner approval.", 403);
+      }
+    }
+  }
+
+  function assertLockedDestination(post, connection) {
+    const locked = post.approval?.destination;
+    if (!locked) return;
+    if (locked.page_id && connection.page_id && String(locked.page_id) !== String(connection.page_id)) {
+      throw mcpError("destination_changed", "The destination account changed after approval. Request a new approval.", 409);
+    }
+    if (locked.instagram_id && connection.instagram_id && String(locked.instagram_id) !== String(connection.instagram_id)) {
+      throw mcpError("destination_changed", "The destination account changed after approval. Request a new approval.", 409);
+    }
+    if (locked.channel_id && connection.channel_id && String(locked.channel_id) !== String(connection.channel_id)) {
+      throw mcpError("destination_changed", "The destination account changed after approval. Request a new approval.", 409);
+    }
+  }
+
   async function publishDue({ profile_id, limit = 5 } = {}) {
     const due = store
       .listPosts({ profileId: profile_id, status: "scheduled" })
       .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= now())
       .slice(0, Math.max(1, Math.min(20, Number(limit) || 5)));
-    const settled = await Promise.allSettled(due.map((post) => publishPost({ post_id: post.id, force: true })));
-    const results = settled.map((item, index) => {
-      if (item.status === "fulfilled") return item.value;
-      return {
-        post_id: due[index].id,
-        error: { code: item.reason?.code || "publish_failed", message: item.reason?.message || "Publish failed." },
-      };
-    });
+    const results = [];
+    for (const post of due) {
+      try {
+        assertPublishEntitlements(post);
+        results.push(await publishPost({ post_id: post.id, force: true }));
+      } catch (error) {
+        const current = store.getPost(post.id);
+        if (current && current.status === "scheduled") {
+          current.status = "failed";
+          current.error = { code: error.code || "publish_failed", message: error.message || "Publish failed." };
+          current.updated_at = new Date(now()).toISOString();
+          store.savePost(current);
+        }
+        results.push({
+          post_id: post.id,
+          error: { code: error.code || "publish_failed", message: error.message || "Publish failed." },
+        });
+      }
+    }
     return { count: results.length, results };
   }
 
@@ -911,6 +990,13 @@ export function createEngine({
     }
     const chosen = Array.isArray(links) ? links : [];
     if (!chosen.length) throw mcpError("invalid_request", "Select at least one account to link.");
+    if (typeof bindOAuthIdentity === "function") {
+      for (const link of chosen) {
+        if (link.page_id) bindOAuthIdentity({ tenantId, provider: "page", accountId: link.page_id });
+        if (link.instagram_id) bindOAuthIdentity({ tenantId, provider: "instagram", accountId: link.instagram_id });
+        if (link.channel_id) bindOAuthIdentity({ tenantId, provider: "youtube_channel", accountId: link.channel_id });
+      }
+    }
     if (discovery.network === "meta") {
       const pages = secretsTmp.pages || [];
       for (const link of chosen) {

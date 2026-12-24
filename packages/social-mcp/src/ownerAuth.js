@@ -92,7 +92,7 @@ export function readOwnerSession(token, key) {
   if (!safeEqual(sig, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-    if (!payload || payload.exp < Date.now()) return null;
+    if (!payload || payload.v !== 1 || !payload.exp || payload.exp < Date.now()) return null;
     return payload;
   } catch {
     return null;

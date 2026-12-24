@@ -34,10 +34,11 @@ ${error ? `<p>${esc(error)}</p>` : ""}
 </form>
 <form method="post" action="/workspace/create">
 <label>New workspace name <input name="name" placeholder="My brands" /></label>
+<label>Email <input name="email" type="email" required /></label>
 <label>New workspace PIN <input type="password" name="pin" required /></label>
 <p><button class="yes" type="submit">Create isolated workspace</button></p>
 </form>
-${sandbox ? `<form method="post" action="/sandbox"><p><button class="no" type="submit">Open reviewer sandbox</button></p></form>` : ""}`,
+${sandbox ? `<form method="post" action="/sandbox"><label>Sandbox token <input type="password" name="sandbox_token" required /></label><p><button class="no" type="submit">Open reviewer sandbox</button></p></form>` : ""}`,
   );
 }
 

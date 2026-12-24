@@ -30,6 +30,7 @@ export function paths(home = resolveHome()) {
     root,
     keyFile: join(root, "master.key"),
     dbFile: join(root, "db.json"),
+    sqliteFile: join(root, "postpath.sqlite"),
     mediaDir: join(root, "media"),
     oauthEnv: join(root, "oauth.env"),
     envExample: join(root, "oauth.env.example"),
