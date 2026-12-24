@@ -43,7 +43,20 @@ async function registerClient(base, name) {
   }).then((res) => res.json());
 }
 
+async function ownerWorkspaceCookie(base, pin) {
+  const login = await fetch(`${base}/workspace/session`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ tenant_id: "owner", pin, next: "/" }),
+    redirect: "manual",
+  });
+  const raw = login.headers.get("set-cookie") || "";
+  const match = /postpath_tenant=([^;]+)/.exec(raw);
+  return match ? `postpath_tenant=${match[1]}` : "";
+}
+
 async function authorizeAndToken(base, { resource, origin, pin, clientName = "Grok Bot" } = {}) {
+  const workspaceCookie = await ownerWorkspaceCookie(base, pin || "hosted-owner-pin");
   const client = await registerClient(base, clientName);
   const { verifier, challenge } = pkce();
   const authUrl = new URL(`${base}/oauth/authorize`);
@@ -53,7 +66,7 @@ async function authorizeAndToken(base, { resource, origin, pin, clientName = "Gr
   authUrl.searchParams.set("code_challenge", challenge);
   authUrl.searchParams.set("code_challenge_method", "S256");
   authUrl.searchParams.set("resource", resource);
-  const html = await fetch(authUrl).then((res) => res.text());
+  const html = await fetch(authUrl, { headers: { cookie: workspaceCookie } }).then((res) => res.text());
   const consent = /name="consent_id" value="([^"]+)"/.exec(html)?.[1];
   assert.ok(consent);
   const body = new URLSearchParams({
@@ -61,12 +74,13 @@ async function authorizeAndToken(base, { resource, origin, pin, clientName = "Gr
     decision: "approve",
     scope: "posts:read drafts:write accounts:read accounts:write",
   });
-  if (pin) body.set("owner_pin", pin);
+  body.set("owner_pin", pin || "hosted-owner-pin");
   const decision = await fetch(`${base}/oauth/authorize/decision`, {
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
       origin,
+      cookie: workspaceCookie,
     },
     body,
     redirect: "manual",
@@ -132,6 +146,7 @@ async function withDesk({ port, oauthPort, envExtra = {} }, fn) {
     SOCIAL_MCP_DESK_PORT: String(port),
     SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
     POSTPATH_NO_BROWSER: "1",
+    POSTPATH_OWNER_PIN: envExtra.POSTPATH_OWNER_PIN || "hosted-owner-pin",
     ...envExtra,
   };
   const engine = createEngine({ home, env });
@@ -202,19 +217,20 @@ test("POST /connect/:id/link with a valid PIN sets postpath_owner and later acti
   await withDesk({ port: 48241, oauthPort: 48242, envExtra: { POSTPATH_OWNER_PIN: pin } }, async ({ engine, base, origin }) => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const discoveryId = seedYoutubeDiscovery(engine);
-    const page = await fetch(`${base}/connect/${discoveryId}`).then((res) => res.text());
-    assert.match(page, /owner_pin/);
+    const workspace = await ownerWorkspaceCookie(base, pin);
+    const page = await fetch(`${base}/connect/${discoveryId}`, { headers: { cookie: workspace } }).then((res) => res.text());
+    assert.match(page, /owner_pin|Owner sign-in/);
 
     const denied = await fetch(`${base}/connect/${discoveryId}/link`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
       body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme", owner_pin: "wrong" }),
     });
     assert.equal(denied.status, 401);
 
     const linked = await fetch(`${base}/connect/${discoveryId}/link`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
       body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme", owner_pin: pin }),
     });
     assert.equal(linked.status, 200);
@@ -222,7 +238,7 @@ test("POST /connect/:id/link with a valid PIN sets postpath_owner and later acti
     const cookie = cookieFrom(linked);
     assert.ok(cookie);
 
-    const signedInPage = await fetch(`${base}/connect/${discoveryId}`, { headers: { cookie } }).then((res) => res.text());
+    const signedInPage = await fetch(`${base}/connect/${discoveryId}`, { headers: { cookie: `${workspace}; ${cookie}` } }).then((res) => res.text());
     assert.doesNotMatch(signedInPage, /owner_pin/);
 
     const created = await engine.createDraft({
@@ -231,13 +247,13 @@ test("POST /connect/:id/link with a valid PIN sets postpath_owner and later acti
       caption: "Needs owner approval",
     });
     const approvePath = new URL(created.approval_url).pathname;
-    const approvePage = await fetch(`${base}${approvePath}`, { headers: { cookie } }).then((res) => res.text());
+    const approvePage = await fetch(`${base}${approvePath}`, { headers: { cookie: `${workspace}; ${cookie}` } }).then((res) => res.text());
     assert.match(approvePage, /signed in as the PostPath owner/);
     assert.doesNotMatch(approvePage, /owner_pin/);
 
     const approved = await fetch(`${base}${approvePath}`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: `${workspace}; ${cookie}` },
       body: new URLSearchParams({ decision: "approve" }),
     });
     assert.equal(approved.status, 200);
@@ -256,55 +272,57 @@ test("POST /connect/:id/link with a valid PIN sets postpath_owner and later acti
   });
 });
 
-test("hosted OAuth authorize sets postpath_owner and pin_required false does not dead-end connect", async () => {
-  await withDesk({ port: 48251, oauthPort: 48252 }, async ({ engine, base, origin, resource }) => {
-    const { decision } = await authorizeAndToken(base, { resource, origin });
+test("hosted desk fails closed without a PIN and owner pages require the PIN", async () => {
+  const home = tempHome();
+  const env = {
+    POSTPATH_PUBLIC_BASE_URL: "https://postpath-mcp.1ststep.ai",
+    SOCIAL_MCP_DESK_PORT: "48251",
+    SOCIAL_MCP_OAUTH_PORT: "48252",
+    POSTPATH_NO_BROWSER: "1",
+  };
+  const engine = createEngine({ home, env });
+  const desk = createDeskServer({ engine, env, port: 48251 });
+  await assert.rejects(() => desk.start({ open: false }), /POSTPATH_OWNER_PIN/);
+  rmSync(home, { recursive: true, force: true });
+
+  const pin = "hosted-owner-pin";
+  await withDesk({ port: 48253, oauthPort: 48254, envExtra: { POSTPATH_OWNER_PIN: pin } }, async ({ engine, base, origin, resource }) => {
+    const { decision } = await authorizeAndToken(base, { resource, origin, pin });
     assertOwnerCookieFlags(decision);
     const cookie = cookieFrom(decision);
     assert.ok(cookie);
+    const workspace = await ownerWorkspaceCookie(base, pin);
 
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const discoveryId = seedYoutubeDiscovery(engine);
 
-    const gated = await fetch(`${base}/connect/${discoveryId}`).then((res) => res.text());
-    assert.match(gated, /owner_confirm/);
-    assert.doesNotMatch(gated, /owner_pin/);
+    const locked = await fetch(`${base}/api/status`);
+    assert.equal(locked.status, 401);
+
+    const gated = await fetch(`${base}/connect/${discoveryId}`, { headers: { cookie: workspace } }).then((res) => res.text());
+    assert.match(gated, /owner_pin|Owner sign-in|workspace/i);
 
     const deadEnd = await fetch(`${base}/connect/${discoveryId}/link`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
       body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme" }),
     });
     assert.equal(deadEnd.status, 401);
 
     const afterOauth = await fetch(`${base}/connect/${discoveryId}/link`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: `${workspace}; ${cookie}` },
       body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme" }),
     });
     assert.equal(afterOauth.status, 200);
 
-    const secondId = seedYoutubeDiscovery(engine);
-    const confirmed = await fetch(`${base}/connect/${secondId}/link`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
-      body: new URLSearchParams({
-        pick_0: "1",
-        channel_id_0: "ch1",
-        profile_id_0: "acme",
-        owner_confirm: "1",
-      }),
-    });
-    assert.equal(confirmed.status, 200);
-    assertOwnerCookieFlags(confirmed);
-
-    const csrfPage = await fetch(`${base}/owner?next=/connect/${secondId}`).then((res) => res.text());
+    const csrfPage = await fetch(`${base}/owner?next=/connect/${discoveryId}`, { headers: { cookie: workspace } }).then((res) => res.text());
     const csrf = /name="csrf" value="([^"]+)"/.exec(csrfPage)?.[1];
     assert.ok(csrf);
     const signedIn = await fetch(`${base}/owner/session`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin },
-      body: new URLSearchParams({ next: `/connect/${secondId}`, csrf, owner_confirm: "1" }),
+      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
+      body: new URLSearchParams({ next: `/connect/${discoveryId}`, csrf, owner_pin: pin }),
       redirect: "manual",
     });
     assert.equal(signedIn.status, 302);
@@ -312,8 +330,8 @@ test("hosted OAuth authorize sets postpath_owner and pin_required false does not
 
     const crossSite = await fetch(`${base}/owner/session`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example" },
-      body: new URLSearchParams({ next: `/connect/${secondId}`, csrf, owner_confirm: "1" }),
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example", cookie: workspace },
+      body: new URLSearchParams({ next: `/connect/${discoveryId}`, csrf, owner_pin: pin }),
       redirect: "manual",
     });
     assert.equal(crossSite.status, 403);

@@ -100,6 +100,7 @@ test("draft schedule and due publish path for youtube", async () => {
       fetchImpl,
       now: () => Date.parse("2026-10-27T12:06:00.000Z"),
     });
+    await dueEngine.ownerDecide({ post_id: post.id, decision: "approve" });
     const published = await dueEngine.publishDue({ profile_id: "acme" });
     assert.equal(published.count, 1);
     assert.equal(published.results[0].post.status, "published");

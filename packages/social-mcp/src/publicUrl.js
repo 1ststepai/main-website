@@ -31,6 +31,23 @@ export function isHostedMode(env = process.env) {
   }
 }
 
+export function isLoopbackHost(hostname) {
+  return LOOPBACK.has(String(hostname || "").replace(/^\[|\]$/g, ""));
+}
+
+export function requiresPublicAuth(env = process.env) {
+  if (isHostedMode(env)) return true;
+  const bind = String(env.POSTPATH_BIND_HOST || "").trim();
+  if (bind && !isLoopbackHost(bind)) return true;
+  const base = configuredPublicBase(env);
+  if (!base) return false;
+  try {
+    return !isLoopbackHost(new URL(base).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function publicBase(env = process.env, port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT)) {
   return configuredPublicBase(env) || `http://127.0.0.1:${port}`;
 }

@@ -170,6 +170,7 @@ test("PostPath developers page holds parked technical specs", async () => {
   assert.match(html, /MCP tools/);
   assert.match(html, /create_draft/);
   assert.match(html, /list_accounts/);
+  assert.match(html, /check_account_health/);
   assert.match(html, /Queue Draft/);
   assert.doesNotMatch(html, /connect_socials|create_upload_url|import_media/);
   assert.doesNotMatch(html, /Connect Free|vidIQ|Postiz|publish everywhere through official APIs/);

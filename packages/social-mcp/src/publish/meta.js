@@ -1,4 +1,5 @@
 import { mcpError } from "../errors.js";
+import { authFailureError, isMetaAuthFailure } from "../accountHealth.js";
 
 const META_GRAPH = "https://graph.facebook.com/v22.0";
 
@@ -10,6 +11,13 @@ async function readJson(response) {
   } catch {
     return {};
   }
+}
+
+function throwMetaFailure(response, payload, fallbackCode, fallbackMessage) {
+  if (isMetaAuthFailure({ payload, status: response?.status })) {
+    throw authFailureError("facebook", payload, payload?.error?.message || fallbackMessage);
+  }
+  throw mcpError(fallbackCode, payload?.error?.message || fallbackMessage, 502);
 }
 
 /**
@@ -52,7 +60,7 @@ export async function publishMetaReel({
       });
       const createdItem = await readJson(item);
       if (!item.ok || !createdItem.id) {
-        throw mcpError("instagram_publish_failed", createdItem?.error?.message || "Instagram carousel item failed.", 502);
+        throwMetaFailure(item, createdItem, "instagram_publish_failed", "Instagram carousel item failed.");
       }
       children.push(createdItem.id);
     }
@@ -68,7 +76,7 @@ export async function publishMetaReel({
     });
     const created = await readJson(carousel);
     if (!carousel.ok || !created.id) {
-      throw mcpError("instagram_publish_failed", created?.error?.message || "Instagram carousel create failed.", 502);
+      throwMetaFailure(carousel, created, "instagram_publish_failed", "Instagram carousel create failed.");
     }
     const publish = await fetchImpl(`${META_GRAPH}/${igId}/media_publish`, {
       method: "POST",
@@ -77,7 +85,7 @@ export async function publishMetaReel({
     });
     const published = await readJson(publish);
     if (!publish.ok || !published.id) {
-      throw mcpError("instagram_publish_failed", published?.error?.message || "Instagram carousel publish failed.", 502);
+      throwMetaFailure(publish, published, "instagram_publish_failed", "Instagram carousel publish failed.");
     }
     return { platform_post_id: String(published.id), published_url: null };
   }
@@ -97,7 +105,7 @@ export async function publishMetaReel({
     });
     const created = await readJson(create);
     if (!create.ok || !created.id) {
-      throw mcpError("instagram_publish_failed", created?.error?.message || "Instagram container create failed.", 502);
+      throwMetaFailure(create, created, "instagram_publish_failed", "Instagram container create failed.");
     }
     if ((post.privacy_status || "public") !== "public") {
       return {
@@ -114,7 +122,7 @@ export async function publishMetaReel({
     });
     const published = await readJson(publish);
     if (!publish.ok || !published.id) {
-      throw mcpError("instagram_publish_failed", published?.error?.message || "Instagram publish failed.", 502);
+      throwMetaFailure(publish, published, "instagram_publish_failed", "Instagram publish failed.");
     }
     return {
       platform_post_id: String(published.id),
@@ -146,11 +154,8 @@ export async function publishMetaReel({
   const payload = await readJson(video);
   if (!video.ok || !payload.id) {
     const startPayload = await readJson(create);
-    throw mcpError(
-      "facebook_publish_failed",
-      payload?.error?.message || startPayload?.error?.message || "Facebook video publish failed.",
-      502,
-    );
+    const reason = payload?.error ? payload : startPayload;
+    throwMetaFailure(video.ok ? create : video, reason, "facebook_publish_failed", "Facebook video publish failed.");
   }
   return {
     platform_post_id: String(payload.id),

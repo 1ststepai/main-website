@@ -108,23 +108,55 @@ profileId.addEventListener("input", () => {
   profileId.dataset.touched = "1";
 });
 
+function renderTrial(data) {
+  const banner = document.getElementById("trial-banner");
+  if (!banner) return;
+  const trial = data.trial;
+  if (!trial || (!trial.trial_ends_at && trial.plan !== "free")) {
+    banner.hidden = true;
+    banner.replaceChildren();
+    return;
+  }
+  banner.hidden = false;
+  const expired = Boolean(trial.expired || trial.trial_conversion_status === "expired");
+  banner.className = `trial-banner ${expired ? "expired" : "active"}`;
+  const copy = expired
+    ? "Your Pro trial ended. This workspace is on Free (1 writable brand). Extra brands stay saved as read-only."
+    : `Pro trial: ${trial.days_remaining} day${trial.days_remaining === 1 ? "" : "s"} remaining. Up to 3 brands, no card required.`;
+  const message = document.createElement("p");
+  message.textContent = copy;
+  const upgrade = document.createElement("a");
+  upgrade.className = "btn primary";
+  upgrade.href = "/billing/checkout?tier=pro";
+  upgrade.textContent = "Upgrade";
+  banner.replaceChildren(message, upgrade);
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
 function renderStatus(data) {
+  renderTrial(data);
   const byPlatform = new Map((data.connections || []).map((row) => [row.platform, row]));
   networkList.innerHTML = NETWORKS.map((network) => {
     const row = byPlatform.get(network.key);
+    const needsReconnect = row && row.status && row.status !== "connected";
     const detail = row
-      ? row.account_label || "Connected"
+      ? needsReconnect
+        ? `${row.status}: ${row.status_reason || "Reconnect this account."}${row.status_changed_at ? ` (${row.status_changed_at})` : ""}`
+        : row.account_label || "Connected"
       : network.limited
         ? "API approval required"
         : "Not connected";
-    const on = Boolean(row);
-    const pill = on ? "Live" : network.limited ? "Limited" : "Needed";
+    const on = Boolean(row) && !needsReconnect;
+    const pill = needsReconnect ? "Reconnect" : on ? "Live" : network.limited ? "Limited" : "Needed";
     return `<li>
       <div>
-        <strong>${network.label}</strong>
-        <div class="meta" style="margin:0.2rem 0 0">${detail}</div>
+        <strong>${escapeHtml(network.label)}</strong>
+        <div class="meta" style="margin:0.2rem 0 0">${escapeHtml(detail)}</div>
       </div>
-      <span class="pill ${on ? "on" : "off"}">${pill}</span>
+      <span class="pill ${on ? "on" : "off"}">${escapeHtml(pill)}</span>
     </li>`;
   }).join("");
 

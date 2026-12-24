@@ -7,6 +7,10 @@ import { isHostedMode, socialRedirectUri } from "../publicUrl.js";
 import { authorizationUrl, createPkcePair, exchangeCode, missingProviders, oauthConfig } from "./providers.js";
 import { CONNECT_ORDER } from "../home.js";
 
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
 function htmlPage(title, body) {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>${title}</title>
@@ -32,7 +36,8 @@ function normalizeProvider(item) {
 }
 
 function providerStillNeeded(provider, connections) {
-  const have = (platform) => connections.some((row) => row.platform === platform);
+  const have = (platform) =>
+    connections.some((row) => row.platform === platform && (!row.status || row.status === "connected"));
   if (provider === "youtube") return !have("youtube");
   if (provider === "tiktok") return !have("tiktok");
   if (provider === "meta") return !(have("facebook") && have("instagram"));
@@ -52,9 +57,13 @@ export function createOAuthRuntime({
   fetchImpl = fetch,
   port = Number(env.SOCIAL_MCP_OAUTH_PORT || DEFAULT_OAUTH_PORT),
   onDiscovery,
+  tenantId = "owner",
+  stateKey,
 } = {}) {
+  const signingKey = stateKey || store.key;
   let server = null;
   let redirectUri = socialRedirectUri(env, port);
+  const pendingStates = new Map();
 
   function refreshRedirect() {
     redirectUri = socialRedirectUri(env, port);
@@ -64,14 +73,23 @@ export function createOAuthRuntime({
   async function finishCallback(url) {
     const error = url.searchParams.get("error");
     if (error) {
-      return { status: 400, html: htmlPage("Connection cancelled", `<p>${String(error)}</p>`) };
+      return { status: 400, html: htmlPage("Connection cancelled", `<p>${escapeHtml(error)}</p>`) };
     }
     const code = url.searchParams.get("code");
     const stateToken = url.searchParams.get("state");
     if (!code || !stateToken) {
       return { status: 400, html: htmlPage("Missing code", "<p>Restart connect_accounts.</p>") };
     }
-    const state = verifyState(stateToken, store.key);
+    const state = verifyState(stateToken, signingKey);
+    const pending = pendingStates.get(state.nonce);
+    pendingStates.delete(state.nonce);
+    if (!pending || pending.exp < Date.now()) {
+      throw mcpError("invalid_state", "The connection attempt expired or was already used. Start again.");
+    }
+    state.code_verifier = pending.code_verifier || "";
+    if (state.tenant_id && tenantId && state.tenant_id !== tenantId) {
+      throw mcpError("invalid_state", "The connection attempt belongs to a different workspace.");
+    }
     if (Date.now() - Number(state.ts || 0) > 15 * 60 * 1000) {
       throw mcpError("invalid_state", "The connection attempt expired. Start again.");
     }
@@ -165,18 +183,20 @@ export function createOAuthRuntime({
     refreshRedirect();
     const config = oauthConfig(env, redirectUri);
     const pkce = provider === "x" ? createPkcePair() : null;
+    const nonce = store.newId("nonce");
+    pendingStates.set(nonce, { code_verifier: pkce?.verifier || "", exp: Date.now() + 15 * 60 * 1000 });
     const state = signState(
       {
         profile_id: profileId,
         provider,
         chain: remainingChain,
         ts: Date.now(),
-        nonce: store.newId("nonce"),
-        code_verifier: pkce?.verifier || "",
+        nonce,
         discovery: Boolean(discovery),
+        tenant_id: tenantId,
         ...extraState,
       },
-      store.key,
+      signingKey,
     );
     const url = authorizationUrl(provider, { state, config, pkce });
     const browser = open ? await tryOpenBrowser(url, env) : { opened: false };

@@ -182,6 +182,7 @@ export function issueCode(store, consent, scopes) {
       resource: consent.resource,
       expires_at: Date.now() + CODE_TTL_MS,
       used: false,
+      tenant_id: consent.tenant_id || "owner",
     };
   });
   return code;
@@ -235,7 +236,13 @@ export function exchangeCode(store, { code, redirectUri, verifier, resource }) {
     }
     record.used = true;
     const grantId = randomId("grant_", 16);
-    auth.grants[grantId] = { client_id: record.client_id, scope: record.scope, resource: record.resource, revoked: false };
+    auth.grants[grantId] = {
+      client_id: record.client_id,
+      scope: record.scope,
+      resource: record.resource,
+      tenant_id: record.tenant_id || "owner",
+      revoked: false,
+    };
     return issuePair(auth, grantId);
   });
 }
@@ -277,6 +284,7 @@ export function authenticateBearer(store, presented, resource) {
     scopes: grant.scope,
     tokenHash: hash,
     resource: grant.resource,
+    tenantId: grant.tenant_id || "owner",
   };
 }
 

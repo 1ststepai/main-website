@@ -42,6 +42,7 @@
     "get_posting_permissions",
     "upsert_profile",
     "list_accounts",
+    "check_account_health",
     "connect_accounts",
     "connect_bluesky",
     "stage_media",
