@@ -10,50 +10,119 @@ function esc(value) {
 }
 
 const STYLE = `
-body{margin:0;background:#0b1020;color:#f8fafc;font:16px/1.45 Inter,system-ui,sans-serif}
-main{max-width:640px;margin:6vh auto;padding:28px;border:1px solid rgba(148,163,184,.2);border-radius:18px;background:rgba(31,41,55,.82)}
-h1{font-size:1.5rem;margin:0 0 8px} p,li,label{color:#cbd5e1} a{color:#93c5fd}
-button,.btn{font:inherit;border-radius:999px;padding:10px 16px;border:0;cursor:pointer;margin-right:8px}
-.yes{background:#3b82f6;color:#eff6ff;font-weight:700} .no{background:transparent;color:#f8fafc;border:1px solid rgba(148,163,184,.4)}
-.card{border:1px solid rgba(148,163,184,.2);border-radius:12px;padding:12px;margin:10px 0}
+:root{--midnight:#07080D;--panel:#10182B;--line:rgba(148,163,184,.18);--text:#F8FAFC;--muted:#94A3B8;--electric:#3B82F6;--cloud:#F8FAFC}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#07080D;color:var(--text);font:16px/1.5 Inter,"Segoe UI",sans-serif}
+.bg{position:fixed;inset:0;background:radial-gradient(ellipse 80% 55% at 15% -10%,rgba(59,130,246,.28),transparent 55%),radial-gradient(ellipse 60% 45% at 90% 10%,rgba(139,92,246,.18),transparent 50%),linear-gradient(165deg,#10182B 0%,#07080D 48%,#0b1220 100%);pointer-events:none}
+main{position:relative;z-index:1;max-width:440px;margin:8vh auto;padding:32px 28px;border:1px solid var(--line);border-radius:18px;background:rgba(16,24,43,.92);box-shadow:0 24px 80px rgba(0,0,0,.38)}
+.brand{display:flex;align-items:center;gap:10px;margin:0 0 18px;color:var(--text);text-decoration:none;font-weight:700}
+.brand img{width:32px;height:32px;border-radius:8px}
+.brand span{color:#93c5fd;font-weight:600}
+h1{font-size:1.55rem;margin:0 0 8px;letter-spacing:-.02em} h2{font-size:1.05rem;margin:22px 0 8px}
+p,li,label{color:#cbd5e1} a{color:#93c5fd}
+label{display:block;margin:12px 0 6px;font-size:.92rem}
+input[type=email],input[type=password],input[type=text],input[type=search],select{width:100%;margin-top:6px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:#0b1220;color:var(--text)}
+button,.btn{font:inherit;border-radius:999px;padding:11px 16px;border:0;cursor:pointer;margin:8px 8px 0 0;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.yes,.btn.yes{background:#3b82f6;color:#eff6ff;font-weight:700} .no,.btn.no{background:transparent;color:#f8fafc;border:1px solid rgba(148,163,184,.4)}
+.google{width:100%;background:#fff;color:#111827;font-weight:700;margin:8px 0 0}
+.stack{display:grid;gap:10px;margin-top:8px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
 img,video{max-width:100%;border-radius:12px}
 .trust{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
 .trust form{display:flex;gap:6px;align-items:center}
-details.setup{margin-top:22px;border-top:1px solid rgba(148,163,184,.2);padding-top:12px}
+details.setup{margin-top:22px;border-top:1px solid var(--line);padding-top:12px}
 details.setup summary{cursor:pointer;color:#93c5fd}
+.note{color:var(--muted);font-size:.92rem}
+.error{color:#fecaca}
+.divider{display:flex;align-items:center;gap:10px;margin:18px 0 8px;color:var(--muted);font-size:.85rem}
+.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
 `;
 
 export function htmlShell(title, body) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-mark.svg" type="image/svg+xml"><style>${STYLE}</style></head><body><div class="bg" aria-hidden="true"></div><main>${body}</main></body></html>`;
 }
 
-export function workspaceSignInPage({ next = "/workspace", sandbox = false, error = "", allowPublicSignup = true } = {}) {
+function brandLockup() {
+  return `<a class="brand" href="https://postpath.dev/"><img src="/assets/postpath-mark.svg" width="32" height="32" alt="" /><strong>Post<span>Path</span></strong></a>`;
+}
+
+export function workspaceSignInPage({
+  next = "/workspace",
+  error = "",
+  allowPublicSignup = false,
+  googleEnabled = false,
+  mailEnabled = false,
+} = {}) {
   const safeNext = workspaceReturnPath(next);
-  const signup = allowPublicSignup
-    ? `<form method="post" action="/workspace/create">
-<label>New workspace name <input name="name" placeholder="My brands" /></label>
-<label>Email <input name="email" type="email" required /></label>
-<label>New workspace PIN <input type="password" name="pin" minlength="8" required /></label>
-<p><button class="yes" type="submit">Create isolated workspace</button></p>
-</form>`
-    : `<p>Public signups open soon — join the waitlist at <a href="https://postpath.dev/#waitlist">postpath.dev</a>.</p>`;
+  const google = googleEnabled
+    ? `<a class="btn google" href="/auth/google?next=${encodeURIComponent(safeNext)}">Continue with Google</a>`
+    : `<p class="note">Google sign-in is not configured on this server yet.</p>`;
+  const mailHelp = mailEnabled
+    ? `<p class="note">We’ll email a one-time sign-in link. It expires in 15 minutes.</p>`
+    : `<p class="note">Email sign-in is not available on this server yet. Use Continue with Google, or ask the operator to configure mail delivery.</p>`;
+  const waitlist = allowPublicSignup
+    ? `<p class="note">New accounts are created automatically after you verify your email.</p>`
+    : `<p class="note">Public signups open soon — join the waitlist at <a href="https://postpath.dev/#waitlist">postpath.dev</a>.</p>`;
   return htmlShell(
-    "Workspace sign-in",
-    `<h1>Sign in to your workspace</h1>
-<p>Each PostPath user gets an isolated workspace. Owner brands stay private.</p>
-${error ? `<p>${esc(error)}</p>` : ""}
+    "Sign in to PostPath",
+    `${brandLockup()}
+<h1>Sign in to PostPath</h1>
+<p>Connect your socials, then let Claude, ChatGPT, Cursor, or Grok draft posts for you to approve.</p>
+${error ? `<p class="error">${esc(error)}</p>` : ""}
+<div class="stack">${google}</div>
+<div class="divider">or email</div>
+<form method="post" action="/auth/email">
+<input type="hidden" name="next" value="${esc(safeNext)}" />
+<label>Email <input name="email" type="email" autocomplete="email" required /></label>
+<p><button class="yes" type="submit">Email me a sign-in link</button></p>
+</form>
+${mailHelp}
+${waitlist}`,
+  );
+}
+
+export function sandboxSignInPage({ error = "" } = {}) {
+  return htmlShell(
+    "Reviewer sandbox",
+    `${brandLockup()}
+<h1>Reviewer sandbox</h1>
+<p>This isolated workspace is only for Meta and Google reviewers.</p>
+${error ? `<p class="error">${esc(error)}</p>` : ""}
+<form method="post" action="/sandbox">
+<label>Sandbox token <input type="password" name="sandbox_token" required autocomplete="off" /></label>
+<p><button class="yes" type="submit">Open reviewer sandbox</button></p>
+</form>`,
+  );
+}
+
+export function legacyPinSignInPage({ next = "/workspace", error = "" } = {}) {
+  const safeNext = workspaceReturnPath(next);
+  return htmlShell(
+    "Legacy workspace sign-in",
+    `${brandLockup()}
+<h1>Legacy workspace sign-in</h1>
+<p>Use this only if you still have a workspace PIN from an earlier PostPath invite.</p>
+${error ? `<p class="error">${esc(error)}</p>` : ""}
 <form method="post" action="/workspace/session">
 <input type="hidden" name="next" value="${esc(safeNext)}" />
 <label>Workspace id <input name="tenant_id" placeholder="owner" /></label>
 <label>PIN <input type="password" name="pin" required /></label>
 <p><button class="yes" type="submit">Open workspace</button></p>
-</form>
-${signup}
-${sandbox ? `<form method="post" action="/sandbox"><label>Sandbox token <input type="password" name="sandbox_token" required /></label><p><button class="no" type="submit">Open reviewer sandbox</button></p></form>` : ""}`,
+</form>`,
   );
 }
 
-export function consentPage(consent, client, { pinRequired = false } = {}) {
+export function magicLinkSentPage({ mailEnabled = false } = {}) {
+  const detail = mailEnabled
+    ? "If that email can sign in, a one-time link is on the way. It expires in 15 minutes."
+    : "Email delivery is not configured, so no message was sent. Use Continue with Google, or ask the operator to configure mail delivery.";
+  return htmlShell(
+    "Check your email",
+    `${brandLockup()}<h1>Check your email</h1><p>${esc(detail)}</p><p><a href="/workspace">Back to sign in</a></p>`,
+  );
+}
+
+export function consentPage(consent, client, { pinRequired = false, sessionAuthenticated = false } = {}) {
   const boxes = (consent.requested_scopes || [])
     .map((scope) => {
       const checked = scope !== "queue:approve" && scope !== "owner" ? " checked" : "";
@@ -77,7 +146,7 @@ export function consentPage(consent, client, { pinRequired = false } = {}) {
 <p>After you decide, PostPath will return to <strong>${esc(redirectHost || "the registered app")}</strong>.</p>
 <form method="post" action="/oauth/authorize/decision">
 <input type="hidden" name="consent_id" value="${esc(consent.id)}" />
-${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p>No owner PIN is configured. Approving this connection lets the assistant draft. Publishing follows each brand's Review or Auto-post setting on the owner page.</p>`}
+${sessionAuthenticated ? `<p>This browser is signed in to PostPath. Approve to connect this assistant.</p>` : pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p>No owner PIN is configured. Approving this connection lets the assistant draft. Publishing follows each brand's Review or Auto-post setting on the owner page.</p>`}
 ${boxes}
 <p><button class="yes" name="decision" value="approve">Allow</button><button class="no" name="decision" value="deny">Deny</button></p>
 </form>`,
@@ -157,8 +226,8 @@ ${gate}
 
 function setupDrawer() {
   return `<details class="setup"><summary>Setup</summary>
-<p>Connect networks from a connect link, then approve posts here. Assistants cannot approve, raise trust, or publish without the owner.</p>
-<p>Need a new connection? Ask the assistant for a connect link, or open the PostPath desk on this machine.</p>
+<p>Connect Meta or YouTube from the PostPath desk, then approve posts here. Assistants cannot approve, raise trust, or publish without you.</p>
+<p><a class="btn yes" href="/">Open desk to connect socials</a></p>
 </details>`;
 }
 
@@ -284,7 +353,7 @@ ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <script src="/connect.js"></script>`
     : `<p>Connect a network. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
 <p><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Meta</a>
-<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect Google</a></p>
+<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></p>
 <p><a class="btn no" href="/reconnect/meta">Reconnect Meta</a>
 <a class="btn no" href="/reconnect/youtube">Reconnect Google</a></p>`;
   return htmlShell("Connect socials", `<h1>Connect your socials</h1>${start}`);

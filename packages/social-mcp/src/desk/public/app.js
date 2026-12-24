@@ -380,7 +380,7 @@ document.getElementById("connect-form").addEventListener("submit", async (event)
     });
     renderStatus(data);
     if (data.connect?.authorize_url) {
-      connectHint.innerHTML = "";
+      connectHint.replaceChildren();
       const link = document.createElement("a");
       link.href = data.connect.authorize_url;
       link.target = "_blank";
