@@ -309,7 +309,7 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
   background: rgba(16, 24, 43, 0.7);
 }
 
-.section { padding: 4.2rem 0 0.4rem; }
+.section { padding: 3.1rem 0 0.4rem; }
 .section-head { max-width: 720px; margin-bottom: 1.5rem; }
 .section-head.center { margin-left: auto; margin-right: auto; text-align: center; }
 .section-title {
@@ -935,7 +935,7 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 .footer-links { display: flex; flex-wrap: wrap; gap: 0.8rem; color: #CBD5E1; }
 .footer-links a:hover { color: #fff; }
 
-.docs-main { padding: 2.4rem 0 3rem; }
+.docs-main { padding: 2rem 0 2.6rem; }
 .docs-main h1 {
   font-family: var(--display);
   font-size: clamp(2rem, 4vw, 3rem);
@@ -2212,8 +2212,8 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 }
 .sandbox-publish b { color: #6EE7B7; font-size: 0.74rem; }
 .founding {
-  margin-top: 1.6rem;
-  padding: 1.2rem;
+  margin-top: 1.4rem;
+  padding: 1.05rem;
   border: 1px solid var(--glass-border);
   border-radius: 18px;
   background: rgba(16, 24, 43, 0.72);
@@ -2230,7 +2230,7 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
   display: grid;
   gap: 0.15rem;
   justify-items: center;
-  padding: 0.7rem 0.4rem;
+  padding: 0.55rem 0.35rem;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: #10182B;
