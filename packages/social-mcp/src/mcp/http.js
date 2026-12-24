@@ -25,6 +25,8 @@ import {
   verifyOwnerPin,
 } from "../ownerAuth.js";
 import { consentPage, workspaceSignInPage } from "../pages.js";
+import { publicSignupAllowed } from "../tenants.js";
+import { assertPinNotLocked, clearPinFailures, recordPinFailure } from "../rateLimit.js";
 
 const sessions = new Map();
 const SESSION_IDLE_MS = 30 * 60 * 1000;
@@ -171,6 +173,7 @@ async function handleAuthorize(req, res, ctx) {
       workspaceSignInPage({
         next: `${url.pathname}${url.search}`,
         sandbox: ctx.runtime.sandboxEnabled,
+        allowPublicSignup: publicSignupAllowed(ctx.env),
       }),
     );
     return;
@@ -210,8 +213,18 @@ async function handleDecision(req, res, ctx) {
   if (String(pending.tenant_id || "owner") !== String(tenant?.id || "owner")) {
     return oauthError(res, 403, "forbidden", "This consent belongs to a different workspace.");
   }
-  if (pinRequired(ctx.env) && !consentPinOk(ctx, tenant, body.owner_pin)) {
-    return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+  if (pinRequired(ctx.env)) {
+    const tenantId = tenant?.id || "owner";
+    try {
+      assertPinNotLocked(req, Date.now(), ctx.env, tenantId);
+    } catch (error) {
+      return oauthError(res, error.statusCode || 429, error.code || "pin_locked", error.message);
+    }
+    if (!consentPinOk(ctx, tenant, body.owner_pin)) {
+      if (body.owner_pin) recordPinFailure(req, Date.now(), ctx.env, tenantId);
+      return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+    }
+    clearPinFailures(req, ctx.env, tenantId);
   }
   const scopes = normalizeScopes([].concat(body.scope || []));
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));

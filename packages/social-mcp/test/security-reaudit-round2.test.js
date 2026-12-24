@@ -70,18 +70,18 @@ test("oauth connect and callback require the matching workspace session", async 
   await withHostedDesk({ port: 49201, oauthPort: 49202 }, async ({ runtime, base }) => {
     const created = runtime.tenants.createTenant({
       name: "Linker",
-      pin: "link1",
+      pin: "link1-pin",
       email: "link@example.com",
       email_normalized: "link@example.com",
     });
     const other = runtime.tenants.createTenant({
       name: "Other",
-      pin: "link2",
+      pin: "link2-pin",
       email: "other-link@example.com",
       email_normalized: "other-link@example.com",
     });
-    const owner = await workspaceCookie(base, created.tenant.id, "link1");
-    const strangerTenant = await workspaceCookie(base, other.tenant.id, "link2");
+    const owner = await workspaceCookie(base, created.tenant.id, "link1-pin");
+    const strangerTenant = await workspaceCookie(base, other.tenant.id, "link2-pin");
     const tenantEngine = runtime.engineFor(created.tenant.id);
     await tenantEngine.upsertProfile({ id: "acme", name: "Acme" });
     const started = await tenantEngine.connectAccounts("acme", { platforms: ["meta"], open: false });
@@ -278,7 +278,7 @@ test("transient publish failure keeps approval and workspace lockouts stay isola
   await withHostedDesk({ port: 49241, oauthPort: 49242 }, async ({ runtime, base }) => {
     const locked = runtime.tenants.createTenant({
       name: "Locked",
-      pin: "lockb",
+      pin: "lockb-pin",
       email: "locked@example.com",
       email_normalized: "locked@example.com",
     });

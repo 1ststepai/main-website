@@ -1,9 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { createWriteStream, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { request as httpsRequest } from "node:https";
 import { basename, join } from "node:path";
+import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { isIP } from "node:net";
+import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 
@@ -13,7 +16,9 @@ const UPLOAD_TTL_MS = 15 * 60 * 1000;
 export const MEDIA_URL_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_MEDIA_REDIRECTS = 5;
 export const MEDIA_IMPORT_CONCURRENCY = 3;
+export const MEDIA_IMPORT_GLOBAL_CONCURRENCY = 12;
 let activeMediaImports = 0;
+const tenantMediaImports = new Map();
 
 const ALLOWED_MIME = new Set([
   "image/jpeg",
@@ -116,19 +121,36 @@ export async function readLimitedBody(response, maxBytes) {
   return buf;
 }
 
-export function signUploadToken({ assetId, mime, size, exp }, key) {
-  const payload = { asset_id: assetId, mime, size, exp: exp || Date.now() + UPLOAD_TTL_MS, nonce: randomBytes(6).toString("hex") };
+export function uploadTokenTenantId(token) {
+  const tenantId = String(token || "").split(".")[0] || "";
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(tenantId)) return "";
+  return tenantId;
+}
+
+export function signUploadToken({ assetId, mime, size, exp, tenantId }, key) {
+  const tenant = String(tenantId || "owner");
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(tenant)) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+  const payload = {
+    asset_id: assetId,
+    mime,
+    size,
+    tenant_id: tenant,
+    exp: exp || Date.now() + UPLOAD_TTL_MS,
+    nonce: randomBytes(6).toString("hex"),
+  };
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const sig = createHmac("sha256", key).update(`upload:${body}`).digest("base64url");
-  return `${body}.${sig}`;
+  const sig = createHmac("sha256", key).update(`upload:${tenant}:${body}`).digest("base64url");
+  return `${tenant}.${body}.${sig}`;
 }
 
 export function verifyUploadToken(token, key) {
-  const [body, sig, extra] = String(token || "").split(".");
-  if (!body || !sig || extra) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
-  const expected = createHmac("sha256", key).update(`upload:${body}`).digest("base64url");
+  const [tenant, body, sig, extra] = String(token || "").split(".");
+  if (!tenant || !body || !sig || extra) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(tenant)) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+  const expected = createHmac("sha256", key).update(`upload:${tenant}:${body}`).digest("base64url");
   if (!safeEqual(sig, expected)) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
   const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+  if (String(payload.tenant_id || "") !== tenant) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
   if (Number(payload.exp) < Date.now()) throw mcpError("upload_expired", "Upload link expired.", 410);
   return payload;
 }
@@ -165,26 +187,84 @@ function ipv4Private(host) {
   );
 }
 
-function mappedIpv4(host) {
-  const value = String(host || "").toLowerCase();
-  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
-  if (dotted) return dotted[1];
-  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(value);
-  if (!hex) return "";
-  const hi = Number.parseInt(hex[1], 16);
-  const lo = Number.parseInt(hex[2], 16);
+function ipv4FromHextets(hi, lo) {
   return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
 }
 
+function parseIpv6Hextets(host) {
+  let value = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (value.includes("%")) value = value.slice(0, value.indexOf("%"));
+  const dotted = /:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
+  if (dotted) {
+    const packed = ipv4ToInt(dotted[1]);
+    if (packed == null) return null;
+    value = `${value.slice(0, dotted.index + 1)}${((packed >>> 16) & 0xffff).toString(16)}:${(packed & 0xffff).toString(16)}`;
+  }
+  const halves = value.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  if (head.some((part) => part === "") || tail.some((part) => part === "")) return null;
+  if (halves.length === 1 && head.length !== 8) return null;
+  const fill = 8 - head.length - tail.length;
+  if (fill < 0 || (halves.length === 1 && fill !== 0)) return null;
+  const parts = halves.length === 2 ? [...head, ...Array(fill).fill("0"), ...tail] : head;
+  if (parts.length !== 8) return null;
+  const hextets = parts.map((part) => Number.parseInt(part, 16));
+  if (hextets.some((item) => !Number.isInteger(item) || item < 0 || item > 0xffff)) return null;
+  return hextets;
+}
+
+function mappedIpv4(host) {
+  const hextets = parseIpv6Hextets(host);
+  if (!hextets) return "";
+  if (hextets[0] === 0 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0xffff) {
+    return ipv4FromHextets(hextets[6], hextets[7]);
+  }
+  return "";
+}
+
+function embeddedIpv4(hextets) {
+  if (!hextets) return "";
+  const zeroPrefix = hextets[0] === 0 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0;
+  if (zeroPrefix && hextets[4] === 0 && hextets[5] === 0xffff) return ipv4FromHextets(hextets[6], hextets[7]);
+  if (zeroPrefix && hextets[4] === 0xffff && hextets[5] === 0) return ipv4FromHextets(hextets[6], hextets[7]);
+  if (zeroPrefix && hextets[4] === 0 && hextets[5] === 0) {
+    const compat = ipv4FromHextets(hextets[6], hextets[7]);
+    if (compat !== "0.0.0.0" && compat !== "0.0.0.1") return compat;
+  }
+  if (hextets[0] === 0x64 && hextets[1] === 0xff9b && hextets[2] === 0 && hextets[3] === 0 && hextets[4] === 0 && hextets[5] === 0) {
+    return ipv4FromHextets(hextets[6], hextets[7]);
+  }
+  if (hextets[0] === 0x64 && hextets[1] === 0xff9b && hextets[2] === 1) {
+    const b0 = (hextets[3] >> 8) & 255;
+    const b1 = hextets[3] & 255;
+    const b2 = hextets[4] & 255;
+    const b3 = (hextets[5] >> 8) & 255;
+    return `${b0}.${b1}.${b2}.${b3}`;
+  }
+  return "";
+}
+
 function ipv6Private(host) {
-  const value = String(host || "").toLowerCase();
-  if (value === "::1" || value === "::") return true;
-  if (value.startsWith("fc") || value.startsWith("fd")) return true;
-  if (value.startsWith("fe8") || value.startsWith("fe9") || value.startsWith("fea") || value.startsWith("feb")) return true;
-  if (value.startsWith("ff")) return true;
-  if (value.startsWith("2001:db8:")) return true;
-  const mapped = mappedIpv4(value);
-  if (mapped) return ipv4Private(mapped);
+  const hextets = parseIpv6Hextets(host);
+  if (!hextets) return true;
+  if (hextets.every((item, index) => (index === 7 ? item === 0 || item === 1 : item === 0))) return true;
+  if ((hextets[0] & 0xfe00) === 0xfc00) return true;
+  if ((hextets[0] & 0xffc0) === 0xfe80) return true;
+  if ((hextets[0] & 0xff00) === 0xff00) return true;
+  if (hextets[0] === 0x2001 && hextets[1] === 0x0db8) return true;
+  const embedded = embeddedIpv4(hextets);
+  if (embedded) return ipv4Private(embedded);
+  return false;
+}
+
+function blockedAddress(address) {
+  const host = String(address || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (privateIp(host) || privateHost(host)) return true;
+  const mapped = mappedIpv4(host);
+  if (mapped && (ipv4Private(mapped) || privateHost(mapped))) return true;
   return false;
 }
 
@@ -230,7 +310,7 @@ export async function assertPublicResolvedHost(hostname, lookupImpl = dnsLookup)
   const addresses = (Array.isArray(records) ? records : [records]).map((row) => row.address || row).filter(Boolean);
   if (!addresses.length) throw mcpError("invalid_media", "Media host could not be resolved.", 400);
   for (const address of addresses) {
-    if (privateIp(address) || privateHost(address)) {
+    if (blockedAddress(address)) {
       throw mcpError("invalid_media", "Media URLs must not target private hosts.");
     }
   }
@@ -291,18 +371,23 @@ export function unlinkQuietly(path) {
 
 export function resetMediaImportSlots() {
   activeMediaImports = 0;
+  tenantMediaImports.clear();
 }
 
-export async function withMediaImportSlot(fn) {
-  if (activeMediaImports >= MEDIA_IMPORT_CONCURRENCY) {
+export async function withMediaImportSlot(fn, tenantId = "owner") {
+  const id = String(tenantId || "owner");
+  const current = tenantMediaImports.get(id) || 0;
+  if (current >= MEDIA_IMPORT_CONCURRENCY || activeMediaImports >= MEDIA_IMPORT_GLOBAL_CONCURRENCY) {
     const error = mcpError("rate_limited", "Too many media imports are already running. Try again shortly.", 429);
     error.retryAfter = 2;
     throw error;
   }
+  tenantMediaImports.set(id, current + 1);
   activeMediaImports += 1;
   try {
     return await fn();
   } finally {
+    tenantMediaImports.set(id, Math.max(0, (tenantMediaImports.get(id) || 1) - 1));
     activeMediaImports = Math.max(0, activeMediaImports - 1);
   }
 }
@@ -383,11 +468,139 @@ async function readMediaResponse(response) {
   return { bytes: buf, mime: resolved };
 }
 
-async function fetchPublicMedia(url, fetchImpl, lookupImpl) {
+function pinnedLookup(pinnedAddress) {
+  const family = isIP(pinnedAddress);
+  return function lookupPinned(_hostname, options, callback) {
+    if (typeof options === "function") {
+      callback = options;
+      options = {};
+    }
+    if (options?.all) {
+      callback(null, [{ address: pinnedAddress, family }]);
+      return;
+    }
+    callback(null, pinnedAddress, family);
+  };
+}
+
+function decodeBodyStream(response) {
+  const encoding = String(response.headers["content-encoding"] || "").trim().toLowerCase();
+  if (encoding === "gzip") return response.pipe(createGunzip());
+  if (encoding === "deflate") return response.pipe(createInflate());
+  if (encoding === "br") return response.pipe(createBrotliDecompress());
+  return response;
+}
+
+function incomingToFetchResponse(response) {
+  const stream = decodeBodyStream(response);
+  const headers = {
+    get(name) {
+      const value = response.headers[String(name || "").toLowerCase()];
+      if (Array.isArray(value)) return value.join(", ");
+      return value == null ? null : String(value);
+    },
+  };
+  return {
+    ok: response.statusCode >= 200 && response.statusCode < 300,
+    status: response.statusCode,
+    headers,
+    body: Readable.toWeb(stream),
+    async arrayBuffer() {
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+      return Buffer.concat(chunks);
+    },
+  };
+}
+
+function assertPublicRemote(socket, pinnedAddress) {
+  const remote = String(socket?.remoteAddress || "");
+  if (blockedAddress(remote)) {
+    throw mcpError("invalid_media", "Media URLs must not target private hosts.");
+  }
+  const remoteHost = remote.replace(/^\[|\]$/g, "").toLowerCase();
+  const pinned = String(pinnedAddress || "").toLowerCase();
+  const remoteMapped = mappedIpv4(remoteHost) || remoteHost.replace(/^::ffff:/, "");
+  const pinnedMapped = mappedIpv4(pinned) || pinned;
+  if (remoteHost !== pinned && remoteMapped !== pinnedMapped && remoteHost !== pinnedMapped && remoteMapped !== pinned) {
+    throw mcpError("invalid_media", "Media URLs must not target private hosts.");
+  }
+}
+
+export function pinnedHttpsRequest(url, { pinnedAddress, timeoutMs = 30_000 } = {}) {
+  const target = url instanceof URL ? url : new URL(String(url));
+  const hostname = target.hostname.replace(/^\[|\]$/g, "");
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(
+      {
+        protocol: "https:",
+        hostname,
+        servername: isIP(hostname) ? undefined : hostname,
+        port: target.port || 443,
+        path: `${target.pathname}${target.search}`,
+        method: "GET",
+        lookup: pinnedLookup(pinnedAddress),
+        headers: {
+          host: target.host,
+          accept: "*/*",
+          "accept-encoding": "gzip, deflate, br",
+        },
+      },
+      (response) => {
+        try {
+          assertPublicRemote(response.socket, pinnedAddress);
+        } catch (error) {
+          response.destroy();
+          reject(error);
+          return;
+        }
+        resolve(incomingToFetchResponse(response));
+      },
+    );
+    req.on("socket", (socket) => {
+      const check = () => {
+        try {
+          assertPublicRemote(socket, pinnedAddress);
+        } catch (error) {
+          req.destroy(error);
+        }
+      };
+      if (socket.connecting) socket.once("secureConnect", check);
+      else check();
+    });
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(mcpError("media_fetch_failed", "Could not download that media URL.", 502));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+function customFetch(fetchImpl) {
+  return typeof fetchImpl === "function" && fetchImpl !== globalThis.fetch;
+}
+
+async function fetchPinnedHop(current, fetchImpl, lookupImpl, { timeoutMs, requestImpl } = {}) {
+  const addresses = await assertPublicResolvedHost(current.hostname, lookupImpl);
+  const pinnedAddress = addresses[0];
+  if (typeof requestImpl === "function") {
+    return requestImpl(current, {
+      pinnedAddress,
+      addresses,
+      servername: current.hostname.replace(/^\[|\]$/g, ""),
+      lookup: pinnedLookup(pinnedAddress),
+    });
+  }
+  if (customFetch(fetchImpl)) {
+    return fetchImpl(current, { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+  }
+  return pinnedHttpsRequest(current, { pinnedAddress, timeoutMs });
+}
+
+async function fetchPublicMedia(url, fetchImpl, lookupImpl, requestImpl) {
   let current = assertPublicHttpsUrl(url);
   for (let hop = 0; hop <= MAX_MEDIA_REDIRECTS; hop += 1) {
-    await assertPublicResolvedHost(current.hostname, lookupImpl);
-    const response = await fetchImpl(current, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
+    const response = await fetchPinnedHop(current, fetchImpl, lookupImpl, { timeoutMs: 30_000, requestImpl });
     const status = Number(response.status || 0);
     if (status >= 300 && status < 400) {
       current = nextMediaRedirect(current, response, hop);
@@ -399,13 +612,13 @@ async function fetchPublicMedia(url, fetchImpl, lookupImpl) {
   throw mcpError("invalid_media", "Media URL redirected too many times.");
 }
 
-export async function downloadHttpsMedia(url, fetchImpl = fetch, { lookupImpl = dnsLookup } = {}) {
-  const { response } = await fetchPublicMedia(url, fetchImpl, lookupImpl);
+export async function downloadHttpsMedia(url, fetchImpl = fetch, { lookupImpl = dnsLookup, requestImpl } = {}) {
+  const { response } = await fetchPublicMedia(url, fetchImpl, lookupImpl, requestImpl);
   return readMediaResponse(response);
 }
 
-export async function downloadHttpsMediaToFile(url, destPath, fetchImpl = fetch, { lookupImpl = dnsLookup } = {}) {
-  const { current, response } = await fetchPublicMedia(url, fetchImpl, lookupImpl);
+export async function downloadHttpsMediaToFile(url, destPath, fetchImpl = fetch, { lookupImpl = dnsLookup, requestImpl } = {}) {
+  const { current, response } = await fetchPublicMedia(url, fetchImpl, lookupImpl, requestImpl);
   const size = await streamResponseToFile(response, destPath, UPLOAD_MAX_BYTES);
   try {
     const mime = resolveDownloadedMime(response.headers.get("content-type"), readFilePrefix(destPath));
@@ -416,11 +629,10 @@ export async function downloadHttpsMediaToFile(url, destPath, fetchImpl = fetch,
   }
 }
 
-export async function fetchHardenedHttps(url, fetchImpl = fetch, { lookupImpl = dnsLookup, maxBytes = 32_000, timeoutMs = 3000 } = {}) {
+export async function fetchHardenedHttps(url, fetchImpl = fetch, { lookupImpl = dnsLookup, requestImpl, maxBytes = 32_000, timeoutMs = 3000 } = {}) {
   let current = assertPublicHttpsUrl(url);
   for (let hop = 0; hop <= MAX_MEDIA_REDIRECTS; hop += 1) {
-    await assertPublicResolvedHost(current.hostname, lookupImpl);
-    const response = await fetchImpl(current, { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    const response = await fetchPinnedHop(current, fetchImpl, lookupImpl, { timeoutMs, requestImpl });
     const status = Number(response.status || 0);
     if (status >= 300 && status < 400) {
       current = nextMediaRedirect(current, response, hop);

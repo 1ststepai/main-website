@@ -17,6 +17,14 @@ export function multiTenantEnabled(env = process.env) {
   return isHostedMode(env);
 }
 
+export function publicSignupAllowed(env = process.env) {
+  const flag = String(env.POSTPATH_ALLOW_PUBLIC_SIGNUP || "").trim().toLowerCase();
+  if (flag === "1" || flag === "true" || flag === "on") return true;
+  if (flag === "0" || flag === "false" || flag === "off") return false;
+  if (multiTenantEnabled(env) || isHostedMode(env)) return false;
+  return true;
+}
+
 export function sandboxEnabled(env = process.env) {
   const flag = String(env.POSTPATH_SANDBOX || env.POSTPATH_REVIEWER_SANDBOX || "").trim().toLowerCase();
   if (flag === "0" || flag === "false" || flag === "off") return false;
@@ -224,7 +232,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
   function createTenant({ name, pin, sandbox = false, kind = "user", email, email_normalized } = {}) {
     if (!enabled) throw mcpError("tenants_disabled", "Multi-tenant workspaces are only available in hosted mode.", 409);
     const pinValue = String(pin || "").trim();
-    if (pinValue.length < 4) throw mcpError("invalid_pin", "Workspace PIN must be at least 4 characters.", 400);
+    if (pinValue.length < 8) throw mcpError("invalid_pin", "Workspace PIN must be at least 8 characters.", 400);
     const id = sandbox ? `sandbox-${randomBytes(6).toString("hex")}` : `user-${randomBytes(6).toString("hex")}`;
     const stamp = new Date(now()).toISOString();
     const tenant = {
