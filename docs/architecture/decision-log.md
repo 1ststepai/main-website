@@ -8,6 +8,15 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-23: PostPath landing uses plain-English copy for business owners
+
+- **Owner / status:** Evan asked for a focused clarity rewrite after visitor feedback that the page did not explain what PostPath does, then asked to drop the landing page to a 5th-grade reading level. No merge and no public deploy.
+- **Decision:** Change the H1 to “AI writes your social posts. You approve before they go live.” Make How it works a visual 3-step storyboard. Keep the visual upgrades, locked pricing, Join Early Access CTA, waitlist form, and machine-readable MCP/OAuth specs. Use dead-simple visible copy. Label SkillSprout / Swing Trade Pros / 1stStep.ai as sample business pages inside PostPath. Keep MCP, OAuth, API, token, and revision-lock jargon out of visible headlines and main copy. Keep complete SoftwareApplication and FAQPage JSON-LD plus llms.txt / llms-full.txt for AI search, including Evan Pancis, Pancis Financial Consulting LLC / 1stStep.ai.
+- **Rationale:** Humans should get the product in a few seconds from pictures and short lines. AI search still needs the exact protocol, official API, pricing, and entity facts.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this follow-up. Production stays on the previous PostPath landing until a later approved deploy.
+
+
 ## 2026-12-23: PostPath waitlist accepts Vercel KV and Upstash REST env names
 
 - **Owner / status:** Evan requested a follow-up so `/api/postpath-waitlist` keeps using the attached `main-website-repo` KV / Upstash Redis REST store, including standard Upstash and prefixed env names. No merge and no public deploy.
