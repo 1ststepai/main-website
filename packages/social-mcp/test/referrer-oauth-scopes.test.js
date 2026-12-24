@@ -157,19 +157,25 @@ test("MCP OAuth consent HTML sends Referrer-Policy same-origin", async () => {
     const workspaceCookie = /postpath_tenant=[^;]+/.exec(login.headers.get("set-cookie") || "")?.[0];
     assert.ok(workspaceCookie);
 
-    const client = await fetch(`${base}/oauth/register`, {
+    const registered = await fetch(`${base}/oauth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ redirect_uris: ["http://127.0.0.1:9/cb"], client_name: "Referrer Check" }),
-    }).then((res) => res.json());
+      body: JSON.stringify({
+        client_name: "Referrer Check",
+        redirect_uris: ["http://127.0.0.1:9/cb"],
+      }),
+    });
+    assert.equal(registered.status, 201);
+    const client = await registered.json();
     const { challenge } = pkce();
-    const authUrl = new URL(`${base}/oauth/authorize`);
-    authUrl.searchParams.set("response_type", "code");
-    authUrl.searchParams.set("client_id", client.client_id);
-    authUrl.searchParams.set("redirect_uri", "http://127.0.0.1:9/cb");
-    authUrl.searchParams.set("code_challenge", challenge);
-    authUrl.searchParams.set("code_challenge_method", "S256");
-    authUrl.searchParams.set("resource", resource);
+    const authUrl = `${base}/oauth/authorize?${new URLSearchParams({
+      response_type: "code",
+      client_id: client.client_id,
+      redirect_uri: "http://127.0.0.1:9/cb",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      resource,
+    })}`;
     const consent = await fetch(authUrl, { headers: { cookie: workspaceCookie } });
     assert.equal(consent.status, 200);
     assert.match(consent.headers.get("content-type") || "", /text\/html/);
