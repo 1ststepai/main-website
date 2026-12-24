@@ -19,16 +19,33 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /rel="canonical" href="https:\/\/postpath\.dev\/"/);
   assert.match(html, /PostPath/);
   assert.match(html, /1stStep\.ai/);
-  assert.match(html, /MCP-Native Social Publishing · Early Access/);
-  assert.match(html, /<h1 id="hero-title">Draft in AI\. Approve each post\. Queue safely\.<\/h1>/);
-  assert.match(html, /<title>PostPath — Draft in AI\. Approve each post\. Queue safely\.<\/title>/);
+  assert.match(html, /AI Social Media Publishing · Early Access/);
+  assert.doesNotMatch(html, /MCP-Native Social Publishing · Early Access/);
+  assert.match(html, /<h1 id="hero-title">AI writes your social posts\. You approve before they go live\.<\/h1>/);
+  assert.match(html, /Connect ChatGPT, Claude, Grok, Gemini, or Cursor to your Facebook, Instagram, and YouTube\. No copy-pasting\. Nothing posts until you click Approve\./);
+  assert.match(html, /<title>PostPath — AI writes your social posts\. You approve before they go live\.<\/title>/);
   assert.doesNotMatch(html, /Approve once\. Queue every brand/);
   assert.match(html, /Join Early Access/);
+  assert.match(html, /Watch 45-sec demo/);
   assert.match(html, /Watch Demo/);
   assert.match(html, /currently in owner pilot and Meta App Review/);
-  assert.match(html, /LinkedIn and TikTok on the early-access roadmap/);
+  assert.match(html, /LinkedIn and TikTok are on the early-access roadmap/);
+  assert.match(html, /Tell your AI what to post/);
+  assert.match(html, /Check it in one inbox/);
+  assert.match(html, /Click Approve/);
+  assert.match(html, /"Draft Friday's Instagram post"/);
+  assert.match(html, /Waiting for you/);
+  assert.match(html, /Scheduled ✓/);
+  assert.match(html, /Thu 7:30 PM/);
+  assert.match(html, /story-approve/);
+  assert.match(html, /Interactive demo · Sample business pages inside PostPath/);
+  assert.match(html, /Example workspace/);
   assert.match(html, /A draft for SkillSprout stays off Swing Trade Pros\./);
-  assert.match(html, /strict brand isolation/);
+  assert.match(html, /Never post to the wrong page/);
+  assert.match(html, /Edit it\? Approve it again\./);
+  assert.match(html, /See all your pages in one place/);
+  assert.doesNotMatch(html, /strict brand isolation/);
+  assert.doesNotMatch(html, /Revision-locked approval/);
   assert.doesNotMatch(html, /Brand A/);
   assert.doesNotMatch(html, /Brand B/);
   assert.match(html, /command\.postpath\.dev/);
@@ -96,7 +113,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Built by Evan Pancis, Pancis Financial Consulting LLC \(1stStep\.ai, NJ\)/);
   assert.match(html, /data-iso-demo/);
   assert.match(html, /Test cross-brand post/);
-  assert.match(html, /Blocked · Wrong brand token/);
+  assert.match(html, /Blocked · This post stays on SkillSprout/);
   assert.match(html, /data-approve-demo/);
   assert.match(html, /5th-grade fractions pack — free PDF/);
   assert.match(html, /Edit caption/);
@@ -105,7 +122,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /3 queued/);
   assert.match(html, /1 review/);
   assert.match(html, /Lock in Early Access/);
-  assert.match(html, /No credit card required · Revoke access anytime · Official APIs/);
+  assert.match(html, /No credit card required · Revoke access anytime · Official connections/);
   assert.match(html, /JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM/);
   assert.match(html, /YouTube/);
   assert.match(html, /data-docs-link/);
@@ -119,7 +136,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Approve &amp; Queue/);
   assert.match(html, /\/assets\/postpath\/skillsprout-worksheet\.png/);
   assert.match(html, /Draft Friday's fractions pack for IG/);
-  assert.match(html, /MCP Connected · Draft-only/);
+  assert.match(html, /AI is ready · Posts wait for you/);
+  assert.doesNotMatch(html, /MCP Connected · Draft-only/);
   assert.match(html, /Locked to SkillSprout/);
   assert.doesNotMatch(html, /postpath\.create_draft|rev a94f|Run prompt|Interactive preview · Early Access workspace/);
   assert.doesNotMatch(html, /data-locked-brand="apex" disabled/);
@@ -152,11 +170,13 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.doesNotMatch(html, /#D4FF3A|#d4ff3a/);
   assert.match(html, /Buffer or Metricool/);
   assert.match(html, /What is PostPath\?/);
-  assert.match(html, /How does PostPath prevent an AI assistant from posting to the wrong client brand\?/);
-  assert.match(html, /Which AI assistants and social platforms does PostPath support\?/);
-  assert.match(html, /How is PostPath different from traditional schedulers like Buffer or Metricool\?/);
-  assert.match(html, /How does PostPath handle security, OAuth tokens, and revoking access\?/);
-  assert.match(html, /How does pricing work, and what is included in Early Access\?/);
+  assert.match(html, /Can a post go to the wrong page\?/);
+  assert.match(html, /Which AI tools and social pages work with PostPath\?/);
+  assert.match(html, /How is PostPath different from Buffer or Metricool\?/);
+  assert.match(html, /How do I keep my pages safe\?/);
+  assert.match(html, /How does pricing work\?/);
+  assert.doesNotMatch(html, /via MCP/);
+  assert.doesNotMatch(html, /Scope Lock|revision-locked|Wrong brand token|MCP-Native Social Publishing/);
 });
 
 test("PostPath docs page holds developer setup details", async () => {
@@ -305,16 +325,29 @@ test("robots.txt names the requested AI crawlers", async () => {
   }
 });
 
-test("PostPath FAQ JSON-LD matches the visible FAQ answers", async () => {
+test("PostPath FAQ JSON-LD stays complete for AI search while visible FAQ stays plain", async () => {
   const html = await source("postpath/index.html");
+  const llms = await source("public/postpath/llms.txt");
+  const llmsFull = await source("public/postpath/llms-full.txt");
   const faq = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .map((match) => JSON.parse(match[1]))
     .find((block) => block["@type"] === "FAQPage");
   assert.ok(faq);
-  for (const item of faq.mainEntity) {
-    assert.match(html, new RegExp(`<summary>${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</summary>`));
-    assert.match(html, new RegExp(item.acceptedAnswer.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  }
+  assert.match(html, /<summary>What is PostPath\?<\/summary>/);
+  assert.match(html, /AI writes the post\. You click Approve before it goes live\./);
+  assert.match(JSON.stringify(faq), /MCP-native/);
+  assert.match(JSON.stringify(faq), /OAuth 2\.1/);
+  assert.match(JSON.stringify(faq), /official Facebook Pages, Instagram, and YouTube APIs/);
+  assert.match(JSON.stringify(faq), /\$0\/mo/);
+  assert.match(JSON.stringify(faq), /Evan Pancis, Pancis Financial Consulting LLC/);
+  assert.match(html, /"@type":"SoftwareApplication"/);
+  assert.match(html, /MCP-native multi-brand social publishing desk/);
+  assert.match(html, /OAuth 2\.1 authorization code with PKCE S256/);
+  assert.match(llms, /Evan Pancis, Pancis Financial Consulting LLC/);
+  assert.match(llms, /OAuth 2\.1/);
+  assert.match(llms, /official Meta \(Facebook Pages and Instagram\) and YouTube APIs/);
+  assert.match(llmsFull, /AI writes your social posts\. You approve before they go live\./);
+  assert.match(llmsFull, /Evan Pancis, Pancis Financial Consulting LLC/);
 });
 
 test("PostPath privacy and terms pages name the operator and live controls", async () => {
