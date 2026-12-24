@@ -164,7 +164,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.doesNotMatch(html, /epancis12@gmail\.com/);
   assert.doesNotMatch(html, /guaranteed revenue|fake review|#1 social tool/i);
   assert.doesNotMatch(html, /#D4FF3A|#d4ff3a/);
-  assert.match(html, /Buffer or Metricool/);
+  assert.match(html, /<!--postpath:faq-->/);
+  assert.match(await source("src/partials/postpath-faq.html"), /Buffer or Metricool/);
 });
 
 test("PostPath developers page holds parked technical specs", async () => {
@@ -186,11 +187,15 @@ test("PostPath developers page holds parked technical specs", async () => {
   assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
   assert.match(html, /JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM/);
   assert.match(html, /id="faq"/);
-  assert.match(html, /What is PostPath\?/);
+  assert.match(html, /<!--postpath:faq-->/);
   assert.match(html, /MCP tools/);
-  assert.match(html, /create_draft/);
-  assert.match(html, /list_accounts/);
-  assert.match(html, /check_account_health/);
+  assert.match(html, /<!--postpath:mcp-tools-->/);
+  const tools = await source("src/partials/postpath-mcp-tools.html");
+  const faq = await source("src/partials/postpath-faq.html");
+  assert.match(tools, /create_draft/);
+  assert.match(tools, /list_accounts/);
+  assert.match(tools, /check_account_health/);
+  assert.match(faq, /What is PostPath\?/);
   assert.match(html, /approval inbox/);
   assert.doesNotMatch(html, /Queue Draft/);
   assert.doesNotMatch(html, /connect_socials|create_upload_url|import_media/);
@@ -200,11 +205,13 @@ test("PostPath developers page holds parked technical specs", async () => {
 test("PostPath about and pricing pages stay on-brand", async () => {
   const about = await source("postpath/about/index.html");
   const pricing = await source("postpath/pricing/index.html");
+  const footer = await source("src/partials/postpath-site-footer.html");
+  assert.match(footer, /registered alternate name of Pancis Financial Consulting LLC/);
+  assert.match(footer, /mailto:evan@1ststep\.ai/);
   for (const html of [about, pricing]) {
     assert.match(html, /PostPath/);
     assert.match(html, /Try it free with 1 brand/);
-    assert.match(html, /registered alternate name of Pancis Financial Consulting LLC/);
-    assert.match(html, /mailto:evan@1ststep\.ai/);
+    assert.match(html, /<!--postpath:site-footer-->/);
     assert.match(html, /data-about-link/);
     assert.match(html, /data-pricing-link/);
     assert.doesNotMatch(html, /1stStep\.ai at a glance|Free Bottleneck Call|GoHighLevel|vidIQ|Postiz/);
@@ -238,9 +245,11 @@ test("PostPath docs page holds developer setup details", async () => {
   assert.match(html, /PKCE/);
   assert.match(html, /data-mode="agent"/);
   assert.match(html, /MCP tools/);
-  assert.match(html, /create_draft/);
-  assert.match(html, /stage_media/);
-  assert.match(html, /connect_accounts/);
+  assert.match(html, /<!--postpath:mcp-tools-->/);
+  const tools = await source("src/partials/postpath-mcp-tools.html");
+  assert.match(tools, /create_draft/);
+  assert.match(tools, /stage_media/);
+  assert.match(tools, /connect_accounts/);
   assert.doesNotMatch(html, /connect_socials|create_upload_url|import_media/);
   assert.match(html, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(html, /Copy JSON/);
@@ -394,17 +403,18 @@ test("robots.txt names the requested AI crawlers", async () => {
 test("PostPath FAQ JSON-LD matches the visible FAQ answers", async () => {
   const home = await source("postpath/index.html");
   const developers = await source("postpath/developers/index.html");
+  const faqHtml = await source("src/partials/postpath-faq.html");
   const faq = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .map((match) => JSON.parse(match[1]))
     .find((block) => block["@type"] === "FAQPage");
   assert.ok(faq);
+  assert.match(home, /<!--postpath:faq-->/);
+  assert.match(developers, /<!--postpath:faq-->/);
   for (const item of faq.mainEntity) {
     const question = new RegExp(`<summary>${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</summary>`);
     const answer = new RegExp(item.acceptedAnswer.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    assert.match(home, question);
-    assert.match(home, answer);
-    assert.match(developers, question);
-    assert.match(developers, answer);
+    assert.match(faqHtml, question);
+    assert.match(faqHtml, answer);
   }
 });
 

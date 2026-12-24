@@ -41,6 +41,24 @@ const postpathLegalChrome = {
   },
 };
 
+const postpathSharedChrome = {
+  name: "postpath-shared-chrome",
+  transformIndexHtml: {
+    order: "pre",
+    handler(html, ctx) {
+      const file = `${ctx?.path || ""} ${ctx?.filename || ""}`;
+      if (!/postpath\//.test(file)) return html;
+      const faq = readFileSync(join(repoRoot, "src/partials/postpath-faq.html"), "utf8").trim();
+      const tools = readFileSync(join(repoRoot, "src/partials/postpath-mcp-tools.html"), "utf8").trim();
+      const footer = readFileSync(join(repoRoot, "src/partials/postpath-site-footer.html"), "utf8").trim();
+      return html
+        .replace("<!--postpath:faq-->", faq)
+        .replace("<!--postpath:mcp-tools-->", tools)
+        .replace("<!--postpath:site-footer-->", footer);
+    },
+  },
+};
+
 const motion = {
   name: "firststep-motion",
   transformIndexHtml: {
@@ -116,7 +134,7 @@ function serveExactIndexPaths(server) {
 
 export default defineConfig({
   define: { __FOUNDRY_RD__: JSON.stringify(process.env.VERCEL_ENV !== "production") },
-  plugins: [react(), courseArticleChrome, postpathLegalChrome, firststepLogoPlugin(), siteAnalytics, motion, {
+  plugins: [react(), courseArticleChrome, postpathLegalChrome, postpathSharedChrome, firststepLogoPlugin(), siteAnalytics, motion, {
     name: "firststep-exact-index-paths",
     configureServer: serveExactIndexPaths,
     configurePreviewServer: serveExactIndexPaths,
