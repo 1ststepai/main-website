@@ -30,7 +30,7 @@ export function plainReason(post) {
   const network = networkName(post.platform);
   const code = String(post.error?.code || "");
   if (/reconnect|not_connected|auth_failed/.test(code)) return `${network} needs to be reconnected.`;
-  if (/^media_|validation_failed/.test(code)) return `${network} could not use the image or video on this post.`;
+  if (/(?:^media_)|(?:validation_failed)/.test(code)) return `${network} could not use the image or video on this post.`;
   if (code === "publishing_off") return "Publishing was still turned off for this brand.";
   if (code === "approval_required") return "The post changed after it was approved, so it needs a new approval.";
   if (code === "plan_past_due") return "Your subscription payment is past due.";

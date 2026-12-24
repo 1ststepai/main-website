@@ -7,7 +7,7 @@
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { mcpError } from "./errors.js";
+import { logSafe, mcpError } from "./errors.js";
 
 export const POSTPATH_TIERS = Object.freeze({
   free: {
@@ -273,7 +273,8 @@ async function postStripeForm({ url, secret, body, fetchImpl }) {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    console.error("[postpath] Stripe request failed", response.status, payload?.error?.code || "", payload?.error?.param || "", payload?.error?.message || "");
+    const { code, param, message } = payload?.error || {};
+    console.error("[postpath] Stripe request failed", response.status, logSafe(code), logSafe(param), logSafe(message));
     throw mcpError("stripe_request_failed", "We could not open the payment page. You have not been charged. Please try again in a minute.", 502);
   }
   return payload;

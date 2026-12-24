@@ -7,7 +7,7 @@ import { DEFAULT_DESK_PORT } from "../home.js";
 import { loadOAuthEnvFile, publicOAuthConfig, saveOAuthEnvFile, parseEnvFile } from "../envFile.js";
 import { installCursorMcp, readCursorMcpStatus } from "../cursorConfig.js";
 import { openDesktopApp } from "../openApp.js";
-import { mcpError } from "../errors.js";
+import { logSafe, mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
@@ -659,7 +659,7 @@ export function createDeskServer({
   const server = createServer((req, res) => {
     handleRequest(req, res).catch((error) => {
       // Last line of defense: a failure while rendering an error must not take the process down.
-      console.error("[postpath] request failed", req.method, requestPathname(req), error);
+      console.error("[postpath] request failed", logSafe(req.method), logSafe(requestPathname(req)), logSafe(error?.stack || error));
       try {
         if (!res.headersSent) sendText(res, 500, "Something went wrong. Go back and try again.");
         else res.destroy();
@@ -1600,7 +1600,9 @@ export function createDeskServer({
       const translated = publicErrorPayload(error);
       const pathname = requestPathname(req);
       const status = error.statusCode || 500;
-      if (status >= 500) console.error("[postpath]", req.method, pathname, error.code || "error", error.message);
+      if (status >= 500) {
+        console.error("[postpath]", logSafe(req.method), logSafe(pathname), logSafe(error.code || "error"), logSafe(error.message));
+      }
       if (res.headersSent) {
         res.destroy();
         return;
