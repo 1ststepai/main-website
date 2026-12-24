@@ -216,10 +216,12 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     const row = db.connections[connectionKey(profileId, platform)];
     if (!row) return null;
     const stamp = new Date(now()).toISOString();
+    const previousStatus = row.status || "connected";
     row.status = status || row.status || "connected";
     row.status_reason = reason || null;
     row.status_provider_code = provider_code ?? row.status_provider_code ?? null;
-    row.status_changed_at = stamp;
+    // Health checks re-mark dead accounts every run; keep the time of the first change.
+    if (row.status !== previousStatus) row.status_changed_at = stamp;
     row.updated_at = stamp;
     persist();
     return publicConnection(row);
@@ -330,6 +332,18 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     return row;
   }
 
+  function getNotifyState() {
+    reload();
+    return db.notifyState || { since: null, sent: {} };
+  }
+
+  function saveNotifyState(next) {
+    reload();
+    db.notifyState = next;
+    persist();
+    return next;
+  }
+
   function getOnboarding() {
     reload();
     if (!db.onboarding) db.onboarding = emptyDb().onboarding;
@@ -436,6 +450,8 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     getDiscovery,
     listNotices,
     addNotice,
+    getNotifyState,
+    saveNotifyState,
     getOnboarding,
     saveOnboarding,
     getIdempotency,

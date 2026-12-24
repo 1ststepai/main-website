@@ -106,20 +106,5 @@
     </div>
   </footer>
   <script type="module" src="/postpath/postpath.js"></script>
-  <script>
-    document.querySelectorAll("[data-copy-target]").forEach((button) => {
-      button.addEventListener("click", async () => {
-        const target = document.getElementById(button.dataset.copyTarget || "");
-        try {
-          await navigator.clipboard.writeText(target?.textContent || "");
-          const original = button.textContent;
-          button.textContent = "Copied!";
-          setTimeout(() => { button.textContent = original; }, 1600);
-        } catch {
-          button.textContent = "Copy failed";
-        }
-      });
-    });
-  </script>
 </body>
 </html>

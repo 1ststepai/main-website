@@ -7,7 +7,7 @@ import { DEFAULT_DESK_PORT } from "../home.js";
 import { loadOAuthEnvFile, publicOAuthConfig, saveOAuthEnvFile, parseEnvFile } from "../envFile.js";
 import { installCursorMcp, readCursorMcpStatus } from "../cursorConfig.js";
 import { openDesktopApp } from "../openApp.js";
-import { mcpError } from "../errors.js";
+import { logSafe, mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
@@ -65,6 +65,7 @@ import {
 import { uploadTokenTenantId, verifyMediaQuery } from "../mediaAssets.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
+import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
 import {
   assertOwnerBrowserRequest,
   assertOwnerSession,
@@ -268,6 +269,28 @@ function wantsHtmlPage(req) {
   return String(req.headers.accept || "").includes("text/html");
 }
 
+function alreadySentPage(post) {
+  return messagePage({ ...outcomeCopy({ state: "unchanged" }, post), title: "Already sent", heading: "Already sent", actionHref: "/owner", actionLabel: "Back to Queue" });
+}
+
+function outcomeCopy(outcome, post) {
+  const network = networkName(post.platform);
+  const bodies = {
+    practice: "This is a Practice post, so nothing was sent anywhere.",
+    not_connected: `Approved, but ${network} is not connected for this brand. Connect it, then press Publish now in your Queue.`,
+    scheduled: `It will go to ${network} at the scheduled time.`,
+    sending: `It is being sent to ${network} now. Your Queue shows the result in about a minute.`,
+    unchanged: "This post was already sent. Your Queue shows the result.",
+  };
+  const heading = outcome.state === "scheduled" ? "Approved and scheduled" : outcome.state === "sending" ? "Approved — sending now" : "Approved";
+  return { title: heading, heading, body: bodies[outcome.state] };
+}
+
+/** Path for logging and error rendering. Never throws, even on a malformed request target. */
+function requestPathname(req) {
+  return String(req.url || "/").split("?")[0];
+}
+
 function slugifyBrand(name) {
   return (
     String(name || "")
@@ -277,6 +300,33 @@ function slugifyBrand(name) {
       .replace(/^-+|-+$/g, "")
       .slice(0, 64) || "brand"
   );
+}
+
+const PAID_PLANS = new Set(["pro", "agency", "scale"]);
+
+/** A second Checkout would bill the workspace twice, so plan changes go through the portal. */
+function hasLiveSubscription(tenant) {
+  return Boolean(
+    tenant?.stripe_customer_id &&
+      PAID_PLANS.has(tenant.plan) &&
+      ["active", "trialing", "past_due"].includes(tenant.subscription_status),
+  );
+}
+
+/** Same-origin preview links for stored assets; anything else is offered as a plain link. */
+function mediaPreviews(engine, post) {
+  const ids = Array.isArray(post.media) && post.media.length ? post.media : [];
+  const own = /\/media\/assets\/([^/?#]+)/.exec(String(post.media_url || ""))?.[1];
+  const assets = (ids.length ? ids : own ? [decodeURIComponent(own)] : [])
+    .map((id) => engine.store.getAsset(id))
+    .filter(Boolean);
+  if (assets.length) {
+    return assets.map((asset) => ({
+      url: `/media/assets/${encodeURIComponent(asset.id)}`,
+      type: String(asset.mime || "").startsWith("video/") ? "video" : "image",
+    }));
+  }
+  return /^https:\/\//i.test(String(post.media_url || "")) ? [{ url: post.media_url, type: "link" }] : [];
 }
 
 function redirectSeeOther(res, location) {
@@ -459,8 +509,15 @@ export function createDeskServer({
     }
   }
   const dueIntervalMs = resolveDueIntervalMs(env);
+  const bootedAt = Date.now();
+  const quietSeconds = Number(env.POSTPATH_NOTIFY_QUIET_SECONDS ?? 60);
   let dueTimer = null;
   let dueInFlight = false;
+
+  function notificationEmail(tenant) {
+    if (!tenant || tenant.sandbox) return "";
+    return tenant.email || (tenant.id === OWNER_TENANT_ID ? String(env.POSTPATH_OWNER_EMAIL || "") : "");
+  }
 
   async function runPublishDue() {
     if (dueInFlight) return;
@@ -468,14 +525,29 @@ export function createDeskServer({
     try {
       if (deskRuntime.enabled) {
         for (const tenant of deskRuntime.tenants.listTenants()) {
-          await deskRuntime.engineFor(tenant.id).publishDue();
-          await sendDueTrialReminders(tenant);
+          // One broken workspace must not stop publishing or email for the others.
+          try {
+            const tenantEngine = deskRuntime.engineFor(tenant.id);
+            await tenantEngine.publishDue();
+            await sendDueTrialReminders(tenant);
+            await sendPostNotifications({
+              engine: tenantEngine,
+              tenant: deskRuntime.tenants.getTenant(tenant.id),
+              email: notificationEmail(tenant),
+              mailer,
+              baseUrl: publicBase(env, port),
+              baselineAt: bootedAt,
+              quietMs: Number.isFinite(quietSeconds) ? quietSeconds * 1000 : undefined,
+            });
+          } catch (error) {
+            console.error("[postpath] due loop failed for", tenant.id, error.message);
+          }
         }
       } else {
         await rootEngine.publishDue();
       }
-    } catch {
-      // Keep the desk alive; publish_due failures are recorded on each post.
+    } catch (error) {
+      console.error("[postpath] due loop failed", error.message);
     } finally {
       dueInFlight = false;
     }
@@ -537,6 +609,21 @@ export function createDeskServer({
     };
   }
 
+  function queueAndKick() {
+    setImmediate(() => void runPublishDue());
+  }
+
+  /** Returns what happened so the page can tell the owner in plain words. */
+  async function sendApproved(engine, post) {
+    if (post.sample_only) return { state: "practice" };
+    const connection = engine.store.getConnection(post.profile_id, post.platform);
+    if (!connection || (connection.status && connection.status !== "connected")) return { state: "not_connected" };
+    const { queued, post: saved } = await engine.queueApprovedPost({ post_id: post.id });
+    if (!queued) return { state: "unchanged" };
+    queueAndKick();
+    return { state: Date.parse(saved.scheduled_at) > Date.now() ? "scheduled" : "sending", post: saved };
+  }
+
   function workspaceView(engine, url, extra = {}) {
     const snap = snapshot(engine);
     const tab = url.pathname === "/owner" ? "queue" : String(url.searchParams.get("tab") || extra.tab || "start");
@@ -551,11 +638,38 @@ export function createDeskServer({
       tenantId: snap.tenant_id || "",
       setupBlocked: Boolean(snap.connections_setup?.public_configured && !snap.connections_setup?.ready),
       upgraded: url.searchParams.get("upgraded") === "1",
+      ...accountView(engine.tenantId),
+      saved: url.searchParams.get("saved") === "1",
       ...extra,
     });
   }
 
-  const server = createServer(async (req, res) => {
+  function accountView(tenantId) {
+    const tenant = deskRuntime.enabled ? deskRuntime.tenants.getTenant(tenantId) : null;
+    if (!tenant) return { userEmail: "", notifications: null, subscribed: false };
+    return {
+      userEmail: tenant.email || "",
+      subscribed: hasLiveSubscription(tenant),
+      notifications: notificationEmail(tenant)
+        ? { email: notificationEmail(tenant), prefs: notificationPrefs(tenant) }
+        : null,
+    };
+  }
+
+  const server = createServer((req, res) => {
+    handleRequest(req, res).catch((error) => {
+      // Last line of defense: a failure while rendering an error must not take the process down.
+      console.error("[postpath] request failed", logSafe(req.method), logSafe(requestPathname(req)), logSafe(error?.stack || error));
+      try {
+        if (!res.headersSent) sendText(res, 500, "Something went wrong. Go back and try again.");
+        else res.destroy();
+      } catch {
+        res.destroy();
+      }
+    });
+  });
+
+  async function handleRequest(req, res) {
     let engine = rootEngine;
     try {
       assertLocalHost(req, port, env);
@@ -662,7 +776,9 @@ export function createDeskServer({
           "content-length": stat.size,
           ...MEDIA_HEADERS,
         });
-        createReadStream(asset.media_path).pipe(res);
+        createReadStream(asset.media_path)
+          .on("error", () => res.destroy())
+          .pipe(res);
         return;
       }
 
@@ -762,9 +878,11 @@ export function createDeskServer({
       }
 
       if (req.method === "GET" && url.pathname === "/auth/google/callback") {
+        let intendedNext = "/";
         try {
           const state = readLoginState(url.searchParams.get("state"), rootEngine.store.key);
           const nonce = readLoginNonce(req);
+          if (state?.next) intendedNext = state.next;
           if (!state || !nonce || nonce !== state.nonce) {
             throw mcpError("invalid_state", "Google sign-in expired. Start again from the PostPath sign-in page.", 401);
           }
@@ -790,7 +908,7 @@ export function createDeskServer({
           sendText(
             res,
             error.statusCode || 401,
-            workspaceSignInPage(loginPageOpts("/", error.message)),
+            workspaceSignInPage(loginPageOpts(intendedNext, error.message)),
             "text/html; charset=utf-8",
           );
         }
@@ -880,6 +998,19 @@ export function createDeskServer({
         if (!name) throw mcpError("invalid_profile", "Enter a brand or business name.", 400);
         await scoped.upsertProfile({ id: slugifyBrand(name), name });
         res.writeHead(303, { location: "/?tab=socials", ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/notifications") {
+        const scoped = requestEngine(req);
+        if (!scoped || !deskRuntime.enabled) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        deskRuntime.tenants.updateTenant(scoped.tenantId, {
+          notifications: Object.fromEntries(NOTIFICATION_PREFS.map(({ key }) => [key, body[key] === "1"])),
+        });
+        res.writeHead(303, { location: "/?tab=settings&saved=1", ...SECURITY_HEADERS });
         res.end();
         return;
       }
@@ -1016,6 +1147,7 @@ export function createDeskServer({
         const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
         await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
+        if (body.mode === "auto_post") await engine.turnOnPublishing({ profile_id: body.profile_id });
         const ownerUrl = new URL(url);
         ownerUrl.pathname = "/owner";
         ownerUrl.search = "";
@@ -1029,6 +1161,12 @@ export function createDeskServer({
         const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
         const result = await engine.ownerApproveAll({ items: listedApprovalItems(body) });
+        const outcomes = [];
+        for (const item of result.approved) {
+          if (item.kind !== "post") continue;
+          outcomes.push(await sendApproved(engine, engine.store.getPost(item.id)));
+        }
+        const waiting = outcomes.filter((outcome) => outcome.state === "not_connected").length;
         const skipped = result.skipped.length
           ? `<p>${result.skipped.length} item(s) changed and were not approved.</p>`
           : "";
@@ -1038,12 +1176,28 @@ export function createDeskServer({
           messagePage({
             title: "Approve all",
             heading: `${result.approved.length} approved`,
-            body: skipped ? `${result.skipped.length} item(s) changed and were not approved.` : "Those drafts are approved.",
+            body: [
+              skipped ? `${result.skipped.length} item(s) changed and were not approved.` : "Those drafts are approved.",
+              outcomes.some((outcome) => outcome.state === "sending") ? "Posts without a later time are being sent now." : "",
+              waiting ? `${waiting} need${waiting === 1 ? "s" : ""} a connected account first. Connect it, then press Publish now in your Queue.` : "",
+            ].filter(Boolean).join(" "),
             actionHref: "/owner",
             actionLabel: "Back to Queue",
           }),
           "text/html; charset=utf-8",
         );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/owner/publish") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        const post = engine.store.getPost(body.post_id);
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        const outcome = await sendApproved(engine, post);
+        sendText(res, 200, messagePage({ ...outcomeCopy(outcome, post), actionHref: "/owner", actionLabel: "Back to Queue" }), "text/html; charset=utf-8");
         return;
       }
 
@@ -1079,6 +1233,10 @@ export function createDeskServer({
         const payload = verifyApprovalToken(token, engine.store.key);
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
+        if (["published", "publishing", "handed_off"].includes(post.status)) {
+          sendText(res, 200, alreadySentPage(post), "text/html; charset=utf-8");
+          return;
+        }
         sendText(
           res,
           200,
@@ -1090,6 +1248,8 @@ export function createDeskServer({
             profiles: engine.store.listProfiles(),
             pendingItems: engine.listPendingApprovals().items,
             privacyStatus: normalizePrivacyStatus(post.platform, post.privacy_status),
+            previews: mediaPreviews(engine, post),
+            publishingOn: engine.publishingEnabled(post.profile_id),
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -1106,23 +1266,19 @@ export function createDeskServer({
         attachOwnerCookie(res, engine, env, session, req);
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
+        if (["published", "publishing", "handed_off"].includes(post.status)) {
+          sendText(res, 200, alreadySentPage(post), "text/html; charset=utf-8");
+          return;
+        }
         if (engine.approvalFields(post).content_hash !== payload.content_hash) {
           throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
         }
-        const result = await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at });
-        sendText(
-          res,
-          200,
-          messagePage({
-            title: body.decision === "approve" ? "Approved" : "Rejected",
-            heading: body.decision === "approve" ? "Approved" : "Rejected",
-            body: body.decision === "approve" ? "This post is approved. You can return to your AI or the Approval Queue." : "This draft was rejected. Nothing was published.",
-            actionHref: "/owner",
-            actionLabel: "Back to Queue",
-          }),
-          "text/html; charset=utf-8",
-        );
-        void result;
+        await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at });
+        const copy =
+          body.decision === "approve"
+            ? outcomeCopy(await sendApproved(engine, engine.store.getPost(post.id)), post)
+            : { title: "Rejected", heading: "Rejected", body: "This draft was rejected. Nothing was published." };
+        sendText(res, 200, messagePage({ ...copy, actionHref: "/owner", actionLabel: "Back to Queue" }), "text/html; charset=utf-8");
         return;
       }
 
@@ -1278,12 +1434,20 @@ export function createDeskServer({
           sendJson(res, 200, { ok: true, tenant_id: tenant?.id || engine.tenantId, checkout: { submitted: false, free: true } });
           return;
         }
+        const billingTenant = tenant?.id ? deskRuntime.tenants.getTenant(tenant.id) : null;
+        if (normalizeTierId(tier) !== "founding" && hasLiveSubscription(billingTenant) && !wantsJson(req)) {
+          res.writeHead(303, { location: "/billing/portal", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
         const checkout = await createCheckoutSession({
           tier,
           bcc: body.bcc === true || body.bcc === "1" || url.searchParams.get("bcc") === "1",
           successUrl: `${publicBase(env, port)}/billing/success`,
           cancelUrl: `${publicBase(env, port)}/billing/cancel`,
           tenantId: tenant?.id || engine.tenantId,
+          customerId: billingTenant?.stripe_customer_id,
+          customerEmail: billingTenant?.email,
           env,
           fetchImpl,
         });
@@ -1315,6 +1479,11 @@ export function createDeskServer({
 
       if ((req.method === "POST" || req.method === "GET") && url.pathname === "/billing/portal") {
         const tenant = deskRuntime.tenants.getTenant(engine.tenantId);
+        if (!tenant?.stripe_customer_id && wantsHtmlPage(req) && !wantsJson(req)) {
+          res.writeHead(303, { location: "/?tab=billing", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
         const portal = await createPortalSession({
           customerId: tenant?.stripe_customer_id,
           returnUrl: `${publicBase(env, port)}/`,
@@ -1429,8 +1598,16 @@ export function createDeskServer({
       sendJson(res, 404, { ok: false, message: "Not found" });
     } catch (error) {
       const translated = publicErrorPayload(error);
-      if (wantsHtmlPage(req) && !String(url.pathname || "").startsWith("/api/")) {
-        const status = error.statusCode || 500;
+      const pathname = requestPathname(req);
+      const status = error.statusCode || 500;
+      if (status >= 500) {
+        console.error("[postpath]", logSafe(req.method), logSafe(pathname), logSafe(error.code || "error"), logSafe(error.message));
+      }
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      if (wantsHtmlPage(req) && !pathname.startsWith("/api/")) {
         const heading = status === 401 ? "Please sign in again" : status === 403 ? "You cannot open that" : "Something went wrong";
         sendText(
           res,
@@ -1458,7 +1635,7 @@ export function createDeskServer({
         error.retryAfter ? { "retry-after": String(error.retryAfter) } : {},
       );
     }
-  });
+  }
 
   async function listen() {
     await new Promise((resolve, reject) => {
@@ -1484,5 +1661,5 @@ export function createDeskServer({
     await deskRuntime.stop();
   }
 
-  return { start, stop, snapshot, port, startDueLoop, stopDueLoop, runtime: deskRuntime };
+  return { start, stop, snapshot, port, startDueLoop, stopDueLoop, runPublishDue, runtime: deskRuntime };
 }
