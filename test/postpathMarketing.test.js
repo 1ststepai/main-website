@@ -222,7 +222,13 @@ test("PostPath about and pricing pages stay on-brand", async () => {
   assert.match(about, /rel="canonical" href="https:\/\/postpath\.dev\/about"/);
   assert.match(about, /approval inbox/);
   assert.match(about, /Auto-post/);
+  assert.match(about, /built by Evan Pancis with 1stStep\.ai/);
   assert.doesNotMatch(about, /Queue Draft/);
+  assert.doesNotMatch(about, /Morris Plains/);
+  assert.doesNotMatch(about, /Pancis Financial Consulting LLC/);
+  assert.doesNotMatch(about, /registered alternate name/);
+  assert.doesNotMatch(pricing, /Morris Plains/);
+  assert.doesNotMatch(pricing, /Pancis Financial Consulting LLC/);
   assert.match(pricing, /rel="canonical" href="https:\/\/postpath\.dev\/pricing"/);
   assert.match(pricing, /id="founding"/);
   assert.match(pricing, /\$250 one-time/);
