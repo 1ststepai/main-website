@@ -52,10 +52,9 @@ Assistants cannot self-approve. Default trust mode is Review. Only the owner can
 ## MCP
 
 Canonical URL: https://mcp.postpath.dev/mcp
-Fallback URL listed in docs: https://postpath-mcp.1ststep.ai/mcp
 Auth: OAuth 2.1 authorization code with PKCE S256 and dynamic client registration.
-Tools: status, get_posting_permissions, upsert_profile, list_accounts, check_account_health, connect_accounts, connect_bluesky, stage_media, create_draft, update_draft, request_approval, schedule_post, cancel_scheduled_post, publish_post, publish_due, list_posts, get_post_status.
-Attach media on create_draft with media_url, media_path, or a staged asset from stage_media. There is no MCP analytics tool.
+Default tools (12): status, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions.
+Create or rename a brand workspace with upsert_profile. Attach media with upload_media. Advanced and legacy tools stay behind POSTPATH_MCP_TOOLS=full. There is no MCP analytics tool.
 
 Local mode: run the PostPath package, open the desk, and add the `postpath` stdio server.
 

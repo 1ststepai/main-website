@@ -50,6 +50,8 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
 test("PIN copy stays honest when pin_required is false", () => {
   assert.equal(pinRequired({}), false);
   const text = postpathInstructions({});
+  assert.match(text, /Default MCP tools \(12\)/);
+  assert.match(text, /upsert_profile/);
   assert.match(text, /No owner PIN is configured/);
   assert.doesNotMatch(text, /with their owner PIN/);
   const withPin = postpathInstructions({ POSTPATH_OWNER_PIN: "1234" });
@@ -166,9 +168,10 @@ test("every MCP tool exposes explicit annotation booleans", async () => {
   const names = Object.keys(tools);
   assert.ok(names.includes("connect_socials"));
   assert.ok(names.includes("upload_media"));
+  assert.ok(names.includes("upsert_profile"));
   assert.ok(names.includes("list_posts"));
   assert.equal(names.includes("stage_media"), false);
-  assert.ok(names.length <= 12);
+  assert.equal(names.length, 12);
   for (const name of names) {
     const annotations = tools[name]?.annotations || {};
     assert.equal(typeof annotations.readOnlyHint, "boolean", name);
