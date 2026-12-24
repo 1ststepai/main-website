@@ -23,7 +23,6 @@ import {
   legacyPinSignInPage,
   magicLinkSentPage,
   messagePage,
-  ownerInboxPage,
   ownerSignInPage,
   sandboxSignInPage,
   workspacePage,
@@ -1017,7 +1016,10 @@ export function createDeskServer({
         const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
         await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
-        sendText(res, 200, workspaceView(engine, new URL("/owner", "http://postpath.local"), { ownerSignedIn: true }), "text/html; charset=utf-8");
+        const ownerUrl = new URL(url);
+        ownerUrl.pathname = "/owner";
+        ownerUrl.search = "";
+        sendText(res, 200, workspaceView(engine, ownerUrl, { ownerSignedIn: true }), "text/html; charset=utf-8");
         return;
       }
 
