@@ -51,8 +51,18 @@ function optionalMediaPath(value, mediaRoot) {
   return resolveSafeMediaPath(String(value), mediaRoot);
 }
 
-export function createEngine({ home, env = process.env, fetchImpl = fetch, now = () => Date.now(), tenantId = "owner", stateKey } = {}) {
-  const store = createStore({ home, env, now });
+export function createEngine({
+  home,
+  env = process.env,
+  fetchImpl = fetch,
+  now = () => Date.now(),
+  tenantId = "owner",
+  stateKey,
+  getBillingPolicy,
+  bindOAuthIdentity,
+  getTrialState,
+} = {}) {
+  const store = createStore({ home, env, now, getBillingPolicy });
   const mediaRoot = store.homePaths.mediaDir;
   const oauth = createOAuthRuntime({
     store,
@@ -67,6 +77,24 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     const profile = store.getProfile(profileId);
     if (!profile) throw mcpError("unknown_profile", "Unknown profile. Call upsert_profile first.");
     return profile;
+  }
+
+  function requireWritableProfile(profileId) {
+    const profile = requireProfile(profileId);
+    store.assertProfileWritable(profile.id);
+    return profile;
+  }
+
+  async function googleAccountId(accessToken) {
+    try {
+      const response = await fetchImpl("https://www.googleapis.com/oauth2/v2/userinfo", {
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+      const payload = JSON.parse(await response.text());
+      return String(payload?.id || "");
+    } catch {
+      return "";
+    }
   }
 
   function deskPort() {
@@ -101,16 +129,19 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
       mcp_url: `${baseUrl()}/mcp`,
       pin_required: pinRequired(env),
       platforms: PLATFORMS,
+      trial: typeof getTrialState === "function" ? getTrialState() : null,
     };
   }
 
   async function upsertProfile(input) {
+    if (typeof getBillingPolicy === "function") store.applyReadOnlyOverflow();
     const profiles = store.listProfiles();
     const existing = store.getProfile(normalizeProfileId(input?.id));
     if (!existing) {
       const license = getLicenseState(env);
       assertProfileAllowed(profiles.length + 1, license);
       assertBrandLimit(profiles.length + 1, env);
+      store.assertBrandSlotAvailable();
     }
     const profile = store.upsertProfile(input);
     store.appendAudit({
@@ -195,7 +226,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   }
 
   async function createDraft(input) {
-    const profile = requireProfile(input.profile_id);
+    const profile = requireWritableProfile(input.profile_id);
     const platform = String(input.platform || "");
     if (!PLATFORMS.includes(platform)) throw mcpError("invalid_platform", `Platform must be one of: ${PLATFORMS.join(", ")}`);
     const stamp = new Date(now()).toISOString();
@@ -260,6 +291,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function updateDraft(input) {
     const post = store.getPost(input.post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    store.assertProfileWritable(post.profile_id);
     if (!["draft", "scheduled", "failed"].includes(post.status)) {
       throw mcpError("invalid_status", "Only draft, scheduled, or failed posts can be edited.", 409);
     }
@@ -601,6 +633,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
   async function publishPost({ post_id, force = false }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    store.assertProfileWritable(post.profile_id);
     assertPublishable(post, force);
 
     if (Array.isArray(post.media) && post.media.length) {
@@ -819,7 +852,15 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
         instagram_username: page.instagram_username || null,
         suggested_profile_id: normalizeProfileId(page.name) || discovery.profile_id,
       }));
-      discovery.secrets_enc = encryptJson({ user_token: userToken, pages, expires_in: expiresIn }, "discovery", store.key);
+      let metaUserId = "";
+      try {
+        const me = await fetchImpl(`https://graph.facebook.com/v22.0/me?fields=id&access_token=${encodeURIComponent(userToken)}`);
+        const mePayload = JSON.parse(await me.text());
+        metaUserId = String(mePayload?.id || "");
+      } catch {
+        metaUserId = "";
+      }
+      discovery.secrets_enc = encryptJson({ user_token: userToken, pages, expires_in: expiresIn, meta_user_id: metaUserId }, "discovery", store.key);
       delete discovery.secrets_tmp;
       store.saveDiscovery(discovery);
     } else if (state.provider === "youtube") {
@@ -839,6 +880,7 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
           refresh_token: payload.refresh_token,
           expires_in: payload.expires_in,
           channels,
+          google_account_id: await googleAccountId(payload.access_token),
         },
         "discovery",
         store.key,
@@ -857,6 +899,14 @@ export function createEngine({ home, env = process.env, fetchImpl = fetch, now =
     const discovery = store.getDiscovery(discovery_id);
     if (!discovery?.secrets_enc) throw mcpError("not_found", "No discovered accounts to link.", 404);
     const secretsTmp = decryptJson(discovery.secrets_enc, "discovery", store.key);
+    if (typeof bindOAuthIdentity === "function") {
+      if (discovery.network === "meta" && secretsTmp.meta_user_id) {
+        bindOAuthIdentity({ tenantId, provider: "meta", accountId: secretsTmp.meta_user_id });
+      }
+      if (discovery.network === "youtube" && secretsTmp.google_account_id) {
+        bindOAuthIdentity({ tenantId, provider: "google", accountId: secretsTmp.google_account_id });
+      }
+    }
     const chosen = Array.isArray(links) ? links : [];
     if (!chosen.length) throw mcpError("invalid_request", "Select at least one account to link.");
     if (discovery.network === "meta") {

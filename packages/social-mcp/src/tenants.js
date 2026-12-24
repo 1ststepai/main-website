@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { mcpError } from "./errors.js";
 import { ensureHome } from "./home.js";
 import { isHostedMode } from "./publicUrl.js";
+import { applyTrialExpiry, publicTrialState, startTrialFields } from "./trial.js";
 
 export const OWNER_TENANT_ID = "owner";
 export const TENANT_COOKIE = "postpath_tenant";
@@ -24,7 +25,7 @@ export function sandboxEnabled(env = process.env) {
 }
 
 function emptyRegistry() {
-  return { version: 1, tenants: {} };
+  return { version: 1, tenants: {}, identities: {} };
 }
 
 function registryPath(home) {
@@ -105,6 +106,10 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
       kind: "owner",
       sandbox: false,
       pin_hash: null,
+      plan: "scale",
+      max_brands: 50,
+      bcc_enabled: true,
+      trial_conversion_status: "converted",
       created_at: stamp,
       updated_at: stamp,
     };
@@ -116,12 +121,50 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
 
   function listTenants() {
     registry = loadJson(registryPath(root), emptyRegistry);
-    return Object.values(registry.tenants);
+    return Object.keys(registry.tenants).map((id) => getTenant(id));
   }
 
   function getTenant(id) {
     registry = loadJson(registryPath(root), emptyRegistry);
-    return registry.tenants[String(id || "")] || null;
+    if (!registry.identities) registry.identities = {};
+    const tenant = registry.tenants[String(id || "")] || null;
+    if (!tenant) return null;
+    const refreshed = applyTrialExpiry(tenant, now());
+    if (refreshed.trial_conversion_status !== tenant.trial_conversion_status || refreshed.plan !== tenant.plan) {
+      registry.tenants[tenant.id] = refreshed;
+      persistRegistry();
+      return refreshed;
+    }
+    return tenant;
+  }
+
+  function updateTenant(id, patch) {
+    const tenant = getTenant(id);
+    if (!tenant) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
+    const next = { ...tenant, ...patch, id: tenant.id, updated_at: new Date(now()).toISOString() };
+    registry.tenants[tenant.id] = next;
+    persistRegistry();
+    return next;
+  }
+
+  function bindOAuthIdentity({ tenantId, provider, accountId }) {
+    const tenant = getTenant(tenantId);
+    if (!tenant) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
+    const identity = `${String(provider || "").toLowerCase()}:${String(accountId || "").trim()}`;
+    if (!String(accountId || "").trim()) return tenant;
+    registry = loadJson(registryPath(root), emptyRegistry);
+    if (!registry.identities) registry.identities = {};
+    const existing = registry.identities[identity];
+    if (existing && existing !== tenantId) {
+      throw mcpError(
+        "trial_identity_reuse",
+        "This Meta or Google account already used a PostPath trial on another workspace.",
+        409,
+      );
+    }
+    registry.identities[identity] = tenantId;
+    persistRegistry();
+    return tenant;
   }
 
   function createTenant({ name, pin, sandbox = false, kind = "user" } = {}) {
@@ -136,6 +179,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
       kind: sandbox ? "sandbox" : kind,
       sandbox: Boolean(sandbox),
       pin_hash: hashTenantSecret(pinValue),
+      ...startTrialFields(now()),
       created_at: stamp,
       updated_at: stamp,
     };
@@ -163,6 +207,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
       kind: tenant.kind,
       sandbox: Boolean(tenant.sandbox),
       created_at: tenant.created_at,
+      ...publicTrialState(tenant, now()),
     };
   }
 
@@ -183,6 +228,8 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     root,
     listTenants,
     getTenant,
+    updateTenant,
+    bindOAuthIdentity,
     createTenant,
     verifyTenantPin,
     publicTenant,

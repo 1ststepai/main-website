@@ -120,19 +120,47 @@ export function checkoutReadiness(env = process.env) {
   };
 }
 
-export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, env = process.env } = {}) {
+export function planFromStripeTier(tier) {
   const id = normalizeTierId(tier);
-  const plan = POSTPATH_TIERS[id];
+  if (id === "starter") return { plan: "pro", max_brands: 3, bcc_enabled: false };
+  if (id === "growth") return { plan: "agency", max_brands: 15, bcc_enabled: true };
+  if (id === "agency") return { plan: "scale", max_brands: 50, bcc_enabled: true };
+  return { plan: "free", max_brands: 1, bcc_enabled: false };
+}
+
+export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = false, env = process.env } = {}) {
+  const id = normalizeTierId(tier);
+  const plan = POSTPATH_TIERS[id] || POSTPATH_TIERS.starter;
   const price = plan.stripe_price_env ? String(env[plan.stripe_price_env] || "").trim() : null;
   if (plan.price_usd > 0 && !price) {
     throw mcpError("stripe_price_missing", `Set ${plan.stripe_price_env} before creating a Checkout Session.`, 503);
   }
+  const line_items = price ? [{ price, quantity: 1 }] : [];
+  const bccPrice = String(env.STRIPE_PRICE_BRAND_COMMAND_CENTER || "").trim();
+  const includeBcc = Boolean(bcc) && id === "starter";
+  if (includeBcc) {
+    if (!bccPrice) throw mcpError("stripe_price_missing", "Set STRIPE_PRICE_BRAND_COMMAND_CENTER before adding Brand Command Center.", 503);
+    line_items.push({ price: bccPrice, quantity: 1 });
+  }
   const draft = {
     mode: "subscription",
-    line_items: price ? [{ price, quantity: 1 }] : [],
+    payment_behavior: "pending_if_incomplete",
+    subscription_data: { payment_behavior: "pending_if_incomplete" },
+    line_items,
     success_url: successUrl || "",
     cancel_url: cancelUrl || "",
-    metadata: { postpath_tier: plan.id },
+    metadata: { postpath_tier: plan.id, bcc: includeBcc || id === "growth" || id === "agency" ? "1" : "0" },
+  };
+  if (String(env.POSTPATH_STRIPE_LIVE || "").toLowerCase() !== "true") {
+    return { submitted: false, draft, note: "Dry-run only. POSTPATH_STRIPE_LIVE is not true." };
+  }
+  throw mcpError("stripe_live_blocked", "Live Stripe submission is not enabled in this change set.", 501);
+}
+
+export function createPortalSessionDraft({ customerId, returnUrl, env = process.env } = {}) {
+  const draft = {
+    customer: customerId || "",
+    return_url: returnUrl || "",
   };
   if (String(env.POSTPATH_STRIPE_LIVE || "").toLowerCase() !== "true") {
     return { submitted: false, draft, note: "Dry-run only. POSTPATH_STRIPE_LIVE is not true." };
@@ -159,12 +187,42 @@ export function verifyStripeWebhookSignature({ payload, header, secret }) {
 
 export function applyStripeEvent(event, tenantBilling = {}) {
   const type = String(event?.type || "");
-  const tier = normalizeTierId(event?.data?.object?.metadata?.postpath_tier || tenantBilling.tier);
-  if (type === "checkout.session.completed" || type === "customer.subscription.updated") {
-    return { ...tenantBilling, tier, status: "active", updated_from: type };
+  const object = event?.data?.object || {};
+  const mapped = planFromStripeTier(object.metadata?.postpath_tier || tenantBilling.plan || tenantBilling.tier);
+  const bcc = object.metadata?.bcc === "1" || mapped.bcc_enabled || Boolean(tenantBilling.bcc_enabled);
+  if (
+    type === "checkout.session.completed" ||
+    type === "customer.subscription.created" ||
+    type === "customer.subscription.updated"
+  ) {
+    return {
+      ...tenantBilling,
+      plan: mapped.plan,
+      max_brands: mapped.max_brands,
+      bcc_enabled: mapped.plan === "pro" ? bcc : mapped.bcc_enabled,
+      trial_conversion_status: "converted",
+      subscription_status: object.status || "active",
+      stripe_customer_id: object.customer || tenantBilling.stripe_customer_id || null,
+      updated_from: type,
+    };
   }
   if (type === "customer.subscription.deleted") {
-    return { ...tenantBilling, tier: "free", status: "canceled", updated_from: type };
+    return {
+      ...tenantBilling,
+      plan: "free",
+      max_brands: 1,
+      bcc_enabled: false,
+      subscription_status: "canceled",
+      trial_conversion_status: tenantBilling.trial_conversion_status === "converted" ? "converted" : tenantBilling.trial_conversion_status,
+      updated_from: type,
+    };
+  }
+  if (type === "invoice.payment_failed") {
+    return {
+      ...tenantBilling,
+      subscription_status: "past_due",
+      updated_from: type,
+    };
   }
   return { ...tenantBilling, ignored: type };
 }

@@ -8,6 +8,14 @@
 - **Affected systems:** `packages/social-mcp` store, desk, MCP OAuth, publish health, tests, readiness docs.
 - **Rollback:** Revert this branch. Localhost desk stays single-owner when `POSTPATH_PUBLIC_BASE_URL` is unset.
 
+## 2026-12-24: PostPath hosted tenants start a 30-day Pro trial
+
+- **Owner / status:** Added to the same launch-audit PR after the tenant isolation work. No merge, no live Stripe, no Meta submission.
+- **Decision:** New hosted tenants get a 30-day Pro trial (3 brands, no card). After `trial_ends_at` without a paid subscription they drop to Free (1 writable brand; extras stay read-only). Brand slots are enforced in `store.upsertProfile`. Meta/Google account IDs cannot start a second trial. Checkout and Customer Portal stay dry-run unless `POSTPATH_STRIPE_LIVE=true`.
+- **Rationale:** Reviewers and new users need Pro limits without exposing owner brands or taking payment in this change set.
+- **Affected systems:** `packages/social-mcp` tenants, store, desk UI, billing hooks, reminder mailer, tests.
+- **Rollback:** Revert the trial commits. Isolation, PIN, and token-health fixes remain if only the trial commit is reverted.
+
 ## 2026-12-24: PostPath hero uses the branded 45-second demo
 
 - **Owner / status:** Evan asked to replace the four-step animated hero loop with the approved 45-second demo, then add a branded frame and a synced three-beat chapter strip. No merge and no public deploy.

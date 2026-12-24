@@ -14,6 +14,9 @@ import { approvalPage, connectPage, htmlShell, ownerInboxPage, ownerSignInPage, 
 import { createRuntime } from "../runtime.js";
 import { assertPublicAuthReady } from "../ownerAuth.js";
 import { OWNER_TENANT_ID } from "../tenants.js";
+import { applyStripeEvent, createCheckoutSessionDraft, createPortalSessionDraft, verifyStripeWebhookSignature } from "../billing.js";
+import { dueReminderKeys, publicTrialState } from "../trial.js";
+import { createMailer, trialReminderTemplate } from "../mailer.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
 import {
@@ -42,6 +45,17 @@ function assertLocalHost(req, port, env) {
   if (!allowedHost(req.headers.host, env, port)) {
     throw mcpError("forbidden", isHostedMode(env) ? "Host is not allowed for this PostPath endpoint." : "Desk is local-only.", 403);
   }
+}
+
+async function readRaw(req, limit = 1_000_000) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw mcpError("payload_too_large", "Request body is too large.", 413);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 async function readForm(req, limit = 64_000) {
@@ -185,6 +199,7 @@ function resolveDueIntervalMs(env) {
 export function createDeskServer({ engine: rootEngine, env = process.env, port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT), runtime } = {}) {
   const deskRuntime = runtime || createRuntime({ home: rootEngine.store.homePaths.root, env, engine: rootEngine });
   const homePaths = rootEngine.store.homePaths;
+  const mailer = createMailer({ env });
 
   function requestEngine(req) {
     if (!deskRuntime.enabled) return rootEngine;
@@ -197,6 +212,30 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
     const scoped = requestEngine(req);
     if (scoped) return scoped;
     throw mcpError("owner_auth_required", "Sign in to your isolated PostPath workspace.", 401);
+  }
+
+  async function sendDueTrialReminders(tenant) {
+    if (!tenant || tenant.kind === "owner") return [];
+    const due = dueReminderKeys(tenant);
+    const sent = [];
+    for (const key of due) {
+      const day = Number(String(key).replace("day", ""));
+      const template = trialReminderTemplate({
+        day,
+        tenant,
+        upgradeUrl: `${publicBase(env, port)}/billing/checkout?tier=pro`,
+      });
+      await mailer.send({
+        to: tenant.email,
+        subject: template.subject,
+        text: template.text,
+        idempotencyKey: `${tenant.id}:${key}`,
+      });
+      const reminders = { ...(tenant.trial_reminders_sent || {}), [key]: true };
+      tenant = deskRuntime.tenants.updateTenant(tenant.id, { trial_reminders_sent: reminders });
+      sent.push(key);
+    }
+    return sent;
   }
 
   function verifyRequestPin(req, pin) {
@@ -217,6 +256,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       if (deskRuntime.enabled) {
         for (const tenant of deskRuntime.tenants.listTenants()) {
           await deskRuntime.engineFor(tenant.id).publishDue();
+          await sendDueTrialReminders(tenant);
         }
       } else {
         await rootEngine.publishDue();
@@ -263,6 +303,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       pin_required: pinRequired(env),
       tenant_id: status.tenant_id || OWNER_TENANT_ID,
       multi_tenant: deskRuntime.enabled,
+      trial: status.trial || (deskRuntime.enabled ? publicTrialState(deskRuntime.tenants.getTenant(status.tenant_id || OWNER_TENANT_ID)) : null),
       profiles: status.profiles,
       connections: status.connections,
       platforms: status.platforms,
@@ -286,6 +327,23 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       const url = new URL(req.url || "/", `${publicBase(env, port)}`);
 
       if (await handleRemoteMcp(req, res, { engine: rootEngine, env, port, runtime: deskRuntime })) return;
+
+      if (req.method === "POST" && url.pathname === "/billing/webhook") {
+        const raw = await readRaw(req);
+        const secret = String(env.STRIPE_WEBHOOK_SECRET || "").trim();
+        if (secret && !verifyStripeWebhookSignature({ payload: raw, header: req.headers["stripe-signature"], secret })) {
+          throw mcpError("stripe_signature", "Stripe webhook signature is invalid.", 400);
+        }
+        const event = raw ? JSON.parse(raw) : {};
+        const tenantId = event?.data?.object?.metadata?.tenant_id || event?.data?.object?.client_reference_id;
+        if (tenantId && deskRuntime.tenants.getTenant(tenantId)) {
+          const current = deskRuntime.tenants.getTenant(tenantId);
+          deskRuntime.tenants.updateTenant(tenantId, applyStripeEvent(event, current));
+          deskRuntime.engineFor(tenantId).store.applyReadOnlyOverflow();
+        }
+        sendJson(res, 200, { ok: true, received: true, live: false });
+        return;
+      }
 
       if (url.pathname === "/oauth/callback") {
         const callbackUrl = new URL(req.url || "/", `${publicBase(env, port)}`);
@@ -357,7 +415,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       if (gated) {
         const scoped = requestEngine(req);
         const publicStatic = url.pathname !== "/" && Boolean(extname(url.pathname)) && !url.pathname.startsWith("/media/");
-        if (!scoped && !publicStatic && !requestHasAssistantBearer(req)) {
+        if (!scoped && !publicStatic && !requestHasAssistantBearer(req) && url.pathname !== "/billing/webhook") {
           if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
             sendText(
               res,
@@ -637,6 +695,31 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       if (req.method === "GET" && url.pathname === "/api/status") {
         sendJson(res, 200, { ok: true, ...snapshot(engine) });
+        return;
+      }
+
+      if ((req.method === "POST" || req.method === "GET") && url.pathname === "/billing/checkout") {
+        const body = req.method === "POST" ? await readJson(req) : {};
+        const tenant = deskRuntime.tenantFromRequest(req);
+        const draft = createCheckoutSessionDraft({
+          tier: body.tier || url.searchParams.get("tier") || "pro",
+          bcc: body.bcc === true || body.bcc === "1" || url.searchParams.get("bcc") === "1",
+          successUrl: `${publicBase(env, port)}/?upgraded=1`,
+          cancelUrl: `${publicBase(env, port)}/`,
+          env,
+        });
+        sendJson(res, 200, { ok: true, tenant_id: tenant?.id || engine.tenantId, checkout: draft });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/billing/portal") {
+        const tenant = deskRuntime.tenants.getTenant(engine.tenantId);
+        const draft = createPortalSessionDraft({
+          customerId: tenant?.stripe_customer_id,
+          returnUrl: `${publicBase(env, port)}/`,
+          env,
+        });
+        sendJson(res, 200, { ok: true, portal: draft });
         return;
       }
 

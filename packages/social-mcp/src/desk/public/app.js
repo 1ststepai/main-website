@@ -108,7 +108,26 @@ profileId.addEventListener("input", () => {
   profileId.dataset.touched = "1";
 });
 
+function renderTrial(data) {
+  const banner = document.getElementById("trial-banner");
+  if (!banner) return;
+  const trial = data.trial;
+  if (!trial || (!trial.trial_ends_at && trial.plan !== "free")) {
+    banner.hidden = true;
+    banner.replaceChildren();
+    return;
+  }
+  banner.hidden = false;
+  const expired = Boolean(trial.expired || trial.trial_conversion_status === "expired");
+  banner.className = `trial-banner ${expired ? "expired" : "active"}`;
+  const copy = expired
+    ? "Your Pro trial ended. This workspace is on Free (1 writable brand). Extra brands stay saved as read-only."
+    : `Pro trial: ${trial.days_remaining} day${trial.days_remaining === 1 ? "" : "s"} remaining. Up to 3 brands, no card required.`;
+  banner.innerHTML = `<p>${copy}</p><a class="btn primary" href="/billing/checkout?tier=pro">Upgrade</a>`;
+}
+
 function renderStatus(data) {
+  renderTrial(data);
   const byPlatform = new Map((data.connections || []).map((row) => [row.platform, row]));
   networkList.innerHTML = NETWORKS.map((network) => {
     const row = byPlatform.get(network.key);

@@ -16,13 +16,38 @@ import { ownerPinConfigured, verifyOwnerPin } from "./ownerAuth.js";
 export function createRuntime({ home, env = process.env, fetchImpl = fetch, now = () => Date.now(), engine } = {}) {
   const tenants = createTenantRuntime({ home: home || engine?.store?.homePaths?.root, env, now });
   const engines = new Map();
-  const ownerEngine = engine || createEngine({ home: tenants.root, env, fetchImpl, now, tenantId: OWNER_TENANT_ID });
+  function billingHooks(id) {
+    if (!tenants.enabled) return {};
+    return {
+      getBillingPolicy: () => {
+        const tenant = tenants.getTenant(id);
+        return tenant ? { plan: tenant.plan, max_brands: tenant.max_brands } : null;
+      },
+      getTrialState: () => tenants.publicTenant(tenants.getTenant(id)),
+      bindOAuthIdentity: (fields) => tenants.bindOAuthIdentity(fields),
+    };
+  }
+
+  const ownerEngine =
+    engine ||
+    createEngine({
+      home: tenants.root,
+      env,
+      fetchImpl,
+      now,
+      tenantId: OWNER_TENANT_ID,
+      ...billingHooks(OWNER_TENANT_ID),
+    });
   engines.set(OWNER_TENANT_ID, ownerEngine);
 
   function engineFor(tenantId) {
     const id = String(tenantId || OWNER_TENANT_ID);
     if (!tenants.enabled) return ownerEngine;
-    if (engines.has(id)) return engines.get(id);
+    if (engines.has(id)) {
+      const existing = engines.get(id);
+      existing.store.applyReadOnlyOverflow();
+      return existing;
+    }
     const tenant = tenants.getTenant(id);
     if (!tenant) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
     const created = createEngine({
@@ -32,7 +57,9 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
       now,
       tenantId: id,
       stateKey: ownerEngine.store.key,
+      ...billingHooks(id),
     });
+    created.store.applyReadOnlyOverflow();
     engines.set(id, created);
     return created;
   }

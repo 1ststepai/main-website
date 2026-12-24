@@ -42,7 +42,7 @@ export function normalizeProfileId(id) {
   return out.slice(0, 64);
 }
 
-export function createStore({ home, env = process.env, now = () => Date.now() } = {}) {
+export function createStore({ home, env = process.env, now = () => Date.now(), getBillingPolicy } = {}) {
   const homePaths = paths(home);
   const key = loadOrCreateKey(homePaths, env);
   let db = loadDb(homePaths.dbFile);
@@ -67,6 +67,40 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     return db.profiles[String(profileId || "")] || null;
   }
 
+  function billingPolicy() {
+    return typeof getBillingPolicy === "function" ? getBillingPolicy() : null;
+  }
+
+  function assertBrandSlotAvailable() {
+    const policy = billingPolicy();
+    if (!policy || policy.max_brands == null) return { ok: true };
+    const count = Object.keys(db.profiles).length;
+    if (count >= Number(policy.max_brands)) {
+      throw mcpError(
+        "brand_limit",
+        `This workspace is limited to ${policy.max_brands} brand(s) on the ${policy.plan || "current"} plan.`,
+        403,
+      );
+    }
+    return { ok: true, max_brands: policy.max_brands, plan: policy.plan };
+  }
+
+  function assertProfileWritable(profileId) {
+    const profile = db.profiles[String(profileId || "")];
+    if (profile?.read_only) {
+      throw mcpError("brand_read_only", "This brand is read-only after the trial ended. Upgrade to edit it.", 403);
+    }
+  }
+
+  function applyReadOnlyOverflow() {
+    const policy = billingPolicy();
+    if (!policy || policy.max_brands == null) return;
+    const ordered = Object.values(db.profiles).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    ordered.forEach((profile, index) => {
+      profile.read_only = index >= Number(policy.max_brands);
+    });
+  }
+
   function upsertProfile({ id, name }) {
     reload();
     const profileId = normalizeProfileId(id);
@@ -75,16 +109,21 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     }
     const stamp = new Date(now()).toISOString();
     const existing = db.profiles[profileId];
+    if (!existing) assertBrandSlotAvailable();
+    if (existing) assertProfileWritable(profileId);
     const profile = {
       id: profileId,
       name: String(name || existing?.name || profileId).trim().slice(0, 120) || profileId,
       trust_mode: existing?.trust_mode || "review",
+      read_only: existing?.read_only || false,
       created_at: existing?.created_at || stamp,
       updated_at: stamp,
     };
     db.profiles[profileId] = profile;
     persist();
-    return profile;
+    applyReadOnlyOverflow();
+    persist();
+    return db.profiles[profileId];
   }
 
   function listConnections(profileId) {
@@ -99,8 +138,26 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     return db.connections[connectionKey(profileId, platform)] || null;
   }
 
+  function assertUniqueSocialAccount(record) {
+    const ids = [
+      record.page_id ? ["page_id", record.page_id] : null,
+      record.instagram_id ? ["instagram_id", record.instagram_id] : null,
+      record.channel_id ? ["channel_id", record.channel_id] : null,
+    ].filter(Boolean);
+    for (const row of Object.values(db.connections)) {
+      if (row.profile_id === record.profile_id && row.platform === record.platform) continue;
+      for (const [field, value] of ids) {
+        if (value && row[field] && String(row[field]) === String(value) && row.profile_id !== record.profile_id) {
+          throw mcpError("account_already_linked", `That ${field.replace("_id", "")} is already linked to another brand.`, 409);
+        }
+      }
+    }
+  }
+
   function saveConnection(record, secrets) {
     reload();
+    assertProfileWritable(record.profile_id);
+    assertUniqueSocialAccount(record);
     const stamp = new Date(now()).toISOString();
     const keyName = connectionKey(record.profile_id, record.platform);
     const existing = db.connections[keyName];
@@ -286,6 +343,13 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     appendAudit,
     exportPublic,
     newId: socialId,
+    assertBrandSlotAvailable,
+    assertProfileWritable,
+    applyReadOnlyOverflow: () => {
+      reload();
+      applyReadOnlyOverflow();
+      persist();
+    },
   };
 }
 

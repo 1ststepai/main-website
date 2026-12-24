@@ -40,6 +40,16 @@ POSTPATH_STRIPE_LIVE=false
 - `applyStripeEvent(...)` — maps `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted` onto tenant billing state
 - `checkoutReadiness(env)` — lists missing Price ID env vars
 
+## Trial and upgrade path
+
+New hosted tenants start on a 30-day Pro trial (`plan=trial`, 3 brands, no card). After expiry they become Free unless a webhook marks `trial_conversion_status=converted`.
+
+Dry-run endpoints:
+
+- `GET/POST /billing/checkout` — Checkout Session draft with `payment_behavior: pending_if_incomplete`. Pro can add Brand Command Center (`+$29/mo`). Agency/Scale include it.
+- `POST /billing/portal` — Customer Portal draft
+- `POST /billing/webhook` — handles `checkout.session.completed`, `customer.subscription.created/updated/deleted`, `invoice.payment_failed`
+
 ## Do not do yet
 
 - Do not submit Checkout Sessions
