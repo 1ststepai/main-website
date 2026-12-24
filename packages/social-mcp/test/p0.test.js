@@ -127,6 +127,7 @@ test("upload url, import, stage_media, and carousel media arrays", async () => {
       headers: { get: () => "image/png" },
       arrayBuffer: async () => png,
     }),
+    lookupImpl: async () => [{ address: "1.1.1.1", family: 4 }],
   });
   const desk = createDeskServer({ engine, env, port: 47951 });
   try {

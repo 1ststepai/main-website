@@ -11,7 +11,7 @@ import {
   tenantCookieHeader,
 } from "./tenants.js";
 import { isHostedMode } from "./publicUrl.js";
-import { ownerPinConfigured, verifyOwnerPin } from "./ownerAuth.js";
+import { ownerPinConfigured, ownerPinFingerprint, verifyOwnerPin } from "./ownerAuth.js";
 
 export function createRuntime({ home, env = process.env, fetchImpl = fetch, now = () => Date.now(), engine } = {}) {
   const tenants = createTenantRuntime({ home: home || engine?.store?.homePaths?.root, env, now });
@@ -73,17 +73,29 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
     };
   }
 
+  function pinMaterial(tenantId) {
+    const tenant = tenants.getTenant(tenantId);
+    if (tenant?.pin_hash) return tenant.pin_hash;
+    if (tenantId === OWNER_TENANT_ID) return env.POSTPATH_OWNER_PIN_HASH || env.POSTPATH_OWNER_PIN || "";
+    return "";
+  }
+
+  function pinFingerprint(tenantId) {
+    return ownerPinFingerprint(ownerEngine.store.key, pinMaterial(tenantId));
+  }
+
   function tenantFromRequest(req) {
     if (!tenants.enabled) return { id: OWNER_TENANT_ID, pin_ok: true };
     const session = readTenantSession(readTenantCookie(req), ownerEngine.store.key);
     if (!session?.tenant_id) return null;
     const tenant = tenants.getTenant(session.tenant_id);
     if (!tenant) return null;
+    if (session.pin_fp && session.pin_fp !== pinFingerprint(tenant.id)) return null;
     return { ...tenants.publicTenant(tenant), pin_ok: Boolean(session.pin_ok) };
   }
 
   function attachTenantCookie(res, tenantId) {
-    const token = issueTenantSession(ownerEngine.store.key, { tenantId, pinOk: true });
+    const token = issueTenantSession(ownerEngine.store.key, { tenantId, pinOk: true, pinFp: pinFingerprint(tenantId) });
     const cookie = tenantCookieHeader(token, { secure: isHostedMode(env) });
     const existing = res.getHeader("set-cookie");
     if (!existing) res.setHeader("set-cookie", cookie);
@@ -123,6 +135,7 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
     mcpStore,
     tenantFromRequest,
     attachTenantCookie,
+    pinFingerprint,
     signInTenant,
     ownerPinConfigured: () => ownerPinConfigured(env),
     multiTenantEnabled: () => multiTenantEnabled(env),

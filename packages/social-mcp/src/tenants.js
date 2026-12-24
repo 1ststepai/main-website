@@ -25,7 +25,7 @@ export function sandboxEnabled(env = process.env) {
 }
 
 function emptyRegistry() {
-  return { version: 1, tenants: {}, identities: {}, claims: {}, emails: {}, processed_events: {} };
+  return { version: 1, tenants: {}, identities: {}, claims: {}, emails: {}, processed_events: {}, customers: {} };
 }
 
 function keyedHash(rootKey, value) {
@@ -147,8 +147,25 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     if (!tenant) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
     const next = { ...tenant, ...patch, id: tenant.id, updated_at: new Date(now()).toISOString() };
     registry.tenants[tenant.id] = next;
+    if (next.stripe_customer_id) {
+      if (!registry.customers) registry.customers = {};
+      registry.customers[String(next.stripe_customer_id)] = tenant.id;
+    }
     persistRegistry();
     return next;
+  }
+
+  function tenantIdForCustomer(customerId) {
+    registry = loadJson(registryPath(root), emptyRegistry);
+    if (!registry.customers) registry.customers = {};
+    const id = registry.customers[String(customerId || "")];
+    return id && registry.tenants[id] ? id : null;
+  }
+
+  function bindStripeCustomer(tenantId, customerId) {
+    const customer = String(customerId || "").trim();
+    if (!customer) return getTenant(tenantId);
+    return updateTenant(tenantId, { stripe_customer_id: customer });
   }
 
   function bindOAuthIdentity({ tenantId, provider, accountId }) {
@@ -275,6 +292,8 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     listTenants,
     getTenant,
     updateTenant,
+    tenantIdForCustomer,
+    bindStripeCustomer,
     bindOAuthIdentity,
     startTrialIfEligible,
     rememberEvent,
@@ -288,11 +307,12 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
   };
 }
 
-export function issueTenantSession(key, { tenantId, pinOk = true } = {}) {
+export function issueTenantSession(key, { tenantId, pinOk = true, pinFp = "" } = {}) {
   const payload = {
     v: 1,
     tenant_id: tenantId,
     pin_ok: Boolean(pinOk),
+    pin_fp: String(pinFp || ""),
     exp: Date.now() + SESSION_TTL_MS,
     nonce: randomBytes(8).toString("hex"),
   };
@@ -323,6 +343,12 @@ export function tenantCookieHeader(token, { secure = false } = {}) {
     "SameSite=Lax",
     `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
   ];
+  if (secure) flags.push("Secure");
+  return flags.join("; ");
+}
+
+export function clearTenantCookieHeader({ secure = false } = {}) {
+  const flags = [`${TENANT_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
   if (secure) flags.push("Secure");
   return flags.join("; ");
 }
