@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath polish keeps live signup copy, multi-brand UI, and surgical confirmations
+
+- **Owner / status:** High-priority PostPath polish and SEO cleanup. Implemented on `cursor/postpath-polish-seo-b6b9`. No merge and no public deploy.
+- **Decision:** Add an in-workspace **+ Add brand** flow with plan-cap upgrade links, hide Agency upgrade CTAs on Billing, scrub Early Access / waitlist / owner-pilot marketing copy in favor of live signup and Stripe billing, add guide/pricing/docs schema and Twitter cards, publish `mcp.postpath.dev/robots.txt`, and set the MCP registry namespace to `dev.postpath/postpath`. Keep confirmations surgical: single-brand Connect and Approve stay one click with the brand named on the button; confirm only multi-brand connect, disconnect, and Auto-post. Hide Developer from the main nav. Strip vault filesystem paths from MCP `status`.
+- **Rationale:** Growth and Agency users could not add brands in the web UI. Public pages still described waitlist checkout. Extra confirmations on first-run Connect/Approve would slow onboarding.
+- **Affected systems:** `packages/social-mcp` workspace UI, billing panel, MCP status, robots route, `postpath/` marketing pages, `llms.txt`, `server.json`, tests.
+- **Rollback:** Revert this branch. Production stays on the previous workspace and Early Access marketing copy until a later approved deploy.
+
 ## 2026-12-24: PostPath signed-in workspace and public guide stay beginner-plain
 
 - **Owner / status:** Human onboarding redesign for `mcp.postpath.dev` and `postpath.dev`. Implemented on `cursor/postpath-guided-workspace-991e`. Draft PR only. No merge and no public deploy.

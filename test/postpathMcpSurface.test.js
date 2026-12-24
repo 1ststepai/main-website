@@ -68,6 +68,7 @@ test("PostPath public docs and llms.txt match the live 12-tool default MCP surfa
   assert.deepEqual(card.tools, DEFAULT_TOOLS);
   assert.equal(card.transport.url, "https://mcp.postpath.dev/mcp");
   assert.equal(card.tools.length, 12);
+  assert.equal(card.name, "dev.postpath/postpath");
 });
 
 test("PostPath homepage keeps the 2026 copyright and Google OAuth footer disclosure", async () => {

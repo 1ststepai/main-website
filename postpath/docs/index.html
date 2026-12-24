@@ -4,12 +4,27 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0B1020" />
-  <meta name="description" content="PostPath MCP docs: social media MCP server setup, OAuth 2.1, PKCE, and tools for Claude, ChatGPT, Grok, Gemini, and Cursor. Early Access while public onboarding stays in owner pilot." />
+  <meta name="description" content="PostPath docs for the MCP server for Instagram, Facebook, and YouTube: setup, OAuth 2.1, PKCE, and tools for Claude, ChatGPT, Grok, Gemini, and Cursor. Start free with 1 brand." />
   <link rel="canonical" href="https://postpath.dev/docs" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="PostPath Docs — MCP setup" />
+  <meta property="og:title" content="PostPath Docs — MCP server for Instagram, Facebook, and YouTube" />
+  <meta property="og:description" content="Connect the PostPath MCP server for Instagram, Facebook, and YouTube. OAuth 2.1 with PKCE. Start free with 1 brand." />
   <meta property="og:url" content="https://postpath.dev/docs" />
-  <title>PostPath Docs — MCP, OAuth 2.1, and client setup</title>
+  <meta property="og:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="PostPath Docs — MCP setup" />
+  <meta name="twitter:description" content="MCP server for Instagram, Facebook, and YouTube. Copy one link into Claude, ChatGPT, Grok, or Cursor." />
+  <meta name="twitter:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
+  <title>PostPath Docs — MCP server for Instagram, Facebook, and YouTube</title>
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"PostPath is an MCP server for Instagram, Facebook, and YouTube. An AI assistant drafts. The owner approves.","url":"https://postpath.dev/docs"}
+  </script>
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"HowTo","name":"Connect PostPath in an AI client","description":"Copy one MCP link, sign in, then let the assistant draft while you approve.","step":[{"@type":"HowToStep","position":1,"name":"Copy the PostPath link","text":"Copy https://mcp.postpath.dev/mcp."},{"@type":"HowToStep","position":2,"name":"Paste it into your AI app","text":"Open Connectors in Claude, ChatGPT, Grok Bot, or Cursor and paste the link."},{"@type":"HowToStep","position":3,"name":"Sign in","text":"Sign in with the same Google account or email you used for PostPath."}]}
+  </script>
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the PostPath MCP URL?","acceptedAnswer":{"@type":"Answer","text":"The canonical Streamable HTTP URL is https://mcp.postpath.dev/mcp. Unauthenticated requests return 401 until the client completes OAuth."}}]}
+  </script>
   <link rel="icon" href="/assets/postpath/postpath-mark-512.png" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -54,7 +69,7 @@
           <a href="/docs" data-docs-link>Docs</a>
         </nav>
         <div class="nav-actions">
-          <a class="btn tiny" href="https://mcp.postpath.dev/workspace" data-cta="Try it free with 1 brand" data-placement="docs-nav">Try it free with 1 brand</a>
+          <a class="btn tiny" href="https://mcp.postpath.dev/workspace" data-cta="Start free with 1 brand" data-placement="docs-nav">Start free with 1 brand</a>
         </div>
       </div>
     </div>
@@ -64,7 +79,7 @@
     <div id="human-view">
       <p class="eyebrow">Developer docs</p>
       <h1>Connect PostPath in any AI client</h1>
-      <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft while you approve. Drafts wait in your approval inbox by default. Auto-post is optional per brand after the owner opts in. Facebook, Instagram, and YouTube are live today, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.</p>
+      <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft while you approve. Drafts wait in your approval inbox by default. Auto-post is optional per brand after the owner opts in. Facebook, Instagram, and YouTube are live today, and those connections are in final platform review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.</p>
       <p>The default hosted MCP surface is 12 tools. Create or rename a brand with <code>upsert_profile</code>. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>. There is no MCP analytics tool.</p>
       <div class="mcp-url">
         <code id="mcp-url">https://mcp.postpath.dev/mcp</code>

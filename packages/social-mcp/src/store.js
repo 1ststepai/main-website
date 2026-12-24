@@ -115,7 +115,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     });
   }
 
-  function upsertProfile({ id, name }) {
+  function upsertProfile({ id, name, voice }) {
     reload();
     const profileId = normalizeProfileId(id);
     if (profileId.length < 2 || !/^[a-z0-9]/.test(profileId)) {
@@ -125,9 +125,11 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     const existing = db.profiles[profileId];
     if (!existing) assertBrandSlotAvailable();
     if (existing) assertProfileWritable(profileId);
+    const nextVoice = voice == null ? existing?.voice || "" : String(voice).trim().slice(0, 280);
     const profile = {
       id: profileId,
       name: String(name || existing?.name || profileId).trim().slice(0, 120) || profileId,
+      voice: nextVoice,
       trust_mode: existing?.trust_mode || "review",
       read_only: existing?.read_only || false,
       created_at: existing?.created_at || stamp,
