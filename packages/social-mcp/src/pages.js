@@ -131,7 +131,7 @@ function brandLockup(href = "https://postpath.dev/") {
 
 export function htmlShell(title, body, { wide = false } = {}) {
   const main = wide ? `<div class="wrap">${body}</div>` : `<main class="card">${body}</main>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-mark.svg" type="image/svg+xml"><style>${STYLE}</style></head><body><div class="bg" aria-hidden="true"></div>${main}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-mark.svg" type="image/svg+xml"><style>${STYLE}</style></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js"></script></body></html>`;
 }
 
 function callbackShell(title, body) {
@@ -220,8 +220,7 @@ export function beginnerGuidePage({ signedIn = false } = {}) {
 <p class="lede">Ask AI to write a post. You tap Approve. Facebook, Instagram, and YouTube are live today.</p>
 ${guideBlocks()}
 <p><a class="btn yes" href="${signedIn ? "/" : "https://mcp.postpath.dev/workspace"}">${signedIn ? "Back to workspace" : "Sign in to PostPath"}</a>
-<a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></p>
-<script src="/workspace.js"></script>`,
+<a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></p>`,
     { wide: true },
   );
 }
@@ -630,8 +629,7 @@ ${guideBlocks()}`;
 ${upgraded ? `<section class="panel"><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><p><a class="btn yes" href="/">Continue setup</a></p></section>` : ""}
 ${error && currentTab !== "queue" ? `<p class="error">${esc(error)}</p>` : ""}
 ${body}
-<p class="quiet-foot"><a href="/?tab=developer">Developer details</a></p>
-<script src="/workspace.js"></script>`,
+<p class="quiet-foot"><a href="/?tab=developer">Developer details</a></p>`,
     { wide: true },
   );
 }
@@ -860,8 +858,7 @@ ${ownerSignedIn ? `<p>This browser is signed in as the PostPath owner.</p>` : pi
 </p>
 </form>
 <p class="note">Need changes? Ask your AI to edit the draft, then review it again. Any edit asks for a new approval.</p>
-<p><a class="btn no" href="/owner">Back to Queue</a></p>
-<script src="/workspace.js"></script>`,
+<p><a class="btn no" href="/owner">Back to Queue</a></p>`,
     { wide: true },
   );
 }
@@ -919,7 +916,7 @@ ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <p><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Facebook &amp; Instagram</a>
 <a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></p>
 <p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>`;
-  return htmlShell("Connect socials", `${brandLockup("/")}<h1>Connect your socials</h1>${start}<p><a href="/">Back to workspace</a></p><script src="/workspace.js"></script>`, { wide: true });
+  return htmlShell("Connect socials", `${brandLockup("/")}<h1>Connect your socials</h1>${start}<p><a href="/">Back to workspace</a></p>`, { wide: true });
 }
 
 export function billingSuccessPage() {
