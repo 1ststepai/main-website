@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath post-merge audit pins SSRF DNS, restores OAuth sign-in, and closes remaining launch gates
+
+- **Owner / status:** Independent post-merge Claude audit follow-up for `packages/social-mcp`. Implemented on `cursor/postpath-ssrf-oauth-pin-a15b`. No merge and no public deploy.
+- **Decision:** Resolve media and client-metadata hosts once, reject private/NAT64/IPv4-embedded addresses, and pin the outbound TLS connection to the validated IP with SNI plus a `socket.remoteAddress` recheck. Keep `/oauth/authorize` query strings across workspace sign-in. Enforce PIN lockout on every PIN-checking owner route, raise workspace PIN length to 8, default hosted public signup to closed unless `POSTPATH_ALLOW_PUBLIC_SIGNUP=true`, scope media-import slots per tenant, send hosted “Open desk” to `/workspace`, and put `tenantId` in signed upload tokens.
+- **Rationale:** The post-merge audit found a DNS-rebinding TOCTOU window, a NAT64 SSRF bypass, a signed-out MCP OAuth dead-end, unthrottled PIN surfaces, open waitlist-era self-signup, a global import slot starve, a hosted `/` 404 after signup, and an O(n) upload-token tenant scan.
+- **Affected systems:** `packages/social-mcp` media, MCP auth/HTTP, desk, owner auth, tenants, rate limits, tests, README.
+- **Rollback:** Revert this branch. Production stays on the previous hosted PostPath until a later approved deploy.
+
 ## 2026-12-24: PostPath marketing pages drop legal-entity clutter and repeated copy
 
 - **Owner / status:** Follow-up polish for `postpath.dev` marketing pages. Implemented on `cursor/postpath-marketing-polish-51cc`. No merge and no public deploy.

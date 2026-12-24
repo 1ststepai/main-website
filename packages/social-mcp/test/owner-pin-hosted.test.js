@@ -54,6 +54,16 @@ test("hosted desk refuses to start unlocked and locks read pages", async () => {
 test("workspace sign-in does not reflect unsanitized request paths", async () => {
   assert.equal(safeOwnerReturnPath('/approve/"><script>alert(1)</script>'), "/");
   assert.equal(safeOwnerReturnPath("/approve/abc.def"), "/approve/abc.def");
+  assert.equal(
+    safeOwnerReturnPath("/oauth/authorize?response_type=code&client_id=abc&redirect_uri=http%3A%2F%2F127.0.0.1%3A9%2Fcb"),
+    "/oauth/authorize?response_type=code&client_id=abc&redirect_uri=http%3A%2F%2F127.0.0.1%3A9%2Fcb",
+  );
+  assert.equal(
+    safeOwnerReturnPath("/oauth/authorize?redirect_uri=https://app.example/cb"),
+    "/oauth/authorize?redirect_uri=https://app.example/cb",
+  );
+  assert.equal(safeOwnerReturnPath("https://evil.example/oauth/authorize"), "/");
+  assert.equal(safeOwnerReturnPath("//evil.example/oauth/authorize"), "/");
   const page = workspaceSignInPage({ next: '/"><script>alert(1)</script>' });
   assert.doesNotMatch(page, /<script>alert\(1\)<\/script>/);
   assert.match(page, /name="next" value="\/workspace"/);

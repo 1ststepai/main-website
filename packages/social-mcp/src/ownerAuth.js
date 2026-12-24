@@ -177,15 +177,20 @@ export function assertOwnerBrowserRequest(req, { env = process.env, port } = {})
 
 export function safeOwnerReturnPath(value) {
   const path = String(value || "").trim() || "/";
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("://")) return "/";
-  if (!/^\/[A-Za-z0-9/_\-.?=&%]*$/.test(path)) return "/";
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("#")) return "/";
+  if (/[\u0000-\u001f\u007f]/.test(path)) return "/";
+  const pathname = path.split("?")[0];
+  if (pathname.includes("://") || pathname.includes("//")) return "/";
+  if (!/^\/[A-Za-z0-9/_\-.?=&%:+,@~]*$/.test(path)) return "/";
   if (
     path === "/" ||
     path === "/workspace" ||
     path.startsWith("/workspace?") ||
     path.startsWith("/connect/") ||
     path.startsWith("/approve/") ||
-    path.startsWith("/owner")
+    path.startsWith("/owner") ||
+    path === "/oauth/authorize" ||
+    path.startsWith("/oauth/authorize?")
   ) {
     return path;
   }

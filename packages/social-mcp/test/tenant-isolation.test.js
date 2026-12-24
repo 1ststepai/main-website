@@ -18,6 +18,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test",
     POSTPATH_OWNER_PIN: "owner-pin-tenant",
     POSTPATH_MULTI_TENANT: "true",
+    POSTPATH_ALLOW_PUBLIC_SIGNUP: "true",
     POSTPATH_NO_BROWSER: "1",
     SOCIAL_MCP_DESK_PORT: "48601",
     SOCIAL_MCP_OAUTH_PORT: "48602",
@@ -33,7 +34,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     const createdA = await fetch("http://127.0.0.1:48601/workspace/create", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "User A", pin: "aaaa", email: "a@example.com" }),
+      body: new URLSearchParams({ name: "User A", pin: "aaaa-pin", email: "a@example.com" }),
     }).then((res) => res.text());
     const tenantA = /Workspace id: <code>([^<]+)<\/code>/.exec(createdA)?.[1];
     assert.ok(tenantA);
@@ -41,7 +42,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     const createdB = await fetch("http://127.0.0.1:48601/workspace/create", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "User B", pin: "bbbb", email: "b@example.com" }),
+      body: new URLSearchParams({ name: "User B", pin: "bbbb-pin", email: "b@example.com" }),
     }).then((res) => res.text());
     const tenantB = /Workspace id: <code>([^<]+)<\/code>/.exec(createdB)?.[1];
     assert.ok(tenantB);
