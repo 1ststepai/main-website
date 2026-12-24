@@ -1,0 +1,281 @@
+# Free, open-source security scanning. No paid API keys or Semgrep Cloud token.
+# Gitleaks uses the MIT CLI so this stays zero-cost on user and org accounts
+# and does not depend on the Node 20 gitleaks-action runtime.
+name: Security
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  schedule:
+    # Mondays 08:00 UTC
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          curl -sSfL -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Scan git history for leaked secrets
+        run: gitleaks detect --source . --config .gitleaks.toml --verbose --redact --exit-code 1 --report-format json --report-path gitleaks-history.json
+
+      - name: Scan working tree for leaked secrets
+        run: gitleaks detect --no-git --source . --config .gitleaks.toml --verbose --redact --exit-code 1 --report-format json --report-path gitleaks-tree.json
+
+      - name: Upload Gitleaks reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-reports
+          path: |
+            gitleaks-history.json
+            gitleaks-tree.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  semgrep:
+    name: Semgrep OSS
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    container:
+      image: semgrep/semgrep
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep OSS security rules
+        run: |
+          semgrep scan \
+            --config p/security-audit \
+            --config p/javascript \
+            --config p/typescript \
+            --config p/owasp-top-ten \
+            --error \
+            --metrics=off \
+            --exclude node_modules \
+            --exclude dist \
+            --exclude generated-projects \
+            --exclude .git \
+            --sarif --output semgrep.sarif
+
+      - name: Upload Semgrep SARIF artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-results
+          path: semgrep.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+
+  trivy:
+    name: Trivy filesystem scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Trivy vulnerability and misconfiguration report
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy-results.sarif
+          exit-code: "0"
+          skip-dirs: node_modules,dist,generated-projects,.git
+          timeout: 10m0s
+          hide-progress: true
+
+      - name: Upload Trivy SARIF artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-results
+          path: trivy-results.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload Trivy SARIF to code scanning
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-fs
+
+      - name: Fail on HIGH or CRITICAL Trivy findings
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          format: table
+          exit-code: "1"
+          skip-dirs: node_modules,dist,generated-projects,.git
+          timeout: 10m0s
+          hide-progress: true
+          skip-setup-trivy: true
+
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/social-mcp/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Audit root dependencies
+        run: npm audit --audit-level=high
+
+      - name: Install social-mcp dependencies
+        run: npm ci --ignore-scripts --prefix packages/social-mcp
+
+      - name: Audit social-mcp dependencies
+        run: npm audit --audit-level=high --prefix packages/social-mcp
+
+  zap-baseline:
+    name: ZAP baseline (${{ matrix.name }})
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 1ststep
+            target: https://www.1ststep.ai
+            artifact: zap-1ststep
+          - name: postpath
+            target: https://postpath.dev
+            artifact: zap-postpath
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: OWASP ZAP baseline scan
+        uses: zaproxy/action-baseline@v0.15.0
+        with:
+          target: ${{ matrix.target }}
+          fail_action: false
+          allow_issue_writing: false
+          artifact_name: ${{ matrix.artifact }}
+
+      - name: Verify security headers
+        if: always()
+        env:
+          TARGET: ${{ matrix.target }}
+          REPORT_NAME: ${{ matrix.artifact }}
+        run: |
+          set -euo pipefail
+          mkdir -p zap-header-reports
+          report="zap-header-reports/${REPORT_NAME}-headers.md"
+          headers_file="$(mktemp)"
+          {
+            echo "# Security header check: ${TARGET}"
+            echo
+            echo "This check reports missing headers and never fails the workflow."
+            echo
+          } > "${report}"
+
+          if ! curl -sSIL --max-time 30 "${TARGET}" > "${headers_file}"; then
+            echo "::warning title=Header check::Could not fetch headers from ${TARGET}"
+            echo "Could not fetch headers from ${TARGET}." >> "${report}"
+          else
+            echo '```' >> "${report}"
+            cat "${headers_file}" >> "${report}"
+            echo '```' >> "${report}"
+            echo >> "${report}"
+
+            missing=0
+            check_header() {
+              local header="$1"
+              if grep -qi "^${header}:" "${headers_file}"; then
+                echo "- Present: \`${header}\`" >> "${report}"
+              else
+                echo "::warning title=Missing security header::${TARGET} is missing ${header}"
+                echo "- Missing: \`${header}\`" >> "${report}"
+                missing=1
+              fi
+            }
+
+            check_header "strict-transport-security"
+            check_header "content-security-policy"
+            check_header "x-content-type-options"
+            check_header "x-frame-options"
+            check_header "referrer-policy"
+            check_header "permissions-policy"
+
+            if [ "${missing}" -eq 0 ]; then
+              echo "All checked security headers were present on ${TARGET}."
+            else
+              echo "::warning title=Security headers::${TARGET} is missing one or more recommended headers. See the report artifact."
+            fi
+          fi
+
+          cat "${report}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload header verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}-headers
+          path: zap-header-reports/
+          if-no-files-found: warn
+          retention-days: 14
