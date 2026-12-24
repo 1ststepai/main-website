@@ -11,6 +11,7 @@ import { downloadHttpsMedia, privateIp, readLimitedBody, signedMediaUrl, verifyM
 import { publishMetaReel } from "../src/publish/meta.js";
 import { resetMcpSessions } from "../src/mcp/http.js";
 import { verifyState } from "../src/crypto.js";
+import { assertSpoofedHeaderCannotBypassPinLockout } from "./helpers/pinLockout.js";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -69,26 +70,12 @@ test("spoofed X-Real-IP cannot bypass PIN lockout", async () => {
   const desk = createDeskServer({ engine, env, port: 49111 });
   try {
     await desk.start({ open: false });
-    for (let i = 0; i < 5; i += 1) {
-      const failed = await fetch("http://127.0.0.1:49111/workspace/session", {
-        method: "POST",
-        headers: {
-          "content-type": "application/x-www-form-urlencoded",
-          "x-real-ip": `203.0.113.${i}`,
-        },
-        body: new URLSearchParams({ tenant_id: "owner", pin: "wrong", next: "/" }),
-      });
-      assert.equal(failed.status, 401);
-    }
-    const locked = await fetch("http://127.0.0.1:49111/workspace/session", {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        "x-real-ip": "198.51.100.9",
-      },
-      body: new URLSearchParams({ tenant_id: "owner", pin: "wrong", next: "/" }),
+    await assertSpoofedHeaderCannotBypassPinLockout({
+      deskPort: 49111,
+      headerName: "x-real-ip",
+      spoofedValue: (attempt) => `203.0.113.${attempt}`,
+      lockedValue: "198.51.100.9",
     });
-    assert.equal(locked.status, 429);
     assert.equal(
       clientIp({ headers: { "x-real-ip": "1.2.3.4" }, socket: { remoteAddress: "127.0.0.1" } }, { POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test" }),
       "127.0.0.1",

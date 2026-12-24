@@ -19,6 +19,7 @@ import { publishMetaReel } from "../src/publish/meta.js";
 import { resetMcpSessions } from "../src/mcp/http.js";
 import { issueOwnerSession, readOwnerSession, ownerPinFingerprint } from "../src/ownerAuth.js";
 import { approvalPage } from "../src/pages.js";
+import { assertSpoofedHeaderCannotBypassPinLockout } from "./helpers/pinLockout.js";
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-secaudit-"));
@@ -267,26 +268,12 @@ test("P1-1 rotating X-Forwarded-For cannot bypass PIN lockout", async () => {
   const desk = createDeskServer({ engine, env, port: 48931 });
   try {
     await desk.start({ open: false });
-    for (let i = 0; i < 5; i += 1) {
-      const failed = await fetch("http://127.0.0.1:48931/workspace/session", {
-        method: "POST",
-        headers: {
-          "content-type": "application/x-www-form-urlencoded",
-          "x-forwarded-for": `203.0.113.${i}`,
-        },
-        body: new URLSearchParams({ tenant_id: "owner", pin: "wrong", next: "/" }),
-      });
-      assert.equal(failed.status, 401);
-    }
-    const locked = await fetch("http://127.0.0.1:48931/workspace/session", {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        "x-forwarded-for": "198.51.100.9",
-      },
-      body: new URLSearchParams({ tenant_id: "owner", pin: "wrong", next: "/" }),
+    await assertSpoofedHeaderCannotBypassPinLockout({
+      deskPort: 48931,
+      headerName: "x-forwarded-for",
+      spoofedValue: (attempt) => `203.0.113.${attempt}`,
+      lockedValue: "198.51.100.9",
     });
-    assert.equal(locked.status, 429);
     assert.equal(
       clientIp({ headers: { "x-forwarded-for": "1.1.1.1, 8.8.8.8" }, socket: { remoteAddress: "127.0.0.1" } }, {}),
       "127.0.0.1",
