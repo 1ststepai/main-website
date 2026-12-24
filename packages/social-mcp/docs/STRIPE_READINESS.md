@@ -6,15 +6,15 @@ This package does not create Stripe Checkout Sessions or accept webhooks in prod
 
 ## Tiers
 
-The launch request asked for this catalog. Public marketing copy currently uses Free / Pro / Agency / Scale; aliases in `POSTPATH_TIERS` map those names onto the same brand limits.
+Locked public prices stay `$0` / `$29` / `$89` / `$199`. Brand Command Center is included on the `$89` and `$199` plans and is an optional `+$29/mo` add-on on the `$29` plan. Launch-audit names (Starter / Growth / Agency) map onto those same prices.
 
 | Plan | Price | Brand limit | Seats | Price ID env |
 | --- | --- | --- | --- | --- |
 | Free | $0/mo | 1 | 1 | none |
-| Starter (marketing: Pro) | $29/mo | 3 | 2 | `STRIPE_PRICE_STARTER` |
+| Starter / Pro | $29/mo | 3 | 2 | `STRIPE_PRICE_STARTER` |
 | Brand Command Center add-on | +$29/mo | unchanged | unchanged | `STRIPE_PRICE_BRAND_COMMAND_CENTER` |
-| Growth (marketing: Agency) | $89/mo | 15 | 10 | `STRIPE_PRICE_GROWTH` |
-| Agency (marketing: Scale) | $199/mo | 50 | unlimited | `STRIPE_PRICE_AGENCY` |
+| Growth / Agency | $89/mo | 15 | 10 | `STRIPE_PRICE_GROWTH` |
+| Agency / Scale | $199/mo | 50 | unlimited | `STRIPE_PRICE_AGENCY` |
 
 Set `POSTPATH_TIER` / `POSTPATH_PLAN` to the active plan. Brand-count enforcement runs when `POSTPATH_LICENSE_ENFORCE=true` or `POSTPATH_STRIPE_LIVE=true`.
 

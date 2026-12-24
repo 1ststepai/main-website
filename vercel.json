@@ -121,6 +121,26 @@
     {"source": "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "destination": "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/index.html"},
 
     {
+      "source": "/developers",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/developers/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
       "source": "/docs",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/docs/index.html"
@@ -161,6 +181,26 @@
       "destination": "/postpath/terms/index.html"
     },
     {
+      "source": "/developers",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/developers/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
       "source": "/docs",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/docs/index.html"
@@ -199,6 +239,26 @@
       "source": "/terms/",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/terms/index.html"
+    },
+    {
+      "source": "/developers",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/developers/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
     },
     {
       "source": "/docs",
@@ -224,6 +284,8 @@
     { "source": "/postpath/", "destination": "/postpath/index.html" },
     { "source": "/postpath/docs", "destination": "/postpath/docs/index.html" },
     { "source": "/postpath/docs/", "destination": "/postpath/docs/index.html" },
+    { "source": "/postpath/developers", "destination": "/postpath/developers/index.html" },
+    { "source": "/postpath/developers/", "destination": "/postpath/developers/index.html" },
     { "source": "/postpath/privacy", "destination": "/postpath/privacy/index.html" },
     { "source": "/postpath/privacy/", "destination": "/postpath/privacy/index.html" },
     { "source": "/postpath/terms", "destination": "/postpath/terms/index.html" },
