@@ -2,7 +2,7 @@ import { ownerApprovalHint, pinRequired } from "../ownerAuth.js";
 
 export function postpathInstructions(env = process.env) {
   const pinLine = pinRequired(env)
-    ? "Approving, publishing, scheduling, disconnecting, deleting, and changing trust mode need the human owner on the PostPath approval page with their owner PIN."
+    ? "Approving, publishing, scheduling, disconnecting, deleting, and changing trust mode need the human owner on the PostPath approval page, signed in to PostPath (older workspaces may also ask for an owner PIN there). Never ask the user to type a PIN or password into this chat."
     : "Approving, publishing, scheduling, disconnecting, deleting, and changing trust mode need the human owner on the PostPath approval page. No owner PIN is configured, so do not ask the user for an owner PIN.";
   return `PostPath keeps social account logins in the local vault and stores drafts until they are approved.
 

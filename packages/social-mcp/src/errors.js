@@ -5,6 +5,11 @@ export function mcpError(code, message, statusCode = 400) {
   return error;
 }
 
+/** Keeps request or provider text from starting a forged line in the server log. */
+export function logSafe(value) {
+  return String(value ?? "").replace(/[\r\n]+/g, " ");
+}
+
 export function nextActionFor(error) {
   if (error?.next_action) return error.next_action;
   const code = String(error?.code || "");

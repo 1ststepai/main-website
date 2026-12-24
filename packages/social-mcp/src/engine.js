@@ -21,6 +21,7 @@ import {
   UPLOAD_MAX_BYTES,
   assertMime,
   assertMediaSignature,
+  assertMediaSignatureFile,
   assertPublicHttpsUrl,
   downloadHttpsMediaToFile,
   publicAsset,
@@ -32,7 +33,7 @@ import {
   validateCarousel,
   writeAssetFile,
 } from "./mediaAssets.js";
-import { mkdirSync, readFileSync, renameSync } from "node:fs";
+import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { publishTikTokInboxFromFile } from "./publish/tiktok.js";
@@ -105,6 +106,7 @@ export function createEngine({
 } = {}) {
   const store = createStore({ home, env, now, getBillingPolicy });
   const mediaRoot = store.homePaths.mediaDir;
+  const inFlight = new Set();
   const oauth = createOAuthRuntime({
     store,
     env,
@@ -161,8 +163,6 @@ export function createEngine({
 
   function publicStatus() {
     return {
-      home: store.homePaths.root,
-      media_dir: mediaRoot,
       tenant_id: tenantId,
       profiles: store.listProfiles(),
       connections: store.listConnections(),
@@ -608,6 +608,8 @@ export function createEngine({
   async function ownerDecide({ post_id, decision, scheduled_at }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    // An old approval link must never put a sent post back in line to be sent again.
+    if (wasSent(post)) throw mcpError("already_sent", "This post was already sent. Nothing changed.", 409);
     if (post.sample_only && decision === "approve") {
       post.approval = {
         status: "approved",
@@ -678,9 +680,15 @@ export function createEngine({
     return { profile, trust: profileTrust(profile) };
   }
 
+  function wasSent(post) {
+    return ["published", "publishing", "handed_off", "delivery_uncertain"].includes(post.status);
+  }
+
   function pendingPosts() {
     return store.listPosts().filter((post) => {
       if (!["draft", "scheduled", "failed"].includes(post.status)) return false;
+      // A rejected draft leaves the queue until it is edited.
+      if (post.approval?.status === "rejected" && post.approval.content_hash === draftContentHash(post)) return false;
       return !approvalIsValid(post);
     });
   }
@@ -912,8 +920,23 @@ export function createEngine({
   }
 
   async function publishPost({ post_id, force = false }) {
+    if (inFlight.has(post_id)) {
+      throw mcpError("publish_in_progress", "This post is already being sent. Check again in a moment.", 409);
+    }
+    inFlight.add(post_id);
+    try {
+      return await publishOnce({ post_id, force });
+    } finally {
+      inFlight.delete(post_id);
+    }
+  }
+
+  async function publishOnce({ post_id, force }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (post.status === "published") {
+      return { post, already_published: true, warnings: [] };
+    }
     if (post.sample_only) throw mcpError("sample_only", "This is a Practice post. It stays on this desk and cannot be scheduled or published.", 409);
     const onboarding = store.getOnboarding();
     if (onboarding.mapping_saved_at && !onboarding.publishing_enabled?.[post.profile_id]) {
@@ -1062,6 +1085,7 @@ export function createEngine({
         assertPublishEntitlements(post);
         results.push(await publishPost({ post_id: post.id, force: true }));
       } catch (error) {
+        if (error.code === "publish_in_progress") continue;
         const current = store.getPost(post.id);
         if (current && current.status === "scheduled") {
           current.status = "failed";
@@ -1182,7 +1206,7 @@ export function createEngine({
     let written;
     try {
       written = await writeUploadStream(mediaRoot, pending.filename, req, payload.size);
-      assertMediaSignature(readFileSync(written.path), pending.mime);
+      assertMediaSignatureFile(written.path, pending.mime);
     } catch (error) {
       unlinkQuietly(written?.path);
       throw error;
@@ -1605,6 +1629,34 @@ export function createEngine({
     return { profile_id, publishing_enabled: true };
   }
 
+  /**
+   * Owner-initiated "send it": turns on publishing for the brand and hands the
+   * approved post to the due loop (now, or at its already chosen future time).
+   */
+  async function queueApprovedPost({ post_id }) {
+    const post = store.getPost(post_id);
+    if (!post) throw mcpError("not_found", "Post not found.", 404);
+    if (post.sample_only) return { post, queued: false };
+    if (["published", "publishing", "handed_off"].includes(post.status)) return { post, queued: false };
+    if (post.status === "delivery_uncertain") {
+      throw mcpError("delivery_uncertain", deliveryUncertainCopy(post.platform), 409);
+    }
+    if (!approvalIsValid(post)) throw mcpError("approval_required", "Review and approve this post first.", 403);
+    await turnOnPublishing({ profile_id: post.profile_id });
+    post.status = "scheduled";
+    post.scheduled_at = post.scheduled_at || new Date(now()).toISOString();
+    post.error = null;
+    post.hold_reason = null;
+    post.updated_at = new Date(now()).toISOString();
+    store.savePost(post);
+    return { post, queued: true };
+  }
+
+  function publishingEnabled(profileId) {
+    const onboarding = store.getOnboarding();
+    return !onboarding.mapping_saved_at || Boolean(onboarding.publishing_enabled?.[profileId]);
+  }
+
   async function checkDelivery({ post_id }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
@@ -1661,6 +1713,8 @@ export function createEngine({
     rescheduleFailedPosts,
     restoreApprovedVersion,
     turnOnPublishing,
+    queueApprovedPost,
+    publishingEnabled,
     checkDelivery,
     deskOnboarding,
     getDiscoveryPublic(id) {

@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-24: PostPath polish keeps live signup copy, multi-brand UI, and surgical confirmations
+
+- **Owner / status:** High-priority PostPath polish and SEO cleanup. Implemented on `cursor/postpath-polish-seo-b6b9`. No merge and no public deploy.
+- **Decision:** Add an in-workspace **+ Add brand** flow with plan-cap upgrade links, hide Agency upgrade CTAs on Billing, scrub Early Access / waitlist / owner-pilot marketing copy in favor of live signup and Stripe billing, add guide/pricing/docs schema and Twitter cards, publish `mcp.postpath.dev/robots.txt`, and set the MCP registry namespace to `dev.postpath/postpath`. Keep confirmations surgical: single-brand Connect and Approve stay one click with the brand named on the button; confirm only multi-brand connect, disconnect, and Auto-post. Hide Developer from the main nav. Strip vault filesystem paths from MCP `status`.
+- **Rationale:** Growth and Agency users could not add brands in the web UI. Public pages still described waitlist checkout. Extra confirmations on first-run Connect/Approve would slow onboarding.
+- **Affected systems:** `packages/social-mcp` workspace UI, billing panel, MCP status, robots route, `postpath/` marketing pages, `llms.txt`, `server.json`, tests.
+- **Rollback:** Revert this branch. Production stays on the previous workspace and Early Access marketing copy until a later approved deploy.
+
 ## 2026-12-24: PostPath signed-in workspace and public guide stay beginner-plain
 
 - **Owner / status:** Human onboarding redesign for `mcp.postpath.dev` and `postpath.dev`. Implemented on `cursor/postpath-guided-workspace-991e`. Draft PR only. No merge and no public deploy.
@@ -985,3 +993,11 @@
 - **Data contract:** Shared allowlist canonicalizes waitlist `startDates` in calendar order, dedupes and rejects invalid types/keys with `invalid-request`. Dates participate in existing idempotency hashing and map only to `course-date-{key}` tags after existing tags. Library date input is dropped. UI clears conflicting none/Sunday selections; server deliberately accepts any allowlisted combination. No new GHL fields. Localhost persists one anonymous simulation record, never an email, and never contacts GHL.
 - **Rationale/affected systems:** Make inclusions and scheduling choices explicit without enrollment, payment or reservation. Scope: course HTML/CSS, form adapter, signup normalization and mocked tests. Existing same-origin endpoint, server-side token handling and upsert-then-tag delivery remain intact.
 - **Evidence/dependencies:** `evidence/course-date-vote/README.md`, screenshots and browser checks. Full tests/build and local preview only; no real GHL, production or deployment checks. Evan reviews screenshots before any publication; future deployment needs separate approval and release gates. Rollback: revert this task's commit.
+
+## 2026-12-24 — PostPath approval, email alert, and subscriber checkout behavior
+
+- **Owner/authority:** Evan Pancis requested the PostPath launch audit and these fixes; implemented by a cloud agent on `cursor/postpath-final-audit-notifications-f2c9`. Status: locally verified; Evan approved all three product choices below on 2026-12-24. Draft PR; this entry does not record a merge or deployment.
+- **Decision:** (1) Approving a post on the approval page publishes it (or keeps its schedule) and turns publishing on for that brand; the page says so before the click. (2) Email alerts for pending approval, published, and failed/reconnect are on by default for the workspace sign-in email, with per-category opt-out. (3) A workspace with a live subscription that chooses a plan is sent to the Stripe billing portal instead of a second Checkout.
+- **Rationale:** Approval previously recorded consent without publishing, owners had no notice outside the AI chat, and a second Checkout could bill a subscriber twice.
+- **Affected systems:** `packages/social-mcp` (engine, desk server, pages, billing, mailer use, store). No new OAuth scopes, paid APIs, GHL forwarding, or repo creation.
+- **Evidence/dependencies:** `packages/social-mcp/test/launch-audit.test.js` with stubbed Google, Stripe, Resend and Meta; no live Stripe, Resend or Meta call. Live verification of checkout and mail delivery is pending deployment approval. Rollback: revert the PR commits.

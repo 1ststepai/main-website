@@ -115,7 +115,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     });
   }
 
-  function upsertProfile({ id, name }) {
+  function upsertProfile({ id, name, voice }) {
     reload();
     const profileId = normalizeProfileId(id);
     if (profileId.length < 2 || !/^[a-z0-9]/.test(profileId)) {
@@ -125,9 +125,11 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     const existing = db.profiles[profileId];
     if (!existing) assertBrandSlotAvailable();
     if (existing) assertProfileWritable(profileId);
+    const nextVoice = voice == null ? existing?.voice || "" : String(voice).trim().slice(0, 280);
     const profile = {
       id: profileId,
       name: String(name || existing?.name || profileId).trim().slice(0, 120) || profileId,
+      voice: nextVoice,
       trust_mode: existing?.trust_mode || "review",
       read_only: existing?.read_only || false,
       created_at: existing?.created_at || stamp,
@@ -216,10 +218,12 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     const row = db.connections[connectionKey(profileId, platform)];
     if (!row) return null;
     const stamp = new Date(now()).toISOString();
+    const previousStatus = row.status || "connected";
     row.status = status || row.status || "connected";
     row.status_reason = reason || null;
     row.status_provider_code = provider_code ?? row.status_provider_code ?? null;
-    row.status_changed_at = stamp;
+    // Health checks re-mark dead accounts every run; keep the time of the first change.
+    if (row.status !== previousStatus) row.status_changed_at = stamp;
     row.updated_at = stamp;
     persist();
     return publicConnection(row);
@@ -330,6 +334,18 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     return row;
   }
 
+  function getNotifyState() {
+    reload();
+    return db.notifyState || { since: null, sent: {} };
+  }
+
+  function saveNotifyState(next) {
+    reload();
+    db.notifyState = next;
+    persist();
+    return next;
+  }
+
   function getOnboarding() {
     reload();
     if (!db.onboarding) db.onboarding = emptyDb().onboarding;
@@ -436,6 +452,8 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     getDiscovery,
     listNotices,
     addNotice,
+    getNotifyState,
+    saveNotifyState,
     getOnboarding,
     saveOnboarding,
     getIdempotency,

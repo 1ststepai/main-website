@@ -1,6 +1,6 @@
 # PostPath by 1stStep.ai
 
-> MCP-native multi-brand publishing desk. An AI assistant drafts. The owner approves. Official APIs are the delivery path. Public self-serve onboarding is Early Access.
+> MCP-native multi-brand publishing desk and AI social media scheduler. An AI assistant drafts. The owner approves. Official APIs are the delivery path. Start free with 1 brand.
 
 - Product site: https://postpath.dev/
 - Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
@@ -22,7 +22,7 @@
 
 PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
-Try it free with 1 brand. Facebook, Instagram, and YouTube are live today, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
+Start free with 1 brand. Facebook, Instagram, and YouTube are live today. Those connections are in final platform review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
 
 Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
@@ -39,7 +39,7 @@ Local stdio MCP remains available by running the PostPath package and adding the
 
 ## Connect in any AI
 
-1. Try it free with 1 brand at https://postpath.dev/.
+1. Start free with 1 brand at https://postpath.dev/.
 2. Read https://postpath.dev/docs.
 3. When a seat is opened, add the Streamable HTTP MCP URL in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client.
 4. Complete OAuth 2.1 with PKCE.
@@ -63,7 +63,7 @@ Facebook Pages publish a public https `media_url`. Instagram single-item publish
 
 Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM.
 
-The local package still contains publisher modules for other networks. Those paths are not the public Early Access claim.
+The local package still contains publisher modules for other networks. Those paths are not the public product claim.
 
 ## Owner-only approval model
 
@@ -77,7 +77,7 @@ The local package still contains publisher modules for other networks. Those pat
 
 ## Pricing
 
-Every plan joins the Early Access waitlist until checkout opens. Early Access members keep the listed monthly price when checkout opens, for as long as they stay on that plan.
+Start free with 1 brand. Paid plans use live Stripe billing at the listed monthly prices.
 
 - Free: $0/mo, 1 brand, 1 seat, owner approval on every post
 - Starter: $29/mo, up to 3 brands, 2 seats. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
@@ -89,7 +89,7 @@ Brand Command Center at https://command.postpath.dev/ is included on Growth and 
 
 ## Live vs roadmap
 
-Available in the product, with public onboarding still in Early Access:
+Available in the product:
 - Hosted Streamable HTTP MCP and local stdio MCP
 - OAuth 2.1 with dynamic client registration and PKCE
 - Brand profiles, Meta and YouTube discovery, media upload
@@ -106,7 +106,7 @@ Roadmap:
 ## Honest limits
 
 - This marketing site does not receive social tokens.
-- Public live publishing and self-serve OAuth onboarding are not claimed as open today.
+- Public signup and live Stripe billing are open. Facebook, Instagram, and YouTube connections are in final platform review.
 - Platform developer approval can still block posting on some networks.
 - This server does not currently expose an OAuth revoke endpoint.
 - PostPath is not listed here as featured by Grok, Cursor, Claude, ChatGPT, Perplexity, Gemini, Smithery, Glama, or the Official MCP Registry.

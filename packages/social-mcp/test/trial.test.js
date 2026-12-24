@@ -202,7 +202,8 @@ test("checkout draft stays dry-run and webhooks convert the tenant", () => {
     env: { STRIPE_PRICE_STARTER: "price_pro", STRIPE_PRICE_BRAND_COMMAND_CENTER: "price_bcc" },
   });
   assert.equal(draft.submitted, false);
-  assert.equal(draft.draft.payment_behavior, "pending_if_incomplete");
+  assert.equal(draft.draft.payment_behavior, undefined);
+  assert.equal(draft.draft.subscription_data.payment_behavior, undefined);
   assert.equal(draft.draft.line_items.length, 2);
   const converted = applyStripeEvent(
     { type: "checkout.session.completed", data: { object: { status: "complete", payment_status: "paid", metadata: { postpath_tier: "pro", bcc: "1" }, customer: "cus_1" } } },

@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "ai.1ststep/postpath",
+  "name": "dev.postpath/postpath",
   "title": "PostPath",
   "description": "MCP social publishing with owner-only approvals and official APIs.",
   "version": "0.1.0",
