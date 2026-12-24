@@ -976,7 +976,7 @@
 
 ## 2026-12-24 — PostPath approval, email alert, and subscriber checkout behavior
 
-- **Owner/authority:** Evan Pancis requested the PostPath launch audit and these fixes; implemented by a cloud agent on `cursor/postpath-final-audit-notifications-f2c9`. Status: locally verified; draft PR only, the three product choices below await Evan's review. No merge or deployment authorized.
+- **Owner/authority:** Evan Pancis requested the PostPath launch audit and these fixes; implemented by a cloud agent on `cursor/postpath-final-audit-notifications-f2c9`. Status: locally verified; Evan approved all three product choices below on 2026-12-24. Draft PR; this entry does not record a merge or deployment.
 - **Decision:** (1) Approving a post on the approval page publishes it (or keeps its schedule) and turns publishing on for that brand; the page says so before the click. (2) Email alerts for pending approval, published, and failed/reconnect are on by default for the workspace sign-in email, with per-category opt-out. (3) A workspace with a live subscription that chooses a plan is sent to the Stripe billing portal instead of a second Checkout.
 - **Rationale:** Approval previously recorded consent without publishing, owners had no notice outside the AI chat, and a second Checkout could bill a subscriber twice.
 - **Affected systems:** `packages/social-mcp` (engine, desk server, pages, billing, mailer use, store). No new OAuth scopes, paid APIs, GHL forwarding, or repo creation.
