@@ -144,13 +144,13 @@ function renderStatus(data) {
     const needsReconnect = row && row.status && row.status !== "connected";
     const detail = row
       ? needsReconnect
-        ? `${row.status}: ${row.status_reason || "Reconnect this account."}${row.status_changed_at ? ` (${row.status_changed_at})` : ""}`
+        ? "Needs Reconnect"
         : row.account_label || "Connected"
       : network.limited
         ? "API approval required"
         : "Not connected";
     const on = Boolean(row) && !needsReconnect;
-    const pill = needsReconnect ? "Reconnect" : on ? "Live" : network.limited ? "Limited" : "Needed";
+    const pill = needsReconnect ? "Needs Reconnect" : on ? "Live" : network.limited ? "Limited" : "Needed";
     return `<li>
       <div>
         <strong>${escapeHtml(network.label)}</strong>
@@ -160,7 +160,7 @@ function renderStatus(data) {
     </li>`;
   }).join("");
 
-  redirectUri.textContent = data.oauth_redirect_uri || "http://127.0.0.1:47831/oauth/callback";
+  if (redirectUri) redirectUri.textContent = data.oauth_redirect_uri || "";
   const cursor = data.cursor?.installed ? "PostPath enabled in Cursor" : "PostPath not enabled in Cursor yet";
   pathMeta.textContent = `${cursor} · vault ${data.home || ""} · media ${data.media_dir || ""}`;
 
@@ -179,15 +179,96 @@ function renderStatus(data) {
     }
   }
 
-  if (data.next_step === "save_apps") {
-    connectHint.textContent = "Save at least one provider’s credentials below, then connect.";
+  if (data.connections_setup?.public_configured && !data.connections_setup?.ready) {
+    connectHint.textContent = "PostPath isn't finished setting up connections yet";
   } else if (data.cursor && !data.cursor.installed) {
-    connectHint.textContent = "Connect accounts, then click Enable in Cursor so any AI can use them.";
+    connectHint.textContent = "Connect Meta or Google, then connect your AI.";
   } else {
-    connectHint.textContent = "Connect opens each configured OAuth provider in order. Bluesky uses the form below.";
+    connectHint.textContent = "Connect Meta or Google once. PostPath finds every Page, Instagram account, and YouTube channel you manage.";
   }
 
   renderScheduled(data.scheduled_posts);
+  renderOnboarding(data);
+  renderHeld(data);
+  renderAi(data);
+  renderNotices(data);
+}
+
+function renderNotices(data) {
+  const setup = document.getElementById("setup-banner");
+  const safe = document.getElementById("safe-banner");
+  const notice = document.getElementById("notice-banner");
+  if (setup) {
+    const blocked = data.connections_setup?.public_configured && !data.connections_setup?.ready;
+    setup.hidden = !blocked;
+    setup.textContent = blocked ? "PostPath isn't finished setting up connections yet" : "";
+  }
+  if (safe) {
+    const banner = data.onboarding?.banner;
+    safe.hidden = !banner;
+    safe.textContent = banner || "";
+  }
+  if (notice) {
+    const first = (data.notices || []).find((row) => !row.read);
+    notice.hidden = !first;
+    notice.textContent = first?.message || "";
+  }
+}
+
+function renderOnboarding(data) {
+  const panel = document.getElementById("onboarding-panel");
+  if (!panel) return;
+  const onboarding = data.onboarding || {};
+  panel.hidden = !onboarding.mapping_saved;
+  const status = document.getElementById("first-draft-status");
+  if (status) status.textContent = onboarding.first_draft_status || "Waiting for your AI…";
+  const prompt = document.getElementById("guided-prompt");
+  if (prompt) prompt.textContent = onboarding.guided_prompt || "";
+  const cards = document.getElementById("practice-cards");
+  if (cards) {
+    const practice = (data.held_posts || []).concat([]);
+    const samples = (onboarding.brands || []).map((brand) => `<div class="card"><strong>Practice</strong><p>${escapeHtml(brand.name)}</p><p>This sample will not publish.</p></div>`).join("");
+    cards.innerHTML = samples;
+    void practice;
+  }
+  const toggles = document.getElementById("publishing-toggles");
+  if (toggles) {
+    toggles.innerHTML = (onboarding.brands || [])
+      .map((brand) => `<p>${escapeHtml(brand.name)} <button type="button" class="btn tiny turn-on-publishing" data-profile="${escapeHtml(brand.profile_id)}">${brand.publishing_enabled ? "Publishing is on" : "Turn on publishing"}</button></p>`)
+      .join("");
+  }
+}
+
+function renderHeld(data) {
+  const panel = document.getElementById("held-panel");
+  const list = document.getElementById("held-list");
+  if (!panel || !list) return;
+  const rows = data.held_posts || [];
+  panel.hidden = !rows.length;
+  list.innerHTML = rows
+    .map((post) => `<li><div><strong>${escapeHtml(post.caption || post.title || post.id)}</strong><div class="when">${escapeHtml(post.hold_reason || post.error?.message || post.status)}</div></div></li>`)
+    .join("");
+}
+
+function renderAi(data) {
+  const tiles = document.getElementById("ai-tiles");
+  const url = document.getElementById("mcp-url");
+  const ready = document.getElementById("ai-ready");
+  const mcp = data.mcp_url || data.onboarding?.connect_ai?.mcp_url || "";
+  if (url) url.textContent = mcp;
+  const clients = data.onboarding?.connect_ai?.clients || [
+    { name: "Claude", steps: "Open Claude, add PostPath as a connector, and sign in when asked." },
+    { name: "ChatGPT", steps: "Open ChatGPT connectors, add PostPath, and sign in when asked." },
+    { name: "Cursor", steps: "In Cursor, enable PostPath, then restart Cursor." },
+    { name: "Grok / Gemini", steps: "Copy the PostPath address and paste it into your AI app." },
+  ];
+  if (tiles) {
+    tiles.innerHTML = clients.map((client) => `<article class="card"><strong>${escapeHtml(client.name)}</strong><p>${escapeHtml(client.steps)}</p></article>`).join("");
+  }
+  const checklist = data.onboarding?.connect_ai?.readiness || {};
+  if (ready) {
+    ready.innerHTML = `<li>${checklist.connected ? "Connected" : "Not connected yet"}</li><li>Can create drafts</li><li>Cannot approve or publish</li>`;
+  }
 }
 
 async function refresh() {
@@ -313,6 +394,54 @@ blueskyForm.addEventListener("submit", async (event) => {
 document.getElementById("advanced-toggle")?.addEventListener("click", () => {
   const panel = document.getElementById("advanced-apps");
   if (panel) panel.hidden = !panel.hidden;
+});
+
+document.getElementById("reconnect-meta")?.addEventListener("click", () => {
+  window.location.href = "/reconnect/meta";
+});
+document.getElementById("reconnect-google")?.addEventListener("click", () => {
+  window.location.href = "/reconnect/youtube";
+});
+document.getElementById("copy-prompt")?.addEventListener("click", async () => {
+  const text = document.getElementById("guided-prompt")?.textContent || "";
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("Prompt copied");
+  } catch {
+    showToast("Copy the prompt manually", true);
+  }
+});
+document.getElementById("copy-mcp")?.addEventListener("click", async () => {
+  const text = document.getElementById("mcp-url")?.textContent || "";
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("PostPath address copied");
+  } catch {
+    showToast("Copy the address manually", true);
+  }
+});
+document.getElementById("reschedule-failed")?.addEventListener("click", async () => {
+  try {
+    const data = await api("/api/reschedule-failed", { method: "POST", body: JSON.stringify({ provider: "meta" }) });
+    renderStatus(data);
+    showToast("Held posts were put back on the calendar. They will not publish until you approve them.");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+document.getElementById("publishing-toggles")?.addEventListener("click", async (event) => {
+  const button = event.target.closest(".turn-on-publishing");
+  if (!button) return;
+  try {
+    const data = await api("/api/turn-on-publishing", {
+      method: "POST",
+      body: JSON.stringify({ profile_id: button.dataset.profile }),
+    });
+    renderStatus(data);
+    showToast("Publishing is on for this brand");
+  } catch (error) {
+    showToast(error.message, true);
+  }
 });
 
 refresh().catch((error) => showToast(error.message, true));

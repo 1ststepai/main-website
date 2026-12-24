@@ -91,8 +91,10 @@ async function readBody(req, limit = 1_000_000) {
   for await (const chunk of req) {
     size += chunk.length;
     if (size > limit) {
-      const error = new Error("Request body is too large.");
+      const error = new Error("This upload is too large to paste into chat. Use upload_media to get a signed upload link.");
       error.statusCode = 413;
+      error.code = "payload_too_large";
+      error.next_action = "Call upload_media with filename, mime, and size. Do not paste the file as base64.";
       throw error;
     }
     chunks.push(chunk);
@@ -323,7 +325,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
   }
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
   const engine = ctx.runtime?.enabled ? ctx.runtime.engineFor(auth.tenantId || "owner") : ctx.engine;
-  const { server } = createSocialMcpServer({ engine, auth });
+  const { server } = createSocialMcpServer({ engine, auth, env: ctx.env });
   await server.connect(transport);
   await transport.handleRequest(req, res, parsedBody);
   if (transport.sessionId) {
@@ -407,7 +409,11 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
         const text = await readBody(req);
         parsed = text ? JSON.parse(text) : undefined;
       } catch {
-        sendJson(res, 400, { error: "invalid_json", message: "MCP request body must be JSON." });
+        sendJson(res, 400, {
+          error: "invalid_json",
+          message: "The request was not valid. If you were sending a video, use upload_media instead of pasting the file.",
+          next_action: "Call upload_media with filename, mime, and size, then PUT the file to upload_url.",
+        });
         return true;
       }
     }

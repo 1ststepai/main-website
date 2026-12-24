@@ -165,9 +165,10 @@ test("every MCP tool exposes explicit annotation booleans", async () => {
   const tools = server._registeredTools || server.registeredTools || {};
   const names = Object.keys(tools);
   assert.ok(names.includes("connect_socials"));
-  assert.ok(names.includes("create_upload_url"));
-  assert.ok(names.includes("import_media"));
-  assert.ok(names.includes("get_posting_permissions"));
+  assert.ok(names.includes("upload_media"));
+  assert.ok(names.includes("list_posts"));
+  assert.equal(names.includes("stage_media"), false);
+  assert.ok(names.length <= 12);
   for (const name of names) {
     const annotations = tools[name]?.annotations || {};
     assert.equal(typeof annotations.readOnlyHint, "boolean", name);

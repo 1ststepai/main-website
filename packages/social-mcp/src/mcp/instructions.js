@@ -10,7 +10,7 @@ What you can and cannot do: you can read, draft, attach media, and return approv
 
 connect_socials returns a clickable connect_url. The owner finishes Meta or Google sign-in on that page and maps discovered Pages, Instagram accounts, or YouTube channels to brands. connect_accounts still works for the local chain and always returns authorize_url. If a browser cannot be opened, show that URL; never claim a browser opened unless browser_opened is true.
 
-stage_media remains available for local base64 uploads. Prefer create_upload_url or import_media for larger files. Drafts accept an ordered media array of asset ids for carousels.
+Upload media with upload_media: ask for a signed upload link or import a public https URL. Do not paste file bytes. If list_accounts shows needs_reconnect, give the owner the reconnect_url. Facebook and Instagram drafts are Public. YouTube drafts start Private.
 
 Default trust mode is Review. Only the owner can switch a brand between Review and Auto-post on the authenticated owner page. A 1-click approval link is bound to the draft content hash; any later edit voids the approval.`;
 }

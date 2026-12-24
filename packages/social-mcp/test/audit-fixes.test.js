@@ -90,6 +90,7 @@ test("posts:read tokens cannot rename a brand", async () => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const { server } = createSocialMcpServer({
       engine,
+      env: { POSTPATH_MCP_TOOLS: "full" },
       auth: { scopes: ["posts:read"], clientId: "c", grantId: "g" },
     });
     const tool = server._registeredTools?.upsert_profile;

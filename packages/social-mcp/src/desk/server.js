@@ -12,6 +12,7 @@ import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
 import { approvalPage, connectPage, esc, htmlShell, ownerInboxPage, ownerSignInPage, workspaceSignInPage } from "../pages.js";
+import { SETUP_INCOMPLETE_COPY, connectionsSetupState, publicErrorPayload } from "../p0/index.js";
 import { createRuntime } from "../runtime.js";
 import { OWNER_TENANT_ID, clearTenantCookieHeader, publicSignupAllowed } from "../tenants.js";
 import { applyStripeEvent, createCheckoutSessionDraft, createPortalSessionDraft, verifyStripeWebhookSignature } from "../billing.js";
@@ -374,7 +375,8 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       product_title: PRODUCT_TITLE,
       home: status.home,
       media_dir: status.media_dir,
-      oauth_redirect_uri: status.oauth_redirect_uri || `http://127.0.0.1:${env.SOCIAL_MCP_OAUTH_PORT || 47831}/oauth/callback`,
+      oauth_redirect_uri: status.oauth_redirect_uri || "",
+      connections_setup: connectionsSetupState(env),
       desk_url: `${publicBase(env, port)}/`,
       public_base_url: publicBase(env, port),
       mcp_url: `${publicBase(env, port)}/mcp`,
@@ -386,6 +388,9 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       connections: status.connections,
       platforms: status.platforms,
       scheduled_posts,
+      held_posts: activeEngine.store.listPosts().filter((post) => post.status === "on_hold" || post.status === "failed" || post.status === "delivery_uncertain"),
+      notices: activeEngine.store.listNotices(),
+      onboarding: activeEngine.deskOnboarding(),
       due_interval_ms: dueIntervalMs,
       oauth: publicOAuthConfig(envValues),
       oauth_ready: ready,
@@ -806,6 +811,42 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         return;
       }
 
+      if (req.method === "GET" && url.pathname.startsWith("/reconnect/")) {
+        const provider = url.pathname.endsWith("/youtube") || url.pathname.endsWith("/google") ? "youtube" : "meta";
+        const started = await engine.startReconnect({ provider });
+        res.writeHead(302, { location: started.connect_url, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/reschedule-failed") {
+        const body = await readJson(req);
+        const result = await engine.rescheduleFailedPosts({ provider: body.provider || "meta" });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/turn-on-publishing") {
+        const body = await readJson(req);
+        const result = await engine.turnOnPublishing({ profile_id: body.profile_id });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/posts/") && url.pathname.endsWith("/restore")) {
+        const postId = url.pathname.split("/")[2];
+        await engine.restoreApprovedVersion({ post_id: postId });
+        sendText(res, 200, htmlShell("Approved version restored", "<h1>Approved version restored</h1><p>Review it again before publishing.</p>"), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/check-delivery") {
+        const body = await readJson(req);
+        const result = await engine.checkDelivery({ post_id: body.post_id });
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+
       if (req.method === "GET" && url.pathname.startsWith("/connect/") && url.pathname.endsWith("/start")) {
         const id = url.pathname.split("/")[2];
         const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
@@ -820,6 +861,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         const id = url.pathname.split("/")[2];
         const discovery = engine.getDiscoveryPublic(id);
         if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
+        const setup = connectionsSetupState(env);
         sendText(
           res,
           200,
@@ -827,6 +869,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
             discovery,
             profiles: engine.store.listProfiles(),
             pinRequired: pinRequired(env),
+            setupMessage: setup.public_configured && !setup.ready ? SETUP_INCOMPLETE_COPY : "",
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -847,13 +890,23 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           links.push({
             page_id: body[`page_id_${i}`],
             channel_id: body[`channel_id_${i}`],
+            instagram_id: body[`instagram_id_${i}`],
+            platform: body[`platform_${i}`],
             profile_id: body[`profile_id_${i}`],
-            facebook: Boolean(body[`facebook_${i}`]),
-            instagram: Boolean(body[`instagram_${i}`]),
+            facebook: Boolean(body[`facebook_${i}`]) || body[`platform_${i}`] === "facebook" || (!body[`platform_${i}`] && body[`page_id_${i}`]),
+            instagram: Boolean(body[`instagram_${i}`]) || body[`platform_${i}`] === "instagram",
           });
         }
-        await engine.linkDiscoveredAccounts({ discovery_id: id, links });
-        sendText(res, 200, htmlShell("Accounts linked", "<h1>Accounts linked</h1><p>You can return to your AI client.</p>"), "text/html; charset=utf-8");
+        const linked = await engine.linkDiscoveredAccounts({ discovery_id: id, links });
+        sendText(
+          res,
+          200,
+          htmlShell(
+            "Mapping saved",
+            `<h1>Mapping saved</h1><p>${esc(linked.onboarding?.banner || "Safe mode is on. Nothing will publish until you approve it and turn on publishing.")}</p><p><a href="/">Back to PostPath</a></p>`,
+          ),
+          "text/html; charset=utf-8",
+        );
         void discovery;
         return;
       }
@@ -970,13 +1023,15 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       sendJson(res, 404, { ok: false, message: "Not found" });
     } catch (error) {
+      const translated = publicErrorPayload(error);
       sendJson(
         res,
         error.statusCode || 500,
         {
           ok: false,
           code: error.code || "error",
-          message: error.message || "Unexpected error",
+          message: translated.message || error.message || "Unexpected error",
+          next_action: error.next_action || translated.action?.label,
         },
         error.retryAfter ? { "retry-after": String(error.retryAfter) } : {},
       );

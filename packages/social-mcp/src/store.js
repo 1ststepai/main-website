@@ -20,6 +20,17 @@ function emptyDb() {
     accountActions: {},
     mcpAuth: emptyMcpAuth(),
     audit: [],
+    notices: [],
+    onboarding: {
+      mapping_saved_at: null,
+      safe_mode: true,
+      publishing_enabled: {},
+      first_draft: { status: "idle", post_id: null },
+      practice_created: false,
+    },
+    idempotency: {},
+    reconnect: {},
+    autolists: {},
   };
 }
 
@@ -295,6 +306,79 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     return discovery;
   }
 
+  function listNotices() {
+    reload();
+    return Array.isArray(db.notices) ? db.notices.slice() : [];
+  }
+
+  function addNotice(notice) {
+    reload();
+    if (!Array.isArray(db.notices)) db.notices = [];
+    const key = String(notice?.dedupe_key || "");
+    if (key && db.notices.some((row) => row.dedupe_key === key && !row.read)) {
+      return db.notices.find((row) => row.dedupe_key === key && !row.read);
+    }
+    const row = {
+      id: socialId("note"),
+      at: new Date(now()).toISOString(),
+      read: false,
+      ...notice,
+    };
+    db.notices.push(row);
+    if (db.notices.length > 200) db.notices = db.notices.slice(-200);
+    persist();
+    return row;
+  }
+
+  function getOnboarding() {
+    reload();
+    if (!db.onboarding) db.onboarding = emptyDb().onboarding;
+    return db.onboarding;
+  }
+
+  function saveOnboarding(next) {
+    reload();
+    db.onboarding = { ...emptyDb().onboarding, ...(db.onboarding || {}), ...next };
+    persist();
+    return db.onboarding;
+  }
+
+  function getIdempotency(key) {
+    reload();
+    return (db.idempotency || {})[String(key || "")] || null;
+  }
+
+  function saveIdempotency(key, value) {
+    reload();
+    if (!db.idempotency) db.idempotency = {};
+    db.idempotency[String(key)] = value;
+    persist();
+    return value;
+  }
+
+  function listAutolists(profileId) {
+    reload();
+    return Object.values(db.autolists || {})
+      .filter((row) => !profileId || row.profile_id === profileId)
+      .map((row) => ({
+        ...row,
+        privacy_status: row.platform === "youtube" ? row.privacy_status || "private" : "public",
+      }));
+  }
+
+  function getReconnectState(provider) {
+    reload();
+    return (db.reconnect || {})[String(provider || "")] || null;
+  }
+
+  function saveReconnectState(provider, value) {
+    reload();
+    if (!db.reconnect) db.reconnect = {};
+    db.reconnect[String(provider)] = value;
+    persist();
+    return value;
+  }
+
   function getDiscovery(id) {
     reload();
     return db.discoveries[String(id || "")] || null;
@@ -350,6 +434,15 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     getAsset,
     saveDiscovery,
     getDiscovery,
+    listNotices,
+    addNotice,
+    getOnboarding,
+    saveOnboarding,
+    getIdempotency,
+    saveIdempotency,
+    getReconnectState,
+    saveReconnectState,
+    listAutolists,
     listAccountActions,
     getAccountAction,
     saveAccountAction,
@@ -470,6 +563,11 @@ function normalizeDb(parsed) {
       accountActions: parsed.accountActions || {},
       mcpAuth: { ...emptyMcpAuth(), ...(parsed.mcpAuth || {}) },
       audit: Array.isArray(parsed.audit) ? parsed.audit : [],
+      notices: Array.isArray(parsed.notices) ? parsed.notices : [],
+      onboarding: { ...emptyDb().onboarding, ...(parsed.onboarding || {}) },
+      idempotency: parsed.idempotency || {},
+      reconnect: parsed.reconnect || {},
+      autolists: parsed.autolists || {},
     };
   } catch {
     throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
