@@ -230,7 +230,8 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
   font-size: clamp(1.85rem, 3.5vw, 2.85rem);
   line-height: 1.05;
   margin: 0.75rem 0 1rem;
-  max-width: none;
+  max-width: 22ch;
+  text-wrap: balance;
 }
 .hero-lede {
   margin: 0 auto;
