@@ -112,7 +112,7 @@ social-mcp connect <id>         CLI fallback
 
 ## MCP tools (for agents)
 
-`status`, `get_posting_permissions`, `upsert_profile`, `list_accounts`, `connect_socials`, `connect_accounts`, `connect_bluesky`, `stage_media`, `create_upload_url`, `import_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
+`status`, `get_posting_permissions`, `upsert_profile`, `list_accounts`, `check_account_health`, `connect_socials`, `connect_accounts`, `connect_bluesky`, `stage_media`, `create_upload_url`, `import_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
 
 ## Scheduling
 
@@ -124,7 +124,8 @@ social-mcp connect <id>         CLI fallback
 ## Security
 
 - Local desk and OAuth bind to `127.0.0.1` unless `POSTPATH_PUBLIC_BASE_URL` is set
-- Hosted mode: set `POSTPATH_PUBLIC_BASE_URL=https://mcp.postpath.ai` (or your HTTPS origin). MCP discovery, DCR, CIMD, `/mcp`, approval links, connect links, and social OAuth callbacks then use that origin. Optional `POSTPATH_OWNER_PIN`, `POSTPATH_BIND_HOST`, `POSTPATH_NO_BROWSER`
+- Hosted mode: set `POSTPATH_PUBLIC_BASE_URL=https://mcp.postpath.ai` (or your HTTPS origin). MCP discovery, DCR, CIMD, `/mcp`, approval links, connect links, and social OAuth callbacks then use that origin. Hosted/public binds **fail closed** unless `POSTPATH_OWNER_PIN` or `POSTPATH_OWNER_PIN_HASH` is set. Optional `POSTPATH_BIND_HOST`, `POSTPATH_NO_BROWSER`, `POSTPATH_MULTI_TENANT`, `POSTPATH_SANDBOX`
+- Hosted multi-tenant mode is on by default. Each workspace has its own vault under `tenants/<id>/`. Owner brands stay in the owner vault and are never listed to another tenant or reviewer sandbox.
 - MCP sessions bind to the OAuth grant/client, so a refreshed access token can continue the same session. Unknown or expired `mcp-session-id` returns HTTP 404 so the client can re-initialize.
 - Owner actions stay in the browser. `/oauth/authorize`, `/owner`, `/connect/:id/link`, and `/approve/:token` can set the HttpOnly `postpath_owner` cookie. An MCP bearer token cannot mint that cookie or complete owner actions.
 - Review is the default trust mode. The owner turns Auto-post on from `/owner`. A standard MCP token with `drafts:write` can then `publish_post` for that brand. `queue:approve` is not a second hidden gate. Assistants still cannot approve Review drafts, call approve-all, or raise trust mode.

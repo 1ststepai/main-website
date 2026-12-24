@@ -10,7 +10,10 @@ import { mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
-import { approvalPage, connectPage, htmlShell, ownerInboxPage, ownerSignInPage } from "../pages.js";
+import { approvalPage, connectPage, htmlShell, ownerInboxPage, ownerSignInPage, workspaceSignInPage } from "../pages.js";
+import { createRuntime } from "../runtime.js";
+import { assertPublicAuthReady } from "../ownerAuth.js";
+import { OWNER_TENANT_ID } from "../tenants.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
 import {
@@ -20,6 +23,7 @@ import {
   issueOwnerCsrf,
   ownerSessionCookie,
   pinRequired,
+  requestHasAssistantBearer,
   safeOwnerReturnPath,
   verifyOwnerCsrf,
 } from "../ownerAuth.js";
@@ -178,8 +182,30 @@ function resolveDueIntervalMs(env) {
   return 30_000;
 }
 
-export function createDeskServer({ engine, env = process.env, port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT) }) {
-  const homePaths = engine.store.homePaths;
+export function createDeskServer({ engine: rootEngine, env = process.env, port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT), runtime } = {}) {
+  const deskRuntime = runtime || createRuntime({ home: rootEngine.store.homePaths.root, env, engine: rootEngine });
+  const homePaths = rootEngine.store.homePaths;
+
+  function requestEngine(req) {
+    if (!deskRuntime.enabled) return rootEngine;
+    const tenant = deskRuntime.tenantFromRequest(req);
+    if (!tenant) return null;
+    return deskRuntime.engineFor(tenant.id);
+  }
+
+  function requireDeskEngine(req) {
+    const scoped = requestEngine(req);
+    if (scoped) return scoped;
+    throw mcpError("owner_auth_required", "Sign in to your isolated PostPath workspace.", 401);
+  }
+
+  function verifyRequestPin(req, pin) {
+    const tenant = deskRuntime.tenantFromRequest(req);
+    if (tenant && tenant.id !== OWNER_TENANT_ID) {
+      return deskRuntime.tenants.verifyTenantPin(tenant.id, pin);
+    }
+    return undefined;
+  }
   const dueIntervalMs = resolveDueIntervalMs(env);
   let dueTimer = null;
   let dueInFlight = false;
@@ -188,7 +214,13 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
     if (dueInFlight) return;
     dueInFlight = true;
     try {
-      await engine.publishDue();
+      if (deskRuntime.enabled) {
+        for (const tenant of deskRuntime.tenants.listTenants()) {
+          await deskRuntime.engineFor(tenant.id).publishDue();
+        }
+      } else {
+        await rootEngine.publishDue();
+      }
     } catch {
       // Keep the desk alive; publish_due failures are recorded on each post.
     } finally {
@@ -210,15 +242,15 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
     dueTimer = null;
   }
 
-  function snapshot() {
+  function snapshot(activeEngine = rootEngine) {
     loadOAuthEnvFile(homePaths, env);
     const envValues = existsSync(homePaths.oauthEnv)
       ? parseEnvFile(readFileSync(homePaths.oauthEnv, "utf8"))
       : {};
-    const status = engine.publicStatus();
+    const status = activeEngine.publicStatus();
     const cursor = readCursorMcpStatus();
     const ready = oauthReady(envValues);
-    const scheduled_posts = engine.store.listPosts({ status: "scheduled" });
+    const scheduled_posts = activeEngine.store.listPosts({ status: "scheduled" });
     return {
       product: PRODUCT_NAME,
       product_title: PRODUCT_TITLE,
@@ -229,6 +261,8 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       public_base_url: publicBase(env, port),
       mcp_url: `${publicBase(env, port)}/mcp`,
       pin_required: pinRequired(env),
+      tenant_id: status.tenant_id || OWNER_TENANT_ID,
+      multi_tenant: deskRuntime.enabled,
       profiles: status.profiles,
       connections: status.connections,
       platforms: status.platforms,
@@ -246,16 +280,121 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
   }
 
   const server = createServer(async (req, res) => {
+    let engine = rootEngine;
     try {
       assertLocalHost(req, port, env);
       const url = new URL(req.url || "/", `${publicBase(env, port)}`);
 
-      if (await handleRemoteMcp(req, res, { engine, env, port })) return;
+      if (await handleRemoteMcp(req, res, { engine: rootEngine, env, port, runtime: deskRuntime })) return;
 
       if (url.pathname === "/oauth/callback") {
-        await engine.oauth.handleCallbackRequest(req, res);
+        const callbackUrl = new URL(req.url || "/", `${publicBase(env, port)}`);
+        let scoped = requestEngine(req) || engine;
+        if (deskRuntime.enabled) {
+          try {
+            const { verifyState } = await import("../crypto.js");
+            const state = verifyState(callbackUrl.searchParams.get("state"), engine.store.key);
+            if (state?.tenant_id) scoped = deskRuntime.engineFor(state.tenant_id);
+          } catch {
+            // Fall through to the cookie-scoped or owner engine; callback handler reports invalid state.
+          }
+        }
+        await scoped.oauth.handleCallbackRequest(req, res);
         return;
       }
+
+      if (req.method === "GET" && (url.pathname === "/workspace" || url.pathname === "/sandbox")) {
+        sendText(
+          res,
+          200,
+          workspaceSignInPage({ next: safeOwnerReturnPath(url.searchParams.get("next") || "/"), sandbox: deskRuntime.sandboxEnabled }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/session") {
+        const body = await readForm(req);
+        const tenant = deskRuntime.signInTenant({ tenantId: body.tenant_id || OWNER_TENANT_ID, pin: body.pin || body.owner_pin });
+        deskRuntime.attachTenantCookie(res, tenant.id);
+        res.writeHead(302, { location: safeOwnerReturnPath(body.next || "/") });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/create") {
+        if (!deskRuntime.enabled) throw mcpError("tenants_disabled", "Workspaces are available in hosted mode.", 409);
+        const body = await readForm(req);
+        const created = deskRuntime.tenants.createTenant({ name: body.name, pin: body.pin });
+        deskRuntime.attachTenantCookie(res, created.tenant.id);
+        sendText(
+          res,
+          200,
+          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${created.tenant.id}</code></p><p>Save this PIN. It cannot be recovered.</p><p><a href="/">Open desk</a></p>`),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/sandbox") {
+        if (!deskRuntime.sandboxEnabled) throw mcpError("sandbox_disabled", "Reviewer sandbox is disabled.", 403);
+        const created = deskRuntime.tenants.createTenant({ name: "Reviewer sandbox", pin: `sandbox-${Date.now()}`, sandbox: true });
+        deskRuntime.attachTenantCookie(res, created.tenant.id);
+        sendText(
+          res,
+          200,
+          htmlShell(
+            "Reviewer sandbox",
+            `<h1>Isolated reviewer sandbox</h1><p>Workspace id: <code>${created.tenant.id}</code></p><p>Sandbox PIN: <code>${created.pin}</code></p><p>This workspace cannot see owner brands, tokens, or the queue.</p><p><a href="/">Open sandbox desk</a></p>`,
+          ),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      const gated = pinRequired(env) || deskRuntime.enabled;
+      let deskEngine = rootEngine;
+      if (gated) {
+        const scoped = requestEngine(req);
+        const publicStatic = url.pathname !== "/" && Boolean(extname(url.pathname)) && !url.pathname.startsWith("/media/");
+        if (!scoped && !publicStatic && !requestHasAssistantBearer(req)) {
+          if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
+            sendText(
+              res,
+              200,
+              workspaceSignInPage({ next: `${url.pathname}${url.search}`, sandbox: deskRuntime.sandboxEnabled }),
+              "text/html; charset=utf-8",
+            );
+            return;
+          }
+          throw mcpError("owner_auth_required", "Sign in to your isolated PostPath workspace.", 401);
+        }
+        if (scoped) deskEngine = scoped;
+        if (pinRequired(env) && !currentOwnerSession(req, deskEngine.store.key, env) && !localOwnerBrowser(req, env)) {
+          const ownerExempt =
+            url.pathname.startsWith("/owner") ||
+            url.pathname.startsWith("/workspace") ||
+            url.pathname === "/sandbox" ||
+            publicStatic;
+          if (!ownerExempt && req.method === "GET" && !url.pathname.startsWith("/api/")) {
+            sendText(
+              res,
+              200,
+              ownerSignInPage({
+                pinRequired: true,
+                next: safeOwnerReturnPath(`${url.pathname}${url.search}`),
+                csrf: issueOwnerCsrf(deskEngine.store.key, safeOwnerReturnPath(`${url.pathname}${url.search}`)),
+              }),
+              "text/html; charset=utf-8",
+            );
+            return;
+          }
+          if (!ownerExempt && (url.pathname.startsWith("/api/") || url.pathname.startsWith("/media/"))) {
+            throw mcpError("owner_auth_required", "Owner PIN is required.", 401);
+          }
+        }
+      }
+      engine = deskEngine;
 
       if (req.method === "GET" && url.pathname.startsWith("/media/assets/")) {
         const asset = engine.store.getAsset(decodeURIComponent(url.pathname.slice("/media/assets/".length)));
@@ -310,6 +449,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           env,
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
+          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
         });
         attachOwnerCookie(res, engine, env, session);
         await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
@@ -334,6 +474,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           env,
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
+          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
         });
         attachOwnerCookie(res, engine, env, session);
         const result = await engine.ownerApproveAll({ items: listedApprovalItems(body) });
@@ -364,6 +505,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           env,
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
+          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
         });
         const cookie = ownerSessionCookie(engine.store.key, env, {
           pinOk: Boolean(session.pin_ok || session.local || session.hosted || !pinRequired(env)),
@@ -406,6 +548,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           env,
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
+          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
         });
         attachOwnerCookie(res, engine, env, session);
         const post = engine.store.getPost(payload.post_id);
@@ -455,6 +598,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           env,
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
+          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
         });
         attachOwnerCookie(res, engine, env, session);
         const discovery = engine.getDiscoveryPublic(id);
@@ -483,6 +627,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           env,
           pin: body.owner_pin,
           confirm: ownerConfirmFlag(body),
+          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
         });
         attachOwnerCookie(res, engine, env, session);
         const result = await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
@@ -491,7 +636,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       }
 
       if (req.method === "GET" && url.pathname === "/api/status") {
-        sendJson(res, 200, { ok: true, ...snapshot() });
+        sendJson(res, 200, { ok: true, ...snapshot(engine) });
         return;
       }
 
@@ -501,7 +646,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           id: body.id || body.profile_id,
           name: body.name,
         });
-        sendJson(res, 200, { ok: true, ...result, ...snapshot() });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
         return;
       }
 
@@ -509,7 +654,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         const body = await readJson(req);
         const saved = saveOAuthEnvFile(body, homePaths);
         loadOAuthEnvFile(homePaths, env);
-        sendJson(res, 200, { ok: true, oauth: publicOAuthConfig(saved.values), ...snapshot() });
+        sendJson(res, 200, { ok: true, oauth: publicOAuthConfig(saved.values), ...snapshot(engine) });
         return;
       }
 
@@ -521,7 +666,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         loadOAuthEnvFile(homePaths, env);
         await engine.upsertProfile({ id: profileId, name });
         const result = await engine.connectAccounts(profileId, { platforms: body.platforms });
-        sendJson(res, 200, { ok: true, connect: result, ...snapshot() });
+        sendJson(res, 200, { ok: true, connect: result, ...snapshot(engine) });
         return;
       }
 
@@ -535,20 +680,20 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           handle: body.handle,
           app_password: body.app_password,
         });
-        sendJson(res, 200, { ok: true, connect: result, ...snapshot() });
+        sendJson(res, 200, { ok: true, connect: result, ...snapshot(engine) });
         return;
       }
 
       if (req.method === "POST" && url.pathname === "/api/install-cursor") {
         const installed = installCursorMcp();
-        sendJson(res, 200, { ok: true, installed, ...snapshot() });
+        sendJson(res, 200, { ok: true, installed, ...snapshot(engine) });
         return;
       }
 
       if (req.method === "POST" && url.pathname === "/api/cancel-scheduled") {
         const body = await readJson(req);
         const result = await engine.cancelScheduledPost({ post_id: body.post_id });
-        sendJson(res, 200, { ok: true, ...result, ...snapshot() });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
         return;
       }
 
@@ -573,11 +718,12 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       server.listen(port, bindHost(env), resolve);
     });
     // Warm OAuth listener so connect chain is ready.
-    await engine.oauth.ensureListening();
+    await rootEngine.oauth.ensureListening();
     return `${publicBase(env, port)}/`;
   }
 
   async function start({ open = true } = {}) {
+    assertPublicAuthReady(env);
     const url = await listen();
     startDueLoop();
     if (open) openDesktopApp(url);
@@ -587,8 +733,8 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
   async function stop() {
     stopDueLoop();
     await new Promise((resolve) => server.close(() => resolve()));
-    await engine.oauth.stop();
+    await deskRuntime.stop();
   }
 
-  return { start, stop, snapshot, port, startDueLoop, stopDueLoop };
+  return { start, stop, snapshot, port, startDueLoop, stopDueLoop, runtime: deskRuntime };
 }

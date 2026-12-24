@@ -106,6 +106,9 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     const existing = db.connections[keyName];
     db.connections[keyName] = {
       ...record,
+      status: record.status || "connected",
+      status_reason: record.status_reason || null,
+      status_changed_at: record.status_changed_at || stamp,
       secrets_enc: encryptJson(secrets, `conn:${record.platform}`, key),
       connected_at: existing?.connected_at || stamp,
       updated_at: stamp,
@@ -133,6 +136,20 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     reload();
     delete db.connections[connectionKey(profileId, platform)];
     persist();
+  }
+
+  function markConnectionStatus(profileId, platform, { status, reason, provider_code } = {}) {
+    reload();
+    const row = db.connections[connectionKey(profileId, platform)];
+    if (!row) return null;
+    const stamp = new Date(now()).toISOString();
+    row.status = status || row.status || "connected";
+    row.status_reason = reason || null;
+    row.status_provider_code = provider_code ?? row.status_provider_code ?? null;
+    row.status_changed_at = stamp;
+    row.updated_at = stamp;
+    persist();
+    return publicConnection(row);
   }
 
   function listPosts({ profileId, status } = {}) {
@@ -253,6 +270,7 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     readSecrets,
     updateSecrets,
     deleteConnection,
+    markConnectionStatus,
     listPosts,
     getPost,
     savePost,
@@ -295,8 +313,12 @@ function loadDb(file) {
 function publicConnection(row) {
   if (!row) return null;
   const { secrets_enc, ...rest } = row;
+  const status = rest.status || (secrets_enc ? "connected" : "disconnected");
   return {
     ...rest,
+    status,
+    status_reason: rest.status_reason || null,
+    status_changed_at: rest.status_changed_at || rest.updated_at || rest.connected_at || null,
     has_secrets: Boolean(secrets_enc),
   };
 }

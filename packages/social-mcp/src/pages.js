@@ -20,6 +20,27 @@ export function htmlShell(title, body) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
 }
 
+export function workspaceSignInPage({ next = "/", sandbox = false, error = "" } = {}) {
+  return htmlShell(
+    "Workspace sign-in",
+    `<h1>Sign in to your workspace</h1>
+<p>Each PostPath user gets an isolated workspace. Owner brands stay private.</p>
+${error ? `<p>${esc(error)}</p>` : ""}
+<form method="post" action="/workspace/session">
+<input type="hidden" name="next" value="${esc(next)}" />
+<label>Workspace id <input name="tenant_id" placeholder="owner" /></label>
+<label>PIN <input type="password" name="pin" required /></label>
+<p><button class="yes" type="submit">Open workspace</button></p>
+</form>
+<form method="post" action="/workspace/create">
+<label>New workspace name <input name="name" placeholder="My brands" /></label>
+<label>New workspace PIN <input type="password" name="pin" required /></label>
+<p><button class="yes" type="submit">Create isolated workspace</button></p>
+</form>
+${sandbox ? `<form method="post" action="/sandbox"><p><button class="no" type="submit">Open reviewer sandbox</button></p></form>` : ""}`,
+  );
+}
+
 export function consentPage(consent, client, { pinRequired = false } = {}) {
   const boxes = (consent.requested_scopes || [])
     .map((scope) => {

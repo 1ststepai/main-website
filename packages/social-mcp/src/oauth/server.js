@@ -52,7 +52,10 @@ export function createOAuthRuntime({
   fetchImpl = fetch,
   port = Number(env.SOCIAL_MCP_OAUTH_PORT || DEFAULT_OAUTH_PORT),
   onDiscovery,
+  tenantId = "owner",
+  stateKey,
 } = {}) {
+  const signingKey = stateKey || store.key;
   let server = null;
   let redirectUri = socialRedirectUri(env, port);
 
@@ -71,7 +74,10 @@ export function createOAuthRuntime({
     if (!code || !stateToken) {
       return { status: 400, html: htmlPage("Missing code", "<p>Restart connect_accounts.</p>") };
     }
-    const state = verifyState(stateToken, store.key);
+    const state = verifyState(stateToken, signingKey);
+    if (state.tenant_id && tenantId && state.tenant_id !== tenantId) {
+      throw mcpError("invalid_state", "The connection attempt belongs to a different workspace.");
+    }
     if (Date.now() - Number(state.ts || 0) > 15 * 60 * 1000) {
       throw mcpError("invalid_state", "The connection attempt expired. Start again.");
     }
@@ -174,9 +180,10 @@ export function createOAuthRuntime({
         nonce: store.newId("nonce"),
         code_verifier: pkce?.verifier || "",
         discovery: Boolean(discovery),
+        tenant_id: tenantId,
         ...extraState,
       },
-      store.key,
+      signingKey,
     );
     const url = authorizationUrl(provider, { state, config, pkce });
     const browser = open ? await tryOpenBrowser(url, env) : { opened: false };

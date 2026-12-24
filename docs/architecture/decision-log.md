@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath hosted desk is multi-tenant, PIN fail-closed, and token-health aware
+
+- **Owner / status:** Launch-audit blockers for `packages/social-mcp`. Implemented on `cursor/postpath-tenant-pin-health-f75a`. No merge and no public deploy.
+- **Decision:** Hosted/public PostPath isolates each user in a tenant vault, refuses to start without `POSTPATH_OWNER_PIN` or `POSTPATH_OWNER_PIN_HASH`, and marks Meta/YouTube connections `needs_reconnect` when Graph/Google return invalid-token errors such as Meta code 190. Reviewer sandbox workspaces are empty and cannot see owner brands. Stripe checkout remains dry-run scaffolding.
+- **Rationale:** A single shared vault on `mcp.postpath.dev` would expose the owner's brands. Unlocked desk pages and stale `connected` status were launch blockers.
+- **Affected systems:** `packages/social-mcp` store, desk, MCP OAuth, publish health, tests, readiness docs.
+- **Rollback:** Revert this branch. Localhost desk stays single-owner when `POSTPATH_PUBLIC_BASE_URL` is unset.
+
 ## 2026-12-23: PostPath landing uses plain-English copy for business owners
 
 - **Owner / status:** Evan asked for a focused clarity rewrite after visitor feedback that the page did not explain what PostPath does, then asked to drop the landing page to a 5th-grade reading level. No merge and no public deploy.

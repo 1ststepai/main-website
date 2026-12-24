@@ -24,7 +24,7 @@ import {
   unauthorizedMessage,
   verifyOwnerPin,
 } from "../ownerAuth.js";
-import { consentPage } from "../pages.js";
+import { consentPage, workspaceSignInPage } from "../pages.js";
 
 const sessions = new Map();
 
@@ -138,6 +138,18 @@ async function handleAuthorize(req, res, ctx) {
     return oauthError(res, 400, "invalid_request", "redirect_uri is not allowed for this client.");
   }
   if (resource !== ctx.resource) return oauthError(res, 400, "invalid_target", "resource must be this PostPath MCP endpoint.");
+  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  if (ctx.runtime?.enabled && !tenant) {
+    sendHtml(
+      res,
+      200,
+      workspaceSignInPage({
+        next: `${url.pathname}${url.search}`,
+        sandbox: ctx.runtime.sandboxEnabled,
+      }),
+    );
+    return;
+  }
   const requested = normalizeScopes(url.searchParams.get("scope") || client.scope || DEFAULT_SCOPES.join(" "));
   const consent = createConsent(ctx.store, {
     client_id: client.client_id,
@@ -147,6 +159,7 @@ async function handleAuthorize(req, res, ctx) {
     code_challenge: challenge,
     resource: ctx.resource,
     state,
+    tenant_id: tenant?.id || "owner",
   });
   sendHtml(res, 200, consentPage(consent, client, { pinRequired: pinRequired(ctx.env) }));
 }
@@ -162,8 +175,16 @@ async function handleDecision(req, res, ctx) {
     return oauthError(res, error.statusCode || 403, error.code || "forbidden", error.message);
   }
   const body = formOrJson(await readBody(req), req.headers["content-type"]);
-  if (pinRequired(ctx.env) && !verifyOwnerPin(body.owner_pin, ctx.env)) {
-    return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  if (ctx.runtime?.enabled && !tenant) {
+    return oauthError(res, 401, "owner_auth", "Sign in to your PostPath workspace first.");
+  }
+  if (pinRequired(ctx.env)) {
+    const pinOk =
+      tenant?.id && tenant.id !== "owner"
+        ? ctx.runtime.tenants.verifyTenantPin(tenant.id, body.owner_pin)
+        : verifyOwnerPin(body.owner_pin, ctx.env);
+    if (!pinOk) return oauthError(res, 401, "owner_auth", "Owner PIN required.");
   }
   const scopes = normalizeScopes([].concat(body.scope || []));
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));
@@ -251,12 +272,17 @@ async function handleMcp(req, res, ctx, parsedBody) {
       sendJson(res, 403, { error: "forbidden", message: "This session belongs to a different token." });
       return;
     }
+    if ((session.tenantId || "owner") !== (auth.tenantId || "owner")) {
+      sendJson(res, 403, { error: "forbidden", message: "This session belongs to a different workspace." });
+      return;
+    }
     session.tokenHash = auth.tokenHash;
     await session.transport.handleRequest(req, res, parsedBody);
     return;
   }
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
-  const { server } = createSocialMcpServer({ engine: ctx.engine, auth });
+  const engine = ctx.runtime?.enabled ? ctx.runtime.engineFor(auth.tenantId || "owner") : ctx.engine;
+  const { server } = createSocialMcpServer({ engine, auth });
   await server.connect(transport);
   await transport.handleRequest(req, res, parsedBody);
   if (transport.sessionId) {
@@ -266,15 +292,16 @@ async function handleMcp(req, res, ctx, parsedBody) {
       tokenHash: auth.tokenHash,
       grantId: auth.grantId,
       clientId: auth.clientId,
+      tenantId: auth.tenantId || "owner",
     });
     transport.onclose = () => sessions.delete(transport.sessionId);
   }
 }
 
-export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl = fetch }) {
-  const store = engine.store;
+export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl = fetch, runtime }) {
+  const store = runtime?.enabled ? runtime.mcpStore() : engine.store;
   const base = publicBase(env, port);
-  const ctx = { engine, store, env, port, base, resource: mcpResourceUrl(env, port), fetchImpl };
+  const ctx = { engine, store, env, port, base, resource: mcpResourceUrl(env, port), fetchImpl, runtime };
   const url = new URL(req.url || "/", base);
   const origin = req.headers.origin;
   if (req.method === "OPTIONS" && (url.pathname === "/mcp" || url.pathname.startsWith("/oauth/") || url.pathname.startsWith("/.well-known/"))) {

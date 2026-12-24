@@ -112,13 +112,16 @@ function renderStatus(data) {
   const byPlatform = new Map((data.connections || []).map((row) => [row.platform, row]));
   networkList.innerHTML = NETWORKS.map((network) => {
     const row = byPlatform.get(network.key);
+    const needsReconnect = row && row.status && row.status !== "connected";
     const detail = row
-      ? row.account_label || "Connected"
+      ? needsReconnect
+        ? `${row.status}: ${row.status_reason || "Reconnect this account."}${row.status_changed_at ? ` (${row.status_changed_at})` : ""}`
+        : row.account_label || "Connected"
       : network.limited
         ? "API approval required"
         : "Not connected";
-    const on = Boolean(row);
-    const pill = on ? "Live" : network.limited ? "Limited" : "Needed";
+    const on = Boolean(row) && !needsReconnect;
+    const pill = needsReconnect ? "Reconnect" : on ? "Live" : network.limited ? "Limited" : "Needed";
     return `<li>
       <div>
         <strong>${network.label}</strong>

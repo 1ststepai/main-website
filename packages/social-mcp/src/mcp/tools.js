@@ -84,6 +84,15 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   );
 
   add(
+    "check_account_health",
+    "Validate connected Meta and YouTube tokens. Invalid or expired tokens flip the account out of connected and record the reason.",
+    { profile_id: z.string().min(2).max(64).optional() },
+    HINTS.read,
+    async (args) => eng.checkAccountHealth(args),
+    "accounts:read",
+  );
+
+  add(
     "connect_socials",
     "Return a clickable connect_url for one-click multi-brand social onboarding. The owner signs in on that page and maps discovered Meta Pages, Instagram accounts, or YouTube channels to brands.",
     {

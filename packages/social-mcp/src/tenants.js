@@ -1,0 +1,243 @@
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { mcpError } from "./errors.js";
+import { ensureHome } from "./home.js";
+import { isHostedMode } from "./publicUrl.js";
+
+export const OWNER_TENANT_ID = "owner";
+export const TENANT_COOKIE = "postpath_tenant";
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+export function multiTenantEnabled(env = process.env) {
+  const flag = String(env.POSTPATH_MULTI_TENANT || "").trim().toLowerCase();
+  if (flag === "0" || flag === "false" || flag === "off") return false;
+  if (flag === "1" || flag === "true" || flag === "on") return true;
+  return isHostedMode(env);
+}
+
+export function sandboxEnabled(env = process.env) {
+  const flag = String(env.POSTPATH_SANDBOX || env.POSTPATH_REVIEWER_SANDBOX || "").trim().toLowerCase();
+  if (flag === "0" || flag === "false" || flag === "off") return false;
+  if (flag === "1" || flag === "true" || flag === "on") return true;
+  return multiTenantEnabled(env);
+}
+
+function emptyRegistry() {
+  return { version: 1, tenants: {} };
+}
+
+function registryPath(home) {
+  return join(home, "tenants.json");
+}
+
+function controlAuthPath(home) {
+  return join(home, "control-auth.json");
+}
+
+function emptyMcpAuth() {
+  return { clients: {}, consents: {}, codes: {}, grants: {}, tokens: {} };
+}
+
+function persistJson(file, value) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  renameSync(tmp, file);
+}
+
+function loadJson(file, fallback) {
+  if (!existsSync(file)) return fallback();
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    throw mcpError("db_corrupt", "PostPath tenant registry could not be read.", 503);
+  }
+}
+
+function safeEqual(left, right) {
+  const a = Buffer.from(String(left));
+  const b = Buffer.from(String(right));
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+export function hashTenantSecret(secret) {
+  const salt = randomBytes(16);
+  const hash = scryptSync(String(secret), salt, 32);
+  return `scrypt$${salt.toString("base64url")}$${hash.toString("base64url")}`;
+}
+
+export function verifyTenantSecret(secret, encoded) {
+  const [scheme, saltB64, hashB64, extra] = String(encoded || "").split("$");
+  if (scheme !== "scrypt" || !saltB64 || !hashB64 || extra) return false;
+  const salt = Buffer.from(saltB64, "base64url");
+  const expected = Buffer.from(hashB64, "base64url");
+  const actual = scryptSync(String(secret || ""), salt, expected.length);
+  if (actual.length !== expected.length) return false;
+  return timingSafeEqual(actual, expected);
+}
+
+export function tenantHome(root, tenantId) {
+  if (!tenantId || tenantId === OWNER_TENANT_ID) return root;
+  return join(root, "tenants", tenantId);
+}
+
+export function createTenantRuntime({ home, env = process.env, now = () => Date.now() } = {}) {
+  const root = ensureHome(home);
+  const enabled = multiTenantEnabled(env);
+  let registry = loadJson(registryPath(root), emptyRegistry);
+  let controlAuth = loadJson(controlAuthPath(root), emptyMcpAuth);
+
+  function persistRegistry() {
+    persistJson(registryPath(root), registry);
+  }
+
+  function persistControlAuth() {
+    persistJson(controlAuthPath(root), controlAuth);
+  }
+
+  function ensureOwnerTenant() {
+    if (registry.tenants[OWNER_TENANT_ID]) return registry.tenants[OWNER_TENANT_ID];
+    const stamp = new Date(now()).toISOString();
+    registry.tenants[OWNER_TENANT_ID] = {
+      id: OWNER_TENANT_ID,
+      name: "Owner",
+      kind: "owner",
+      sandbox: false,
+      pin_hash: null,
+      created_at: stamp,
+      updated_at: stamp,
+    };
+    persistRegistry();
+    return registry.tenants[OWNER_TENANT_ID];
+  }
+
+  if (enabled) ensureOwnerTenant();
+
+  function listTenants() {
+    registry = loadJson(registryPath(root), emptyRegistry);
+    return Object.values(registry.tenants);
+  }
+
+  function getTenant(id) {
+    registry = loadJson(registryPath(root), emptyRegistry);
+    return registry.tenants[String(id || "")] || null;
+  }
+
+  function createTenant({ name, pin, sandbox = false, kind = "user" } = {}) {
+    if (!enabled) throw mcpError("tenants_disabled", "Multi-tenant workspaces are only available in hosted mode.", 409);
+    const pinValue = String(pin || "").trim();
+    if (pinValue.length < 4) throw mcpError("invalid_pin", "Workspace PIN must be at least 4 characters.", 400);
+    const id = sandbox ? `sandbox-${randomBytes(6).toString("hex")}` : `user-${randomBytes(6).toString("hex")}`;
+    const stamp = new Date(now()).toISOString();
+    const tenant = {
+      id,
+      name: String(name || (sandbox ? "Reviewer sandbox" : "Workspace")).trim().slice(0, 120) || id,
+      kind: sandbox ? "sandbox" : kind,
+      sandbox: Boolean(sandbox),
+      pin_hash: hashTenantSecret(pinValue),
+      created_at: stamp,
+      updated_at: stamp,
+    };
+    registry.tenants[id] = tenant;
+    persistRegistry();
+    mkdirSync(tenantHome(root, id), { recursive: true, mode: 0o700 });
+    return { tenant: publicTenant(tenant), pin: pinValue };
+  }
+
+  function verifyTenantPin(tenantId, pin, envPin) {
+    const tenant = getTenant(tenantId);
+    if (!tenant) return false;
+    if (tenant.id === OWNER_TENANT_ID) {
+      if (tenant.pin_hash) return verifyTenantSecret(pin, tenant.pin_hash);
+      return Boolean(envPin) && safeEqual(String(pin || ""), String(envPin));
+    }
+    return verifyTenantSecret(pin, tenant.pin_hash);
+  }
+
+  function publicTenant(tenant) {
+    if (!tenant) return null;
+    return {
+      id: tenant.id,
+      name: tenant.name,
+      kind: tenant.kind,
+      sandbox: Boolean(tenant.sandbox),
+      created_at: tenant.created_at,
+    };
+  }
+
+  function readMcpAuth() {
+    controlAuth = { ...emptyMcpAuth(), ...loadJson(controlAuthPath(root), emptyMcpAuth) };
+    return controlAuth;
+  }
+
+  function withMcpAuth(mutator) {
+    const auth = readMcpAuth();
+    const result = mutator(auth);
+    persistControlAuth();
+    return result;
+  }
+
+  return {
+    enabled,
+    root,
+    listTenants,
+    getTenant,
+    createTenant,
+    verifyTenantPin,
+    publicTenant,
+    ensureOwnerTenant,
+    tenantHome: (id) => tenantHome(root, id),
+    readMcpAuth,
+    withMcpAuth,
+  };
+}
+
+export function issueTenantSession(key, { tenantId, pinOk = true } = {}) {
+  const payload = {
+    v: 1,
+    tenant_id: tenantId,
+    pin_ok: Boolean(pinOk),
+    exp: Date.now() + SESSION_TTL_MS,
+    nonce: randomBytes(8).toString("hex"),
+  };
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = createHmac("sha256", key).update(`tenant:${body}`).digest("base64url");
+  return `${body}.${sig}`;
+}
+
+export function readTenantSession(token, key) {
+  const [body, sig, extra] = String(token || "").split(".");
+  if (!body || !sig || extra) return null;
+  const expected = createHmac("sha256", key).update(`tenant:${body}`).digest("base64url");
+  if (!safeEqual(sig, expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (!payload || payload.exp < Date.now() || !payload.tenant_id) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export function tenantCookieHeader(token, { secure = false } = {}) {
+  const flags = [
+    `${TENANT_COOKIE}=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+  ];
+  if (secure) flags.push("Secure");
+  return flags.join("; ");
+}
+
+export function readTenantCookie(req) {
+  const header = String(req.headers.cookie || "");
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx < 1) continue;
+    if (part.slice(0, idx).trim() === TENANT_COOKIE) return decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return "";
+}
