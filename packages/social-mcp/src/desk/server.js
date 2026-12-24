@@ -38,6 +38,7 @@ import {
   ownerSessionCookie,
   pinRequired,
   safeOwnerReturnPath,
+  workspaceReturnPath,
   verifyOwnerCsrf,
 } from "../ownerAuth.js";
 
@@ -115,15 +116,25 @@ const MEDIA_HEADERS = {
   "referrer-policy": "no-referrer",
 };
 
-function sendJson(res, status, payload) {
+function sendJson(res, status, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(body),
     ...SECURITY_HEADERS,
+    ...extraHeaders,
   });
   res.end(body);
+}
+
+function requireSocialOauthSession(req, tenantId) {
+  if (!deskRuntimeRef?.enabled && !isHostedMode(envRef) && !pinRequired(envRef)) return;
+  const tenant = deskRuntimeRef?.tenantFromRequest(req);
+  if (!tenant) throw mcpError("owner_auth_required", "Sign in to your workspace before connecting social accounts.", 401);
+  if (tenantId && tenant.id !== tenantId) {
+    throw mcpError("forbidden", "This connection attempt belongs to a different workspace.", 403);
+  }
 }
 
 function localOwnerBrowser(req, env) {
@@ -489,11 +500,10 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       if (req.method === "GET" && url.pathname === "/oauth/connect") {
         let scoped = rootEngine;
-        if (deskRuntime.enabled) {
-          const { verifyState } = await import("../crypto.js");
-          const state = verifyState(url.searchParams.get("state"), rootEngine.store.key);
-          if (state?.tenant_id) scoped = deskRuntime.engineFor(state.tenant_id);
-        }
+        const { verifyState } = await import("../crypto.js");
+        const state = verifyState(url.searchParams.get("state"), rootEngine.store.key);
+        requireSocialOauthSession(req, state?.tenant_id || rootEngine.tenantId || "owner");
+        if (deskRuntime.enabled && state?.tenant_id) scoped = deskRuntime.engineFor(state.tenant_id);
         const started = scoped.oauth.startConnect(url.searchParams.get("state"));
         res.writeHead(302, { location: started.location, "set-cookie": started.cookie, ...SECURITY_HEADERS });
         res.end();
@@ -503,15 +513,16 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       if (url.pathname === "/oauth/callback") {
         const callbackUrl = new URL(req.url || "/", `${publicBase(env, port)}`);
         let scoped = requestEngine(req) || engine;
-        if (deskRuntime.enabled) {
-          try {
-            const { verifyState } = await import("../crypto.js");
-            const state = verifyState(callbackUrl.searchParams.get("state"), engine.store.key);
-            if (state?.tenant_id) scoped = deskRuntime.engineFor(state.tenant_id);
-          } catch {
-            // Fall through to the cookie-scoped or owner engine; callback handler reports invalid state.
-          }
+        let stateTenant = "";
+        try {
+          const { verifyState } = await import("../crypto.js");
+          const state = verifyState(callbackUrl.searchParams.get("state"), engine.store.key);
+          stateTenant = state?.tenant_id || "";
+          if (deskRuntime.enabled && stateTenant) scoped = deskRuntime.engineFor(stateTenant);
+        } catch {
+          // Fall through to the cookie-scoped or owner engine; callback handler reports invalid state.
         }
+        requireSocialOauthSession(req, stateTenant || scoped.tenantId || "owner");
         await scoped.oauth.handleCallbackRequest(req, res);
         return;
       }
@@ -520,25 +531,26 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         sendText(
           res,
           200,
-          workspaceSignInPage({ next: safeOwnerReturnPath(url.searchParams.get("next") || "/"), sandbox: deskRuntime.sandboxEnabled }),
+          workspaceSignInPage({ next: workspaceReturnPath(url.searchParams.get("next") || "/workspace"), sandbox: deskRuntime.sandboxEnabled }),
           "text/html; charset=utf-8",
         );
         return;
       }
 
       if (req.method === "POST" && url.pathname === "/workspace/session") {
-        assertPinNotLocked(req, Date.now(), env);
         const body = await readForm(req);
+        const tenantId = body.tenant_id || OWNER_TENANT_ID;
+        assertPinNotLocked(req, Date.now(), env, tenantId);
         let tenant;
         try {
-          tenant = deskRuntime.signInTenant({ tenantId: body.tenant_id || OWNER_TENANT_ID, pin: body.pin || body.owner_pin });
-          clearPinFailures(req, env);
+          tenant = deskRuntime.signInTenant({ tenantId, pin: body.pin || body.owner_pin });
+          clearPinFailures(req, env, tenantId);
         } catch (error) {
-          recordPinFailure(req, Date.now(), env);
+          recordPinFailure(req, Date.now(), env, tenantId);
           throw error;
         }
         deskRuntime.attachTenantCookie(res, tenant.id);
-        res.writeHead(302, { location: safeOwnerReturnPath(body.next || "/") });
+        res.writeHead(302, { location: workspaceReturnPath(body.next || "/workspace") });
         res.end();
         return;
       }
@@ -597,7 +609,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
               res,
               200,
               workspaceSignInPage({
-                next: safeOwnerReturnPath(`${url.pathname}${url.search}`),
+                next: workspaceReturnPath(`${url.pathname}${url.search}`),
                 sandbox: deskRuntime.sandboxEnabled,
               }),
               "text/html; charset=utf-8",
@@ -934,11 +946,16 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       sendJson(res, 404, { ok: false, message: "Not found" });
     } catch (error) {
-      sendJson(res, error.statusCode || 500, {
-        ok: false,
-        code: error.code || "error",
-        message: error.message || "Unexpected error",
-      });
+      sendJson(
+        res,
+        error.statusCode || 500,
+        {
+          ok: false,
+          code: error.code || "error",
+          message: error.message || "Unexpected error",
+        },
+        error.retryAfter ? { "retry-after": String(error.retryAfter) } : {},
+      );
     }
   });
 

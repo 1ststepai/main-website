@@ -1,4 +1,4 @@
-import { safeOwnerReturnPath } from "./ownerAuth.js";
+import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 
 function esc(value) {
   return String(value ?? "")
@@ -27,8 +27,8 @@ export function htmlShell(title, body) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
 }
 
-export function workspaceSignInPage({ next = "/", sandbox = false, error = "" } = {}) {
-  const safeNext = safeOwnerReturnPath(next);
+export function workspaceSignInPage({ next = "/workspace", sandbox = false, error = "" } = {}) {
+  const safeNext = workspaceReturnPath(next);
   return htmlShell(
     "Workspace sign-in",
     `<h1>Sign in to your workspace</h1>

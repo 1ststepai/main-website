@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath PR 121 round-2 closes OAuth session binding, rate-limit isolation, and media import bounds
+
+- **Owner / status:** Independent round-2 re-audit of `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
+- **Decision:** Hosted `/oauth/connect` and `/oauth/callback` require the matching workspace session, and the OAuth nonce cookie is bound to that workspace id. Per-IP and per-tenant rate limits run before the global 4,000/min bucket, and unauthenticated floods cannot 429 healthy tenants. Workspace sign-in returns to `/workspace`. Media imports stream to disk, cap concurrency at 3, and unlink rejected files. OAuth client-metadata fetches use the same SSRF validator as media import. Instagram image URLs stay images. Transient publish failures keep approval, and PIN lockout is keyed by workspace as well as IP.
+- **Rationale:** Round-2 found an unauthenticated account-linking path, a global rate-limit DoS, a post-login 404, unbounded concurrent media buffering, leftover rejected uploads, weaker metadata SSRF checks, Instagram image URLs defaulting to Reels, approval loss on retry, and cross-workspace PIN lockout reset.
+- **Affected systems:** `packages/social-mcp` desk, OAuth, MCP auth, media, publish, rate limits, tests.
+- **Rollback:** Revert this follow-up commit. Earlier PR 121 security commits remain until the branch is closed.
+
 ## 2026-12-24: PostPath PR 121 re-audit closes stored XSS, proxy spoofing, and publish URL expiry
 
 - **Owner / status:** Independent re-audit of `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.

@@ -13,9 +13,10 @@ function escapeHtml(value) {
 
 export const OAUTH_NONCE_COOKIE = "postpath_oauth_nonce";
 
-export function oauthNonceCookie(nonce, env = process.env) {
+export function oauthNonceCookie(nonce, env = process.env, workspaceId = "") {
+  const value = workspaceId ? `${workspaceId}:${nonce}` : nonce;
   const flags = [
-    `${OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce)}`,
+    `${OAUTH_NONCE_COOKIE}=${encodeURIComponent(value)}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
@@ -23,6 +24,13 @@ export function oauthNonceCookie(nonce, env = process.env) {
   ];
   if (isHostedMode(env)) flags.push("Secure");
   return flags.join("; ");
+}
+
+export function oauthNonceMatches(cookieValue, nonce, workspaceId) {
+  const raw = String(cookieValue || "");
+  if (!nonce) return false;
+  if (workspaceId && raw === `${workspaceId}:${nonce}`) return true;
+  return raw === nonce;
 }
 
 export function readOauthNonce(req) {
@@ -144,7 +152,7 @@ export function createOAuthRuntime({
       const stateToken = url.searchParams.get("state");
       if (stateToken) {
         const preview = verifyState(stateToken, signingKey);
-        if (preview.browser_nonce && readOauthNonce(req) !== preview.browser_nonce) {
+        if (preview.browser_nonce && !oauthNonceMatches(readOauthNonce(req), preview.browser_nonce, preview.tenant_id || tenantId)) {
           throw mcpError("invalid_state", "The connection attempt is not bound to this browser.", 403);
         }
       }
@@ -312,7 +320,7 @@ export function createOAuthRuntime({
     const config = oauthConfig(env, refreshRedirect());
     return {
       location: authorizationUrl(state.provider, { state: stateToken, config, pkce: pending.pkce }),
-      cookie: oauthNonceCookie(state.browser_nonce, env),
+      cookie: oauthNonceCookie(state.browser_nonce, env, state.tenant_id || tenantId),
     };
   }
 

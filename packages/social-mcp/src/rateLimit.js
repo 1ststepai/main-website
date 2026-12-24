@@ -73,8 +73,12 @@ export function assertIpLimit(req, name, limit, windowMs, env = process.env) {
   hit(`${name}:${clientIp(req, env)}`, limit, windowMs);
 }
 
-export function recordPinFailure(req, now = Date.now(), env = process.env) {
-  const key = `pin:${clientIp(req, env)}`;
+function pinBucketKey(req, env, tenantId) {
+  return `pin:${clientIp(req, env)}:${String(tenantId || "owner")}`;
+}
+
+export function recordPinFailure(req, now = Date.now(), env = process.env, tenantId = "owner") {
+  const key = pinBucketKey(req, env, tenantId);
   const row = buckets.get(key) || { count: 0, reset: now + 15 * 60 * 1000, failures: 0, lockUntil: 0 };
   if (now > row.reset) {
     row.failures = 0;
@@ -88,15 +92,15 @@ export function recordPinFailure(req, now = Date.now(), env = process.env) {
   buckets.set(key, row);
 }
 
-export function assertPinNotLocked(req, now = Date.now(), env = process.env) {
-  const row = buckets.get(`pin:${clientIp(req, env)}`);
+export function assertPinNotLocked(req, now = Date.now(), env = process.env, tenantId = "owner") {
+  const row = buckets.get(pinBucketKey(req, env, tenantId));
   if (row?.lockUntil && now < row.lockUntil) {
     throw mcpError("pin_locked", "Too many PIN failures. Try again later.", 429);
   }
 }
 
-export function clearPinFailures(req, env = process.env) {
-  buckets.delete(`pin:${clientIp(req, env)}`);
+export function clearPinFailures(req, env = process.env, tenantId = "owner") {
+  buckets.delete(pinBucketKey(req, env, tenantId));
 }
 
 export function limitsForPlan(plan) {
@@ -106,12 +110,12 @@ export function limitsForPlan(plan) {
 export function assertPlanRateLimit(req, { plan, tenantId, kind = "api", env = process.env } = {}) {
   const limits = limitsForPlan(plan);
   const perMin = kind === "mcp" ? limits.mcp_per_min : limits.api_per_min;
-  hit(`${kind}:global`, 4_000, 60_000);
   if (tenantId) {
     hit(`${kind}:tenant:${tenantId}`, perMin, 60_000);
-    return;
+  } else {
+    hit(`${kind}:ip:${clientIp(req, env)}`, Math.min(perMin, 30), 60_000);
   }
-  hit(`${kind}:ip:${clientIp(req, env)}`, perMin, 60_000);
+  hit(`${kind}:global`, 4_000, 60_000);
 }
 
 export function resetRateLimits() {

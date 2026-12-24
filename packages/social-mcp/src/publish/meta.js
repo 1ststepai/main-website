@@ -20,18 +20,22 @@ function throwMetaFailure(response, payload, fallbackCode, fallbackMessage) {
   throw mcpError(fallbackCode, payload?.error?.message || fallbackMessage, 502);
 }
 
-function mediaKind(post) {
-  const mime = String(post.media_content_type || "").toLowerCase();
-  if (mime.startsWith("video/")) return "video";
-  if (mime.startsWith("image/")) return "image";
-  let path = String(post.media_url || "");
+function mediaPath(post) {
+  const raw = String(post.media_url || post.media_path || "");
   try {
-    path = new URL(path).pathname;
+    return new URL(raw).pathname;
   } catch {
-    // Keep the raw value when media_url is not an absolute URL.
+    return raw;
   }
+}
+
+function mediaKind(post) {
+  const path = mediaPath(post);
   if (/\.(jpe?g|png|webp|gif)$/i.test(path)) return "image";
   if (/\.(mp4|mov|m4v|webm)$/i.test(path)) return "video";
+  const mime = String(post.media_content_type || "").toLowerCase();
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
   throw mcpError(
     "media_type_ambiguous",
     "Instagram publish needs a known image or video type. Attach a media asset or set media_content_type.",

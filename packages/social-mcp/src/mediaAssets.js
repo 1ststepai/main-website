@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
-import { createWriteStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { isIP } from "node:net";
@@ -12,6 +12,8 @@ export const UPLOAD_MAX_BYTES = 100 * 1024 * 1024;
 const UPLOAD_TTL_MS = 15 * 60 * 1000;
 export const MEDIA_URL_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_MEDIA_REDIRECTS = 5;
+export const MEDIA_IMPORT_CONCURRENCY = 3;
+let activeMediaImports = 0;
 
 const ALLOWED_MIME = new Set([
   "image/jpeg",
@@ -278,6 +280,97 @@ function nextMediaRedirect(current, response, hop) {
   return assertPublicHttpsUrl(new URL(location, current).toString());
 }
 
+export function unlinkQuietly(path) {
+  if (!path) return;
+  try {
+    unlinkSync(path);
+  } catch {
+    // Best-effort cleanup for rejected or partial media files.
+  }
+}
+
+export function resetMediaImportSlots() {
+  activeMediaImports = 0;
+}
+
+export async function withMediaImportSlot(fn) {
+  if (activeMediaImports >= MEDIA_IMPORT_CONCURRENCY) {
+    const error = mcpError("rate_limited", "Too many media imports are already running. Try again shortly.", 429);
+    error.retryAfter = 2;
+    throw error;
+  }
+  activeMediaImports += 1;
+  try {
+    return await fn();
+  } finally {
+    activeMediaImports = Math.max(0, activeMediaImports - 1);
+  }
+}
+
+function readFilePrefix(path, length = 32) {
+  const fd = openSync(path, "r");
+  try {
+    const buf = Buffer.alloc(length);
+    const read = readSync(fd, buf, 0, length, 0);
+    return buf.subarray(0, read);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export async function streamResponseToFile(response, destPath, maxBytes = UPLOAD_MAX_BYTES) {
+  const declared = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+  }
+  mkdirSync(join(destPath, ".."), { recursive: true, mode: 0o700 });
+  const out = createWriteStream(destPath, { mode: 0o600 });
+  let size = 0;
+  try {
+    if (response.body && typeof response.body.getReader === "function") {
+      const reader = response.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > maxBytes) {
+          await reader.cancel();
+          throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+        }
+        if (!out.write(Buffer.from(value))) {
+          await new Promise((resolve) => out.once("drain", resolve));
+        }
+      }
+    } else {
+      const buf = Buffer.from(await response.arrayBuffer());
+      size = buf.length;
+      if (size > maxBytes) throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+      out.write(buf);
+    }
+    await new Promise((resolve, reject) => {
+      out.end((error) => (error ? reject(error) : resolve()));
+    });
+  } catch (error) {
+    out.destroy();
+    unlinkQuietly(destPath);
+    throw error;
+  }
+  if (size < 1) {
+    unlinkQuietly(destPath);
+    throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+  }
+  return size;
+}
+
+function resolveDownloadedMime(contentType, prefix) {
+  const mime = String(contentType || "").split(";")[0].trim().toLowerCase();
+  const sniffed = sniffMediaMime(prefix);
+  const resolved = ALLOWED_MIME.has(mime) ? mime : sniffed;
+  if (!resolved) throw mcpError("invalid_media", "Imported media must be an allowed image or video type.");
+  assertMediaSignature(prefix, resolved);
+  return resolved;
+}
+
 async function readMediaResponse(response) {
   if (!response.ok) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
   const mime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
@@ -290,7 +383,7 @@ async function readMediaResponse(response) {
   return { bytes: buf, mime: resolved };
 }
 
-export async function downloadHttpsMedia(url, fetchImpl = fetch, { lookupImpl = dnsLookup } = {}) {
+async function fetchPublicMedia(url, fetchImpl, lookupImpl) {
   let current = assertPublicHttpsUrl(url);
   for (let hop = 0; hop <= MAX_MEDIA_REDIRECTS; hop += 1) {
     await assertPublicResolvedHost(current.hostname, lookupImpl);
@@ -300,7 +393,42 @@ export async function downloadHttpsMedia(url, fetchImpl = fetch, { lookupImpl = 
       current = nextMediaRedirect(current, response, hop);
       continue;
     }
-    return readMediaResponse(response);
+    if (!response.ok) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
+    return { current, response };
+  }
+  throw mcpError("invalid_media", "Media URL redirected too many times.");
+}
+
+export async function downloadHttpsMedia(url, fetchImpl = fetch, { lookupImpl = dnsLookup } = {}) {
+  const { response } = await fetchPublicMedia(url, fetchImpl, lookupImpl);
+  return readMediaResponse(response);
+}
+
+export async function downloadHttpsMediaToFile(url, destPath, fetchImpl = fetch, { lookupImpl = dnsLookup } = {}) {
+  const { current, response } = await fetchPublicMedia(url, fetchImpl, lookupImpl);
+  const size = await streamResponseToFile(response, destPath, UPLOAD_MAX_BYTES);
+  try {
+    const mime = resolveDownloadedMime(response.headers.get("content-type"), readFilePrefix(destPath));
+    return { path: destPath, size, mime, filename: current.pathname.split("/").pop() || "import.bin" };
+  } catch (error) {
+    unlinkQuietly(destPath);
+    throw error;
+  }
+}
+
+export async function fetchHardenedHttps(url, fetchImpl = fetch, { lookupImpl = dnsLookup, maxBytes = 32_000, timeoutMs = 3000 } = {}) {
+  let current = assertPublicHttpsUrl(url);
+  for (let hop = 0; hop <= MAX_MEDIA_REDIRECTS; hop += 1) {
+    await assertPublicResolvedHost(current.hostname, lookupImpl);
+    const response = await fetchImpl(current, { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    const status = Number(response.status || 0);
+    if (status >= 300 && status < 400) {
+      current = nextMediaRedirect(current, response, hop);
+      continue;
+    }
+    if (!response.ok) return null;
+    const bytes = await readLimitedBody(response, maxBytes);
+    return { url: current, response, bytes };
   }
   throw mcpError("invalid_media", "Media URL redirected too many times.");
 }
@@ -318,11 +446,16 @@ export async function writeUploadStream(mediaDir, filename, req, expectedSize) {
       out.destroy();
     }
   });
-  await pipeline(req, out);
-  if (!existsSync(path) || statSync(path).size < 1) {
-    throw mcpError("invalid_media", "Uploaded media is empty.");
+  try {
+    await pipeline(req, out);
+    if (!existsSync(path) || statSync(path).size < 1) {
+      throw mcpError("invalid_media", "Uploaded media is empty.");
+    }
+    return { path, name, size: statSync(path).size };
+  } catch (error) {
+    unlinkQuietly(path);
+    throw error;
   }
-  return { path, name, size: statSync(path).size };
 }
 
 export function validateCarousel(platform, assets) {

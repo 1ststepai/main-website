@@ -110,15 +110,6 @@ export function registerClient(store, body = {}) {
   return publicClient(client);
 }
 
-function privateHost(hostname) {
-  const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
-  if (loopback(host) || host === "0.0.0.0" || host.endsWith(".local") || host === "metadata.google.internal") return true;
-  if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^127\./.test(host)) return true;
-  const match = /^172\.(\d+)\./.exec(host);
-  if (match && Number(match[1]) >= 16 && Number(match[1]) <= 31) return true;
-  return false;
-}
-
 export async function resolveClient(store, clientId, fetchImpl = fetch) {
   const local = store.readMcpAuth().clients?.[clientId];
   if (local) return local;
@@ -129,31 +120,16 @@ export async function resolveClient(store, clientId, fetchImpl = fetch) {
   } catch {
     return null;
   }
-  if (privateHost(url.hostname) || url.username) return null;
-  const response = await fetchImpl(url, { redirect: "manual", signal: AbortSignal.timeout(3000) });
-  if (!response.ok) return null;
-  const declared = Number(response.headers?.get?.("content-length"));
-  if (Number.isFinite(declared) && declared > 32_000) return null;
-  let text = "";
-  if (response.body && typeof response.body.getReader === "function") {
-    const reader = response.body.getReader();
-    const chunks = [];
-    let size = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 32_000) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(Buffer.from(value));
-    }
-    text = Buffer.concat(chunks).toString("utf8");
-  } else {
-    text = await response.text();
-    if (text.length > 32_000) return null;
+  if (url.username) return null;
+  let fetched;
+  try {
+    const { fetchHardenedHttps } = await import("../mediaAssets.js");
+    fetched = await fetchHardenedHttps(url, fetchImpl, { maxBytes: 32_000, timeoutMs: 3000 });
+  } catch {
+    return null;
   }
+  if (!fetched) return null;
+  const text = fetched.bytes.toString("utf8");
   const doc = JSON.parse(text);
   const redirects = Array.isArray(doc.redirect_uris) ? doc.redirect_uris.map(String) : [];
   if (!redirects.length) return null;
