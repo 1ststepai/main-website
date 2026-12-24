@@ -63,11 +63,17 @@ export function acceptAllMatches(rows) {
   }));
 }
 
+function inferredLinkPlatform(link) {
+  if (link.channel_id) return "youtube";
+  if (link.instagram_id && !link.facebook) return "instagram";
+  return "facebook";
+}
+
 export function assertOneAccountOneBrand(links) {
   const seen = new Map();
   for (const link of links || []) {
     const accountId = String(link.account_id || link.page_id || link.instagram_id || link.channel_id || "");
-    const platform = String(link.platform || (link.channel_id ? "youtube" : link.instagram_id && !link.facebook ? "instagram" : "facebook"));
+    const platform = String(link.platform || inferredLinkPlatform(link));
     const key = `${platform}:${accountId}`;
     if (!accountId) continue;
     const brand = String(link.profile_id || "");

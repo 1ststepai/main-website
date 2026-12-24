@@ -187,6 +187,14 @@ ${setupDrawer()}`,
   );
 }
 
+function approvalRemovedCard(post, token) {
+  if (!post.approval_removed) return "";
+  const diffs = (post.approval_diff || [])
+    .map((row) => `<p>${esc(row.field)}: ${esc(row.from)} → ${esc(row.to)}</p>`)
+    .join("");
+  return `<div class="card"><strong>Approval removed: edited after approval</strong><p>${esc(post.approval_diff_summary || "A field changed after approval.")}</p>${diffs}<form method="post" action="/approve/${encodeURIComponent(token)}"><button class="yes" name="decision" value="approve">Re-approve</button></form><form method="post" action="/posts/${esc(post.id)}/restore"><button class="no" type="submit">Restore approved version</button></form></div>`;
+}
+
 export function approvalPage({
   post,
   connections,
@@ -212,7 +220,7 @@ ${error ? `<p>${esc(error)}</p>` : ""}
 <div class="card"><strong>Media</strong><p>${esc(media)}</p>${post.media_url ? `<p><a href="${esc(post.media_url)}">${esc(post.media_url)}</a></p>` : ""}</div>
 <div class="card"><strong>Target accounts</strong><p>${accounts}</p></div>
 <div class="card"><strong>Privacy</strong><p>${esc(post.platform === "youtube" ? privacyStatus || post.privacy_status || "private" : "Public")}</p></div>
-${post.approval_removed ? `<div class="card"><strong>Approval removed: edited after approval</strong><p>${esc(post.approval_diff_summary || "A field changed after approval.")}</p>${(post.approval_diff || []).map((row) => `<p>${esc(row.field)}: ${esc(row.from)} → ${esc(row.to)}</p>`).join("")}<form method="post" action="/approve/${encodeURIComponent(token)}"><button class="yes" name="decision" value="approve">Re-approve</button></form><form method="post" action="/posts/${esc(post.id)}/restore"><button class="no" type="submit">Restore approved version</button></form></div>` : ""}
+${approvalRemovedCard(post, token)}
 ${post.sample_only ? `<p>Practice post. Approving still won't publish.</p>` : ""}
 <div class="card"><strong>Schedule</strong><p>${esc(post.scheduled_at || "Publish after approval")}</p></div>
 <form method="post" action="/approve/${encodeURIComponent(token)}">
@@ -244,7 +252,9 @@ export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = 
         ? `<input type="hidden" name="channel_id_${index}" value="${esc(account.channel_id)}" />`
         : `<input type="hidden" name="page_id_${index}" value="${esc(account.page_id || "")}" />`;
       const platform = account.platform || (account.channel_id ? "youtube" : "facebook");
-      return `<tr data-account-row="${esc(`${account.name} ${platform} ${account.account_id || account.page_id || account.channel_id || ""}`)}">
+      const accountKey = account.account_id || account.page_id || account.channel_id || "";
+      const rowKey = `${account.name} ${platform} ${accountKey}`;
+      return `<tr data-account-row="${esc(rowKey)}">
 <td>${account.avatar ? `<img src="${esc(account.avatar)}" alt="" width="32" height="32" />` : ""} ${esc(account.name)}</td>
 <td>${esc(platform)}</td>
 <td>${esc(account.account_id || account.page_id || account.instagram_id || account.channel_id || "")}</td>

@@ -25,7 +25,6 @@ export function approvalFieldDiff(before, after) {
     const from = valueOf(before, field);
     const to = valueOf(after, field);
     if (from === to) continue;
-    const key = `${label}:${from}->${to}`;
     if (seen.has(label) && label === "media") continue;
     seen.add(label);
     changes.push({ field: label, from, to });

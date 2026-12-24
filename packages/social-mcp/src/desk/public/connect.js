@@ -13,6 +13,6 @@ document.getElementById("accept-matches")?.addEventListener("click", () => {
 document.getElementById("account-filter")?.addEventListener("input", (event) => {
   const q = String(event.target.value || "").toLowerCase();
   document.querySelectorAll("[data-account-row]").forEach((row) => {
-    row.hidden = Boolean(q) && !String(row.getAttribute("data-account-row") || "").toLowerCase().includes(q);
+    row.hidden = Boolean(q) && !String(row.dataset.accountRow || "").toLowerCase().includes(q);
   });
 });

@@ -52,7 +52,6 @@ import { assertBrandLimit } from "./billing.js";
 import {
   APPROVAL_REMOVED_STATUS,
   SAFE_MODE_BANNER,
-  SETUP_INCOMPLETE_COPY,
   assertHostedCallbackOrLocal,
   approvalRemovedState,
   assertNoDuplicate,
@@ -203,12 +202,18 @@ export function createEngine({
     return `${baseUrl()}/connect/${id}?reconnect=1`;
   }
 
+  function connectionStatusLabel(connection, needs) {
+    if (needs) return "Needs Reconnect";
+    if (!connection.status || connection.status === "connected") return "Connected";
+    return connection.status;
+  }
+
   function decorateConnection(connection) {
     if (!connection) return connection;
     const needs = connection.status && connection.status !== "connected";
     return {
       ...connection,
-      status_label: needs ? "Needs Reconnect" : connection.status === "connected" || !connection.status ? "Connected" : connection.status,
+      status_label: connectionStatusLabel(connection, needs),
       reconnect_url: needs ? ensureReconnectDiscovery(connection.platform, connection.profile_id) : null,
       reconnect_action: needs ? reconnectActionCopy(connection.platform) : null,
     };
@@ -450,38 +455,8 @@ export function createEngine({
     }
     const before = { ...post, media: Array.isArray(post.media) ? [...post.media] : post.media };
     const wasApproved = approvalIsValid(post);
-    if (wasApproved) {
-      post.approved_snapshot = {
-        title: post.title,
-        description: post.description,
-        caption: post.caption,
-        tags: post.tags,
-        privacy_status: post.privacy_status,
-        media_path: post.media_path,
-        media_url: post.media_url,
-        media: Array.isArray(post.media) ? [...post.media] : [],
-        scheduled_at: post.scheduled_at,
-        platform: post.platform,
-        profile_id: post.profile_id,
-        approval: post.approval,
-      };
-    }
-    if (input.title !== undefined) post.title = String(input.title).slice(0, 100);
-    if (input.description !== undefined) post.description = String(input.description).slice(0, 5000);
-    if (input.caption !== undefined) post.caption = String(input.caption).slice(0, 2200);
-    if (input.privacy_status !== undefined) {
-      post.privacy_status = normalizePrivacyStatus(post.platform, input.privacy_status);
-    } else {
-      post.privacy_status = normalizePrivacyStatus(post.platform, post.privacy_status);
-    }
-    if (input.media_content_type !== undefined) post.media_content_type = String(input.media_content_type).slice(0, 80);
-    if (input.media_url !== undefined) post.media_url = input.media_url ? String(input.media_url).slice(0, 2000) : null;
-    if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
-    if (input.scheduled_at !== undefined) post.scheduled_at = input.scheduled_at ? String(input.scheduled_at) : null;
-    if (Array.isArray(input.tags)) {
-      post.tags = input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30);
-    }
-    if (input.media !== undefined) applyMediaList(post, input.media);
+    if (wasApproved) post.approved_snapshot = snapshotApprovedPost(post);
+    applyDraftInput(post, input);
     post.approval = null;
     post.destination = null;
     if (post.status === "scheduled") {
@@ -491,19 +466,54 @@ export function createEngine({
     post.updated_at = new Date(now()).toISOString();
     post.content_hash = draftContentHash(post);
     post.media_hash = contentMediaHash(post);
-    if (wasApproved) {
-      Object.assign(post, approvalRemovedState({ before, after: post, at: post.updated_at }));
-      store.addNotice({
-        kind: "approval_removed",
-        post_id: post.id,
-        profile_id: post.profile_id,
-        dedupe_key: `approval_removed:${post.id}:${post.updated_at}`,
-        message: APPROVAL_REMOVED_STATUS,
-        diff: post.approval_diff,
-      });
-    }
+    if (wasApproved) markApprovalRemoved(post, before);
     store.savePost(post);
     return { post, ...approvalFields(post) };
+  }
+
+  function snapshotApprovedPost(post) {
+    return {
+      title: post.title,
+      description: post.description,
+      caption: post.caption,
+      tags: post.tags,
+      privacy_status: post.privacy_status,
+      media_path: post.media_path,
+      media_url: post.media_url,
+      media: Array.isArray(post.media) ? [...post.media] : [],
+      scheduled_at: post.scheduled_at,
+      platform: post.platform,
+      profile_id: post.profile_id,
+      approval: post.approval,
+    };
+  }
+
+  function applyDraftInput(post, input) {
+    if (input.title !== undefined) post.title = String(input.title).slice(0, 100);
+    if (input.description !== undefined) post.description = String(input.description).slice(0, 5000);
+    if (input.caption !== undefined) post.caption = String(input.caption).slice(0, 2200);
+    const privacy = input.privacy_status !== undefined ? input.privacy_status : post.privacy_status;
+    post.privacy_status = normalizePrivacyStatus(post.platform, privacy);
+    if (input.media_content_type !== undefined) post.media_content_type = String(input.media_content_type).slice(0, 80);
+    if (input.media_url !== undefined) post.media_url = input.media_url ? String(input.media_url).slice(0, 2000) : null;
+    if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
+    if (input.scheduled_at !== undefined) post.scheduled_at = input.scheduled_at ? String(input.scheduled_at) : null;
+    if (Array.isArray(input.tags)) {
+      post.tags = input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30);
+    }
+    if (input.media !== undefined) applyMediaList(post, input.media);
+  }
+
+  function markApprovalRemoved(post, before) {
+    Object.assign(post, approvalRemovedState({ before, after: post, at: post.updated_at }));
+    store.addNotice({
+      kind: "approval_removed",
+      post_id: post.id,
+      profile_id: post.profile_id,
+      dedupe_key: `approval_removed:${post.id}:${post.updated_at}`,
+      message: APPROVAL_REMOVED_STATUS,
+      diff: post.approval_diff,
+    });
   }
 
   async function schedulePost({ post_id, scheduled_at, confirm_private = false }) {
@@ -880,6 +890,26 @@ export function createEngine({
     throw mcpError("unsupported_platform", "Platform is not supported yet.");
   }
 
+  async function assertHealthyForPublish(post) {
+    try {
+      await checkAccountHealth({ profile_id: post.profile_id });
+    } catch {
+      // Publish still classifies provider auth failures from the live call.
+    }
+    const live = store.getConnection(post.profile_id, post.platform);
+    if (live?.status && live.status !== "connected") {
+      const error = mcpError("needs_reconnect", `${reconnectActionCopy(post.platform)} before publishing.`, 409);
+      error.reconnect_url = ensureReconnectDiscovery(post.platform, post.profile_id);
+      throw error;
+    }
+    assertNoDuplicate({
+      posts: store.listPosts({ profileId: post.profile_id }),
+      post,
+      connection: live,
+      now: now(),
+    });
+  }
+
   async function publishPost({ post_id, force = false }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
@@ -913,23 +943,7 @@ export function createEngine({
       throw error;
     }
 
-    try {
-      await checkAccountHealth({ profile_id: post.profile_id });
-    } catch {
-      // Publish still classifies provider auth failures from the live call.
-    }
-    const live = store.getConnection(post.profile_id, post.platform);
-    if (live?.status && live.status !== "connected") {
-      const error = mcpError("needs_reconnect", `${reconnectActionCopy(post.platform)} before publishing.`, 409);
-      error.reconnect_url = ensureReconnectDiscovery(post.platform, post.profile_id);
-      throw error;
-    }
-    assertNoDuplicate({
-      posts: store.listPosts({ profileId: post.profile_id }),
-      post,
-      connection: live,
-      now: now(),
-    });
+    await assertHealthyForPublish(post);
 
     const connection = store.getConnection(post.profile_id, post.platform);
     if (!connection) throw mcpError("not_connected", `${post.platform} is not connected for this profile.`, 409);
@@ -952,49 +966,57 @@ export function createEngine({
     const config = oauthConfig(env, oauth.redirectUri);
     try {
       const result = await dispatchPublish(publishView, connection, secrets, config);
-      if (!result?.platform_post_id && !result?.published_url && !result?.handoff) {
-        post.status = "delivery_uncertain";
-        post.error = { code: "delivery_uncertain", message: deliveryUncertainCopy(post.platform) };
-        post.updated_at = new Date(now()).toISOString();
-        store.savePost(post);
-        return { post, result, warnings: validation.warnings, delivery_uncertain: true };
-      }
-      post.platform_post_id = result.platform_post_id || null;
-      post.published_url = result.published_url || null;
-      post.status = result.handoff ? "handed_off" : "published";
-      post.error = null;
-      post.published_at = new Date(now()).toISOString();
-      post.updated_at = post.published_at;
-      store.savePost(post);
-      store.appendAudit({
-        id: store.newId("aud"),
-        at: post.updated_at,
-        action: post.status,
-        profile_id: post.profile_id,
-        post_id: post.id,
-        detail: result.note || post.published_url || post.platform_post_id,
-      });
-      return { post, result, warnings: validation.warnings };
+      return finishPublishResult(post, result, validation.warnings);
     } catch (error) {
-      if (isAmbiguousPublishFailure(error, null)) {
-        post.status = "delivery_uncertain";
-        post.error = { code: "delivery_uncertain", message: deliveryUncertainCopy(post.platform) };
-        post.updated_at = new Date(now()).toISOString();
-        store.savePost(post);
-        const uncertain = mcpError("delivery_uncertain", deliveryUncertainCopy(post.platform), 409);
-        uncertain.next_action = `Use Check on ${post.platform} before any retry.`;
-        throw uncertain;
-      }
-      const translated = translateProviderError(error, { platform: post.platform });
-      post.status = "failed";
-      post.error = { code: error.code || "publish_failed", message: translated.message };
+      throw recordPublishFailure(post, error);
+    }
+  }
+
+  function finishPublishResult(post, result, warnings) {
+    if (!result?.platform_post_id && !result?.published_url && !result?.handoff) {
+      post.status = "delivery_uncertain";
+      post.error = { code: "delivery_uncertain", message: deliveryUncertainCopy(post.platform) };
       post.updated_at = new Date(now()).toISOString();
       store.savePost(post);
-      markAuthFailure(post.profile_id, post.platform, error);
-      error.public_message = translated.message;
-      error.next_action = translated.action?.label;
-      throw error;
+      return { post, result, warnings, delivery_uncertain: true };
     }
+    post.platform_post_id = result.platform_post_id || null;
+    post.published_url = result.published_url || null;
+    post.status = result.handoff ? "handed_off" : "published";
+    post.error = null;
+    post.published_at = new Date(now()).toISOString();
+    post.updated_at = post.published_at;
+    store.savePost(post);
+    store.appendAudit({
+      id: store.newId("aud"),
+      at: post.updated_at,
+      action: post.status,
+      profile_id: post.profile_id,
+      post_id: post.id,
+      detail: result.note || post.published_url || post.platform_post_id,
+    });
+    return { post, result, warnings };
+  }
+
+  function recordPublishFailure(post, error) {
+    if (isAmbiguousPublishFailure(error, null)) {
+      post.status = "delivery_uncertain";
+      post.error = { code: "delivery_uncertain", message: deliveryUncertainCopy(post.platform) };
+      post.updated_at = new Date(now()).toISOString();
+      store.savePost(post);
+      const uncertain = mcpError("delivery_uncertain", deliveryUncertainCopy(post.platform), 409);
+      uncertain.next_action = `Use Check on ${post.platform} before any retry.`;
+      return uncertain;
+    }
+    const translated = translateProviderError(error, { platform: post.platform });
+    post.status = "failed";
+    post.error = { code: error.code || "publish_failed", message: translated.message };
+    post.updated_at = new Date(now()).toISOString();
+    store.savePost(post);
+    markAuthFailure(post.profile_id, post.platform, error);
+    error.public_message = translated.message;
+    error.next_action = translated.action?.label;
+    return error;
   }
 
   function assertPublishEntitlements(post) {
@@ -1321,49 +1343,53 @@ export function createEngine({
     };
   }
 
+  function refreshMetaConnections(connections, secretsTmp, discovery) {
+    for (const connection of connections) {
+      if (connection.platform !== "facebook" && connection.platform !== "instagram") continue;
+      const page = (secretsTmp.pages || []).find((row) => row.id === connection.page_id);
+      if (!page) continue;
+      store.saveConnection(
+        {
+          ...connection,
+          status: "connected",
+          status_reason: null,
+          avatar: page.avatar || connection.avatar || "",
+        },
+        {
+          page_access_token: page.access_token,
+          user_access_token: secretsTmp.user_token,
+          expires_at: new Date(now() + (Number(secretsTmp.expires_in || discovery.expires_in) || 3600) * 1000).toISOString(),
+        },
+      );
+    }
+  }
+
+  function refreshYouTubeConnections(connections, secretsTmp) {
+    for (const connection of connections) {
+      if (connection.platform !== "youtube") continue;
+      const channel = (secretsTmp.channels || []).find((row) => row.channel_id === connection.channel_id);
+      if (!channel) continue;
+      store.saveConnection(
+        {
+          ...connection,
+          status: "connected",
+          status_reason: null,
+          avatar: channel.avatar || connection.avatar || "",
+        },
+        {
+          access_token: secretsTmp.access_token,
+          refresh_token: secretsTmp.refresh_token,
+          expires_at: new Date(now() + (Number(secretsTmp.expires_in) || 3600) * 1000).toISOString(),
+        },
+      );
+    }
+  }
+
   async function refreshMappedTokensFromDiscovery(discovery) {
     const secretsTmp = decryptJson(discovery.secrets_enc, "discovery", store.key);
     const connections = store.listConnections();
-    if (discovery.network === "meta") {
-      for (const connection of connections) {
-        if (connection.platform !== "facebook" && connection.platform !== "instagram") continue;
-        const page = (secretsTmp.pages || []).find((row) => row.id === connection.page_id);
-        if (!page) continue;
-        store.saveConnection(
-          {
-            ...connection,
-            status: "connected",
-            status_reason: null,
-            avatar: page.avatar || connection.avatar || "",
-          },
-          {
-            page_access_token: page.access_token,
-            user_access_token: secretsTmp.user_token,
-            expires_at: new Date(now() + (Number(secretsTmp.expires_in || discovery.expires_in) || 3600) * 1000).toISOString(),
-          },
-        );
-      }
-    }
-    if (discovery.network === "youtube") {
-      for (const connection of connections) {
-        if (connection.platform !== "youtube") continue;
-        const channel = (secretsTmp.channels || []).find((row) => row.channel_id === connection.channel_id);
-        if (!channel) continue;
-        store.saveConnection(
-          {
-            ...connection,
-            status: "connected",
-            status_reason: null,
-            avatar: channel.avatar || connection.avatar || "",
-          },
-          {
-            access_token: secretsTmp.access_token,
-            refresh_token: secretsTmp.refresh_token,
-            expires_at: new Date(now() + (Number(secretsTmp.expires_in) || 3600) * 1000).toISOString(),
-          },
-        );
-      }
-    }
+    if (discovery.network === "meta") refreshMetaConnections(connections, secretsTmp, discovery);
+    if (discovery.network === "youtube") refreshYouTubeConnections(connections, secretsTmp);
     const unresolved = unresolvedReconnectRows({
       discovered: discovery.accounts || [],
       connections: store.listConnections(),
@@ -1573,7 +1599,7 @@ export function createEngine({
     requireProfile(profile_id);
     const onboarding = store.getOnboarding();
     store.saveOnboarding({
-      publishing_enabled: { ...(onboarding.publishing_enabled || {}), [profile_id]: true },
+      publishing_enabled: { ...onboarding.publishing_enabled, [profile_id]: true },
     });
     return { profile_id, publishing_enabled: true };
   }

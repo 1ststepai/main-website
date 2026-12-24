@@ -136,29 +136,43 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
+function networkDetail(network, row) {
+  if (!row) return network.limited ? "API approval required" : "Not connected";
+  if (row.status && row.status !== "connected") return "Needs Reconnect";
+  return row.account_label || "Connected";
+}
+
+function renderNetworks(data) {
+  const byPlatform = new Map((data.connections || []).map((row) => [row.platform, row]));
+  networkList.replaceChildren();
+  for (const network of NETWORKS) {
+    const row = byPlatform.get(network.key);
+    const needsReconnect = Boolean(row && row.status && row.status !== "connected");
+    const on = Boolean(row) && !needsReconnect;
+    let pill = "Needed";
+    if (needsReconnect) pill = "Needs Reconnect";
+    else if (on) pill = "Live";
+    else if (network.limited) pill = "Limited";
+    const item = document.createElement("li");
+    const copy = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = network.label;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.style.margin = "0.2rem 0 0";
+    meta.textContent = networkDetail(network, row);
+    copy.append(strong, meta);
+    const badge = document.createElement("span");
+    badge.className = `pill ${on ? "on" : "off"}`;
+    badge.textContent = pill;
+    item.append(copy, badge);
+    networkList.append(item);
+  }
+}
+
 function renderStatus(data) {
   renderTrial(data);
-  const byPlatform = new Map((data.connections || []).map((row) => [row.platform, row]));
-  networkList.innerHTML = NETWORKS.map((network) => {
-    const row = byPlatform.get(network.key);
-    const needsReconnect = row && row.status && row.status !== "connected";
-    const detail = row
-      ? needsReconnect
-        ? "Needs Reconnect"
-        : row.account_label || "Connected"
-      : network.limited
-        ? "API approval required"
-        : "Not connected";
-    const on = Boolean(row) && !needsReconnect;
-    const pill = needsReconnect ? "Needs Reconnect" : on ? "Live" : network.limited ? "Limited" : "Needed";
-    return `<li>
-      <div>
-        <strong>${escapeHtml(network.label)}</strong>
-        <div class="meta" style="margin:0.2rem 0 0">${escapeHtml(detail)}</div>
-      </div>
-      <span class="pill ${on ? "on" : "off"}">${escapeHtml(pill)}</span>
-    </li>`;
-  }).join("");
+  renderNetworks(data);
 
   if (redirectUri) redirectUri.textContent = data.oauth_redirect_uri || "";
   const cursor = data.cursor?.installed ? "PostPath enabled in Cursor" : "PostPath not enabled in Cursor yet";
@@ -226,16 +240,34 @@ function renderOnboarding(data) {
   if (prompt) prompt.textContent = onboarding.guided_prompt || "";
   const cards = document.getElementById("practice-cards");
   if (cards) {
-    const practice = (data.held_posts || []).concat([]);
-    const samples = (onboarding.brands || []).map((brand) => `<div class="card"><strong>Practice</strong><p>${escapeHtml(brand.name)}</p><p>This sample will not publish.</p></div>`).join("");
-    cards.innerHTML = samples;
-    void practice;
+    cards.replaceChildren();
+    for (const brand of onboarding.brands || []) {
+      const card = document.createElement("div");
+      card.className = "card";
+      const title = document.createElement("strong");
+      title.textContent = "Practice";
+      const name = document.createElement("p");
+      name.textContent = brand.name || "";
+      const note = document.createElement("p");
+      note.textContent = "This sample will not publish.";
+      card.append(title, name, note);
+      cards.append(card);
+    }
   }
   const toggles = document.getElementById("publishing-toggles");
   if (toggles) {
-    toggles.innerHTML = (onboarding.brands || [])
-      .map((brand) => `<p>${escapeHtml(brand.name)} <button type="button" class="btn tiny turn-on-publishing" data-profile="${escapeHtml(brand.profile_id)}">${brand.publishing_enabled ? "Publishing is on" : "Turn on publishing"}</button></p>`)
-      .join("");
+    toggles.replaceChildren();
+    for (const brand of onboarding.brands || []) {
+      const row = document.createElement("p");
+      row.append(document.createTextNode(`${brand.name || ""} `));
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn tiny turn-on-publishing";
+      button.dataset.profile = brand.profile_id || "";
+      button.textContent = brand.publishing_enabled ? "Publishing is on" : "Turn on publishing";
+      row.append(button);
+      toggles.append(row);
+    }
   }
 }
 
@@ -245,9 +277,19 @@ function renderHeld(data) {
   if (!panel || !list) return;
   const rows = data.held_posts || [];
   panel.hidden = !rows.length;
-  list.innerHTML = rows
-    .map((post) => `<li><div><strong>${escapeHtml(post.caption || post.title || post.id)}</strong><div class="when">${escapeHtml(post.hold_reason || post.error?.message || post.status)}</div></div></li>`)
-    .join("");
+  list.replaceChildren();
+  for (const post of rows) {
+    const item = document.createElement("li");
+    const copy = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = post.caption || post.title || post.id || "";
+    const when = document.createElement("div");
+    when.className = "when";
+    when.textContent = post.hold_reason || post.error?.message || post.status || "";
+    copy.append(strong, when);
+    item.append(copy);
+    list.append(item);
+  }
 }
 
 function renderAi(data) {
@@ -263,11 +305,26 @@ function renderAi(data) {
     { name: "Grok / Gemini", steps: "Copy the PostPath address and paste it into your AI app." },
   ];
   if (tiles) {
-    tiles.innerHTML = clients.map((client) => `<article class="card"><strong>${escapeHtml(client.name)}</strong><p>${escapeHtml(client.steps)}</p></article>`).join("");
+    tiles.replaceChildren();
+    for (const client of clients) {
+      const article = document.createElement("article");
+      article.className = "card";
+      const name = document.createElement("strong");
+      name.textContent = client.name || "";
+      const steps = document.createElement("p");
+      steps.textContent = client.steps || "";
+      article.append(name, steps);
+      tiles.append(article);
+    }
   }
   const checklist = data.onboarding?.connect_ai?.readiness || {};
   if (ready) {
-    ready.innerHTML = `<li>${checklist.connected ? "Connected" : "Not connected yet"}</li><li>Can create drafts</li><li>Cannot approve or publish</li>`;
+    ready.replaceChildren();
+    for (const label of [checklist.connected ? "Connected" : "Not connected yet", "Can create drafts", "Cannot approve or publish"]) {
+      const item = document.createElement("li");
+      item.textContent = label;
+      ready.append(item);
+    }
   }
 }
 

@@ -40,6 +40,12 @@ export function practiceCaption(brandName) {
   return `${PRACTICE_LABEL}: sample post for ${brandName}. This will not publish.`;
 }
 
+function firstDraftStatus(pendingDraft, onboarding) {
+  if (pendingDraft) return "Draft received";
+  if (onboarding?.first_draft?.status === "waiting") return "Waiting for your AI…";
+  return onboarding?.first_draft?.status || "idle";
+}
+
 export function onboardingView({ onboarding, profiles, connections, mcpUrl, pendingDraft }) {
   const brands = (profiles || []).map((profile) => {
     const linked = (connections || []).filter((row) => row.profile_id === profile.id);
@@ -61,7 +67,7 @@ export function onboardingView({ onboarding, profiles, connections, mcpUrl, pend
     mapping_saved: Boolean(onboarding?.mapping_saved_at),
     brands,
     guided_prompt: guidedFirstDraftPrompt(firstBrand?.name || "your brand"),
-    first_draft_status: pendingDraft ? "Draft received" : onboarding?.first_draft?.status === "waiting" ? "Waiting for your AI…" : onboarding?.first_draft?.status || "idle",
+    first_draft_status: firstDraftStatus(pendingDraft, onboarding),
     connect_ai: {
       mcp_url: mcpUrl,
       clients: AI_CLIENTS,

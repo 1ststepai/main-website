@@ -338,14 +338,14 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
 
   function saveOnboarding(next) {
     reload();
-    db.onboarding = { ...emptyDb().onboarding, ...(db.onboarding || {}), ...next };
+    db.onboarding = { ...emptyDb().onboarding, ...db.onboarding, ...next };
     persist();
     return db.onboarding;
   }
 
   function getIdempotency(key) {
     reload();
-    return (db.idempotency || {})[String(key || "")] || null;
+    return db.idempotency?.[String(key || "")] || null;
   }
 
   function saveIdempotency(key, value) {
@@ -368,7 +368,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
 
   function getReconnectState(provider) {
     reload();
-    return (db.reconnect || {})[String(provider || "")] || null;
+    return db.reconnect?.[String(provider || "")] || null;
   }
 
   function saveReconnectState(provider, value) {
@@ -564,7 +564,7 @@ function normalizeDb(parsed) {
       mcpAuth: { ...emptyMcpAuth(), ...(parsed.mcpAuth || {}) },
       audit: Array.isArray(parsed.audit) ? parsed.audit : [],
       notices: Array.isArray(parsed.notices) ? parsed.notices : [],
-      onboarding: { ...emptyDb().onboarding, ...(parsed.onboarding || {}) },
+      onboarding: { ...emptyDb().onboarding, ...parsed.onboarding },
       idempotency: parsed.idempotency || {},
       reconnect: parsed.reconnect || {},
       autolists: parsed.autolists || {},
