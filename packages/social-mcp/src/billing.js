@@ -177,7 +177,7 @@ function checkoutMetadata({ plan, tenantId, includeBcc }) {
   };
 }
 
-export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = false, tenantId, env = process.env } = {}) {
+export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = false, tenantId, customerId, customerEmail, env = process.env } = {}) {
   const id = normalizeTierId(tier);
   const plan = POSTPATH_TIERS[id] || POSTPATH_TIERS.starter;
   const price = plan.stripe_price_env ? String(env[plan.stripe_price_env] || "").trim() : null;
@@ -201,13 +201,10 @@ export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = 
     client_reference_id: tenant_id,
     metadata,
   };
-  if (!plan.one_time) {
-    draft.payment_behavior = "pending_if_incomplete";
-    draft.subscription_data = {
-      payment_behavior: "pending_if_incomplete",
-      metadata,
-    };
-  }
+  // Stripe rejects unknown Checkout parameters with a 400, so only documented ones belong here.
+  if (!plan.one_time) draft.subscription_data = { metadata };
+  if (customerId) draft.customer = customerId;
+  else if (customerEmail) draft.customer_email = customerEmail;
   if (!stripeLiveEnabled(env)) {
     return { submitted: false, draft, note: "Dry-run only. POSTPATH_STRIPE_LIVE is not true." };
   }
@@ -255,11 +252,12 @@ export function safeStripeRedirectUrl(url) {
   if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
     throw mcpError("stripe_request_failed", "Stripe did not return a billing URL.", 502);
   }
+  // Checkout URLs carry a required "#fid..." fragment; dropping it breaks the payment page.
   if (parsed.hostname === "checkout.stripe.com") {
-    return `https://checkout.stripe.com${parsed.pathname}${parsed.search}`;
+    return `https://checkout.stripe.com${parsed.pathname}${parsed.search}${parsed.hash}`;
   }
   if (parsed.hostname === "billing.stripe.com") {
-    return `https://billing.stripe.com${parsed.pathname}${parsed.search}`;
+    return `https://billing.stripe.com${parsed.pathname}${parsed.search}${parsed.hash}`;
   }
   throw mcpError("stripe_request_failed", "Stripe did not return a billing URL.", 502);
 }
@@ -275,7 +273,8 @@ async function postStripeForm({ url, secret, body, fetchImpl }) {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw mcpError("stripe_request_failed", "Stripe could not start this billing session.", 502);
+    console.error("[postpath] Stripe request failed", response.status, payload?.error?.code || "", payload?.error?.param || "", payload?.error?.message || "");
+    throw mcpError("stripe_request_failed", "We could not open the payment page. You have not been charged. Please try again in a minute.", 502);
   }
   return payload;
 }
@@ -286,10 +285,12 @@ export async function createCheckoutSession({
   cancelUrl,
   bcc = false,
   tenantId,
+  customerId,
+  customerEmail,
   env = process.env,
   fetchImpl = fetch,
 } = {}) {
-  const prepared = createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc, tenantId, env });
+  const prepared = createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc, tenantId, customerId, customerEmail, env });
   if (!stripeLiveEnabled(env)) return prepared;
   const secret = String(env.STRIPE_SECRET_KEY || "").trim();
   if (!secret) {
