@@ -156,7 +156,7 @@ test("hosted workspace create requires email and sandbox requires a token", asyn
     });
     assert.equal(missingEmail.status, 400);
     const sandbox = await fetch("http://127.0.0.1:48701/sandbox", { method: "POST" });
-    assert.equal(sandbox.status, 403);
+    assert.equal(sandbox.status, 503);
     const creds = await fetch("http://127.0.0.1:48701/api/oauth-config", {
       method: "POST",
       headers: { "content-type": "application/json" },

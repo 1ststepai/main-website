@@ -17,6 +17,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
   const env = {
     POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test",
     POSTPATH_OWNER_PIN: "owner-pin-tenant",
+    POSTPATH_SANDBOX_TOKEN: "sandbox-token-tenant",
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_ALLOW_PUBLIC_SIGNUP: "true",
     POSTPATH_NO_BROWSER: "1",
@@ -75,7 +76,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     const sandboxHtml = await fetch("http://127.0.0.1:48601/sandbox", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ sandbox_token: "owner-pin-tenant" }),
+      body: new URLSearchParams({ sandbox_token: "sandbox-token-tenant" }),
     }).then((res) => res.text());
     const sandboxId = /Workspace id: <code>([^<]+)<\/code>/.exec(sandboxHtml)?.[1];
     assert.ok(sandboxId);
