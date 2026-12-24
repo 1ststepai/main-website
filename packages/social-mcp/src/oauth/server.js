@@ -3,12 +3,44 @@ import { DEFAULT_OAUTH_PORT } from "../home.js";
 import { signState, verifyState } from "../crypto.js";
 import { mcpError } from "../errors.js";
 import { tryOpenBrowser } from "../browserOpen.js";
-import { isHostedMode, socialRedirectUri } from "../publicUrl.js";
+import { isHostedMode, publicBase, socialRedirectUri } from "../publicUrl.js";
 import { authorizationUrl, createPkcePair, exchangeCode, missingProviders, oauthConfig } from "./providers.js";
 import { CONNECT_ORDER } from "../home.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+export const OAUTH_NONCE_COOKIE = "postpath_oauth_nonce";
+
+export function oauthNonceCookie(nonce, env = process.env, workspaceId = "") {
+  const value = workspaceId ? `${workspaceId}:${nonce}` : nonce;
+  const flags = [
+    `${OAUTH_NONCE_COOKIE}=${encodeURIComponent(value)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=900",
+  ];
+  if (isHostedMode(env)) flags.push("Secure");
+  return flags.join("; ");
+}
+
+export function oauthNonceMatches(cookieValue, nonce, workspaceId) {
+  const raw = String(cookieValue || "");
+  if (!nonce) return false;
+  if (workspaceId && raw === `${workspaceId}:${nonce}`) return true;
+  return raw === nonce;
+}
+
+export function readOauthNonce(req) {
+  const header = String(req?.headers?.cookie || "");
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx < 1) continue;
+    if (part.slice(0, idx).trim() === OAUTH_NONCE_COOKIE) return decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return "";
 }
 
 function htmlPage(title, body) {
@@ -59,6 +91,7 @@ export function createOAuthRuntime({
   onDiscovery,
   tenantId = "owner",
   stateKey,
+  bindOAuthIdentity,
 } = {}) {
   const signingKey = stateKey || store.key;
   let server = null;
@@ -70,7 +103,60 @@ export function createOAuthRuntime({
     return redirectUri;
   }
 
-  async function finishCallback(url) {
+  async function bindConnectedIdentities({ state, exchanged, fetchImpl, bindOAuthIdentity, tenantId }) {
+    const firstSecrets = Object.values(exchanged.platforms || {})[0]?.secrets || {};
+    if (state.provider === "meta") {
+      const metaUserId = await readMetaUserId(firstSecrets.user_access_token, fetchImpl);
+      if (metaUserId) bindOAuthIdentity({ tenantId, provider: "meta", accountId: metaUserId });
+      for (const bundle of Object.values(exchanged.platforms || {})) {
+        if (bundle.record?.page_id) bindOAuthIdentity({ tenantId, provider: "page", accountId: bundle.record.page_id });
+        if (bundle.record?.instagram_id) {
+          bindOAuthIdentity({ tenantId, provider: "instagram", accountId: bundle.record.instagram_id });
+        }
+      }
+    }
+    if (state.provider === "youtube" || state.provider === "google_business") {
+      const googleId = await readGoogleAccountId(firstSecrets.access_token, fetchImpl);
+      if (googleId) bindOAuthIdentity({ tenantId, provider: "google", accountId: googleId });
+      const channelId = exchanged.platforms?.youtube?.record?.channel_id;
+      if (channelId) bindOAuthIdentity({ tenantId, provider: "youtube_channel", accountId: channelId });
+    }
+  }
+
+  async function readMetaUserId(token, fetchImpl) {
+    try {
+      const meUrl = new URL("https://graph.facebook.com/v22.0/me");
+      meUrl.searchParams.set("fields", "id");
+      const me = await fetchImpl(meUrl, { headers: { authorization: `Bearer ${token || ""}` } });
+      const mePayload = JSON.parse(await me.text());
+      return String(mePayload?.id || "");
+    } catch {
+      return "";
+    }
+  }
+
+  async function readGoogleAccountId(token, fetchImpl) {
+    try {
+      const me = await fetchImpl("https://www.googleapis.com/oauth2/v2/userinfo", {
+        headers: { authorization: `Bearer ${token || ""}` },
+      });
+      const payload = JSON.parse(await me.text());
+      return String(payload?.id || payload?.sub || "");
+    } catch {
+      return "";
+    }
+  }
+
+  async function finishCallback(url, req) {
+    if (req) {
+      const stateToken = url.searchParams.get("state");
+      if (stateToken) {
+        const preview = verifyState(stateToken, signingKey);
+        if (preview.browser_nonce && !oauthNonceMatches(readOauthNonce(req), preview.browser_nonce, preview.tenant_id || tenantId)) {
+          throw mcpError("invalid_state", "The connection attempt is not bound to this browser.", 403);
+        }
+      }
+    }
     const error = url.searchParams.get("error");
     if (error) {
       return { status: 400, html: htmlPage("Connection cancelled", `<p>${escapeHtml(error)}</p>`) };
@@ -85,6 +171,9 @@ export function createOAuthRuntime({
     pendingStates.delete(state.nonce);
     if (!pending || pending.exp < Date.now()) {
       throw mcpError("invalid_state", "The connection attempt expired or was already used. Start again.");
+    }
+    if (state.browser_nonce && pending.browser_nonce && state.browser_nonce !== pending.browser_nonce) {
+      throw mcpError("invalid_state", "The connection attempt is not bound to this browser.");
     }
     state.code_verifier = pending.code_verifier || "";
     if (state.tenant_id && tenantId && state.tenant_id !== tenantId) {
@@ -105,6 +194,9 @@ export function createOAuthRuntime({
       fetchImpl,
       codeVerifier: state.code_verifier || "",
     });
+    if (typeof bindOAuthIdentity === "function") {
+      await bindConnectedIdentities({ state, exchanged, fetchImpl, bindOAuthIdentity, tenantId });
+    }
     for (const [platform, bundle] of Object.entries(exchanged.platforms || {})) {
       store.saveConnection(
         {
@@ -138,25 +230,33 @@ export function createOAuthRuntime({
     };
   }
 
+  const CALLBACK_HEADERS = {
+    "content-type": "text/html; charset=utf-8",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox",
+  };
+
   async function handleCallbackRequest(req, res) {
     try {
       const host = req.headers.host || `127.0.0.1:${port}`;
       const url = new URL(req.url || "/", `http://${host}`);
       if (url.pathname !== "/oauth/callback") {
-        res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
+        res.writeHead(404, CALLBACK_HEADERS);
         res.end(htmlPage("Not found", "<p>Use connect_accounts from your AI client.</p>"));
         return;
       }
-      const result = await finishCallback(url);
+      const result = await finishCallback(url, req);
       if (result.location) {
         res.writeHead(302, { location: result.location });
         res.end();
         return;
       }
-      res.writeHead(result.status || 200, { "content-type": "text/html; charset=utf-8" });
+      res.writeHead(result.status || 200, CALLBACK_HEADERS);
       res.end(result.html);
     } catch (error) {
-      res.writeHead(error.statusCode || 500, { "content-type": "text/html; charset=utf-8" });
+      res.writeHead(error.statusCode || 500, CALLBACK_HEADERS);
       res.end(htmlPage("Connection failed", `<p>${error.message || "Unexpected error."}</p>`));
     }
   }
@@ -184,7 +284,13 @@ export function createOAuthRuntime({
     const config = oauthConfig(env, redirectUri);
     const pkce = provider === "x" ? createPkcePair() : null;
     const nonce = store.newId("nonce");
-    pendingStates.set(nonce, { code_verifier: pkce?.verifier || "", exp: Date.now() + 15 * 60 * 1000 });
+    const browserNonce = store.newId("oauthnonce");
+    pendingStates.set(nonce, {
+      code_verifier: pkce?.verifier || "",
+      pkce,
+      browser_nonce: browserNonce,
+      exp: Date.now() + 15 * 60 * 1000,
+    });
     const state = signState(
       {
         profile_id: profileId,
@@ -192,15 +298,30 @@ export function createOAuthRuntime({
         chain: remainingChain,
         ts: Date.now(),
         nonce,
+        browser_nonce: browserNonce,
         discovery: Boolean(discovery),
         tenant_id: tenantId,
         ...extraState,
       },
       signingKey,
     );
-    const url = authorizationUrl(provider, { state, config, pkce });
+    const providerUrl = authorizationUrl(provider, { state, config, pkce });
+    const url = `${publicBase(env)}/oauth/connect?state=${encodeURIComponent(state)}`;
     const browser = open ? await tryOpenBrowser(url, env) : { opened: false };
-    return { url, browser_opened: Boolean(browser.opened) };
+    return { url, provider_url: providerUrl, browser_nonce: browserNonce, browser_opened: Boolean(browser.opened) };
+  }
+
+  function startConnect(stateToken) {
+    const state = verifyState(stateToken, signingKey);
+    const pending = pendingStates.get(state.nonce);
+    if (!pending || pending.exp < Date.now() || pending.browser_nonce !== state.browser_nonce) {
+      throw mcpError("invalid_state", "The connection attempt expired or was already used. Start again.");
+    }
+    const config = oauthConfig(env, refreshRedirect());
+    return {
+      location: authorizationUrl(state.provider, { state: stateToken, config, pkce: pending.pkce }),
+      cookie: oauthNonceCookie(state.browser_nonce, env, state.tenant_id || tenantId),
+    };
   }
 
   async function connectAccounts(profileId, { platforms, open = true } = {}) {
@@ -251,6 +372,7 @@ export function createOAuthRuntime({
   return {
     connectAccounts,
     beginProvider,
+    startConnect,
     ensureListening,
     handleCallbackRequest,
     finishCallback,

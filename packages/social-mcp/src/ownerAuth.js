@@ -73,26 +73,32 @@ export function verifyOwnerPin(pin, env = process.env) {
   return false;
 }
 
-export function issueOwnerSession(key, { pinOk = false } = {}) {
+export function ownerPinFingerprint(key, material) {
+  return createHmac("sha256", key).update(`pin-fp:${String(material || "nopin")}`).digest("base64url");
+}
+
+export function issueOwnerSession(key, { pinOk = false, tenantId = "owner", pinFp = "" } = {}) {
   const payload = {
-    v: 1,
+    v: 2,
     pin_ok: Boolean(pinOk),
+    tenant_id: String(tenantId || "owner"),
+    pin_fp: String(pinFp || ""),
     exp: Date.now() + SESSION_TTL_MS,
     nonce: randomBytes(8).toString("hex"),
   };
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const sig = createHmac("sha256", key).update(body).digest("base64url");
+  const sig = createHmac("sha256", key).update(`owner-session:${body}`).digest("base64url");
   return `${body}.${sig}`;
 }
 
 export function readOwnerSession(token, key) {
   const [body, sig, extra] = String(token || "").split(".");
   if (!body || !sig || extra) return null;
-  const expected = createHmac("sha256", key).update(body).digest("base64url");
+  const expected = createHmac("sha256", key).update(`owner-session:${body}`).digest("base64url");
   if (!safeEqual(sig, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-    if (!payload || payload.v !== 1 || !payload.exp || payload.exp < Date.now()) return null;
+    if (payload?.v !== 2 || !payload.exp || payload.exp < Date.now() || !payload.tenant_id) return null;
     return payload;
   } catch {
     return null;
@@ -115,18 +121,33 @@ export function ownerCookieHeader(token, { secure = false } = {}) {
   return flags.join("; ");
 }
 
+export function clearOwnerCookieHeader({ secure = false } = {}) {
+  const flags = [`${COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Lax", "Max-Age=0"];
+  if (secure) flags.push("Secure");
+  return flags.join("; ");
+}
+
 export function readOwnerCookie(req) {
   return parseCookies(req.headers.cookie)[COOKIE] || "";
 }
 
-export function currentOwnerSession(req, key, env = process.env) {
+export function currentOwnerSession(req, key, env = process.env, { tenantId, pinFp } = {}) {
   const session = readOwnerSession(readOwnerCookie(req), key);
+  if (!session) return null;
+  if (tenantId && session.tenant_id !== tenantId) return null;
+  if (pinFp && session.pin_fp && session.pin_fp !== pinFp) return null;
   if (session && (!pinRequired(env) || session.pin_ok)) return session;
   return null;
 }
 
 export function requestHasAssistantBearer(req) {
   return /^Bearer\s+\S+/i.test(String(req.headers.authorization || "").trim());
+}
+
+export function presentedBearer(req) {
+  const header = String(req.headers.authorization || "").trim();
+  const match = /^Bearer\s+(\S+)/i.exec(header);
+  return match ? match[1] : "";
 }
 
 function loopbackHttpOrigin(value) {
@@ -158,8 +179,22 @@ export function safeOwnerReturnPath(value) {
   const path = String(value || "").trim() || "/";
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("://")) return "/";
   if (!/^\/[A-Za-z0-9/_\-.?=&%]*$/.test(path)) return "/";
-  if (path === "/" || path.startsWith("/connect/") || path.startsWith("/approve/") || path.startsWith("/owner")) return path;
+  if (
+    path === "/" ||
+    path === "/workspace" ||
+    path.startsWith("/workspace?") ||
+    path.startsWith("/connect/") ||
+    path.startsWith("/approve/") ||
+    path.startsWith("/owner")
+  ) {
+    return path;
+  }
   return "/";
+}
+
+export function workspaceReturnPath(value) {
+  const path = safeOwnerReturnPath(value || "/workspace");
+  return path === "/" ? "/workspace" : path;
 }
 
 export function issueOwnerCsrf(key, next) {
@@ -187,13 +222,13 @@ export function verifyOwnerCsrf(token, key, next) {
   }
 }
 
-export function ownerSessionCookie(key, env = process.env, { pinOk = false } = {}) {
+export function ownerSessionCookie(key, env = process.env, { pinOk = false, tenantId = "owner", pinFp = "" } = {}) {
   const pin_ok = pinRequired(env) ? Boolean(pinOk) : true;
-  return ownerCookieHeader(issueOwnerSession(key, { pinOk: pin_ok }), { secure: isHostedMode(env) });
+  return ownerCookieHeader(issueOwnerSession(key, { pinOk: pin_ok, tenantId, pinFp }), { secure: isHostedMode(env) });
 }
 
-export function assertOwnerSession(req, { key, env = process.env, pin, confirm = false, verifyPin } = {}) {
-  const session = currentOwnerSession(req, key, env);
+export function assertOwnerSession(req, { key, env = process.env, pin, confirm = false, verifyPin, tenantId, pinFp } = {}) {
+  const session = currentOwnerSession(req, key, env, { tenantId, pinFp });
   if (session) return session;
   const pinOk = typeof verifyPin === "function" ? verifyPin(pin) : verifyOwnerPin(pin, env);
   if (pinRequired(env) && pinOk) {

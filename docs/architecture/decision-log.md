@@ -8,6 +8,30 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-24: PostPath PR 121 round-2 closes OAuth session binding, rate-limit isolation, and media import bounds
+
+- **Owner / status:** Independent round-2 re-audit of `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
+- **Decision:** Hosted `/oauth/connect` and `/oauth/callback` require the matching workspace session, and the OAuth nonce cookie is bound to that workspace id. Per-IP and per-tenant rate limits run before the global 4,000/min bucket, and unauthenticated floods cannot 429 healthy tenants. Workspace sign-in returns to `/workspace`. Media imports stream to disk, cap concurrency at 3, and unlink rejected files. OAuth client-metadata fetches use the same SSRF validator as media import. Instagram image URLs stay images. Transient publish failures keep approval, and PIN lockout is keyed by workspace as well as IP.
+- **Rationale:** Round-2 found an unauthenticated account-linking path, a global rate-limit DoS, a post-login 404, unbounded concurrent media buffering, leftover rejected uploads, weaker metadata SSRF checks, Instagram image URLs defaulting to Reels, approval loss on retry, and cross-workspace PIN lockout reset.
+- **Affected systems:** `packages/social-mcp` desk, OAuth, MCP auth, media, publish, rate limits, tests.
+- **Rollback:** Revert this follow-up commit. Earlier PR 121 security commits remain until the branch is closed.
+
+## 2026-12-24: PostPath PR 121 re-audit closes stored XSS, proxy spoofing, and publish URL expiry
+
+- **Owner / status:** Independent re-audit of `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
+- **Decision:** `stage_media` accepts only raster images and common videos after magic-byte checks, and `/media/assets/:id` is served as an attachment with nosniff and a sandboxed CSP. Client IP ignores spoofed `X-Real-IP` unless a trusted proxy is explicitly configured. Authenticated API/MCP limits are keyed by tenant. Media downloads stream with a hard byte cap. Social OAuth state is bound to an HttpOnly browser nonce cookie. Publish remints signed media URLs at send time. Root and social-mcp lockfiles were updated so `npm audit --audit-level=high` is clean.
+- **Rationale:** The re-audit confirmed the original P0s were closed and found stored XSS, proxy-header spoofing, stale signed URLs, shared-IP tenant throttling, unbounded downloads, and OAuth login CSRF.
+- **Affected systems:** `packages/social-mcp` media, desk, OAuth, publish, rate limits, tests, root and package lockfiles.
+- **Rollback:** Revert this follow-up commit. Earlier PR 121 security commits remain until the branch is closed.
+
+## 2026-12-24: PostPath closes 2026-12-23 P0/P1 social-mcp security findings
+
+- **Owner / status:** Independent post-merge audit follow-up for `packages/social-mcp`. Implemented on `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
+- **Decision:** Fail closed on Stripe webhooks without `STRIPE_WEBHOOK_SECRET`. Stop minting `postpath_owner` from MCP OAuth consent. Bind owner/workspace cookies to `tenant_id` and PIN fingerprint, reject garbage Bearer as a desk gate bypass, and require signed media URLs or a workspace session for `/media/assets/:id`. Map public Agency to 50 brands, stamp Checkout `tenant_id`, bind Meta/Google identities on direct `connect_accounts`, preserve approval across first schedule, sign upload `public_url`, poll Instagram containers, block SSRF redirects, and enforce plan MCP/API rate limits.
+- **Rationale:** The 2026-12-23 audit reproduced unsigned billing events, owner-session minting, cross-tenant media reads, and the listed P1 control gaps on hosted PostPath.
+- **Affected systems:** `packages/social-mcp` desk, billing, OAuth, media, publish, rate limits, tests.
+- **Rollback:** Revert this branch. Production stays on the previous hosted PostPath until a later approved deploy.
+
 ## 2026-12-24: PostPath host about/pricing pages, approval-first copy, and hosted MCP tool list
 
 - **Owner / status:** Audit follow-up for `postpath.dev`. Implemented on `cursor/postpath-audit-fixes-4117`. No merge and no public deploy.
