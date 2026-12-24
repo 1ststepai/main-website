@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath homepage becomes a guided customer-journey landing
+
+- **Owner / status:** A visitor told the founder they still could not tell what PostPath does from the long landing page. Evan asked for a Linear/Vercel-grade guided journey with no scroll fatigue. No merge and no public deploy.
+- **Decision:** Rebuild `postpath.dev` as a short human path: minimal header, jargon-free hero with a four-step animated product loop, a three-panel Problem → Relief → Payoff story, locked `$0` / `$29` / `$89` / `$199` pricing, and the existing Join Early Access waitlist. Park MCP, OAuth, brand isolation, AI clients, FAQ, and operating limits on `/developers`, with rewrites for `postpath.dev/developers` and preview `/postpath/developers`. Keep JSON-LD, `llms.txt`, `llms-full.txt`, `/docs`, and `/api/postpath-waitlist` payload keys `email`, `primary_ai_client`, and `use_case`.
+- **Rationale:** First-time visitors need the whole product in one glance. Developers and AI search still need the technical facts, just not in the conversion path.
+- **Affected systems:** `postpath/index.html`, `postpath/developers/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `vercel.json`, `vite.config.js`, `public/postpath/llms.txt`, `public/postpath/llms-full.txt`, `public/postpath/sitemap.xml`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-23: PostPath waitlist accepts Vercel KV and Upstash REST env names
 
 - **Owner / status:** Evan requested a follow-up so `/api/postpath-waitlist` keeps using the attached `main-website-repo` KV / Upstash Redis REST store, including standard Upstash and prefixed env names. No merge and no public deploy.

@@ -4,6 +4,7 @@
 
 - Product site: https://postpath.dev/
 - Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
+- For developers: https://postpath.dev/developers
 - Docs: https://postpath.dev/docs
 - Privacy Policy: https://postpath.dev/privacy
 - Terms of Service: https://postpath.dev/terms
@@ -18,7 +19,7 @@
 
 ## What PostPath does
 
-PostPath is an MCP social media scheduler and social media MCP server for founders, operators, and AI agents. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. Assistants cannot approve their own posts or raise trust mode.
+PostPath is an MCP social media scheduler and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
 Join Early Access. Do not treat public live publishing or self-serve OAuth onboarding as open today. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
 

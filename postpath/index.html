@@ -5,25 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#07080D" />
   <meta name="robots" content="index, follow" />
-  <meta name="description" content="PostPath is an MCP social media scheduler. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor, approve each post, and queue Facebook, Instagram, and YouTube with strict brand isolation. Join Early Access." />
+  <meta name="description" content="PostPath lets you ask AI to write a social post, approve the draft, and line it up for Facebook, Instagram, and YouTube. Join Early Access." />
   <link rel="canonical" href="https://postpath.dev/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="PostPath by 1stStep.ai" />
-  <meta property="og:title" content="PostPath — Draft in AI. Approve each post. Queue safely." />
-  <meta property="og:description" content="MCP-native social publishing. Join Early Access. Brand isolation and official APIs." />
+  <meta property="og:title" content="PostPath — Ask AI for a post. Approve it. Send it out." />
+  <meta property="og:description" content="Ask AI to write a post. Check the draft. Approve it for Facebook, Instagram, and YouTube. Join Early Access." />
   <meta property="og:url" content="https://postpath.dev/" />
   <meta property="og:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="PostPath — Draft in AI. Approve each post. Queue safely." />
-  <meta name="twitter:description" content="MCP social media scheduler for founders, operators, and AI agents. Join Early Access." />
+  <meta name="twitter:title" content="PostPath — Ask AI for a post. Approve it. Send it out." />
+  <meta name="twitter:description" content="Ask AI to write a post. Approve the draft. Line it up for Facebook, Instagram, and YouTube." />
   <meta name="twitter:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms.txt" title="PostPath LLM Documentation" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms-full.txt" title="PostPath full LLM documentation" />
   <link rel="alternate" type="application/json" href="/.well-known/mcp/server-card.json" title="PostPath MCP Server Card" />
   <link rel="alternate" type="application/json" href="/postpath/server.json" title="PostPath MCP Registry Manifest" />
-  <title>PostPath — Draft in AI. Approve each post. Queue safely.</title>
+  <title>PostPath — Ask AI for a post. Approve it. Send it out.</title>
   <link rel="icon" href="/assets/postpath/postpath-mark-512.png" type="image/png" />
   <link rel="apple-touch-icon" href="/assets/postpath/postpath-mark-512.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -48,7 +48,7 @@
   ]}
   </script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"HowTo","name":"Join PostPath Early Access","description":"Three steps from an AI draft to an owner-approved brand queue.","step":[{"@type":"HowToStep","position":1,"name":"Join Early Access","text":"Join the waitlist while public onboarding is in owner pilot."},{"@type":"HowToStep","position":2,"name":"Draft in your AI","text":"Ask Claude, ChatGPT, Grok, Gemini, or Cursor to draft into a brand-isolated queue."},{"@type":"HowToStep","position":3,"name":"Approve the exact revision","text":"The owner reviews the brand, platform, copy, and media before anything is queued for official API delivery."}]}
+  {"@context":"https://schema.org","@type":"HowTo","name":"Join PostPath Early Access","description":"Four steps from an AI draft to a scheduled post.","step":[{"@type":"HowToStep","position":1,"name":"Ask AI to write a post","text":"Tell your AI assistant what to write and which networks it is for."},{"@type":"HowToStep","position":2,"name":"Review the draft in PostPath","text":"The finished draft lands in a calm inbox, in that brand’s own lane."},{"@type":"HowToStep","position":3,"name":"Approve with one click","text":"You tap Approve after you check the brand, copy, and picture."},{"@type":"HowToStep","position":4,"name":"See it scheduled","text":"The post is lined up for Facebook, Instagram, and YouTube."}]}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"1stStep.ai","item":"https://www.1ststep.ai/"},{"@type":"ListItem","position":2,"name":"PostPath","item":"https://postpath.dev/"}]}
@@ -64,16 +64,9 @@
         <img src="/assets/postpath/postpath-mark-3d.png" width="512" height="512" alt="" />
         <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
       </a>
-      <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-menu">
-        <span class="sr-only">Menu</span><i></i><i></i><i></i>
-      </button>
-      <div class="menu" id="site-menu">
+      <div class="menu open" id="site-menu">
         <nav class="links" aria-label="Primary">
-          <a href="#demo">Product</a>
-          <a href="#how">How it works</a>
-          <a href="#pricing">Pricing</a>
-          <a href="#faq">FAQ</a>
-          <a href="/docs" data-docs-link>Docs</a>
+          <a class="dev-link" href="/postpath/developers/" data-dev-link>For developers</a>
         </nav>
         <div class="nav-actions">
           <a class="btn tiny" href="#waitlist" data-cta="Join Early Access" data-placement="nav">Join Early Access</a>
@@ -83,302 +76,197 @@
   </header>
 
   <main id="main">
-    <section class="hero wrap" aria-labelledby="hero-title">
-      <p class="eyebrow pill-eye">MCP-Native Social Publishing · Early Access</p>
-      <h1 id="hero-title">Draft in AI. Approve each post. Queue safely.</h1>
-      <p class="hero-lede">Connect Claude, ChatGPT, Grok, Gemini, or Cursor to Facebook, Instagram, and YouTube—with strict brand isolation and official APIs.</p>
-      <div class="hero-actions">
-        <a class="btn" href="#waitlist" data-cta="Join Early Access" data-placement="hero">Join Early Access</a>
-        <a class="btn secondary" href="#demo-video-stage" data-watch-demo data-cta="Watch Demo" data-placement="hero">Watch Demo ▶</a>
+    <section class="hero wrap journey-hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow pill-eye">Early Access</p>
+        <h1 id="hero-title">Ask AI to write a post. You tap Approve.</h1>
+        <p class="hero-lede">PostPath shows you the draft, waits for your click, and lines it up for Facebook, Instagram, and YouTube.</p>
+        <div class="hero-actions">
+          <a class="btn" href="#waitlist" data-cta="Join Early Access" data-placement="hero">Join Early Access</a>
+        </div>
+        <p class="hero-note">Facebook Pages, Instagram, and YouTube use official connections in Early Access. LinkedIn and TikTok are coming soon.</p>
       </div>
-      <ol class="flow-bar" aria-label="How PostPath connects AI clients to social platforms">
-        <li>
-          <span>AI clients</span>
-          <div class="icon-row">
-            <img src="/assets/postpath/mcp/claude.svg" width="22" height="22" alt="Claude" title="Claude" />
-            <img src="/assets/postpath/mcp/openai.svg" width="22" height="22" alt="ChatGPT" title="ChatGPT" />
-            <img src="/assets/postpath/mcp/grok.svg" width="22" height="22" alt="Grok" title="Grok" aria-label="Grok" />
-            <img src="/assets/postpath/mcp/gemini.svg" width="22" height="22" alt="Gemini" title="Gemini" aria-label="Gemini" />
-            <img src="/assets/postpath/mcp/cursor.svg" width="22" height="22" alt="Cursor" title="Cursor" />
-          </div>
-          <strong>Claude · ChatGPT · Grok · Gemini · Cursor</strong>
-        </li>
-        <li class="flow-arrow" aria-hidden="true">→</li>
-        <li>
-          <span>Desk</span>
-          <div class="icon-row"><img src="/assets/postpath/postpath-mark-on-dark.svg" width="22" height="22" alt="" /></div>
-          <strong>PostPath</strong>
-        </li>
-        <li class="flow-arrow" aria-hidden="true">→</li>
-        <li>
-          <span>Social platforms</span>
-          <div class="icon-row">
-            <img src="/assets/postpath/social/facebook.svg" width="22" height="22" alt="Facebook" />
-            <img src="/assets/postpath/social/instagram.svg" width="22" height="22" alt="Instagram" />
-            <img src="/assets/postpath/social/youtube.svg" width="22" height="22" alt="YouTube" />
-          </div>
-          <strong>Facebook · Instagram · YouTube</strong>
-          <em>LinkedIn · TikTok roadmap</em>
-        </li>
-      </ol>
-      <p class="pilot-strip">Official Meta and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
-    </section>
 
-    <section class="stage-wrap wrap" id="demo" aria-label="PostPath product stage">
-      <div class="stage workspace" data-stage data-sandbox>
-        <header class="ws-bar">
-          <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
-          <p class="ws-crumb"><span data-crumb-brand>SkillSprout</span> / Draft Queue</p>
-          <div class="ws-platforms" role="tablist" aria-label="Platforms">
-            <button type="button" class="active" data-platform="instagram" aria-pressed="true">
-              <img src="/assets/postpath/social/instagram.svg" width="14" height="14" alt="" /> Instagram
-            </button>
-            <button type="button" data-platform="facebook" aria-pressed="false">
-              <img src="/assets/postpath/social/facebook.svg" width="14" height="14" alt="" /> Facebook
-            </button>
-            <button type="button" data-platform="youtube" aria-pressed="false">
-              <img src="/assets/postpath/social/youtube.svg" width="14" height="14" alt="" /> YouTube
-            </button>
-          </div>
-          <span class="ws-queue">Queue <b data-queue-count>0</b></span>
-        </header>
-        <div class="ws-body">
-          <aside class="ws-side" aria-label="Workspaces">
-            <p class="ws-label">Workspaces</p>
-            <button type="button" class="ws-brand is-active" data-brand="skillsprout" aria-pressed="true">
-              <img src="/assets/postpath/skillsprout-mark.png" width="22" height="22" alt="" />
-              <span>SkillSprout</span>
-              <i class="ws-dot" aria-hidden="true"></i>
-            </button>
-            <button type="button" class="ws-brand is-locked" data-brand="stp" data-locked-brand="stp" aria-pressed="false">
-              <img class="wide" src="/assets/postpath/swingtradepros-logo.png" width="22" height="22" alt="" />
-              <span>Swing Trade Pros</span>
-              <svg class="ws-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
-            </button>
-            <button type="button" class="ws-brand is-locked" data-brand="firststep" data-locked-brand="firststep" aria-pressed="false">
-              <img class="lockup" src="/assets/firststep-logo-transparent-cleaned.png" width="22" height="18" alt="" />
-              <span>1stStep.ai</span>
-              <svg class="ws-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
-            </button>
-            <nav class="ws-nav" aria-label="App">
-              <button type="button" class="active" data-nav="queue"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg> Queue <b data-nav-queue>0</b></button>
-              <button type="button" data-nav="drafts"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.8h5.2L12.5 6v7.2H4z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M9.1 2.8V6h3.3" fill="none" stroke="currentColor" stroke-width="1.3"/></svg> Drafts</button>
-              <button type="button" data-nav="calendar"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.6" y="3.4" width="10.8" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.6 6.4h10.8M5.4 2.4v2M10.6 2.4v2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg> Calendar</button>
-              <button type="button" data-nav="channels"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="11" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg> Channels</button>
-            </nav>
-            <p class="ws-status"><i></i> MCP Connected · Draft-only</p>
-          </aside>
-          <div class="ws-main">
-            <article class="post-card" data-post-card data-platform-view="instagram">
-              <header class="post-head">
-                <img data-post-avatar src="/assets/postpath/skillsprout-mark.png" width="28" height="28" alt="" />
-                <div>
-                  <strong data-post-name>SkillSprout</strong>
-                  <span data-post-handle>@skillsproutworksheets</span>
-                </div>
-                <em data-post-platform>Instagram</em>
+      <div class="journey-loop" data-journey data-step="prompt" aria-label="PostPath product loop">
+        <div class="step-tabs" role="tablist" aria-label="Product steps">
+          <button type="button" class="active" role="tab" data-step-tab="prompt" aria-selected="true">1 · Prompt</button>
+          <button type="button" role="tab" data-step-tab="inbox" aria-selected="false">2 · Draft</button>
+          <button type="button" role="tab" data-step-tab="approve" aria-selected="false">3 · Approve</button>
+          <button type="button" role="tab" data-step-tab="live" aria-selected="false">4 · Scheduled</button>
+        </div>
+        <div class="loop-stage">
+          <div class="loop-pane" data-step-pane="prompt">
+            <div class="chat-shell">
+              <header class="chat-bar">
+                <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
+                <strong>AI chat</strong>
+                <em>Sample prompt</em>
               </header>
-              <img class="post-media" data-post-media src="/assets/postpath/skillsprout-worksheet.png" alt="SkillSprout 2nd grade fractions worksheet" />
-              <div class="ig-actions" data-ig-actions aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-9.2A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.8C19 15.6 12 20 12 20z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-                <svg viewBox="0 0 24 24"><path d="M5 6.5h14v9.2H9.2L5 19.2z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-                <svg viewBox="0 0 24 24"><path d="M5 12h11M13 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-                <svg class="ig-save" viewBox="0 0 24 24"><path d="M7 4.5h10v15l-5-3.2-5 3.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              <div class="chat-thread">
+                <p class="chat-bubble user">
+                  <span data-typed>Write a post about SkillSprout's new spring worksheet pack for Facebook, Instagram, and YouTube</span><i class="caret" aria-hidden="true"></i>
+                </p>
               </div>
-              <p class="post-caption"><strong data-caption-handle>skillsproutworksheets</strong> <span data-caption-edit contenteditable="true" role="textbox" aria-label="Post caption">Friday fractions pack is ready to print.</span></p>
-            </article>
-            <aside class="ws-inspector" aria-label="Draft and approval">
-              <div class="seg" role="tablist" aria-label="AI clients">
-                <button type="button" class="active" data-sandbox-client="Claude" aria-pressed="true">Claude</button>
-                <button type="button" data-sandbox-client="Grok" aria-pressed="false">Grok</button>
-                <button type="button" data-sandbox-client="Cursor" aria-pressed="false">Cursor</button>
-                <button type="button" data-sandbox-client="ChatGPT" aria-pressed="false">ChatGPT</button>
-              </div>
-              <form class="prompt-bar" data-prompt-form>
-                <input data-prompt-input type="text" value="Draft Friday's fractions pack for IG" aria-label="Draft prompt" />
-                <button type="submit" aria-label="Draft post">
-                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12.5 8 8.5 11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-              </form>
-              <div class="quick-pills">
-                <button type="button" data-prompt="repurpose">Repurpose for YouTube</button>
-                <button type="button" data-prompt="reschedule">Move to Fri 9 AM</button>
-              </div>
-              <div class="ws-footer">
-                <ul class="guardrails">
+              <div class="chat-input" aria-hidden="true">Ask anything…</div>
+            </div>
+          </div>
+
+          <div class="loop-pane" data-step-pane="inbox" hidden>
+            <div class="inbox-shell">
+              <aside class="inbox-lanes" aria-label="Brand lanes">
+                <p>Brand lanes</p>
+                <div class="lane-chip is-active">
+                  <img src="/assets/postpath/skillsprout-mark.png" width="20" height="20" alt="" />
+                  <span>SkillSprout</span>
+                  <em>Sample brand</em>
+                </div>
+                <div class="lane-chip is-quiet">
+                  <img class="wide" src="/assets/postpath/swingtradepros-logo.png" width="20" height="14" alt="" />
+                  <span>Swing Trade Pros</span>
+                  <em>Sample brand</em>
+                </div>
+                <div class="lane-chip is-quiet">
+                  <img class="lockup" src="/assets/firststep-logo-transparent-cleaned.png" width="20" height="16" alt="" />
+                  <span>1stStep.ai</span>
+                  <em>Sample brand</em>
+                </div>
+              </aside>
+              <article class="draft-card">
+                <header>
+                  <img src="/assets/postpath/skillsprout-mark.png" width="28" height="28" alt="" />
+                  <div>
+                    <strong>SkillSprout</strong>
+                    <span>Sample brand inside PostPath</span>
+                  </div>
+                  <b class="status-pill">Needs approval</b>
+                </header>
+                <img class="draft-media" src="/assets/postpath/skillsprout-worksheet.png" alt="SkillSprout sample worksheet creative" />
+                <p>Spring worksheet pack is ready. Print it, try a page, and tell us which skill helped most.</p>
+                <div class="platform-row">
+                  <span><img src="/assets/postpath/social/facebook.svg" width="14" height="14" alt="" /> Facebook</span>
+                  <span><img src="/assets/postpath/social/instagram.svg" width="14" height="14" alt="" /> Instagram</span>
+                  <span><img src="/assets/postpath/social/youtube.svg" width="14" height="14" alt="" /> YouTube</span>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <div class="loop-pane" data-step-pane="approve" hidden>
+            <div class="approve-shell">
+              <article class="draft-card" data-approve-card>
+                <header>
+                  <img src="/assets/postpath/skillsprout-mark.png" width="28" height="28" alt="" />
+                  <div>
+                    <strong>SkillSprout</strong>
+                    <span>Sample brand inside PostPath</span>
+                  </div>
+                  <b class="status-pill" data-approve-pill>Needs approval</b>
+                </header>
+                <img class="draft-media" src="/assets/postpath/skillsprout-worksheet.png" alt="SkillSprout sample worksheet creative" />
+                <p>Spring worksheet pack is ready. Print it, try a page, and tell us which skill helped most.</p>
+                <button class="approve-hit" type="button" data-approve-hit>Approve</button>
+                <span class="click-pointer" data-click-pointer aria-hidden="true"></span>
+              </article>
+            </div>
+          </div>
+
+          <div class="loop-pane" data-step-pane="live" hidden>
+            <div class="live-shell">
+              <p class="live-kicker">Scheduled in seconds</p>
+              <ul class="live-grid">
                 <li>
-                  <span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13.2 4v4.1c0 3.1-2.1 5.3-5.2 6.1C4.9 13.4 2.8 11.2 2.8 8.1V4L8 1.8Z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.6 8.1 7.2 9.7 10.5 6.3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Scope</span>
-                  <b class="ok">SkillSprout only</b>
+                  <img src="/assets/postpath/social/facebook.svg" width="22" height="22" alt="" />
+                  <div>
+                    <strong>Facebook Pages</strong>
+                    <span>SkillSprout · sample brand</span>
+                  </div>
+                  <b>Scheduled</b>
                 </li>
                 <li>
-                  <span><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 8.1 7.1 9.7 10.6 6.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Media</span>
-                  <b class="ok" data-media-status>4:5 verified</b>
+                  <img src="/assets/postpath/social/instagram.svg" width="22" height="22" alt="" />
+                  <div>
+                    <strong>Instagram</strong>
+                    <span>SkillSprout · sample brand</span>
+                  </div>
+                  <b>Scheduled</b>
                 </li>
                 <li>
-                  <span><i class="gate-dot" data-gate-dot aria-hidden="true"></i>Gate</span>
-                  <b class="wait" data-gate-status>Owner approval</b>
+                  <img src="/assets/postpath/social/youtube.svg" width="22" height="22" alt="" />
+                  <div>
+                    <strong>YouTube</strong>
+                    <span>SkillSprout · sample brand</span>
+                  </div>
+                  <b>Scheduled</b>
                 </li>
               </ul>
-              <div class="scope-lock" data-scope-lock hidden>
-                <p data-scope-copy>Locked to SkillSprout — AI cannot draft or post to Swing Trade Pros in this session</p>
-                <button type="button" class="ghost" data-preview-toggle aria-pressed="false">View read-only draft</button>
-              </div>
-                <div class="seg slots" role="group" aria-label="Schedule">
-                  <button type="button" class="active" data-slot="Thu 7:30 PM" aria-pressed="true">Thu 7:30 PM</button>
-                  <button type="button" data-slot="Fri 9:00 AM" aria-pressed="false">Fri 9:00 AM</button>
-                  <button type="button" data-slot="Mon 8:00 AM" aria-pressed="false">Mon 8:00 AM</button>
-                </div>
-                <div class="approve-row">
-                  <button class="approve-btn" type="button" data-approve-queue>Approve &amp; Queue</button>
-                  <button class="icon-reset" type="button" data-reset-sandbox aria-label="Reset draft" hidden>
-                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 8A4.6 4.6 0 1 0 5 4.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M3.2 2.8v2.8H6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-                  </button>
-                </div>
-              </div>
-            </aside>
+              <p class="roadmap-line">LinkedIn and TikTok are coming soon.</p>
+            </div>
           </div>
         </div>
-      </div>
-
-      <div class="video-slot" id="demo-video-stage">
-        <div class="demo-video-frame" data-demo-player>
-          <video
-            class="demo-video"
-            autoplay
-            muted
-            loop
-            playsinline
-            preload="metadata"
-            poster="/assets/postpath/postpath-demo-poster.webp"
-            width="1920"
-            height="1080"
-            aria-labelledby="walkthrough-label"
-          >
-            <source src="/assets/postpath/postpath-demo.mp4" type="video/mp4" />
-            <a href="/assets/postpath/postpath-demo.mp4">Download the PostPath product demo</a>
-          </video>
-          <button class="play-overlay" type="button" data-play-demo hidden>Play demo</button>
-          <div class="demo-controls" role="toolbar" aria-label="Demo video controls">
-            <button type="button" data-demo-mute aria-pressed="true" aria-label="Unmute demo soundtrack">
-              <span aria-hidden="true">🔇</span> Unmute
-            </button>
-            <button type="button" data-demo-play aria-pressed="true" aria-label="Pause demo">Pause</button>
-            <button type="button" data-demo-replay aria-label="Replay demo from the start">Replay</button>
-            <button type="button" data-demo-fullscreen aria-label="Play demo fullscreen">Fullscreen</button>
-          </div>
-        </div>
-        <p class="demo-caption" id="walkthrough-label">Product demo · simulated workflow with illustrative brands</p>
+        <p class="sample-note">SkillSprout, Swing Trade Pros, and 1stStep.ai are sample brands inside PostPath.</p>
       </div>
     </section>
 
-    <section class="section wrap" id="how" aria-labelledby="how-title">
+    <section class="section wrap story-panels" id="story" aria-labelledby="story-title">
       <div class="section-head center">
-        <p class="eyebrow">What it does</p>
-        <h2 class="section-title" id="how-title">Three controls. No brand mix-ups.</h2>
+        <p class="eyebrow">How it feels</p>
+        <h2 class="section-title" id="story-title">From messy posting to one calm click.</h2>
       </div>
-      <div class="bento">
-        <article class="bento-card">
-          <div class="mini-ui iso-demo" data-iso-demo>
-            <div class="iso-brands">
-              <div class="iso-brand is-active">
-                <i class="iso-dot" aria-hidden="true"></i>
-                <strong>SkillSprout</strong>
-                <span class="iso-channels">
-                  <img src="/assets/postpath/social/instagram.svg" width="14" height="14" alt="Instagram" />
-                  <img src="/assets/postpath/social/facebook.svg" width="14" height="14" alt="Facebook" />
-                </span>
-              </div>
-              <div class="iso-brand is-locked">
-                <svg class="iso-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
-                <strong>Swing Trade Pros</strong>
-              </div>
+      <div class="story-grid">
+        <article class="story-panel">
+          <p class="story-kicker">1 · The problem</p>
+          <h3>Posting across brands gets messy fast.</h3>
+          <div class="vignette chaos" aria-hidden="true">
+            <div class="browser-tabs">
+              <span class="is-hot">Facebook · SkillSprout</span>
+              <span>Instagram · Swing Trade Pros</span>
+              <span>YouTube · 1stStep.ai</span>
+              <span>Notes</span>
             </div>
-            <div class="iso-preview">
-              <img src="/assets/postpath/skillsprout-mark.png" width="22" height="22" alt="" />
-              <div>
-                <strong>SkillSprout draft</strong>
-                <p>Friday fractions pack is ready to print.</p>
-              </div>
-            </div>
-            <button type="button" class="mini-ui-btn" data-iso-test>Test cross-brand post</button>
-            <p class="iso-block" data-iso-block hidden>Blocked · Wrong brand token</p>
-          </div>
-          <h3>Strict brand isolation</h3>
-          <p>A draft for SkillSprout stays off Swing Trade Pros.</p>
-        </article>
-        <article class="bento-card">
-          <div class="mini-ui approve-demo" data-approve-demo>
-            <div class="approve-demo-head">
-              <span>SkillSprout · Instagram</span>
-              <em class="status-pill is-ok" data-approve-status>Approved v1</em>
-            </div>
-            <p class="approve-rev" data-approve-rev>v1 · Approved ✓</p>
-            <p class="approve-caption" data-approve-caption>5th-grade fractions pack — free PDF</p>
-            <div class="approve-demo-actions">
-              <button type="button" class="mini-ui-btn" data-approve-edit>Edit caption</button>
-              <button type="button" class="mini-ui-btn is-primary" data-approve-reapprove hidden>Re-approve</button>
+            <div class="chaos-body">
+              <p class="paste-line">Copy caption… paste… wait, wrong brand?</p>
+              <p class="paste-line warn">Caption sitting in the wrong tab</p>
+              <p class="paste-line">Five apps. One tired afternoon.</p>
             </div>
           </div>
-          <h3>Revision-locked approval</h3>
-          <p>Edit the caption and the last approval no longer counts.</p>
+          <p>Too many tabs, copied captions, and a real chance of posting to the wrong brand.</p>
         </article>
-        <article class="bento-card">
-          <div class="mini-ui command-demo">
-            <div class="command-demo-bar">
-              <span>command.postpath.dev</span>
-              <em>Add-on preview</em>
+        <article class="story-panel">
+          <p class="story-kicker">2 · The relief</p>
+          <h3>One inbox. Every brand in its own lane.</h3>
+          <div class="vignette calm" aria-hidden="true">
+            <div class="mini-inbox">
+              <div class="mini-lane is-on">SkillSprout · sample</div>
+              <div class="mini-lane">Swing Trade Pros · sample</div>
+              <div class="mini-card">
+                <strong>Spring worksheet pack</strong>
+                <span>Waiting for your click</span>
+                <b>Approve</b>
+              </div>
             </div>
-            <ul class="command-matrix">
-              <li>
-                <i class="brand-dot skillsprout" aria-hidden="true"></i>
-                <strong>SkillSprout</strong>
-                <span>IG · FB</span>
-                <b>3 queued</b>
-              </li>
-              <li>
-                <i class="brand-dot stp" aria-hidden="true"></i>
-                <strong>Swing Trade Pros</strong>
-                <span>YT</span>
-                <b class="is-live">Live</b>
-              </li>
-              <li>
-                <i class="brand-dot firststep" aria-hidden="true"></i>
-                <strong>1stStep.ai</strong>
-                <span>IG · FB · YT</span>
-                <b class="is-review">1 review</b>
-              </li>
-              <li>
-                <i class="brand-dot postpath" aria-hidden="true"></i>
-                <strong>PostPath</strong>
-                <span>IG</span>
-                <b class="is-live">Live</b>
-              </li>
+          </div>
+          <p>Drafts wait in a quiet inbox until you approve the one you meant to send.</p>
+        </article>
+        <article class="story-panel">
+          <p class="story-kicker">3 · The payoff</p>
+          <h3>Show up on three networks without living in five apps.</h3>
+          <div class="vignette payoff" aria-hidden="true">
+            <ul>
+              <li><img src="/assets/postpath/social/facebook.svg" width="18" height="18" alt="" /> Facebook <b>Scheduled</b></li>
+              <li><img src="/assets/postpath/social/instagram.svg" width="18" height="18" alt="" /> Instagram <b>Scheduled</b></li>
+              <li><img src="/assets/postpath/social/youtube.svg" width="18" height="18" alt="" /> YouTube <b>Scheduled</b></li>
             </ul>
           </div>
-          <h3>Brand Command Center</h3>
-          <p>Optional add-on at <a href="https://command.postpath.dev/">command.postpath.dev</a>.</p>
+          <p>A steady presence on Facebook, Instagram, and YouTube, with LinkedIn and TikTok coming soon.</p>
         </article>
-      </div>
-    </section>
-
-    <section class="section wrap" id="compare" aria-labelledby="compare-title">
-      <div class="section-head center">
-        <p class="eyebrow">Before / after</p>
-        <h2 class="section-title" id="compare-title">Tabs and copy-paste, or one approval.</h2>
-      </div>
-      <div class="ba-strip">
-        <div class="ba-row"><span>Before</span><p>Browser tabs, pasted captions, mixed brand logins.</p></div>
-        <div class="ba-row after"><span>After</span><p>One chat prompt.</p></div>
-        <div class="ba-row after"><span>After</span><p>One owner approval click.</p></div>
-        <div class="ba-row after"><span>After</span><p>Queued through official APIs. Buffer or Metricool stay calendar-first.</p></div>
       </div>
     </section>
 
     <section class="section wrap" id="pricing" aria-labelledby="pricing-title">
       <div class="section-head center">
         <p class="eyebrow">Pricing</p>
-        <h2 class="section-title" id="pricing-title">Early Access pricing.</h2>
-        <p class="section-sub">Every plan joins the waitlist until checkout opens. Meta and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
+        <h2 class="section-title" id="pricing-title">Simple Early Access pricing.</h2>
+        <p class="section-sub">Every plan joins the waitlist until checkout opens.</p>
       </div>
       <div class="price-grid">
         <article class="price-card" data-plan="free" data-price="0" data-brands="1" data-seats="1">
@@ -407,45 +295,14 @@
           <a class="btn secondary" href="#waitlist" data-use-case="Agency managing multiple brands" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
         </article>
       </div>
-      <p class="fine">Auto-post is live. Only the owner can turn on per-brand Auto-post.</p>
-      <p class="pilot-callout">Managing 3+ brands? <a href="mailto:evan@1ststep.ai?subject=PostPath%20Multi-Brand%20Pilot%20Setup">Request a live pilot setup</a></p>
-    </section>
-
-    <section class="section wrap faq" id="faq" aria-labelledby="faq-title">
-      <p class="eyebrow">FAQ</p>
-      <h2 class="section-title" id="faq-title">Questions before Early Access.</h2>
-      <details>
-        <summary>What is PostPath?</summary>
-        <p>PostPath is an MCP-native, multi-brand social publishing desk for founders, operators, and AI agents. You draft in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client, then route each post into a brand-isolated queue with owner approval.</p>
-      </details>
-      <details>
-        <summary>How does PostPath prevent an AI assistant from posting to the wrong client brand?</summary>
-        <p>Each draft stores a per-brand profile_id, and publish uses only that brand’s mapped Page, Instagram account, or YouTube channel. Owner approval is bound to the brand, platform, copy, media, and revision hash, and any later edit invalidates the prior approval.</p>
-      </details>
-      <details>
-        <summary>Which AI assistants and social platforms does PostPath support?</summary>
-        <p>Any MCP-compatible AI client can connect, including Claude, ChatGPT, Grok, Gemini, and Cursor. PostPath is built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
-      </details>
-      <details>
-        <summary>How is PostPath different from traditional schedulers like Buffer or Metricool?</summary>
-        <p>PostPath is MCP-native from day one, so an assistant writes structured drafts into a brand-isolated approval queue instead of a browser copy-paste workflow with bolted-on AI. It is built for official APIs and OAuth, with no shared social passwords and no browser automation.</p>
-      </details>
-      <details>
-        <summary>How does PostPath handle security, OAuth tokens, and revoking access?</summary>
-        <p>MCP clients use OAuth 2.1 authorization code with PKCE S256, and social tokens are stored as AES-256-GCM envelopes with scoped official-API permissions. Revoke PostPath in Meta or Google account settings or email evan@1ststep.ai to delete hosted drafts, media, tokens, and logs; this server does not currently expose an OAuth revoke endpoint.</p>
-      </details>
-      <details>
-        <summary>How does pricing work, and what is included in Early Access?</summary>
-        <p>Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Every plan joins the Early Access waitlist until self-serve checkout opens, and Brand Command Center is an optional add-on for a unified portfolio view.</p>
-      </details>
     </section>
 
     <section class="section wrap waitlist-section" id="waitlist-section" aria-labelledby="waitlist-title">
       <div class="waitlist-card">
         <div class="section-head center">
           <p class="eyebrow pill-eye">Join Early Access</p>
-          <h2 class="section-title" id="waitlist-title">Lock in Early Access</h2>
-          <p class="section-sub">Early-access pricing and priority onboarding while self-serve checkout stays closed.</p>
+          <h2 class="section-title" id="waitlist-title">Save your spot.</h2>
+          <p class="section-sub">Join the list for Early Access pricing and a first look when onboarding opens.</p>
         </div>
         <div data-waitlist-mount="hero"></div>
       </div>
@@ -481,7 +338,7 @@
             <input id="waitlist-email" name="email" type="email" autocomplete="email" required placeholder="you@brand.com" />
             <button class="btn" type="submit" data-cta="Join Early Access">Join Early Access</button>
           </div>
-          <p class="waitlist-trust">No credit card required · Revoke access anytime · Official APIs</p>
+          <p class="waitlist-trust">No credit card required · Revoke access anytime · Official connections</p>
           <output class="waitlist-status" data-waitlist-status></output>
         </form>
       </template>
@@ -494,9 +351,9 @@
         <img src="/assets/postpath/postpath-mark-3d.png" width="30" height="30" alt="" />
         <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
       </a>
-      <p>Built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ) · <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a></p>
+      <p>Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ) — <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a></p>
       <div class="footer-links">
-        <a href="/docs" data-docs-link>Docs</a>
+        <a href="/postpath/developers/" data-dev-link>For developers</a>
         <a href="/postpath/privacy/">Privacy</a>
         <a href="/postpath/terms/">Terms</a>
         <a href="https://www.1ststep.ai/">1stStep.ai</a>

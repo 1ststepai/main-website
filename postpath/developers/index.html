@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07080D" />
+  <meta name="robots" content="index, follow" />
+  <meta name="description" content="PostPath developer specs: MCP server setup, OAuth 2.1, official API connections, brand isolation, supported AI clients, and operating limits. Join Early Access." />
+  <link rel="canonical" href="https://postpath.dev/developers" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="PostPath for developers — MCP, OAuth, and operating limits" />
+  <meta property="og:url" content="https://postpath.dev/developers" />
+  <meta property="og:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
+  <title>PostPath for developers — MCP, OAuth, and operating limits</title>
+  <link rel="icon" href="/assets/postpath/postpath-mark-512.png" type="image/png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/postpath/postpath.css" />
+  <meta name="firststep-no-motion" content="1" />
+  <link rel="alternate" type="text/markdown" href="/postpath/llms.txt" title="PostPath LLM Documentation" />
+  <link rel="alternate" type="text/markdown" href="/postpath/llms-full.txt" title="PostPath full LLM documentation" />
+  <link rel="alternate" type="application/json" href="/.well-known/mcp/server-card.json" title="PostPath MCP Server Card" />
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"TechArticle","headline":"PostPath for developers","description":"MCP server setup, OAuth 2.1, official API connections, brand isolation, supported AI clients, and operating limits.","url":"https://postpath.dev/developers","author":{"@type":"Organization","name":"1stStep.ai"}}
+  </script>
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+    {"@type":"Question","name":"What is PostPath?","acceptedAnswer":{"@type":"Answer","text":"PostPath is an MCP-native, multi-brand social publishing desk for founders, operators, and AI agents. You draft in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client, then route each post into a brand-isolated queue with owner approval."}},
+    {"@type":"Question","name":"How does PostPath prevent an AI assistant from posting to the wrong client brand?","acceptedAnswer":{"@type":"Answer","text":"Each draft stores a per-brand profile_id, and publish uses only that brand’s mapped Page, Instagram account, or YouTube channel. Owner approval is bound to the brand, platform, copy, media, and revision hash, and any later edit invalidates the prior approval."}},
+    {"@type":"Question","name":"Which AI assistants and social platforms does PostPath support?","acceptedAnswer":{"@type":"Answer","text":"Any MCP-compatible AI client can connect, including Claude, ChatGPT, Grok, Gemini, and Cursor. PostPath is built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap."}},
+    {"@type":"Question","name":"How is PostPath different from traditional schedulers like Buffer or Metricool?","acceptedAnswer":{"@type":"Answer","text":"PostPath is MCP-native from day one, so an assistant writes structured drafts into a brand-isolated approval queue instead of a browser copy-paste workflow with bolted-on AI. It is built for official APIs and OAuth, with no shared social passwords and no browser automation."}},
+    {"@type":"Question","name":"How does PostPath handle security, OAuth tokens, and revoking access?","acceptedAnswer":{"@type":"Answer","text":"MCP clients use OAuth 2.1 authorization code with PKCE S256, and social tokens are stored as AES-256-GCM envelopes with scoped official-API permissions. Revoke PostPath in Meta or Google account settings or email evan@1ststep.ai to delete hosted drafts, media, tokens, and logs; this server does not currently expose an OAuth revoke endpoint."}},
+    {"@type":"Question","name":"How does pricing work, and what is included in Early Access?","acceptedAnswer":{"@type":"Answer","text":"Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Every plan joins the Early Access waitlist until self-serve checkout opens, and Brand Command Center is an optional add-on for a unified portfolio view."}}
+  ]}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="bg" aria-hidden="true"><div class="bg-grid"></div></div>
+
+  <header class="nav" id="top">
+    <div class="nav-in">
+      <a class="brand" href="https://postpath.dev/" aria-label="PostPath home">
+        <img src="/assets/postpath/postpath-mark-3d.png" width="512" height="512" alt="" />
+        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
+      </a>
+      <div class="menu open" id="site-menu">
+        <nav class="links" aria-label="Primary">
+          <a href="/postpath/" data-home-link>Home</a>
+          <a href="/docs" data-docs-link>MCP docs</a>
+        </nav>
+        <div class="nav-actions">
+          <a class="btn tiny" href="/postpath/#waitlist" data-home-link data-home-hash="#waitlist" data-cta="Join Early Access" data-placement="developers-nav">Join Early Access</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap docs-main developers-main">
+    <p class="eyebrow">For developers</p>
+    <h1>MCP setup, official connections, and operating limits</h1>
+    <p class="hero-lede">PostPath is an MCP-native multi-brand publishing desk. An AI client drafts. The owner approves. Delivery uses official Facebook Pages, Instagram, and YouTube connections, currently in owner pilot and Meta App Review. LinkedIn and TikTok are on the early-access roadmap.</p>
+
+    <section class="section" id="mcp">
+      <h2 class="section-title">MCP server setup</h2>
+      <p>Canonical Streamable HTTP URL:</p>
+      <div class="mcp-url">
+        <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
+        <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
+      </div>
+      <p class="fine">Until mcp.postpath.dev serves HTTPS, the live host is https://postpath-mcp.1ststep.ai/mcp. Unauthenticated requests return 401 until the client completes OAuth. Local stdio MCP remains available from the PostPath package.</p>
+      <p>Full tool list and copyable client configs live in the <a href="/docs" data-docs-link>MCP docs</a>. Machine-readable notes: <a href="https://postpath.dev/llms.txt">llms.txt</a> and <a href="https://postpath.dev/llms-full.txt">llms-full.txt</a>.</p>
+    </section>
+
+    <section class="section" id="oauth">
+      <h2 class="section-title">OAuth and official API connections</h2>
+      <p>MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration. Social tokens are stored as AES-256-GCM envelopes. PostPath is built for official Facebook Pages, Instagram, and YouTube APIs. There is no shared social password and no browser automation. This server does not currently expose an OAuth revoke endpoint. Revoke PostPath in Meta or Google account settings, or email <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>
+    </section>
+
+    <section class="section" id="isolation">
+      <h2 class="section-title">Brand-isolation architecture</h2>
+      <p>Each draft stores a per-brand <code>profile_id</code>. Publish uses only that brand’s mapped Page, Instagram account, or YouTube channel. A draft for SkillSprout stays off Swing Trade Pros. Owner approval is bound to brand, platform, copy, media, and revision hash. Any later edit voids that approval. Assistants cannot self-approve or raise trust mode. Default trust mode is review. Only the owner can turn on per-brand Auto-post.</p>
+    </section>
+
+    <section class="section" id="clients">
+      <h2 class="section-title">Supported AI clients</h2>
+      <div class="client-logo-row">
+        <span><img src="/assets/postpath/mcp/claude.svg" width="22" height="22" alt="" /> Claude</span>
+        <span><img src="/assets/postpath/mcp/openai.svg" width="22" height="22" alt="" /> ChatGPT</span>
+        <span><img src="/assets/postpath/mcp/grok.svg" width="22" height="22" alt="Grok" aria-label="Grok" /> Grok</span>
+        <span><img src="/assets/postpath/mcp/gemini.svg" width="22" height="22" alt="Gemini" aria-label="Gemini" /> Gemini</span>
+        <span><img src="/assets/postpath/mcp/cursor.svg" width="22" height="22" alt="" /> Cursor</span>
+        <span>Codex and other MCP clients</span>
+      </div>
+    </section>
+
+    <section class="section" id="limits">
+      <h2 class="section-title">Operating limits</h2>
+      <ul class="limit-list">
+        <li>Public self-serve onboarding is Early Access. Join the waitlist; do not treat live publishing as open today.</li>
+        <li>Facebook Pages, Instagram, and YouTube are the Early Access networks. LinkedIn and TikTok are coming soon.</li>
+        <li>Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM.</li>
+        <li>The marketing site does not receive social tokens.</li>
+        <li>Platform developer approval can still block posting on some networks.</li>
+        <li>Brand Command Center at <a href="https://command.postpath.dev/">command.postpath.dev</a> is an optional add-on.</li>
+      </ul>
+    </section>
+
+    <section class="section faq" id="faq" aria-labelledby="faq-title">
+      <h2 class="section-title" id="faq-title">FAQ</h2>
+      <details>
+        <summary>What is PostPath?</summary>
+        <p>PostPath is an MCP-native, multi-brand social publishing desk for founders, operators, and AI agents. You draft in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client, then route each post into a brand-isolated queue with owner approval.</p>
+      </details>
+      <details>
+        <summary>How does PostPath prevent an AI assistant from posting to the wrong client brand?</summary>
+        <p>Each draft stores a per-brand profile_id, and publish uses only that brand’s mapped Page, Instagram account, or YouTube channel. Owner approval is bound to the brand, platform, copy, media, and revision hash, and any later edit invalidates the prior approval.</p>
+      </details>
+      <details>
+        <summary>Which AI assistants and social platforms does PostPath support?</summary>
+        <p>Any MCP-compatible AI client can connect, including Claude, ChatGPT, Grok, Gemini, and Cursor. PostPath is built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.</p>
+      </details>
+      <details>
+        <summary>How is PostPath different from traditional schedulers like Buffer or Metricool?</summary>
+        <p>PostPath is MCP-native from day one, so an assistant writes structured drafts into a brand-isolated approval queue instead of a browser copy-paste workflow with bolted-on AI. It is built for official APIs and OAuth, with no shared social passwords and no browser automation.</p>
+      </details>
+      <details>
+        <summary>How does PostPath handle security, OAuth tokens, and revoking access?</summary>
+        <p>MCP clients use OAuth 2.1 authorization code with PKCE S256, and social tokens are stored as AES-256-GCM envelopes with scoped official-API permissions. Revoke PostPath in Meta or Google account settings or email evan@1ststep.ai to delete hosted drafts, media, tokens, and logs; this server does not currently expose an OAuth revoke endpoint.</p>
+      </details>
+      <details>
+        <summary>How does pricing work, and what is included in Early Access?</summary>
+        <p>Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Every plan joins the Early Access waitlist until self-serve checkout opens, and Brand Command Center is an optional add-on for a unified portfolio view.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer class="footer wrap">
+    <div class="footer-brand">
+      <a class="brand" href="https://postpath.dev/">
+        <img src="/assets/postpath/postpath-mark-3d.png" width="30" height="30" alt="" />
+        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
+      </a>
+      <p>Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ) — <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a></p>
+      <div class="footer-links">
+        <a href="/postpath/" data-home-link>Home</a>
+        <a href="/docs" data-docs-link>MCP docs</a>
+        <a href="/postpath/privacy/">Privacy</a>
+        <a href="/postpath/terms/">Terms</a>
+      </div>
+    </div>
+  </footer>
+  <script type="module" src="/src/analytics.js"></script>
+  <script type="module" src="/postpath/postpath.js"></script>
+</body>
+</html>
