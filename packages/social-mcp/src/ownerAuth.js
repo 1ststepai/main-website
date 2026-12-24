@@ -1,16 +1,42 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { mcpError } from "./errors.js";
-import { isHostedMode, originAllowed, publicBase } from "./publicUrl.js";
+import { isHostedMode, originAllowed, publicBase, requiresPublicAuth } from "./publicUrl.js";
 
 const COOKIE = "postpath_owner";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 export function ownerPinConfigured(env = process.env) {
-  return Boolean(String(env.POSTPATH_OWNER_PIN || "").trim());
+  return Boolean(String(env.POSTPATH_OWNER_PIN || "").trim() || String(env.POSTPATH_OWNER_PIN_HASH || "").trim());
 }
 
 export function pinRequired(env = process.env) {
-  return ownerPinConfigured(env);
+  return ownerPinConfigured(env) || requiresPublicAuth(env);
+}
+
+export function assertPublicAuthReady(env = process.env) {
+  if (!requiresPublicAuth(env)) return;
+  if (ownerPinConfigured(env)) return;
+  throw mcpError(
+    "owner_pin_required",
+    "Hosted or public PostPath cannot start without POSTPATH_OWNER_PIN or POSTPATH_OWNER_PIN_HASH. Set a PIN before binding a public URL.",
+    503,
+  );
+}
+
+export function hashOwnerPin(pin) {
+  const salt = randomBytes(16);
+  const hash = scryptSync(String(pin), salt, 32);
+  return `scrypt$${salt.toString("base64url")}$${hash.toString("base64url")}`;
+}
+
+function verifyHashedPin(pin, encoded) {
+  const [scheme, saltB64, hashB64, extra] = String(encoded || "").split("$");
+  if (scheme !== "scrypt" || !saltB64 || !hashB64 || extra) return false;
+  const salt = Buffer.from(saltB64, "base64url");
+  const expected = Buffer.from(hashB64, "base64url");
+  const actual = scryptSync(String(pin || ""), salt, expected.length);
+  if (actual.length !== expected.length) return false;
+  return timingSafeEqual(actual, expected);
 }
 
 export function ownerApprovalHint(env = process.env) {
@@ -39,9 +65,12 @@ function safeEqual(left, right) {
 }
 
 export function verifyOwnerPin(pin, env = process.env) {
-  if (!pinRequired(env)) return true;
+  const hashed = String(env.POSTPATH_OWNER_PIN_HASH || "").trim();
+  if (hashed) return verifyHashedPin(pin, hashed);
   const expected = String(env.POSTPATH_OWNER_PIN || "");
-  return safeEqual(String(pin || ""), expected);
+  if (expected) return safeEqual(String(pin || ""), expected);
+  if (!pinRequired(env)) return true;
+  return false;
 }
 
 export function issueOwnerSession(key, { pinOk = false } = {}) {
@@ -63,7 +92,7 @@ export function readOwnerSession(token, key) {
   if (!safeEqual(sig, expected)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-    if (!payload || payload.exp < Date.now()) return null;
+    if (!payload || payload.v !== 1 || !payload.exp || payload.exp < Date.now()) return null;
     return payload;
   } catch {
     return null;
@@ -128,6 +157,7 @@ export function assertOwnerBrowserRequest(req, { env = process.env, port } = {})
 export function safeOwnerReturnPath(value) {
   const path = String(value || "").trim() || "/";
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("://")) return "/";
+  if (!/^\/[A-Za-z0-9/_\-.?=&%]*$/.test(path)) return "/";
   if (path === "/" || path.startsWith("/connect/") || path.startsWith("/approve/") || path.startsWith("/owner")) return path;
   return "/";
 }
@@ -162,20 +192,18 @@ export function ownerSessionCookie(key, env = process.env, { pinOk = false } = {
   return ownerCookieHeader(issueOwnerSession(key, { pinOk: pin_ok }), { secure: isHostedMode(env) });
 }
 
-export function assertOwnerSession(req, { key, env = process.env, pin, confirm = false } = {}) {
+export function assertOwnerSession(req, { key, env = process.env, pin, confirm = false, verifyPin } = {}) {
   const session = currentOwnerSession(req, key, env);
   if (session) return session;
-  if (pinRequired(env) && verifyOwnerPin(pin, env)) {
+  const pinOk = typeof verifyPin === "function" ? verifyPin(pin) : verifyOwnerPin(pin, env);
+  if (pinRequired(env) && pinOk) {
     return { pin_ok: true, fresh: true };
   }
-  if (!pinRequired(env) && !isHostedMode(env)) {
+  if (!pinRequired(env) && !requiresPublicAuth(env)) {
     const host = String(req.headers.host || "");
     if (host.startsWith("127.0.0.1:") || host.startsWith("localhost:")) {
       return { local: true, fresh: true };
     }
-  }
-  if (!pinRequired(env) && isHostedMode(env) && confirm) {
-    return { pin_ok: true, fresh: true, hosted: true };
   }
   throw mcpError("owner_auth_required", ownerApprovalHint(env), 401);
 }
