@@ -87,9 +87,10 @@ document.getElementById("copy-mcp")?.addEventListener("click", async (event) => 
 });
 
 document.querySelectorAll("[data-copy-target]").forEach((button) => {
+  const idle = button.textContent;
   button.addEventListener("click", async () => {
     const value = document.getElementById(button.dataset.copyTarget)?.textContent?.trim() || "";
-    await copyText(value, button, "Copy JSON");
+    await copyText(value, button, idle);
   });
 });
 

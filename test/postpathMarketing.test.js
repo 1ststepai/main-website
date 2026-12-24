@@ -597,3 +597,8 @@ test("Vercel maps postpath host, docs, legal pages, and www path", async () => {
   assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath/robots.txt")));
   assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath/llms-full.txt")));
 });
+
+test("every PostPath host rewrite is matched by the middleware", async () => {
+  const { POSTPATH_HOST_REWRITES, config } = await import("../middleware.js");
+  for (const path of Object.keys(POSTPATH_HOST_REWRITES)) assert.ok(config.matcher.includes(path), path);
+});
