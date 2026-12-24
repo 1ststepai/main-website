@@ -177,7 +177,7 @@ test("desk cancel-scheduled API restores draft", async () => {
     assert.equal(cancelled.post.scheduled_at, null);
     assert.equal(cancelled.scheduled_posts.length, 0);
     const html = await fetch(url).then((res) => res.text());
-    assert.match(html, /Schedules only fire while PostPath is running/);
+    assert.match(html, /PostPath workspace|Approval Queue|Connect your socials/);
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });

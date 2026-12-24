@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-24: PostPath signed-in workspace and public guide stay beginner-plain
+
+- **Owner / status:** Human onboarding redesign for `mcp.postpath.dev` and `postpath.dev`. Implemented on `cursor/postpath-guided-workspace-991e`. Draft PR only. No merge and no public deploy.
+- **Decision:** Replace the signed-in desk, owner inbox, consent, connect, approval, billing, and error screens with one calm PostPath workspace. Show only Facebook, Instagram, and YouTube as live networks. Keep LinkedIn, X, TikTok, Pinterest, and similar networks as coming soon. Hide vault paths, MCP JSON, and workspace ids from the primary view. Add a 3-step guide plus copy-paste AI prompts in the workspace and at `postpath.dev/guide`. Keep locked pricing, `?plan=` checkout CTAs, `© 2026 PostPath`, and the Google API disclosure.
+- **Rationale:** After Google sign-in, a non-technical owner could not tell what PostPath was or which button to click. The old desk listed unlaunched networks, red NEEDED badges, and server filesystem paths.
+- **Affected systems:** `packages/social-mcp` pages and desk routes, `postpath/` marketing pages, `llms.txt`, tests, rewrites.
+- **Rollback:** Revert this branch. Production stays on the previous desk and Early Access marketing copy until a later approved deploy.
+
 ## 2026-12-24: PostPath hosted pages use same-origin Referrer-Policy and YouTube OAuth disables include_granted_scopes
 
 - **Owner / status:** Production verification follow-up for `packages/social-mcp` on `mcp.postpath.dev`. Implemented on `cursor/social-mcp-referrer-oauth-33e9`. No merge and no public deploy.

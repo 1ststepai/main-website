@@ -52,6 +52,16 @@
       "destination": "/postpath/pricing/index.html"
     },
     {
+      "source": "/guide",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
+      "source": "/guide/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/:path*"
@@ -107,6 +117,16 @@
       "destination": "/postpath/pricing/index.html"
     },
     {
+      "source": "/guide",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
+      "source": "/guide/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/:path*"
@@ -160,6 +180,16 @@
       "source": "/pricing/",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/guide",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
+      "source": "/guide/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/guide/index.html"
     },
     {
       "source": "/:path*",
@@ -386,6 +416,8 @@
     { "source": "/postpath/about/", "destination": "/postpath/about/index.html" },
     { "source": "/postpath/pricing", "destination": "/postpath/pricing/index.html" },
     { "source": "/postpath/pricing/", "destination": "/postpath/pricing/index.html" },
+    { "source": "/postpath/guide", "destination": "/postpath/guide/index.html" },
+    { "source": "/postpath/guide/", "destination": "/postpath/guide/index.html" },
     { "source": "/card", "destination": "/card/index.html" },
     { "source": "/card/", "destination": "/card/index.html" },
     { "source": "/os", "destination": "/os/index.html" },

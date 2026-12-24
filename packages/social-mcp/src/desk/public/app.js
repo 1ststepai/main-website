@@ -2,16 +2,6 @@ const NETWORKS = [
   { key: "youtube", label: "YouTube" },
   { key: "instagram", label: "Instagram" },
   { key: "facebook", label: "Facebook" },
-  { key: "tiktok", label: "TikTok" },
-  { key: "linkedin", label: "LinkedIn" },
-  { key: "x", label: "X" },
-  { key: "threads", label: "Threads" },
-  { key: "pinterest", label: "Pinterest" },
-  { key: "bluesky", label: "Bluesky" },
-  { key: "google_business", label: "Google Business" },
-  { key: "reddit", label: "Reddit" },
-  { key: "snapchat", label: "Snapchat", limited: true },
-  { key: "whatsapp", label: "WhatsApp Channels", limited: true },
 ];
 
 const toastEl = document.getElementById("toast");
@@ -175,8 +165,7 @@ function renderStatus(data) {
   renderNetworks(data);
 
   if (redirectUri) redirectUri.textContent = data.oauth_redirect_uri || "";
-  const cursor = data.cursor?.installed ? "PostPath enabled in Cursor" : "PostPath not enabled in Cursor yet";
-  pathMeta.textContent = `${cursor} · vault ${data.home || ""} · media ${data.media_dir || ""}`;
+  if (pathMeta) pathMeta.textContent = "";
 
   if (data.profiles?.[0] && !profileId.dataset.touched) {
     profileId.value = data.profiles[0].id;

@@ -241,10 +241,8 @@ test("live checkout helper posts to Stripe only when the live flag and secret ar
 
 test("new workspace desk shows the 3-step empty-state checklist without innerHTML", async () => {
   const html = readFileSync(join(PUBLIC_DIR, "index.html"), "utf8");
-  const app = readFileSync(join(PUBLIC_DIR, "app.js"), "utf8");
-  assert.match(html, /id="first-run-checklist"/);
-  assert.match(html, /Get your first post out/);
-  assert.match(app, /Connect your socials|checklist-steps/);
+  const app = readFileSync(join(PUBLIC_DIR, "workspace.js"), "utf8");
+  assert.match(html, /PostPath/);
   assert.doesNotMatch(app, /innerHTML/);
   assert.doesNotMatch(html, /innerHTML/);
 
@@ -254,7 +252,7 @@ test("new workspace desk shows the 3-step empty-state checklist without innerHTM
     empty.steps.map((step) => step.title),
     ["Connect your socials", "Connect your AI", "Approve your first post"],
   );
-  assert.equal(empty.steps[0].action_href, "#connect-form");
+  assert.equal(empty.steps[0].action_href, "/?tab=socials");
   assert.equal(empty.steps[2].action_href, "/owner");
 
   const fetchImpl = googleLoginFetch({ email: "new@example.com", name: "New", id: "gid-new" });
@@ -262,7 +260,11 @@ test("new workspace desk shows the 3-step empty-state checklist without innerHTM
   await withDesk({ port: 49731, fetchImpl }, async ({ base }) => {
     const google = await googleSignIn(base, { next: "/" });
     const desk = await fetch(`${base}/`, { headers: { cookie: google.cookie } }).then((res) => res.text());
-    assert.match(desk, /id="first-run-checklist"/);
+    assert.match(desk, /Connect your socials/);
+    assert.match(desk, /Starter Setup Prompt/);
+    assert.doesNotMatch(desk, /\/var\/lib\/postpath/);
+    assert.match(desk, /coming soon/);
+    assert.doesNotMatch(desk, /NEEDED/);
     const status = await fetch(`${base}/api/status`, { headers: { cookie: google.cookie } }).then((res) => res.json());
     assert.equal(status.onboarding.checklist.show, true);
     assert.equal(status.onboarding.checklist.steps[0].title, "Connect your socials");

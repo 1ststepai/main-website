@@ -6,6 +6,7 @@ import { tryOpenBrowser } from "../browserOpen.js";
 import { isHostedMode, publicBase, socialRedirectUri } from "../publicUrl.js";
 import { authorizationUrl, createPkcePair, exchangeCode, missingProviders, oauthConfig } from "./providers.js";
 import { CONNECT_ORDER } from "../home.js";
+import { oauthResultPage } from "../pages.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -159,12 +160,26 @@ export function createOAuthRuntime({
     }
     const error = url.searchParams.get("error");
     if (error) {
-      return { status: 400, html: htmlPage("Connection cancelled", `<p>${escapeHtml(error)}</p>`) };
+      return {
+        status: 400,
+        html: oauthResultPage({
+          ok: false,
+          heading: "Connection cancelled",
+          body: "The social sign-in was cancelled. You can try again from your workspace.",
+        }),
+      };
     }
     const code = url.searchParams.get("code");
     const stateToken = url.searchParams.get("state");
     if (!code || !stateToken) {
-      return { status: 400, html: htmlPage("Missing code", "<p>Restart connect_accounts.</p>") };
+      return {
+        status: 400,
+        html: oauthResultPage({
+          ok: false,
+          heading: "Connection did not finish",
+          body: "Start again from your workspace and tap Connect.",
+        }),
+      };
     }
     const state = verifyState(stateToken, signingKey);
     const pending = pendingStates.get(state.nonce);
@@ -221,12 +236,19 @@ export function createOAuthRuntime({
       const nextUrl = await beginProvider(state.profile_id, next, chain.slice(1), { open: false });
       return { status: 302, location: nextUrl };
     }
+    const heading =
+      state.provider === "youtube"
+        ? "YouTube connected!"
+        : state.provider === "meta"
+          ? "Facebook & Instagram connected!"
+          : "Accounts connected!";
     return {
       status: 200,
-      html: htmlPage(
-        "Connected",
-        `<p>Profile <strong>${state.profile_id}</strong> is linked. You can close this tab and return to your AI client.</p>`,
-      ),
+      html: oauthResultPage({
+        ok: true,
+        heading,
+        body: "You can continue to your workspace. Nothing publishes until you approve it.",
+      }),
     };
   }
 
@@ -244,7 +266,7 @@ export function createOAuthRuntime({
       const url = new URL(req.url || "/", `http://${host}`);
       if (url.pathname !== "/oauth/callback") {
         res.writeHead(404, CALLBACK_HEADERS);
-        res.end(htmlPage("Not found", "<p>Use connect_accounts from your AI client.</p>"));
+        res.end(oauthResultPage({ ok: false, heading: "Page not found", body: "Go back to your workspace and start the connection again." }));
         return;
       }
       const result = await finishCallback(url, req);
@@ -257,7 +279,13 @@ export function createOAuthRuntime({
       res.end(result.html);
     } catch (error) {
       res.writeHead(error.statusCode || 500, CALLBACK_HEADERS);
-      res.end(htmlPage("Connection failed", `<p>${error.message || "Unexpected error."}</p>`));
+      res.end(
+        oauthResultPage({
+          ok: false,
+          heading: "Connection failed",
+          body: error.message || "The connection did not finish. Try again from your workspace.",
+        }),
+      );
     }
   }
 

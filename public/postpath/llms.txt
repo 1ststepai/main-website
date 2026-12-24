@@ -22,7 +22,7 @@
 
 PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
-Try it free with 1 brand. Do not treat public live publishing or self-serve OAuth onboarding as open today. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok is still on the roadmap.
+Try it free with 1 brand. Facebook, Instagram, and YouTube are live today, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
 
 Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
@@ -55,7 +55,7 @@ Attach media with `upload_media`. Advanced and legacy tools stay behind `POSTPAT
 
 ## Supported networks
 
-Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok is still on the roadmap.
+Facebook, Instagram, and YouTube are live today. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
 
 Account connection currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels. Hosted `connect_socials` discovery currently supports Meta and YouTube.
 
