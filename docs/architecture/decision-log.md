@@ -1,5 +1,29 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath hero uses the branded 45-second demo
+
+- **Owner / status:** Evan asked to replace the four-step animated hero loop with the approved 45-second demo, then add a branded frame and a synced three-beat chapter strip. No merge and no public deploy.
+- **Decision:** Keep the real demo player in the hero. Wrap it in a PostPath stage with the logo, wordmark, and `PostPath · 45-sec walkthrough` badge. Add three chapter beats — Draft in your AI, Approve every post, and Queue safely per brand — that highlight from `currentTime` and jump the video when clicked. Keep the rest of the guided journey, locked pricing, and waitlist unchanged.
+- **Rationale:** A first-time visitor should see the real product and the three actions in a few seconds, without reading a paragraph.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this follow-up. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-24: PostPath Agency and Scale include Brand Command Center
+
+- **Owner / status:** Founder pricing-copy update during the guided-journey rebuild. No merge and no public deploy.
+- **Decision:** Keep locked monthly prices at `$0` / `$29` / `$89` / `$199`. Include Brand Command Center + AI-readable Founder Brief in the `$89` and `$199` tiers. Offer the same pair as an optional `+$29/mo` add-on on the `$29` tier. Keep the pricing cards scannable and free of protocol jargon.
+- **Rationale:** Buyers need to see what the higher plans include without leaving the pricing section.
+- **Affected systems:** `postpath/index.html`, `postpath/developers/index.html`, `public/postpath/llms.txt`, `public/postpath/llms-full.txt`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert the pricing-copy lines. Locked tier prices stay unchanged.
+
+## 2026-12-24: PostPath homepage becomes a guided customer-journey landing
+
+- **Owner / status:** A visitor told the founder they still could not tell what PostPath does from the long landing page. Evan asked for a Linear/Vercel-grade guided journey with no scroll fatigue. No merge and no public deploy.
+- **Decision:** Rebuild `postpath.dev` as a short human path: minimal header, jargon-free hero with a four-step animated product loop, a three-panel Problem → Relief → Payoff story, locked `$0` / `$29` / `$89` / `$199` pricing, and the existing Join Early Access waitlist. Park MCP, OAuth, brand isolation, AI clients, FAQ, and operating limits on `/developers`, with rewrites for `postpath.dev/developers` and preview `/postpath/developers`. Keep JSON-LD, `llms.txt`, `llms-full.txt`, `/docs`, and `/api/postpath-waitlist` payload keys `email`, `primary_ai_client`, and `use_case`. Preserve the later main-branch entity facts: Evan Pancis, Pancis Financial Consulting LLC / 1stStep.ai, and the updated FAQ JSON-LD.
+- **Rationale:** First-time visitors need the whole product in one glance. Developers and AI search still need the technical facts, just not in the conversion path.
+- **Affected systems:** `postpath/index.html`, `postpath/developers/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `vercel.json`, `vite.config.js`, `public/postpath/llms.txt`, `public/postpath/llms-full.txt`, `public/postpath/sitemap.xml`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-23: PostPath landing uses plain-English copy for business owners
 
 - **Owner / status:** Evan asked for a focused clarity rewrite after visitor feedback that the page did not explain what PostPath does, then asked to drop the landing page to a 5th-grade reading level. No merge and no public deploy.

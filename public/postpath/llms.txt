@@ -4,6 +4,7 @@
 
 - Product site: https://postpath.dev/
 - Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
+- For developers: https://postpath.dev/developers
 - Docs: https://postpath.dev/docs
 - Privacy Policy: https://postpath.dev/privacy
 - Terms of Service: https://postpath.dev/terms
@@ -18,7 +19,7 @@
 
 ## What PostPath does
 
-PostPath is an MCP social media scheduler and social media MCP server for founders, operators, and AI agents. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. Assistants cannot approve their own posts or raise trust mode.
+PostPath is an MCP social media scheduler and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
 Join Early Access. Do not treat public live publishing or self-serve OAuth onboarding as open today. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
 
@@ -76,11 +77,11 @@ The local package still contains publisher modules for other networks. Those pat
 Every plan joins the Early Access waitlist until checkout opens.
 
 - Free: $0/mo, 1 brand, 1 seat
-- Pro: $29/mo, up to 3 brands, 2 seats
-- Agency: $89/mo, up to 15 client brands, 10 seats, client approval links
-- Scale: $199/mo, up to 50 client brands, unlimited seats, custom over 50 brands
+- Pro: $29/mo, up to 3 brands, 2 seats. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
+- Agency: $89/mo, up to 15 client brands, 10 seats, client approval links. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+- Scale: $199/mo, up to 50 client brands, unlimited seats, custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 
-Brand Command Center at https://command.postpath.dev/ is an optional add-on for a unified portfolio view, health checks, triggers, and an action queue.
+Brand Command Center at https://command.postpath.dev/ is included on Agency and Scale, and is an optional +$29/mo add-on on Pro.
 
 ## Live vs roadmap
 
