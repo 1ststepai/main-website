@@ -1532,9 +1532,9 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 .command-matrix b.is-live { background: rgba(52, 211, 153, 0.16); color: #6EE7B7; }
 .command-matrix b.is-review { background: rgba(251, 191, 36, 0.16); color: #FCD34D; }
 .brand-dot { width: 8px; height: 8px; border-radius: 50%; }
-.brand-dot.skillsprout { background: #34D399; }
-.brand-dot.stp { background: #60A5FA; }
-.brand-dot.firststep { background: #A78BFA; }
+.brand-dot.coffee { background: #34D399; }
+.brand-dot.fitness { background: #60A5FA; }
+.brand-dot.dental { background: #A78BFA; }
 .brand-dot.postpath { background: #38BDF8; }
 @keyframes blockFlash {
   0%, 100% { transform: none; }

@@ -207,18 +207,24 @@ syncDemoBeats();
 
 const sandbox = document.querySelector("[data-sandbox]");
 const sandboxDrafts = {
-  SkillSprout: {
-    title: "Spring worksheet pack",
-    copy: "New spring worksheets are ready. Print a pack and try one page today.",
+  "Northside Coffee": {
+    prompt: "Write a short post about our Saturday morning coffee special.",
+    title: "Saturday morning roast",
+    copy: "Fresh drip is on. Stop in before 10 and the second cup is on us.",
   },
-  "Swing Trade Pros": {
-    title: "Morning chart notes",
-    copy: "Three charts to watch at the open. Save this list before the bell.",
+  "Harbor Fitness": {
+    prompt: "Write a short post about our Saturday morning strength class.",
+    title: "Saturday strength class",
+    copy: "The 9am strength class still has a few spots. Bring a friend and try the first visit free.",
   },
 };
 
 function sandboxBrand() {
-  return sandbox?.querySelector("[data-sandbox-brand].active")?.dataset.sandboxBrand || "SkillSprout";
+  return sandbox?.querySelector("[data-sandbox-brand].active")?.dataset.sandboxBrand || "Northside Coffee";
+}
+
+function sandboxOtherBrand(brand) {
+  return brand === "Northside Coffee" ? "Harbor Fitness" : "Northside Coffee";
 }
 
 function setSandboxStep(step) {
@@ -241,10 +247,11 @@ function fillSandboxDraft() {
   const brand = sandboxBrand();
   const draft = sandboxDrafts[brand];
   const prompt = sandbox.querySelector("[data-sandbox-prompt]")?.value.trim();
+  const knownPrompts = Object.values(sandboxDrafts).map((item) => item.prompt);
   sandbox.querySelector("[data-sandbox-badge]").textContent = `${brand} · sample`;
   sandbox.querySelector("[data-sandbox-title]").textContent = draft.title;
-  sandbox.querySelector("[data-sandbox-copy]").textContent = prompt || draft.copy;
-  const other = brand === "SkillSprout" ? "Swing Trade Pros" : "SkillSprout";
+  sandbox.querySelector("[data-sandbox-copy]").textContent = !prompt || knownPrompts.includes(prompt) ? draft.copy : prompt;
+  const other = sandboxOtherBrand(brand);
   sandbox.querySelector("[data-sandbox-isolation]").textContent = `${brand} went out. ${other} stayed untouched.`;
 }
 
@@ -253,6 +260,13 @@ sandbox?.querySelectorAll("[data-sandbox-brand]").forEach((button) => {
     sandbox.querySelectorAll("[data-sandbox-brand]").forEach((item) => {
       item.classList.toggle("active", item === button);
     });
+    const promptField = sandbox.querySelector("[data-sandbox-prompt]");
+    const nextDraft = sandboxDrafts[button.dataset.sandboxBrand];
+    const currentPrompt = promptField?.value.trim() || "";
+    const knownPrompts = Object.values(sandboxDrafts).map((item) => item.prompt);
+    if (promptField && nextDraft && (!currentPrompt || knownPrompts.includes(currentPrompt))) {
+      promptField.value = nextDraft.prompt;
+    }
   });
 });
 
