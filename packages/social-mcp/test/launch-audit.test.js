@@ -140,6 +140,16 @@ test("approving publishes, emails the owner once per event, and honours the sett
     engine.store.saveOnboarding({ mapping_saved_at: new Date().toISOString() });
     assert.equal(engine.publishingEnabled("acme"), false);
 
+    const defaults = await (await page(base, "/?tab=settings", cookie)).text();
+    assert.match(defaults, /Your connected AI sees post status live/);
+    assert.match(defaults, /name="problems" value="1" checked/);
+    assert.match(defaults, /name="daily_recap" value="1" checked/);
+    assert.doesNotMatch(defaults, /name="approvals" value="1" checked/);
+    assert.doesNotMatch(defaults, /name="published" value="1" checked/);
+    runtime.tenants.updateTenant(tenantId, {
+      notifications: { approvals: true, published: true, problems: true, daily_recap: false },
+    });
+
     const draftOne = () =>
       engine.createDraft({ profile_id: "acme", platform: "instagram", caption: "Fresh beans today", media_url: "https://cdn.example.com/a.jpg" });
     const desk = await import("../src/desk/server.js");
@@ -188,10 +198,11 @@ test("approving publishes, emails the owner once per event, and honours the sett
     assert.match(queue, /Try again/);
 
     graphDown = false;
-    const off = await ownerForm(base, "/workspace/notifications", cookie, { approvals: "1", problems: "1" });
+    const off = await ownerForm(base, "/workspace/notifications", cookie, { approvals: "1", problems: "1", daily_recap: "1" });
     assert.equal(off.headers.get("location"), "/?tab=settings&saved=1");
     const settings = await (await page(base, "/?tab=settings", cookie)).text();
     assert.match(settings, /name="approvals" value="1" checked/);
+    assert.match(settings, /name="daily_recap" value="1" checked/);
     assert.doesNotMatch(settings, /name="published" value="1" checked/);
     const before = mail.length;
     await ownerForm(base, "/owner/publish", cookie, { post_id: second.post.id });

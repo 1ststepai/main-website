@@ -73,7 +73,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     );
   }
 
-  add("status", "Show brands, connections, and the PostPath address.", {}, HINTS.read, async () => eng.publicStatus(), "posts:read");
+  add("status", "Show brands, connections, live post activity, alerts, and the PostPath address.", {}, HINTS.read, async () => eng.publicStatus(), "posts:read");
 
   add(
     "get_posting_permissions",

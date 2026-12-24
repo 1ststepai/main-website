@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-24: PostPath email defaults stay quiet; connected AI is the live status channel
+
+- **Owner / status:** Requested by Evan for PostPath agencies and solo users. Implemented on `cursor/postpath-quiet-email-recap-3868`. Draft PR only. No merge and no public deploy.
+- **Decision:** Default workspace email to `problems` and `daily_recap` on, and keep instant `approvals` and `published` emails strictly opt-in. Unset preference keys take those defaults; an explicit `true` or `false` is preserved. The daily recap sends at most once per 24 hours after 14:00 UTC, skips quiet days, and does not fire in the first minute of a brand-new empty workspace. MCP `status` returns `recent_activity` and `alerts` so a connected AI can see pending drafts, recent publishes, and problems without extra email.
+- **Rationale:** Instant per-post mail was noisy for agencies. Owners still need failure mail, a once-a-day recap on active days, and live status in the connected AI. This supersedes the earlier 2026-12-24 choice that turned approval, published, and problem emails on by default.
+- **Affected systems:** `packages/social-mcp` notifications, settings UI, MCP status, `/guide`, `postpath/guide`.
+- **Rollback:** Revert this branch. Production stays on the previous all-on email defaults until a later approved deploy.
+
 ## 2026-12-24: PostPath polish keeps live signup copy, multi-brand UI, and surgical confirmations
 
 - **Owner / status:** High-priority PostPath polish and SEO cleanup. Implemented on `cursor/postpath-polish-seo-b6b9`. No merge and no public deploy.

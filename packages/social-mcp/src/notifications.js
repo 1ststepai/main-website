@@ -5,11 +5,22 @@
 import { createHash } from "node:crypto";
 import { approvalIsValid } from "./approval.js";
 
+export const NOTIFICATION_DEFAULTS = Object.freeze({
+  problems: true,
+  daily_recap: true,
+  approvals: false,
+  published: false,
+});
+
 export const NOTIFICATION_PREFS = Object.freeze([
-  { key: "approvals", label: "A draft is waiting for my approval" },
-  { key: "published", label: "A post was published (with a link when the network gives one)" },
   { key: "problems", label: "A post did not publish, or an account needs to be reconnected" },
+  { key: "daily_recap", label: "Daily recap — one summary email per day when there are drafts waiting, posts published, or problems" },
+  { key: "approvals", label: "Instant email whenever a draft is waiting for my approval" },
+  { key: "published", label: "Instant email whenever a post is published" },
 ]);
+
+export const EMAIL_ALERTS_COPY =
+  "Your connected AI sees post status live. By default, PostPath only emails you if something fails and sends one daily recap on active days—turn on instant per-post emails below if you want them.";
 
 const NETWORK_NAMES = { facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", x: "X" };
 const DEFAULT_QUIET_MS = 60_000;
@@ -17,9 +28,19 @@ const RETRY_AFTER_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;
 const DAILY_CAP = 30;
 const MAX_REMEMBERED = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DAILY_RECAP_HOUR_UTC = 14;
+const NEW_WORKSPACE_GRACE_MS = 60_000;
+const SUMMARY_LIMIT = 12;
 
 export function notificationPrefs(tenant) {
-  return Object.fromEntries(NOTIFICATION_PREFS.map(({ key }) => [key, tenant?.notifications?.[key] !== false]));
+  return Object.fromEntries(
+    NOTIFICATION_PREFS.map(({ key }) => {
+      const value = tenant?.notifications?.[key];
+      if (value === true || value === false) return [key, value];
+      return [key, NOTIFICATION_DEFAULTS[key] === true];
+    }),
+  );
 }
 
 export function networkName(platform) {
@@ -42,12 +63,19 @@ function excerpt(post) {
   return text.length > 120 ? `${text.slice(0, 117)}...` : text;
 }
 
-function headline(engine, post) {
-  const brand = engine.store.getProfile(post.profile_id)?.name || post.profile_id;
-  return `${brand} on ${networkName(post.platform)}: "${excerpt(post)}"`;
+function brandName(engine, profileId) {
+  return engine.store.getProfile(profileId)?.name || profileId || "Brand";
 }
 
-function approvalEvents(engine, { since, cutoff }) {
+function headline(engine, post) {
+  return `${brandName(engine, post.profile_id)} on ${networkName(post.platform)}: "${excerpt(post)}"`;
+}
+
+function liveUrl(post) {
+  return /^https:\/\//i.test(post?.published_url || "") ? post.published_url : null;
+}
+
+function pendingDrafts(engine) {
   return engine
     .listPendingApprovals()
     .items.filter((item) => item.kind === "post")
@@ -55,23 +83,94 @@ function approvalEvents(engine, { since, cutoff }) {
     .filter(({ post }) => {
       if (!post || post.sample_only || post.status === "failed") return false;
       if (engine.store.getProfile(post.profile_id)?.trust_mode === "full_auto_post") return false;
+      return !approvalIsValid(post);
+    });
+}
+
+function publishedSince(engine, sinceIso) {
+  return engine.store
+    .listPosts()
+    .filter((post) => !post.sample_only && ["published", "handed_off"].includes(post.status) && String(post.published_at || "") >= sinceIso);
+}
+
+function failedPosts(engine) {
+  return engine.store.listPosts().filter((post) => !post.sample_only && ["failed", "delivery_uncertain"].includes(post.status));
+}
+
+function disconnectedAccounts(engine) {
+  return engine.store.listConnections().filter((row) => row.status && row.status !== "connected");
+}
+
+function activityHasSignal(summary) {
+  return (
+    summary.recent_activity.pending_approvals.count > 0 ||
+    summary.recent_activity.published_last_24h.count > 0 ||
+    summary.alerts.failed_posts.length > 0 ||
+    summary.alerts.disconnected_accounts.length > 0
+  );
+}
+
+/**
+ * Concise live workspace summary for connected AIs and the daily recap.
+ * Never includes server filesystem paths.
+ */
+export function workspaceActivitySummary(engine, { now = () => Date.now() } = {}) {
+  const since = new Date(now() - DAY_MS).toISOString();
+  const pending = pendingDrafts(engine).map(({ post }) => ({
+    id: post.id,
+    brand: brandName(engine, post.profile_id),
+    platform: post.platform,
+    excerpt: excerpt(post),
+  }));
+  const published = publishedSince(engine, since).map((post) => ({
+    id: post.id,
+    brand: brandName(engine, post.profile_id),
+    platform: post.platform,
+    excerpt: excerpt(post),
+    published_url: liveUrl(post),
+  }));
+  const failed = failedPosts(engine).map((post) => ({
+    id: post.id,
+    brand: brandName(engine, post.profile_id),
+    platform: post.platform,
+    excerpt: excerpt(post),
+    reason: post.status === "delivery_uncertain" ? `Could not confirm that it went out on ${networkName(post.platform)}.` : plainReason(post),
+  }));
+  const disconnected = disconnectedAccounts(engine).map((row) => ({
+    profile_id: row.profile_id,
+    brand: brandName(engine, row.profile_id),
+    platform: row.platform,
+    account_label: row.account_label || null,
+  }));
+  return {
+    recent_activity: {
+      pending_approvals: { count: pending.length, items: pending.slice(0, SUMMARY_LIMIT) },
+      published_last_24h: { count: published.length, items: published.slice(0, SUMMARY_LIMIT) },
+    },
+    alerts: {
+      failed_posts: failed.slice(0, SUMMARY_LIMIT),
+      disconnected_accounts: disconnected.slice(0, SUMMARY_LIMIT),
+    },
+  };
+}
+
+function approvalEvents(engine, { since, cutoff }) {
+  return pendingDrafts(engine)
+    .filter(({ post }) => {
       const at = String(post.updated_at || "");
-      return at >= since && at <= cutoff && !approvalIsValid(post);
+      return at >= since && at <= cutoff;
     })
     .map(({ item, post }) => ({ key: `approval:${post.id}:${item.content_hash}`, lines: [headline(engine, post)] }));
 }
 
 function publishedEvents(engine, { since }) {
-  return engine.store
-    .listPosts()
-    .filter((post) => !post.sample_only && ["published", "handed_off"].includes(post.status) && String(post.published_at || "") >= since)
-    .map((post) => {
-      const lines = [headline(engine, post)];
-      if (post.status === "handed_off") lines.push(`Sent to ${networkName(post.platform)} as a draft. Open the ${networkName(post.platform)} app to finish it.`);
-      else if (post.platform === "youtube" && post.privacy_status !== "public") lines.push("It is not public yet. Change its visibility in YouTube Studio when you are ready.");
-      lines.push(post.published_url ? `View it: ${post.published_url}` : `Open ${networkName(post.platform)} to see it.`);
-      return { key: `published:${post.id}`, lines };
-    });
+  return publishedSince(engine, since).map((post) => {
+    const lines = [headline(engine, post)];
+    if (post.status === "handed_off") lines.push(`Sent to ${networkName(post.platform)} as a draft. Open the ${networkName(post.platform)} app to finish it.`);
+    else if (post.platform === "youtube" && post.privacy_status !== "public") lines.push("It is not public yet. Change its visibility in YouTube Studio when you are ready.");
+    lines.push(post.published_url ? `View it: ${post.published_url}` : `Open ${networkName(post.platform)} to see it.`);
+    return { key: `published:${post.id}`, lines };
+  });
 }
 
 function problemEvents(engine, { since, baseUrl }) {
@@ -125,6 +224,82 @@ function compose(category, events, baseUrl) {
   return { subject: subjects[category], text };
 }
 
+function recapLines(summary, baseUrl) {
+  const pending = summary.recent_activity.pending_approvals;
+  const published = summary.recent_activity.published_last_24h;
+  const failed = summary.alerts.failed_posts;
+  const disconnected = summary.alerts.disconnected_accounts;
+  const lines = [];
+  if (pending.count) {
+    lines.push(pending.count === 1 ? "1 draft is waiting for your approval." : `${pending.count} drafts are waiting for your approval.`);
+    for (const item of pending.items) lines.push(`- ${item.brand} on ${networkName(item.platform)}: "${item.excerpt}"`);
+    lines.push(`Review and approve: ${baseUrl}/owner`, "");
+  }
+  if (published.count) {
+    lines.push(published.count === 1 ? "1 post went out in the last 24 hours." : `${published.count} posts went out in the last 24 hours.`);
+    for (const item of published.items) {
+      lines.push(`- ${item.brand} on ${networkName(item.platform)}: "${item.excerpt}"`);
+      if (item.published_url) lines.push(`  View it: ${item.published_url}`);
+    }
+    lines.push("");
+  }
+  if (failed.length || disconnected.length) {
+    lines.push("Needs attention:");
+    for (const item of failed) lines.push(`- ${item.brand} on ${networkName(item.platform)}: "${item.excerpt}". ${item.reason}`);
+    for (const item of disconnected) {
+      lines.push(`- ${networkName(item.platform)}${item.account_label ? ` (${item.account_label})` : ""} for ${item.brand} needs to be reconnected.`);
+    }
+    lines.push(`Open PostPath: ${baseUrl}/owner`, "");
+  }
+  lines.push("PostPath by 1stStep.ai", `Choose which emails you get: ${baseUrl}/?tab=settings`);
+  return lines;
+}
+
+function composeDailyRecap(summary, baseUrl) {
+  const pending = summary.recent_activity.pending_approvals.count;
+  const published = summary.recent_activity.published_last_24h.count;
+  const problems = summary.alerts.failed_posts.length + summary.alerts.disconnected_accounts.length;
+  const bits = [];
+  if (pending) bits.push(pending === 1 ? "1 draft waiting" : `${pending} drafts waiting`);
+  if (published) bits.push(published === 1 ? "1 post published" : `${published} posts published`);
+  if (problems) bits.push(problems === 1 ? "1 problem" : `${problems} problems`);
+  return {
+    subject: bits.length ? `PostPath daily recap: ${bits.join(", ")}` : "PostPath daily recap",
+    text: recapLines(summary, baseUrl).join("\n"),
+  };
+}
+
+function recapDue({ nowMs, startedAt, lastAt }) {
+  if (nowMs - startedAt < NEW_WORKSPACE_GRACE_MS) return false;
+  if (new Date(nowMs).getUTCHours() < DAILY_RECAP_HOUR_UTC) return false;
+  if (lastAt && nowMs - lastAt < DAY_MS) return false;
+  return true;
+}
+
+async function deliver({ mailer, email, tenant, category, message, idempotencyKey, next, now, delivered }) {
+  const retry = next.retry[category] || { attempts: 0, at: 0 };
+  if (now() < retry.at || next.count >= DAILY_CAP) return false;
+  let result;
+  try {
+    result = await mailer.send({ to: email, ...message, idempotencyKey });
+  } catch (error) {
+    result = { ok: false, error: error.message };
+  }
+  if (result?.ok === false) {
+    const attempts = retry.attempts + 1;
+    console.error("[postpath] notification email failed", category, `attempt ${attempts}`);
+    if (attempts < MAX_ATTEMPTS) {
+      next.retry[category] = { attempts, at: now() + RETRY_AFTER_MS };
+      return false;
+    }
+  } else {
+    next.count += 1;
+    delivered.push({ category, ...message });
+  }
+  delete next.retry[category];
+  return true;
+}
+
 /**
  * Send any new status emails for one workspace. Safe to call on every due-loop tick:
  * each event is emailed once, and history from before `baselineAt` is never sent.
@@ -143,12 +318,15 @@ export async function sendPostNotifications({
   const state = engine.store.getNotifyState();
   const since = state.since || new Date(baselineAt).toISOString();
   const today = new Date(now()).toISOString().slice(0, 10);
+  const startedAt = state.started_at || new Date(now()).toISOString();
   const next = {
     since,
+    started_at: startedAt,
     sent: { ...state.sent },
     retry: { ...(state.retry || {}) },
     day: today,
     count: state.day === today ? Number(state.count || 0) : 0,
+    last_daily_recap_at: state.last_daily_recap_at || null,
   };
   const prefs = notificationPrefs(tenant);
   const context = { since, cutoff: new Date(now() - quietMs).toISOString(), baseUrl };
@@ -164,29 +342,42 @@ export async function sendPostNotifications({
       markSent();
       continue;
     }
-    const retry = next.retry[category] || { attempts: 0, at: 0 };
-    if (now() < retry.at || next.count >= DAILY_CAP) continue;
-    const message = compose(category, fresh, baseUrl);
     const digest = createHash("sha256").update(fresh.map((event) => event.key).join("|")).digest("hex").slice(0, 32);
-    let result;
-    try {
-      result = await mailer.send({ to: email, ...message, idempotencyKey: `${tenant?.id || "owner"}:${category}:${digest}` });
-    } catch (error) {
-      result = { ok: false, error: error.message };
-    }
-    if (result?.ok === false) {
-      const attempts = retry.attempts + 1;
-      console.error("[postpath] notification email failed", category, `attempt ${attempts}`);
-      if (attempts < MAX_ATTEMPTS) {
-        next.retry[category] = { attempts, at: now() + RETRY_AFTER_MS };
-        continue;
+    const sent = await deliver({
+      mailer,
+      email,
+      tenant,
+      category,
+      message: compose(category, fresh, baseUrl),
+      idempotencyKey: `${tenant?.id || "owner"}:${category}:${digest}`,
+      next,
+      now,
+      delivered,
+    });
+    if (sent) markSent();
+  }
+
+  if (prefs.daily_recap) {
+    const nowMs = now();
+    const lastAt = next.last_daily_recap_at ? Date.parse(next.last_daily_recap_at) : 0;
+    if (recapDue({ nowMs, startedAt: Date.parse(startedAt), lastAt })) {
+      const summary = workspaceActivitySummary(engine, { now });
+      if (activityHasSignal(summary)) {
+        const utcDay = new Date(nowMs).toISOString().slice(0, 10);
+        const sent = await deliver({
+          mailer,
+          email,
+          tenant,
+          category: "daily_recap",
+          message: composeDailyRecap(summary, baseUrl),
+          idempotencyKey: `${tenant?.id || "owner"}:daily_recap:${utcDay}`,
+          next,
+          now,
+          delivered,
+        });
+        if (sent) next.last_daily_recap_at = new Date(nowMs).toISOString();
       }
-    } else {
-      next.count += 1;
-      delivered.push({ category, ...message });
     }
-    delete next.retry[category];
-    markSent();
   }
 
   const remembered = Object.entries(next.sent);

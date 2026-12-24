@@ -1,4 +1,4 @@
-import { NOTIFICATION_PREFS, networkName, plainReason } from "./notifications.js";
+import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, networkName, plainReason } from "./notifications.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 
 export function esc(value) {
@@ -208,6 +208,7 @@ ${promptCard("starter-prompt", "Starter Setup Prompt", STARTER_SETUP_PROMPT)}
 ${EVERYDAY_PROMPTS.map((row) => promptCard(`prompt-${row.id}`, row.label, row.text)).join("")}
 </div>
 <p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>
+<p class="note">${esc(EMAIL_ALERTS_COPY)}</p>
 </section>`;
 }
 
@@ -486,6 +487,7 @@ function settingsPanel(notifications, saved) {
   return `<section class="panel">
 <h1>Email alerts</h1>
 <p>We send these to <strong>${esc(notifications.email)}</strong>, whichever AI app wrote the post.</p>
+<p>${esc(EMAIL_ALERTS_COPY)}</p>
 ${saved ? `<p class="ok" role="status">Saved.</p>` : ""}
 <form method="post" action="/workspace/notifications">
 ${NOTIFICATION_PREFS.map(({ key, label }) => `<label class="check-row"><input type="checkbox" name="${key}" value="1"${notifications.prefs[key] ? " checked" : ""} /> ${esc(label)}</label>`).join("")}
