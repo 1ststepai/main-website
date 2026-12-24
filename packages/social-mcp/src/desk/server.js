@@ -11,9 +11,32 @@ import { mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
-import { approvalPage, connectPage, esc, htmlShell, ownerInboxPage, ownerSignInPage, workspaceSignInPage } from "../pages.js";
+import {
+  approvalPage,
+  connectPage,
+  esc,
+  htmlShell,
+  legacyPinSignInPage,
+  magicLinkSentPage,
+  ownerInboxPage,
+  ownerSignInPage,
+  sandboxSignInPage,
+  workspaceSignInPage,
+} from "../pages.js";
+import { SETUP_INCOMPLETE_COPY, connectionsSetupState, publicErrorPayload } from "../p0/index.js";
 import { createRuntime } from "../runtime.js";
 import { OWNER_TENANT_ID, clearTenantCookieHeader, publicSignupAllowed } from "../tenants.js";
+import {
+  createMagicLinkStore,
+  exchangeGoogleLogin,
+  googleLoginConfigured,
+  magicLinkEmail,
+  mailTransportLive,
+  readLoginNonce,
+  readLoginState,
+  resolveWorkspaceForEmail,
+  startGoogleLogin,
+} from "../userAuth.js";
 import { applyStripeEvent, createCheckoutSessionDraft, createPortalSessionDraft, verifyStripeWebhookSignature } from "../billing.js";
 import { dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
@@ -159,12 +182,56 @@ function ownerSessionOpts(req, engine, env) {
   return { tenantId, pinFp: pinFingerprintFor(engine, tenantId) };
 }
 
+function tenantSessionAuthenticated(req) {
+  const tenant = deskRuntimeRef?.tenantFromRequest(req);
+  return Boolean(tenant?.pin_ok);
+}
+
 function ownerPageState(req, engine, env) {
-  const ownerSignedIn = Boolean(currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) || localOwnerBrowser(req, env));
+  const ownerSignedIn = Boolean(
+    currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) ||
+      tenantSessionAuthenticated(req) ||
+      localOwnerBrowser(req, env),
+  );
   return {
     ownerSignedIn,
     needsOwnerConfirm: isHostedMode(env) && !pinRequired(env) && !ownerSignedIn,
   };
+}
+
+function loginPageOpts(next, error = "") {
+  return {
+    next,
+    error,
+    allowPublicSignup: publicSignupAllowed(envRef),
+    googleEnabled: googleLoginConfigured(envRef),
+    mailEnabled: mailTransportLive(envRef),
+  };
+}
+
+function appendCookie(res, cookie) {
+  const existing = res.getHeader("set-cookie");
+  if (!existing) res.setHeader("set-cookie", cookie);
+  else if (Array.isArray(existing)) res.setHeader("set-cookie", [...existing, cookie]);
+  else res.setHeader("set-cookie", [existing, cookie]);
+}
+
+function attachIdentitySession(res, tenantId) {
+  deskRuntimeRef.attachTenantCookie(res, tenantId);
+  const engine = deskRuntimeRef.engineFor(tenantId);
+  appendCookie(
+    res,
+    ownerSessionCookie(engine.store.key, envRef, {
+      pinOk: true,
+      tenantId,
+      pinFp: deskRuntimeRef.pinFingerprint(tenantId),
+    }),
+  );
+}
+
+function signedInRedirect(next) {
+  const path = workspaceReturnPath(next || "/");
+  return path === "/workspace" ? "/" : path;
 }
 
 function attachOwnerCookie(res, engine, env, session, req) {
@@ -253,12 +320,19 @@ function resolveDueIntervalMs(env) {
   return 30_000;
 }
 
-export function createDeskServer({ engine: rootEngine, env = process.env, port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT), runtime } = {}) {
-  const deskRuntime = runtime || createRuntime({ home: rootEngine.store.homePaths.root, env, engine: rootEngine });
+export function createDeskServer({
+  engine: rootEngine,
+  env = process.env,
+  port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT),
+  runtime,
+  fetchImpl = fetch,
+} = {}) {
+  const deskRuntime = runtime || createRuntime({ home: rootEngine.store.homePaths.root, env, engine: rootEngine, fetchImpl });
   deskRuntimeRef = deskRuntime;
   envRef = env;
   const homePaths = rootEngine.store.homePaths;
-  const mailer = createMailer({ env });
+  const mailer = createMailer({ env, fetchImpl });
+  const magicLinks = createMagicLinkStore({ home: homePaths.root, key: rootEngine.store.key });
 
   function requestEngine(req) {
     if (!deskRuntime.enabled) return rootEngine;
@@ -303,6 +377,9 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
     const opts = ownerSessionOpts(req, engine, env);
     const existing = currentOwnerSession(req, engine.store.key, env, opts);
     if (existing) return existing;
+    if (tenantSessionAuthenticated(req)) {
+      return { pin_ok: true, tenant_id: opts.tenantId, hosted: true };
+    }
     const pin = body?.owner_pin || body?.pin || "";
     if (pinRequired(env)) assertPinNotLocked(req, Date.now(), env, opts.tenantId);
     try {
@@ -374,7 +451,8 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       product_title: PRODUCT_TITLE,
       home: status.home,
       media_dir: status.media_dir,
-      oauth_redirect_uri: status.oauth_redirect_uri || `http://127.0.0.1:${env.SOCIAL_MCP_OAUTH_PORT || 47831}/oauth/callback`,
+      oauth_redirect_uri: status.oauth_redirect_uri || "",
+      connections_setup: connectionsSetupState(env),
       desk_url: `${publicBase(env, port)}/`,
       public_base_url: publicBase(env, port),
       mcp_url: `${publicBase(env, port)}/mcp`,
@@ -386,6 +464,9 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       connections: status.connections,
       platforms: status.platforms,
       scheduled_posts,
+      held_posts: activeEngine.store.listPosts().filter((post) => post.status === "on_hold" || post.status === "failed" || post.status === "delivery_uncertain"),
+      notices: activeEngine.store.listNotices(),
+      onboarding: activeEngine.deskOnboarding(),
       due_interval_ms: dueIntervalMs,
       oauth: publicOAuthConfig(envValues),
       oauth_ready: ready,
@@ -538,17 +619,142 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         return;
       }
 
-      if (req.method === "GET" && (url.pathname === "/workspace" || url.pathname === "/sandbox")) {
+      if (req.method === "GET" && url.pathname === "/workspace") {
+        if (deskRuntime.tenantFromRequest(req)) {
+          res.writeHead(302, { location: signedInRedirect(url.searchParams.get("next") || "/"), ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
         sendText(
           res,
           200,
-          workspaceSignInPage({
-            next: workspaceReturnPath(url.searchParams.get("next") || "/workspace"),
-            sandbox: deskRuntime.sandboxEnabled,
-            allowPublicSignup: publicSignupAllowed(env),
-          }),
+          workspaceSignInPage(loginPageOpts(workspaceReturnPath(url.searchParams.get("next") || "/workspace"))),
           "text/html; charset=utf-8",
         );
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/sandbox") {
+        sendText(res, 200, sandboxSignInPage(), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "GET" && (url.pathname === "/legacy" || url.pathname === "/workspace/pin")) {
+        sendText(
+          res,
+          200,
+          legacyPinSignInPage({ next: workspaceReturnPath(url.searchParams.get("next") || "/workspace") }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/auth/google") {
+        try {
+          const started = startGoogleLogin({
+            env,
+            port,
+            key: rootEngine.store.key,
+            next: workspaceReturnPath(url.searchParams.get("next") || "/"),
+          });
+          res.writeHead(302, { location: started.location, "set-cookie": started.cookie, ...SECURITY_HEADERS });
+          res.end();
+        } catch (error) {
+          sendText(
+            res,
+            error.statusCode || 503,
+            workspaceSignInPage(loginPageOpts("/", error.message)),
+            "text/html; charset=utf-8",
+          );
+        }
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/auth/google/callback") {
+        try {
+          const state = readLoginState(url.searchParams.get("state"), rootEngine.store.key);
+          const nonce = readLoginNonce(req);
+          if (!state || !nonce || nonce !== state.nonce) {
+            throw mcpError("invalid_state", "Google sign-in expired. Start again from the PostPath sign-in page.", 401);
+          }
+          if (url.searchParams.get("error")) {
+            throw mcpError("google_login_failed", "Google sign-in was cancelled.", 401);
+          }
+          const profile = await exchangeGoogleLogin({
+            code: url.searchParams.get("code"),
+            env,
+            port,
+            fetchImpl,
+          });
+          const tenant = resolveWorkspaceForEmail({
+            tenants: deskRuntime.tenants,
+            env,
+            email: profile.email,
+            name: profile.name,
+          });
+          attachIdentitySession(res, tenant.id);
+          res.writeHead(302, { location: signedInRedirect(state.next), ...SECURITY_HEADERS });
+          res.end();
+        } catch (error) {
+          sendText(
+            res,
+            error.statusCode || 401,
+            workspaceSignInPage(loginPageOpts("/", error.message)),
+            "text/html; charset=utf-8",
+          );
+        }
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/auth/email") {
+        assertIpLimit(req, "magic-link", 5, 15 * 60 * 1000, env);
+        const body = await readForm(req);
+        const next = workspaceReturnPath(body.next || "/");
+        try {
+          const issued = magicLinks.issue({ email: body.email, next });
+          const link = `${publicBase(env, port)}/auth/email/callback?token=${encodeURIComponent(issued.token)}`;
+          const template = magicLinkEmail({ url: link, email: issued.email });
+          const mailed = await mailer.send({
+            to: issued.email,
+            subject: template.subject,
+            text: template.text,
+            idempotencyKey: `magic:${issued.email}:${issued.exp}`,
+          });
+          if (mailTransportLive(env) && mailed.ok === false) {
+            throw mcpError("mail_failed", "The sign-in email could not be sent. Try Google, or try again later.", 503);
+          }
+          sendText(res, 200, magicLinkSentPage({ mailEnabled: mailTransportLive(env) }), "text/html; charset=utf-8");
+        } catch (error) {
+          sendText(
+            res,
+            error.statusCode || 400,
+            workspaceSignInPage(loginPageOpts(next, error.message)),
+            "text/html; charset=utf-8",
+          );
+        }
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/auth/email/callback") {
+        try {
+          const consumed = magicLinks.consume(url.searchParams.get("token"));
+          const tenant = resolveWorkspaceForEmail({
+            tenants: deskRuntime.tenants,
+            env,
+            email: consumed.email,
+            name: consumed.email.split("@")[0],
+          });
+          attachIdentitySession(res, tenant.id);
+          res.writeHead(302, { location: signedInRedirect(consumed.next), ...SECURITY_HEADERS });
+          res.end();
+        } catch (error) {
+          sendText(
+            res,
+            error.statusCode || 401,
+            workspaceSignInPage(loginPageOpts("/", error.message)),
+            "text/html; charset=utf-8",
+          );
+        }
         return;
       }
 
@@ -631,11 +837,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
             sendText(
               res,
               200,
-              workspaceSignInPage({
-                next: workspaceReturnPath(`${url.pathname}${url.search}`),
-                sandbox: deskRuntime.sandboxEnabled,
-                allowPublicSignup: publicSignupAllowed(env),
-              }),
+              workspaceSignInPage(loginPageOpts(workspaceReturnPath(`${url.pathname}${url.search}`))),
               "text/html; charset=utf-8",
             );
             return;
@@ -643,11 +845,18 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           throw mcpError("owner_auth_required", "Sign in to your isolated PostPath workspace.", 401);
         }
         if (scoped) deskEngine = scoped;
-        if (pinRequired(env) && !currentOwnerSession(req, deskEngine.store.key, env, ownerSessionOpts(req, deskEngine, env)) && !localOwnerBrowser(req, env)) {
+        if (
+          pinRequired(env) &&
+          !currentOwnerSession(req, deskEngine.store.key, env, ownerSessionOpts(req, deskEngine, env)) &&
+          !tenantSessionAuthenticated(req) &&
+          !localOwnerBrowser(req, env)
+        ) {
           const ownerExempt =
             url.pathname.startsWith("/owner") ||
             url.pathname.startsWith("/workspace") ||
+            url.pathname.startsWith("/auth/") ||
             url.pathname === "/sandbox" ||
+            url.pathname === "/legacy" ||
             publicStatic;
           if (!ownerExempt && req.method === "GET" && !url.pathname.startsWith("/api/")) {
             sendText(
@@ -670,7 +879,11 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       engine = deskEngine;
 
       if (req.method === "GET" && (url.pathname === "/owner" || url.pathname === "/owner/session")) {
-        const signedIn = Boolean(currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) || localOwnerBrowser(req, env));
+        const signedIn = Boolean(
+          currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) ||
+            tenantSessionAuthenticated(req) ||
+            localOwnerBrowser(req, env),
+        );
         if (signedIn && url.pathname === "/owner" && !url.searchParams.get("next")) {
           sendText(
             res,
@@ -806,6 +1019,53 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         return;
       }
 
+      if (req.method === "GET" && url.pathname.startsWith("/reconnect/")) {
+        const provider = url.pathname.endsWith("/youtube") || url.pathname.endsWith("/google") ? "youtube" : "meta";
+        const started = await engine.startReconnect({ provider });
+        res.writeHead(302, { location: started.connect_url, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/reschedule-failed") {
+        const body = await readJson(req);
+        const result = await engine.rescheduleFailedPosts({ provider: body.provider || "meta" });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/turn-on-publishing") {
+        const body = await readJson(req);
+        const result = await engine.turnOnPublishing({ profile_id: body.profile_id });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/posts/") && url.pathname.endsWith("/restore")) {
+        const postId = url.pathname.split("/")[2];
+        await engine.restoreApprovedVersion({ post_id: postId });
+        sendText(res, 200, htmlShell("Approved version restored", "<h1>Approved version restored</h1><p>Review it again before publishing.</p>"), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/check-delivery") {
+        const body = await readJson(req);
+        const result = await engine.checkDelivery({ post_id: body.post_id });
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/connect/start") {
+        const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
+        if (!engine.store.listProfiles().length) {
+          await engine.upsertProfile({ id: "brand", name: "My brand" });
+        }
+        const started = await engine.connectSocials({ profile_id: engine.store.listProfiles()[0].id, network: provider });
+        res.writeHead(302, { location: `/connect/${started.discovery_id}/start?provider=${provider}`, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
       if (req.method === "GET" && url.pathname.startsWith("/connect/") && url.pathname.endsWith("/start")) {
         const id = url.pathname.split("/")[2];
         const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
@@ -820,6 +1080,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         const id = url.pathname.split("/")[2];
         const discovery = engine.getDiscoveryPublic(id);
         if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
+        const setup = connectionsSetupState(env);
         sendText(
           res,
           200,
@@ -827,6 +1088,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
             discovery,
             profiles: engine.store.listProfiles(),
             pinRequired: pinRequired(env),
+            setupMessage: setup.public_configured && !setup.ready ? SETUP_INCOMPLETE_COPY : "",
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -847,13 +1109,23 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           links.push({
             page_id: body[`page_id_${i}`],
             channel_id: body[`channel_id_${i}`],
+            instagram_id: body[`instagram_id_${i}`],
+            platform: body[`platform_${i}`],
             profile_id: body[`profile_id_${i}`],
-            facebook: Boolean(body[`facebook_${i}`]),
-            instagram: Boolean(body[`instagram_${i}`]),
+            facebook: Boolean(body[`facebook_${i}`]) || body[`platform_${i}`] === "facebook" || (!body[`platform_${i}`] && body[`page_id_${i}`]),
+            instagram: Boolean(body[`instagram_${i}`]) || body[`platform_${i}`] === "instagram",
           });
         }
-        await engine.linkDiscoveredAccounts({ discovery_id: id, links });
-        sendText(res, 200, htmlShell("Accounts linked", "<h1>Accounts linked</h1><p>You can return to your AI client.</p>"), "text/html; charset=utf-8");
+        const linked = await engine.linkDiscoveredAccounts({ discovery_id: id, links });
+        sendText(
+          res,
+          200,
+          htmlShell(
+            "Mapping saved",
+            `<h1>Mapping saved</h1><p>${esc(linked.onboarding?.banner || "Safe mode is on. Nothing will publish until you approve it and turn on publishing.")}</p><p><a href="/">Back to PostPath</a></p>`,
+          ),
+          "text/html; charset=utf-8",
+        );
         void discovery;
         return;
       }
@@ -970,13 +1242,15 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
 
       sendJson(res, 404, { ok: false, message: "Not found" });
     } catch (error) {
+      const translated = publicErrorPayload(error);
       sendJson(
         res,
         error.statusCode || 500,
         {
           ok: false,
           code: error.code || "error",
-          message: error.message || "Unexpected error",
+          message: translated.message || error.message || "Unexpected error",
+          next_action: error.next_action || translated.action?.label,
         },
         error.retryAfter ? { "retry-after": String(error.retryAfter) } : {},
       );

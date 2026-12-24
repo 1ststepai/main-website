@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-24: PostPath hosted sign-in uses Google or email magic link
+
+- **Owner / status:** Pre-launch P0 onboarding and auth overhaul for `packages/social-mcp`. Implemented on `cursor/postpath-prelaunch-auth-76e8`. Draft PR only. No merge and no public deploy.
+- **Decision:** Replace the public `/owner` and `/workspace` workspace-id + PIN + sandbox-token form with a styled PostPath sign-in that offers Continue with Google and an email magic link. Resolve or create the workspace from the verified email. Keep PIN auth on hidden `/legacy`. Keep reviewer sandbox token auth on hidden `/sandbox`. Treat the resulting browser session as enough for social mapping, owner approval, and MCP OAuth consent.
+- **Rationale:** The raw hosted sign-in screen is a public-launch blocker. Users should not type workspace ids, memorize PINs, or see reviewer sandbox controls. Claude, ChatGPT, Cursor, and Grok should reuse the same human session against `https://mcp.postpath.dev/mcp`.
+- **Affected systems:** `packages/social-mcp` desk, pages, tenants, MCP OAuth, mailer, tests, README.
+- **Rollback:** Revert this branch. Production stays on the previous hosted PostPath until a later approved deploy.
+
 ## 2026-12-24: 1ststep.ai homepage footer names Pancis Financial Consulting LLC
 
 - **Owner / status:** Meta Business Verification follow-up for `1ststep.ai`. Implemented on `cursor/homepage-legal-name-footer-2d14`. No merge and no public deploy.

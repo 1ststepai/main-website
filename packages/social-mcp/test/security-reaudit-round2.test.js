@@ -143,7 +143,7 @@ test("workspace sign-in redirects to /workspace instead of a missing desk root",
     assert.equal(login.location, "/workspace");
     const page = await fetch(`${base}/workspace`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /Sign in to your workspace/);
+    assert.match(await page.text(), /Sign in to PostPath/);
   });
 });
 

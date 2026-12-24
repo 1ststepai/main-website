@@ -17,6 +17,9 @@
     <div class="atmosphere" aria-hidden="true"></div>
     <main class="shell">
       <div id="trial-banner" class="trial-banner" hidden></div>
+      <div id="setup-banner" class="trial-banner" hidden></div>
+      <div id="safe-banner" class="trial-banner" hidden></div>
+      <div id="notice-banner" class="trial-banner" hidden></div>
       <header class="hero">
         <p class="brand">
           <img src="/assets/postpath-mark.svg" width="32" height="32" alt="" />
@@ -25,7 +28,7 @@
         <p class="byline">by 1stStep.ai</p>
         <h1>Connect once. Any AI can post.</h1>
         <p class="lede">
-          Link YouTube, Instagram, TikTok, LinkedIn, X, Threads, Pinterest, Bluesky, Google Business, Reddit, and more on this machine. Cursor and other MCP clients use the same vault.
+          Sign in once to Meta or Google, match every Page and channel to a brand, then let your AI draft posts for you to approve.
         </p>
         <form id="connect-form" class="connect-form">
           <label class="field">
@@ -37,10 +40,16 @@
             <input id="profile-id" name="id" type="text" placeholder="acme" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" required />
           </label>
           <div class="cta-row">
+            <a class="btn primary" href="/connect/start?provider=meta">Connect Meta</a>
+            <a class="btn primary" href="/connect/start?provider=youtube">Connect YouTube</a>
             <button type="submit" class="btn primary" id="connect-btn">Connect accounts</button>
             <button type="button" class="btn ghost" id="cursor-btn">Enable in Cursor</button>
           </div>
-          <p class="hint" id="connect-hint">One click opens each configured OAuth provider. Leave this window open.</p>
+          <p class="hint" id="connect-hint">Connect Meta or YouTube once. PostPath finds every Page, Instagram account, and YouTube channel you manage.</p>
+          <div class="cta-row">
+            <button type="button" class="btn secondary" id="reconnect-meta">Reconnect Meta</button>
+            <button type="button" class="btn secondary" id="reconnect-google">Reconnect YouTube</button>
+          </div>
         </form>
       </header>
 
@@ -51,6 +60,46 @@
         </div>
         <ul class="network-list" id="network-list"></ul>
         <p class="meta" id="path-meta"></p>
+      </section>
+
+      <section class="panel" id="onboarding-panel" hidden aria-labelledby="onboarding-title">
+        <div class="panel-head">
+          <h2 id="onboarding-title">Guided First Draft</h2>
+        </div>
+        <p id="first-draft-status">Waiting for your AI…</p>
+        <p><code id="guided-prompt"></code> <button type="button" class="btn tiny" id="copy-prompt">Copy prompt</button></p>
+        <div id="practice-cards"></div>
+        <div id="publishing-toggles"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="ai-title">
+        <div class="panel-head">
+          <h2 id="ai-title">Connect your AI</h2>
+        </div>
+        <div class="ai-tiles" id="ai-tiles">
+          <article class="card"><strong>Claude</strong><p>Open Claude, add PostPath as a connector, and sign in when asked.</p></article>
+          <article class="card"><strong>ChatGPT</strong><p>Open ChatGPT connectors, add PostPath, and sign in when asked.</p></article>
+          <article class="card"><strong>Cursor</strong><p>In Cursor, enable PostPath, then restart Cursor.</p></article>
+          <article class="card"><strong>Grok / Gemini</strong><p>Copy the PostPath address below and paste it into your AI app.</p></article>
+        </div>
+        <p>PostPath address: <code id="mcp-url">https://mcp.postpath.dev/mcp</code> <button type="button" class="btn tiny" id="copy-mcp">Copy</button></p>
+        <ul class="hint" id="ai-ready">
+          <li>Connected</li>
+          <li>Can create drafts</li>
+          <li>Cannot approve or publish</li>
+        </ul>
+        <details>
+          <summary>Advanced</summary>
+          <p>Manual connector setup is only needed if your AI cannot use the copy button.</p>
+        </details>
+      </section>
+
+      <section class="panel" id="held-panel" hidden aria-labelledby="held-title">
+        <div class="panel-head">
+          <h2 id="held-title">Held posts</h2>
+        </div>
+        <ul class="scheduled-list" id="held-list"></ul>
+        <button type="button" class="btn primary" id="reschedule-failed">Reschedule failed posts</button>
       </section>
 
       <section class="panel" aria-labelledby="scheduled-title">
@@ -85,7 +134,7 @@
         <div id="advanced-apps" hidden>
         <p class="redirect">
           Redirect URI for every app:
-          <code id="redirect-uri">http://127.0.0.1:47831/oauth/callback</code>
+          <code id="redirect-uri"></code>
           <button type="button" class="btn tiny" id="copy-redirect">Copy</button>
         </p>
         <form id="oauth-form" class="oauth-form">

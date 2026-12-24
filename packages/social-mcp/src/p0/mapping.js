@@ -1,0 +1,114 @@
+import { mcpError } from "../errors.js";
+import { normalizeProfileId } from "../store.js";
+
+export function suggestBrandId(name, profiles, fallback) {
+  const slug = normalizeProfileId(name);
+  const list = profiles || [];
+  const exact = list.find((profile) => profile.id === slug || normalizeProfileId(profile.name) === slug);
+  if (exact) return exact.id;
+  const partial = list.find((profile) => {
+    const hay = `${profile.id} ${profile.name}`.toLowerCase();
+    return slug && hay.includes(slug);
+  });
+  if (partial) return partial.id;
+  return fallback || "";
+}
+
+export function discoveredAccountRows({ network, pages = [], channels = [], profiles = [], fallbackProfileId = "" }) {
+  if (network === "meta") {
+    const rows = [];
+    for (const page of pages) {
+      rows.push({
+        kind: "facebook_page",
+        platform: "facebook",
+        account_id: String(page.id),
+        page_id: String(page.id),
+        name: String(page.name || page.id),
+        avatar: page.avatar || page.picture || "",
+        instagram_id: page.instagram_id || null,
+        suggested_profile_id: suggestBrandId(page.name, profiles, fallbackProfileId),
+      });
+      if (page.instagram_id) {
+        const igName = page.instagram_username ? `@${page.instagram_username}` : String(page.instagram_id);
+        rows.push({
+          kind: "instagram_account",
+          platform: "instagram",
+          account_id: String(page.instagram_id),
+          instagram_id: String(page.instagram_id),
+          page_id: String(page.id),
+          name: igName,
+          avatar: page.instagram_avatar || page.avatar || "",
+          suggested_profile_id: suggestBrandId(page.instagram_username || page.name, profiles, fallbackProfileId),
+        });
+      }
+    }
+    return rows;
+  }
+  return (channels || []).map((channel) => ({
+    kind: "youtube_channel",
+    platform: "youtube",
+    account_id: String(channel.channel_id),
+    channel_id: String(channel.channel_id),
+    name: String(channel.title || channel.account_label || channel.channel_id),
+    avatar: channel.avatar || "",
+    suggested_profile_id: suggestBrandId(channel.title || channel.account_label, profiles, fallbackProfileId),
+  }));
+}
+
+export function acceptAllMatches(rows) {
+  return (rows || []).map((row) => ({
+    ...row,
+    include: true,
+    profile_id: row.suggested_profile_id || "",
+  }));
+}
+
+function inferredLinkPlatform(link) {
+  if (link.channel_id) return "youtube";
+  if (link.instagram_id && !link.facebook) return "instagram";
+  return "facebook";
+}
+
+export function assertOneAccountOneBrand(links) {
+  const seen = new Map();
+  for (const link of links || []) {
+    const accountId = String(link.account_id || link.page_id || link.instagram_id || link.channel_id || "");
+    const platform = String(link.platform || inferredLinkPlatform(link));
+    const key = `${platform}:${accountId}`;
+    if (!accountId) continue;
+    const brand = String(link.profile_id || "");
+    if (!brand || brand === "unassigned") continue;
+    if (seen.has(key) && seen.get(key) !== brand) {
+      throw mcpError("mapping_conflict", "Each account can belong to only one brand.", 409);
+    }
+    seen.set(key, brand);
+  }
+  return true;
+}
+
+export function filterAccountRows(rows, query) {
+  const needle = String(query || "").trim().toLowerCase();
+  if (!needle) return rows || [];
+  return (rows || []).filter((row) => `${row.name} ${row.platform} ${row.account_id}`.toLowerCase().includes(needle));
+}
+
+export function unresolvedReconnectRows({ discovered, connections }) {
+  const mapped = new Set(
+    (connections || []).map((row) => `${row.platform}:${row.page_id || row.instagram_id || row.channel_id || ""}`),
+  );
+  const found = new Set((discovered || []).map((row) => `${row.platform}:${row.account_id}`));
+  const added = (discovered || []).filter((row) => !mapped.has(`${row.platform}:${row.account_id}`));
+  const missing = (connections || [])
+    .filter((row) => ["facebook", "instagram", "youtube"].includes(row.platform))
+    .filter((row) => !found.has(`${row.platform}:${row.page_id || row.instagram_id || row.channel_id || ""}`))
+    .map((row) => ({
+      platform: row.platform,
+      account_id: row.page_id || row.instagram_id || row.channel_id,
+      name: row.account_label,
+      unresolved: "missing",
+    }));
+  return {
+    added: added.map((row) => ({ ...row, unresolved: "new" })),
+    missing,
+  };
+}

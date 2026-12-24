@@ -190,7 +190,9 @@ export function safeOwnerReturnPath(value) {
     path.startsWith("/approve/") ||
     path.startsWith("/owner") ||
     path === "/oauth/authorize" ||
-    path.startsWith("/oauth/authorize?")
+    path.startsWith("/oauth/authorize?") ||
+    path === "/auth/google" ||
+    path.startsWith("/auth/")
   ) {
     return path;
   }
