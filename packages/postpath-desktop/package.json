@@ -20,6 +20,6 @@
   ],
   "license": "UNLICENSED",
   "optionalDependencies": {
-    "electron": "^37.2.6"
+    "electron": "^45.8.2"
   }
 }
