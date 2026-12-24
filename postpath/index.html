@@ -83,127 +83,60 @@
         <p class="hero-lede">PostPath shows you the draft, waits for your click, and lines it up for Facebook, Instagram, and YouTube.</p>
         <div class="hero-actions">
           <a class="btn" href="#waitlist" data-cta="Join Early Access" data-placement="hero">Join Early Access</a>
+          <a class="btn secondary" href="#demo-video-stage" data-watch-demo data-cta="Watch 45-sec demo" data-placement="hero">Watch 45-sec demo</a>
         </div>
         <p class="hero-note">Facebook Pages, Instagram, and YouTube use official connections in Early Access. LinkedIn and TikTok are coming soon.</p>
       </div>
 
-      <div class="journey-loop" data-journey data-step="prompt" aria-label="PostPath product loop">
-        <div class="step-tabs" role="tablist" aria-label="Product steps">
-          <button type="button" class="active" role="tab" data-step-tab="prompt" aria-selected="true">1 · Prompt</button>
-          <button type="button" role="tab" data-step-tab="inbox" aria-selected="false">2 · Draft</button>
-          <button type="button" role="tab" data-step-tab="approve" aria-selected="false">3 · Approve</button>
-          <button type="button" role="tab" data-step-tab="live" aria-selected="false">4 · Scheduled</button>
+      <div class="video-slot hero-video postpath-stage" id="demo-video-stage">
+        <div class="stage-bar">
+          <div class="stage-brand">
+            <img src="/assets/postpath/postpath-mark-3d.png" width="28" height="28" alt="" />
+            <strong>Post<span>Path</span></strong>
+          </div>
+          <em class="stage-badge">PostPath · 45-sec walkthrough</em>
         </div>
-        <div class="loop-stage">
-          <div class="loop-pane" data-step-pane="prompt">
-            <div class="chat-shell">
-              <header class="chat-bar">
-                <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
-                <strong>AI chat</strong>
-                <em>Sample prompt</em>
-              </header>
-              <div class="chat-thread">
-                <p class="chat-bubble user">
-                  <span data-typed>Write a post about SkillSprout's new spring worksheet pack for Facebook, Instagram, and YouTube</span><i class="caret" aria-hidden="true"></i>
-                </p>
-              </div>
-              <div class="chat-input" aria-hidden="true">Ask anything…</div>
-            </div>
-          </div>
-
-          <div class="loop-pane" data-step-pane="inbox" hidden>
-            <div class="inbox-shell">
-              <aside class="inbox-lanes" aria-label="Brand lanes">
-                <p>Brand lanes</p>
-                <div class="lane-chip is-active">
-                  <img src="/assets/postpath/skillsprout-mark.png" width="20" height="20" alt="" />
-                  <span>SkillSprout</span>
-                  <em>Sample brand</em>
-                </div>
-                <div class="lane-chip is-quiet">
-                  <img class="wide" src="/assets/postpath/swingtradepros-logo.png" width="20" height="14" alt="" />
-                  <span>Swing Trade Pros</span>
-                  <em>Sample brand</em>
-                </div>
-                <div class="lane-chip is-quiet">
-                  <img class="lockup" src="/assets/firststep-logo-transparent-cleaned.png" width="20" height="16" alt="" />
-                  <span>1stStep.ai</span>
-                  <em>Sample brand</em>
-                </div>
-              </aside>
-              <article class="draft-card">
-                <header>
-                  <img src="/assets/postpath/skillsprout-mark.png" width="28" height="28" alt="" />
-                  <div>
-                    <strong>SkillSprout</strong>
-                    <span>Sample brand inside PostPath</span>
-                  </div>
-                  <b class="status-pill">Needs approval</b>
-                </header>
-                <img class="draft-media" src="/assets/postpath/skillsprout-worksheet.png" alt="SkillSprout sample worksheet creative" />
-                <p>Spring worksheet pack is ready. Print it, try a page, and tell us which skill helped most.</p>
-                <div class="platform-row">
-                  <span><img src="/assets/postpath/social/facebook.svg" width="14" height="14" alt="" /> Facebook</span>
-                  <span><img src="/assets/postpath/social/instagram.svg" width="14" height="14" alt="" /> Instagram</span>
-                  <span><img src="/assets/postpath/social/youtube.svg" width="14" height="14" alt="" /> YouTube</span>
-                </div>
-              </article>
-            </div>
-          </div>
-
-          <div class="loop-pane" data-step-pane="approve" hidden>
-            <div class="approve-shell">
-              <article class="draft-card" data-approve-card>
-                <header>
-                  <img src="/assets/postpath/skillsprout-mark.png" width="28" height="28" alt="" />
-                  <div>
-                    <strong>SkillSprout</strong>
-                    <span>Sample brand inside PostPath</span>
-                  </div>
-                  <b class="status-pill" data-approve-pill>Needs approval</b>
-                </header>
-                <img class="draft-media" src="/assets/postpath/skillsprout-worksheet.png" alt="SkillSprout sample worksheet creative" />
-                <p>Spring worksheet pack is ready. Print it, try a page, and tell us which skill helped most.</p>
-                <button class="approve-hit" type="button" data-approve-hit>Approve</button>
-                <span class="click-pointer" data-click-pointer aria-hidden="true"></span>
-              </article>
-            </div>
-          </div>
-
-          <div class="loop-pane" data-step-pane="live" hidden>
-            <div class="live-shell">
-              <p class="live-kicker">Scheduled in seconds</p>
-              <ul class="live-grid">
-                <li>
-                  <img src="/assets/postpath/social/facebook.svg" width="22" height="22" alt="" />
-                  <div>
-                    <strong>Facebook Pages</strong>
-                    <span>SkillSprout · sample brand</span>
-                  </div>
-                  <b>Scheduled</b>
-                </li>
-                <li>
-                  <img src="/assets/postpath/social/instagram.svg" width="22" height="22" alt="" />
-                  <div>
-                    <strong>Instagram</strong>
-                    <span>SkillSprout · sample brand</span>
-                  </div>
-                  <b>Scheduled</b>
-                </li>
-                <li>
-                  <img src="/assets/postpath/social/youtube.svg" width="22" height="22" alt="" />
-                  <div>
-                    <strong>YouTube</strong>
-                    <span>SkillSprout · sample brand</span>
-                  </div>
-                  <b>Scheduled</b>
-                </li>
-              </ul>
-              <p class="roadmap-line">LinkedIn and TikTok are coming soon.</p>
-            </div>
-          </div>
+        <div class="demo-video-frame" data-demo-player>
+          <video
+            class="demo-video"
+            autoplay
+            muted
+            loop
+            playsinline
+            preload="metadata"
+            poster="/assets/postpath/postpath-demo-poster.webp"
+            width="1920"
+            height="1080"
+            aria-labelledby="walkthrough-label"
+          >
+            <source src="/assets/postpath/postpath-demo.mp4" type="video/mp4" />
+            <a href="/assets/postpath/postpath-demo.mp4">Download the PostPath product demo</a>
+          </video>
+          <button class="play-overlay" type="button" data-play-demo hidden>Play demo</button>
         </div>
-        <p class="sample-note">SkillSprout, Swing Trade Pros, and 1stStep.ai are sample brands inside PostPath.</p>
+        <div class="demo-controls" role="toolbar" aria-label="Demo video controls">
+          <button type="button" data-demo-mute aria-pressed="true" aria-label="Unmute demo soundtrack">
+            <span aria-hidden="true">🔇</span> Unmute
+          </button>
+          <button type="button" data-demo-play aria-pressed="true" aria-label="Pause demo">Pause</button>
+          <button type="button" data-demo-replay aria-label="Replay demo from the start">Replay</button>
+          <button type="button" data-demo-fullscreen aria-label="Play demo fullscreen">Fullscreen</button>
+        </div>
+        <div class="demo-beats" role="tablist" aria-label="Walkthrough chapters">
+          <button type="button" class="active" role="tab" data-demo-beat="draft" data-start="5" aria-selected="true">
+            <b>Draft in your AI</b>
+            <span>Claude, Cursor, ChatGPT, or Grok writes the post</span>
+          </button>
+          <button type="button" role="tab" data-demo-beat="approve" data-start="20" aria-selected="false">
+            <b>Approve every post</b>
+            <span>Nothing publishes until you click Approve</span>
+          </button>
+          <button type="button" role="tab" data-demo-beat="queue" data-start="34" aria-selected="false">
+            <b>Queue safely per brand</b>
+            <span>Each brand stays in its own lane — zero mix-ups</span>
+          </button>
+        </div>
+        <p class="demo-caption" id="walkthrough-label">45-second demo · sample brands inside PostPath</p>
       </div>
     </section>
 

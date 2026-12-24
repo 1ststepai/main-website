@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath hero uses the branded 45-second demo
+
+- **Owner / status:** Evan asked to replace the four-step animated hero loop with the approved 45-second demo, then add a branded frame and a synced three-beat chapter strip. No merge and no public deploy.
+- **Decision:** Keep the real demo player in the hero. Wrap it in a PostPath stage with the logo, wordmark, and `PostPath · 45-sec walkthrough` badge. Add three chapter beats — Draft in your AI, Approve every post, and Queue safely per brand — that highlight from `currentTime` and jump the video when clicked. Keep the rest of the guided journey, locked pricing, and waitlist unchanged.
+- **Rationale:** A first-time visitor should see the real product and the three actions in a few seconds, without reading a paragraph.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this follow-up. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-24: PostPath Agency and Scale include Brand Command Center
 
 - **Owner / status:** Founder pricing-copy update during the guided-journey rebuild. No merge and no public deploy.

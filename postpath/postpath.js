@@ -75,131 +75,120 @@ document.querySelectorAll("[data-copy-target]").forEach((button) => {
   });
 });
 
-const journey = document.querySelector("[data-journey]");
-const typedEl = document.querySelector("[data-typed]");
-const promptText = "Write a post about SkillSprout's new spring worksheet pack for Facebook, Instagram, and YouTube";
-const steps = ["prompt", "inbox", "approve", "live"];
-let journeyTimer = 0;
-let typeTimer = 0;
-let journeyPaused = false;
-let currentStep = "prompt";
+const demoVideo = document.querySelector(".demo-video");
+const demoOverlay = document.querySelector("[data-play-demo]");
+const demoMute = document.querySelector("[data-demo-mute]");
+const demoPlay = document.querySelector("[data-demo-play]");
+const demoPlayer = document.querySelector("[data-demo-player]");
 
-function setJourneyStep(step, { instant = false } = {}) {
-  if (!journey) return;
-  currentStep = step;
-  journey.dataset.step = step;
-  document.querySelectorAll("[data-step-tab]").forEach((button) => {
-    const on = button.dataset.stepTab === step;
-    button.classList.toggle("active", on);
-    button.setAttribute("aria-selected", on ? "true" : "false");
-  });
-  document.querySelectorAll("[data-step-pane]").forEach((pane) => {
-    pane.hidden = pane.dataset.stepPane !== step;
-  });
-  const card = document.querySelector("[data-approve-card]");
-  const pill = document.querySelector("[data-approve-pill]");
-  const pointer = document.querySelector("[data-click-pointer]");
-  if (card) card.classList.toggle("is-approved", step === "live" || (step === "approve" && instant));
-  if (pill) {
-    const approved = step === "live" || (step === "approve" && instant);
-    pill.textContent = approved ? "Approved" : "Needs approval";
-    pill.classList.toggle("is-ok", approved);
+function syncDemoControls() {
+  if (!demoVideo) return;
+  if (demoMute) {
+    demoMute.setAttribute("aria-pressed", demoVideo.muted ? "true" : "false");
+    demoMute.setAttribute("aria-label", demoVideo.muted ? "Unmute demo soundtrack" : "Mute demo soundtrack");
+    demoMute.innerHTML = demoVideo.muted
+      ? '<span aria-hidden="true">🔇</span> Unmute'
+      : '<span aria-hidden="true">🔊</span> Mute';
   }
-  if (pointer) pointer.classList.toggle("is-clicking", step === "approve" && !reduceMotion && !instant);
+  if (demoPlay) {
+    const playing = !demoVideo.paused;
+    demoPlay.setAttribute("aria-pressed", playing ? "true" : "false");
+    demoPlay.setAttribute("aria-label", playing ? "Pause demo" : "Play demo");
+    demoPlay.textContent = playing ? "Pause" : "Play";
+  }
+  if (demoOverlay) demoOverlay.hidden = !demoVideo.paused || !reduceMotion;
 }
 
-function typePrompt(done) {
-  if (!typedEl) return done?.();
-  typedEl.textContent = "";
+function playDemo({ restart = false, unmute = false } = {}) {
+  if (!demoVideo) return;
+  if (restart) demoVideo.currentTime = 0;
+  if (unmute) demoVideo.muted = false;
+  const attempt = demoVideo.play();
+  if (attempt) void attempt.catch(() => {});
+  syncDemoControls();
+}
+
+if (demoVideo) {
   if (reduceMotion) {
-    typedEl.textContent = promptText;
-    done?.();
+    demoVideo.autoplay = false;
+    demoVideo.removeAttribute("autoplay");
+    demoVideo.pause();
+    if (demoOverlay) demoOverlay.hidden = false;
+  } else {
+    playDemo();
+  }
+  demoVideo.addEventListener("play", syncDemoControls);
+  demoVideo.addEventListener("pause", syncDemoControls);
+  demoVideo.addEventListener("volumechange", syncDemoControls);
+  syncDemoControls();
+}
+
+demoOverlay?.addEventListener("click", () => playDemo());
+
+demoMute?.addEventListener("click", () => {
+  if (!demoVideo) return;
+  demoVideo.muted = !demoVideo.muted;
+  syncDemoControls();
+});
+
+demoPlay?.addEventListener("click", () => {
+  if (!demoVideo) return;
+  if (demoVideo.paused) playDemo();
+  else demoVideo.pause();
+});
+
+document.querySelector("[data-demo-replay]")?.addEventListener("click", () => {
+  playDemo({ restart: true });
+});
+
+function enterDemoFullscreen() {
+  const target = demoPlayer || demoVideo;
+  if (target?.requestFullscreen) {
+    void target.requestFullscreen().catch(() => {});
     return;
   }
-  let i = 0;
-  window.clearInterval(typeTimer);
-  typeTimer = window.setInterval(() => {
-    typedEl.textContent = promptText.slice(0, i + 1);
-    i += 1;
-    if (i >= promptText.length) {
-      window.clearInterval(typeTimer);
-      done?.();
-    }
-  }, 22);
+  demoVideo?.webkitEnterFullscreen?.();
 }
 
-function schedule(next, delay) {
-  window.clearTimeout(journeyTimer);
-  journeyTimer = window.setTimeout(next, delay);
-}
+document.querySelector("[data-demo-fullscreen]")?.addEventListener("click", enterDemoFullscreen);
 
-function runJourney() {
-  if (!journey || journeyPaused) return;
-  setJourneyStep("prompt");
-  typePrompt(() => {
-    if (journeyPaused) return;
-    schedule(() => {
-      if (journeyPaused) return;
-      setJourneyStep("inbox");
-      schedule(() => {
-        if (journeyPaused) return;
-        setJourneyStep("approve");
-        schedule(() => {
-          if (journeyPaused) return;
-          const card = document.querySelector("[data-approve-card]");
-          const pill = document.querySelector("[data-approve-pill]");
-          card?.classList.add("is-approved");
-          if (pill) {
-            pill.textContent = "Approved";
-            pill.classList.add("is-ok");
-          }
-          schedule(() => {
-            if (journeyPaused) return;
-            setJourneyStep("live");
-            schedule(runJourney, 2800);
-          }, 900);
-        }, 1400);
-      }, 2400);
-    }, 700);
+document.querySelector("[data-watch-demo]")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  document.getElementById("demo-video-stage")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
+  playDemo({ restart: true, unmute: true });
+});
+
+const demoBeats = [...document.querySelectorAll("[data-demo-beat]")].map((button) => ({
+  button,
+  start: Number(button.dataset.start) || 0,
+}));
+
+function syncDemoBeats() {
+  if (!demoVideo || !demoBeats.length) return;
+  const time = demoVideo.currentTime || 0;
+  let active = demoBeats[0];
+  for (const beat of demoBeats) {
+    if (time >= beat.start) active = beat;
+  }
+  demoBeats.forEach((beat) => {
+    const on = beat === active;
+    beat.button.classList.toggle("active", on);
+    beat.button.setAttribute("aria-selected", on ? "true" : "false");
   });
 }
 
-document.querySelectorAll("[data-step-tab]").forEach((button) => {
-  button.addEventListener("click", () => {
-    journeyPaused = true;
-    window.clearTimeout(journeyTimer);
-    window.clearInterval(typeTimer);
-    const step = button.dataset.stepTab;
-    if (typedEl && (step !== "prompt" || reduceMotion)) typedEl.textContent = promptText;
-    setJourneyStep(step, { instant: true });
-    if (step === "prompt" && !reduceMotion) {
-      typedEl && (typedEl.textContent = promptText);
-    }
+demoBeats.forEach((beat) => {
+  beat.button.addEventListener("click", () => {
+    if (!demoVideo) return;
+    demoVideo.currentTime = beat.start;
+    playDemo();
+    syncDemoBeats();
   });
 });
 
-document.querySelector("[data-approve-hit]")?.addEventListener("click", () => {
-  journeyPaused = true;
-  window.clearTimeout(journeyTimer);
-  setJourneyStep("approve", { instant: true });
-  const card = document.querySelector("[data-approve-card]");
-  const pill = document.querySelector("[data-approve-pill]");
-  card?.classList.add("is-approved");
-  if (pill) {
-    pill.textContent = "Approved";
-    pill.classList.add("is-ok");
-  }
-  schedule(() => setJourneyStep("live", { instant: true }), reduceMotion ? 0 : 450);
-});
-
-if (journey) {
-  if (reduceMotion) {
-    if (typedEl) typedEl.textContent = promptText;
-    setJourneyStep("live", { instant: true });
-  } else {
-    runJourney();
-  }
-}
+demoVideo?.addEventListener("timeupdate", syncDemoBeats);
+demoVideo?.addEventListener("seeked", syncDemoBeats);
+syncDemoBeats();
 
 function mountWaitlists() {
   const template = document.getElementById("waitlist-template");
