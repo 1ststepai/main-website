@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath conversion, clarity, and compliance rebuild
+
+- **Owner / status:** Pre-launch site batch for `postpath.dev`. Implemented on `cursor/postpath-conversion-rebuild-f21d`. No merge and no public deploy.
+- **Decision:** Keep locked monthly prices and add 10 numbered Done-For-You Founding Spots at `$250` one-time. Replace `Join Early Access` with `Try it free with 1 brand`. Move the Popular badge to Growth. Cut the waitlist to email-only. Add a browser-only approval-loop demo. Publish `/data-deletion`, Google Limited Use privacy text, dated LinkedIn roadmap copy, and a PostPath-host 404 for `/admin`. Keep the waitlist instead of a live MCP quickstart because `mcp.postpath.dev` is not serving the hosted MCP yet.
+- **Rationale:** A first-time visitor should understand the product in a few seconds, see brand isolation, and find the legal pages Meta and Google review require.
+- **Affected systems:** `postpath/`, `public/postpath/`, `middleware.js`, `vercel.json`, `vite.config.js`, PostPath legal partials, waitlist normalization, PostPath tests.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath marketing site until a later approved deploy.
+
 ## 2026-12-24: PostPath PR 121 round-2 closes OAuth session binding, rate-limit isolation, and media import bounds
 
 - **Owner / status:** Independent round-2 re-audit of `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
