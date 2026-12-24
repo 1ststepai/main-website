@@ -40,13 +40,15 @@
             <input id="profile-id" name="id" type="text" placeholder="acme" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{1,63}" required />
           </label>
           <div class="cta-row">
+            <a class="btn primary" href="/connect/start?provider=meta">Connect Meta</a>
+            <a class="btn primary" href="/connect/start?provider=youtube">Connect YouTube</a>
             <button type="submit" class="btn primary" id="connect-btn">Connect accounts</button>
             <button type="button" class="btn ghost" id="cursor-btn">Enable in Cursor</button>
           </div>
-          <p class="hint" id="connect-hint">Connect Meta or Google once. PostPath finds every Page, Instagram account, and YouTube channel you manage.</p>
+          <p class="hint" id="connect-hint">Connect Meta or YouTube once. PostPath finds every Page, Instagram account, and YouTube channel you manage.</p>
           <div class="cta-row">
             <button type="button" class="btn secondary" id="reconnect-meta">Reconnect Meta</button>
-            <button type="button" class="btn secondary" id="reconnect-google">Reconnect Google</button>
+            <button type="button" class="btn secondary" id="reconnect-google">Reconnect YouTube</button>
           </div>
         </form>
       </header>
@@ -80,7 +82,7 @@
           <article class="card"><strong>Cursor</strong><p>In Cursor, enable PostPath, then restart Cursor.</p></article>
           <article class="card"><strong>Grok / Gemini</strong><p>Copy the PostPath address below and paste it into your AI app.</p></article>
         </div>
-        <p>PostPath address: <code id="mcp-url"></code> <button type="button" class="btn tiny" id="copy-mcp">Copy</button></p>
+        <p>PostPath address: <code id="mcp-url">https://mcp.postpath.dev/mcp</code> <button type="button" class="btn tiny" id="copy-mcp">Copy</button></p>
         <ul class="hint" id="ai-ready">
           <li>Connected</li>
           <li>Can create drafts</li>

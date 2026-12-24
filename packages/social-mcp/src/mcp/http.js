@@ -26,6 +26,7 @@ import {
 } from "../ownerAuth.js";
 import { consentPage, workspaceSignInPage } from "../pages.js";
 import { publicSignupAllowed } from "../tenants.js";
+import { googleLoginConfigured, mailTransportLive } from "../userAuth.js";
 import { assertPinNotLocked, clearPinFailures, recordPinFailure } from "../rateLimit.js";
 
 const sessions = new Map();
@@ -174,8 +175,9 @@ async function handleAuthorize(req, res, ctx) {
       200,
       workspaceSignInPage({
         next: `${url.pathname}${url.search}`,
-        sandbox: ctx.runtime.sandboxEnabled,
         allowPublicSignup: publicSignupAllowed(ctx.env),
+        googleEnabled: googleLoginConfigured(ctx.env),
+        mailEnabled: mailTransportLive(ctx.env),
       }),
     );
     return;
@@ -191,7 +193,14 @@ async function handleAuthorize(req, res, ctx) {
     state,
     tenant_id: tenant?.id || "owner",
   });
-  sendHtml(res, 200, consentPage(consent, client, { pinRequired: pinRequired(ctx.env) }));
+  sendHtml(
+    res,
+    200,
+    consentPage(consent, client, {
+      pinRequired: pinRequired(ctx.env) && !tenant,
+      sessionAuthenticated: Boolean(tenant),
+    }),
+  );
 }
 
 function consentPinOk(ctx, tenant, pin) {
@@ -215,8 +224,8 @@ async function handleDecision(req, res, ctx) {
   if (String(pending.tenant_id || "owner") !== String(tenant?.id || "owner")) {
     return oauthError(res, 403, "forbidden", "This consent belongs to a different workspace.");
   }
-  if (pinRequired(ctx.env)) {
-    const tenantId = tenant?.id || "owner";
+  if (pinRequired(ctx.env) && !tenant) {
+    const tenantId = "owner";
     try {
       assertPinNotLocked(req, Date.now(), ctx.env, tenantId);
     } catch (error) {
@@ -227,6 +236,12 @@ async function handleDecision(req, res, ctx) {
       return oauthError(res, 401, "owner_auth", "Owner PIN required.");
     }
     clearPinFailures(req, ctx.env, tenantId);
+  } else if (pinRequired(ctx.env) && tenant && !tenant.pin_ok && body.owner_pin) {
+    const tenantId = tenant.id || "owner";
+    if (!consentPinOk(ctx, tenant, body.owner_pin)) {
+      return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+    }
+    void tenantId;
   }
   const scopes = normalizeScopes([].concat(body.scope || []));
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));
