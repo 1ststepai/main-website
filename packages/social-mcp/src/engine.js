@@ -20,6 +20,8 @@ import {
   STAGE_MEDIA_MAX_BYTES,
   UPLOAD_MAX_BYTES,
   assertMime,
+  assertMediaSignature,
+  sniffMediaMime,
   assertPublicHttpsUrl,
   downloadHttpsMedia,
   publicAsset,
@@ -29,6 +31,7 @@ import {
   validateCarousel,
   writeAssetFile,
 } from "./mediaAssets.js";
+import { readFileSync } from "node:fs";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { publishTikTokInboxFromFile } from "./publish/tiktok.js";
 import { publishMetaReel } from "./publish/meta.js";
@@ -682,13 +685,7 @@ export function createEngine({
     if (used >= cap) throw mcpError("rate_limited", "Daily publish limit reached for this workspace.", 429);
     store.incrementCounter(tenantId, "publishes", day);
 
-    if (Array.isArray(post.media) && post.media.length) {
-      post.media_urls = post.media
-        .map((id) => store.getAsset(id))
-        .filter(Boolean)
-        .map((asset) => refreshAssetPublicUrl(asset) || post.media_url)
-        .filter(Boolean);
-    }
+    mintFreshPublishMedia(post);
     const publishView = {
       ...post,
       privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
@@ -810,12 +807,43 @@ export function createEngine({
     return asset.public_url;
   }
 
+  function ownMediaAssetId(mediaUrl) {
+    try {
+      const url = new URL(String(mediaUrl || ""), baseUrl());
+      const match = /^\/media\/assets\/([^/?#]+)/.exec(url.pathname);
+      return match ? decodeURIComponent(match[1]) : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function mintFreshPublishMedia(post) {
+    if (Array.isArray(post.media) && post.media.length) {
+      post.media_urls = post.media
+        .map((id) => store.getAsset(id))
+        .filter(Boolean)
+        .map((asset) => refreshAssetPublicUrl(asset))
+        .filter(Boolean);
+      if (post.media_urls[0]) post.media_url = post.media_urls[0];
+      const first = store.getAsset(post.media[0]);
+      if (first?.mime) post.media_content_type = first.mime;
+      return;
+    }
+    const assetId = ownMediaAssetId(post.media_url);
+    const asset = assetId ? store.getAsset(assetId) : null;
+    if (asset) {
+      post.media_url = refreshAssetPublicUrl(asset);
+      if (asset.mime) post.media_content_type = asset.mime;
+    }
+  }
+
   function saveImportedAsset({ filename, mime, bytes, source }) {
+    const cleanMime = assertMediaSignature(bytes, mime);
     const written = writeAssetFile(mediaRoot, filename, bytes);
     const asset = {
       id: store.newId("asset"),
       filename: written.name,
-      mime,
+      mime: cleanMime,
       size: written.size,
       media_path: written.path,
       source: source || "upload",
@@ -831,7 +859,8 @@ export function createEngine({
     if (!bytes.length || bytes.length > STAGE_MEDIA_MAX_BYTES) {
       throw mcpError("invalid_media", "stage_media accepts between 1 byte and 8 MB. Use create_upload_url or import_media for larger files.");
     }
-    return { asset: saveImportedAsset({ filename: filename || "upload.bin", mime: mime || "application/octet-stream", bytes, source: "stage_media" }) };
+    const cleanMime = assertMime(mime);
+    return { asset: saveImportedAsset({ filename: filename || "upload.bin", mime: cleanMime, bytes, source: "stage_media" }) };
   }
 
   async function createUploadUrl({ filename, mime, size }) {
@@ -870,6 +899,7 @@ export function createEngine({
       throw mcpError("upload_reused", "This upload link was already used.", 409);
     }
     const written = await writeUploadStream(mediaRoot, pending.filename, req, payload.size);
+    assertMediaSignature(readFileSync(written.path), pending.mime);
     const asset = {
       ...pending,
       media_path: written.path,
@@ -888,7 +918,7 @@ export function createEngine({
     if (existing?.media_path) return { asset: publicAsset(existing) };
     const url = assertPublicHttpsUrl(raw);
     const downloaded = await downloadHttpsMedia(url, fetchImpl, lookupImpl ? { lookupImpl } : {});
-    const mime = downloaded.mime === "application/octet-stream" ? "image/jpeg" : downloaded.mime;
+    const mime = downloaded.mime || sniffMediaMime(downloaded.bytes);
     return {
       asset: saveImportedAsset({
         filename: url.pathname.split("/").pop() || "import.bin",

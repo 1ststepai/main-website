@@ -1,5 +1,5 @@
 import { mcpError } from "./errors.js";
-import { isHostedMode, isLoopbackHost } from "./publicUrl.js";
+import { isLoopbackHost } from "./publicUrl.js";
 
 const buckets = new Map();
 const BUCKET_TTL_MS = 24 * 60 * 60 * 1000;
@@ -26,20 +26,21 @@ export function trustedProxy(req, env = process.env) {
   const remote = socketIp(req);
   if (!loopbackAddress(remote)) return false;
   const flag = String(env.POSTPATH_TRUST_PROXY || "").trim().toLowerCase();
-  if (flag === "0" || flag === "false" || flag === "off") return false;
-  if (flag === "1" || flag === "true" || flag === "on") return true;
-  return isHostedMode(env);
+  return flag === "1" || flag === "true" || flag === "on";
 }
 
 export function clientIp(req, env = process.env) {
   if (trustedProxy(req, env)) {
-    const realIp = String(req.headers["x-real-ip"] || "").trim();
-    if (realIp) return realIp;
     const hops = String(req.headers["x-forwarded-for"] || "")
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
     if (hops.length) return hops.at(-1);
+    const trustRealIp = String(env.POSTPATH_TRUST_X_REAL_IP || "").trim().toLowerCase();
+    if (trustRealIp === "1" || trustRealIp === "true" || trustRealIp === "on") {
+      const realIp = String(req.headers["x-real-ip"] || "").trim();
+      if (realIp) return realIp;
+    }
   }
   return socketIp(req);
 }
@@ -105,10 +106,12 @@ export function limitsForPlan(plan) {
 export function assertPlanRateLimit(req, { plan, tenantId, kind = "api", env = process.env } = {}) {
   const limits = limitsForPlan(plan);
   const perMin = kind === "mcp" ? limits.mcp_per_min : limits.api_per_min;
-  const ip = clientIp(req, env);
-  hit(`${kind}:ip:${ip}`, perMin, 60_000);
   hit(`${kind}:global`, 4_000, 60_000);
-  if (tenantId) hit(`${kind}:tenant:${tenantId}`, perMin, 60_000);
+  if (tenantId) {
+    hit(`${kind}:tenant:${tenantId}`, perMin, 60_000);
+    return;
+  }
+  hit(`${kind}:ip:${clientIp(req, env)}`, perMin, 60_000);
 }
 
 export function resetRateLimits() {

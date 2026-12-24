@@ -132,8 +132,28 @@ export async function resolveClient(store, clientId, fetchImpl = fetch) {
   if (privateHost(url.hostname) || url.username) return null;
   const response = await fetchImpl(url, { redirect: "manual", signal: AbortSignal.timeout(3000) });
   if (!response.ok) return null;
-  const text = await response.text();
-  if (text.length > 32_000) return null;
+  const declared = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declared) && declared > 32_000) return null;
+  let text = "";
+  if (response.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 32_000) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(Buffer.from(value));
+    }
+    text = Buffer.concat(chunks).toString("utf8");
+  } else {
+    text = await response.text();
+    if (text.length > 32_000) return null;
+  }
   const doc = JSON.parse(text);
   const redirects = Array.isArray(doc.redirect_uris) ? doc.redirect_uris.map(String) : [];
   if (!redirects.length) return null;

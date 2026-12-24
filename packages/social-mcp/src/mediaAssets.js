@@ -53,6 +53,67 @@ export function assertMime(mime) {
   return value;
 }
 
+function startsWithBytes(bytes, signature, offset = 0) {
+  if (!bytes || bytes.length < offset + signature.length) return false;
+  for (let i = 0; i < signature.length; i += 1) {
+    if (bytes[offset + i] !== signature[i]) return false;
+  }
+  return true;
+}
+
+export function sniffMediaMime(bytes) {
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes || []);
+  if (startsWithBytes(buf, [0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (startsWithBytes(buf, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
+  if (startsWithBytes(buf, [0x47, 0x49, 0x46, 0x38])) return "image/gif";
+  if (startsWithBytes(buf, [0x52, 0x49, 0x46, 0x46]) && startsWithBytes(buf, [0x57, 0x45, 0x42, 0x50], 8)) return "image/webp";
+  if (startsWithBytes(buf, [0x1a, 0x45, 0xdf, 0xa3])) return "video/webm";
+  if (buf.length >= 12 && startsWithBytes(buf, [0x66, 0x74, 0x79, 0x70], 4)) {
+    const brand = buf.slice(8, 12).toString("ascii");
+    if (brand === "qt  ") return "video/quicktime";
+    return "video/mp4";
+  }
+  return "";
+}
+
+export function assertMediaSignature(bytes, mime) {
+  const expected = assertMime(mime);
+  const sniffed = sniffMediaMime(bytes);
+  if (!sniffed) throw mcpError("invalid_media", "Media file signature is not an allowed image or video type.");
+  if (expected === "video/quicktime" && sniffed === "video/mp4") return expected;
+  if (expected === "video/mp4" && sniffed === "video/quicktime") return expected;
+  if (sniffed !== expected) {
+    throw mcpError("invalid_media", `Media bytes do not match ${expected}.`);
+  }
+  return expected;
+}
+
+export async function readLimitedBody(response, maxBytes) {
+  const declared = Number(response.headers?.get?.("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+  }
+  if (response.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks);
+  }
+  const buf = Buffer.from(await response.arrayBuffer());
+  if (buf.length > maxBytes) throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+  return buf;
+}
+
 export function signUploadToken({ assetId, mime, size, exp }, key) {
   const payload = { asset_id: assetId, mime, size, exp: exp || Date.now() + UPLOAD_TTL_MS, nonce: randomBytes(6).toString("hex") };
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -70,11 +131,47 @@ export function verifyUploadToken(token, key) {
   return payload;
 }
 
+function ipv4ToInt(host) {
+  const parts = String(host || "").split(".").map((item) => Number(item));
+  if (parts.length !== 4 || parts.some((item) => !Number.isInteger(item) || item < 0 || item > 255)) return null;
+  return ((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3];
+}
+
+function ipv4InCidr(host, base, bits) {
+  const ip = ipv4ToInt(host);
+  const net = ipv4ToInt(base);
+  if (ip == null || net == null) return false;
+  const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+  return (ip & mask) === (net & mask);
+}
+
 function ipv4Private(host) {
-  if (host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || host.startsWith("127.") || host === "0.0.0.0") return true;
-  const match = /^172\.(\d+)\./.exec(host);
-  if (match && Number(match[1]) >= 16 && Number(match[1]) <= 31) return true;
-  return false;
+  return (
+    ipv4InCidr(host, "0.0.0.0", 8) ||
+    ipv4InCidr(host, "10.0.0.0", 8) ||
+    ipv4InCidr(host, "100.64.0.0", 10) ||
+    ipv4InCidr(host, "127.0.0.0", 8) ||
+    ipv4InCidr(host, "169.254.0.0", 16) ||
+    ipv4InCidr(host, "172.16.0.0", 12) ||
+    ipv4InCidr(host, "192.168.0.0", 16) ||
+    ipv4InCidr(host, "192.0.2.0", 24) ||
+    ipv4InCidr(host, "198.51.100.0", 24) ||
+    ipv4InCidr(host, "203.0.113.0", 24) ||
+    ipv4InCidr(host, "198.18.0.0", 15) ||
+    ipv4InCidr(host, "224.0.0.0", 4) ||
+    ipv4InCidr(host, "240.0.0.0", 4)
+  );
+}
+
+function mappedIpv4(host) {
+  const value = String(host || "").toLowerCase();
+  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
+  if (dotted) return dotted[1];
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(value);
+  if (!hex) return "";
+  const hi = Number.parseInt(hex[1], 16);
+  const lo = Number.parseInt(hex[2], 16);
+  return `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
 }
 
 function ipv6Private(host) {
@@ -82,8 +179,10 @@ function ipv6Private(host) {
   if (value === "::1" || value === "::") return true;
   if (value.startsWith("fc") || value.startsWith("fd")) return true;
   if (value.startsWith("fe8") || value.startsWith("fe9") || value.startsWith("fea") || value.startsWith("feb")) return true;
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(value);
-  if (mapped) return ipv4Private(mapped[1]);
+  if (value.startsWith("ff")) return true;
+  if (value.startsWith("2001:db8:")) return true;
+  const mapped = mappedIpv4(value);
+  if (mapped) return ipv4Private(mapped);
   return false;
 }
 
@@ -182,11 +281,13 @@ function nextMediaRedirect(current, response, hop) {
 async function readMediaResponse(response) {
   if (!response.ok) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
   const mime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  const buf = Buffer.from(await response.arrayBuffer());
-  if (!buf.length || buf.length > UPLOAD_MAX_BYTES) {
-    throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
-  }
-  return { bytes: buf, mime: ALLOWED_MIME.has(mime) ? mime : "application/octet-stream" };
+  const buf = await readLimitedBody(response, UPLOAD_MAX_BYTES);
+  if (!buf.length) throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+  const sniffed = sniffMediaMime(buf);
+  const resolved = ALLOWED_MIME.has(mime) ? mime : sniffed;
+  if (!resolved) throw mcpError("invalid_media", "Imported media must be an allowed image or video type.");
+  assertMediaSignature(buf, resolved);
+  return { bytes: buf, mime: resolved };
 }
 
 export async function downloadHttpsMedia(url, fetchImpl = fetch, { lookupImpl = dnsLookup } = {}) {

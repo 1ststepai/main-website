@@ -3,12 +3,36 @@ import { DEFAULT_OAUTH_PORT } from "../home.js";
 import { signState, verifyState } from "../crypto.js";
 import { mcpError } from "../errors.js";
 import { tryOpenBrowser } from "../browserOpen.js";
-import { isHostedMode, socialRedirectUri } from "../publicUrl.js";
+import { isHostedMode, publicBase, socialRedirectUri } from "../publicUrl.js";
 import { authorizationUrl, createPkcePair, exchangeCode, missingProviders, oauthConfig } from "./providers.js";
 import { CONNECT_ORDER } from "../home.js";
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+export const OAUTH_NONCE_COOKIE = "postpath_oauth_nonce";
+
+export function oauthNonceCookie(nonce, env = process.env) {
+  const flags = [
+    `${OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=900",
+  ];
+  if (isHostedMode(env)) flags.push("Secure");
+  return flags.join("; ");
+}
+
+export function readOauthNonce(req) {
+  const header = String(req?.headers?.cookie || "");
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx < 1) continue;
+    if (part.slice(0, idx).trim() === OAUTH_NONCE_COOKIE) return decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return "";
 }
 
 function htmlPage(title, body) {
@@ -115,7 +139,16 @@ export function createOAuthRuntime({
     }
   }
 
-  async function finishCallback(url) {
+  async function finishCallback(url, req) {
+    if (req) {
+      const stateToken = url.searchParams.get("state");
+      if (stateToken) {
+        const preview = verifyState(stateToken, signingKey);
+        if (preview.browser_nonce && readOauthNonce(req) !== preview.browser_nonce) {
+          throw mcpError("invalid_state", "The connection attempt is not bound to this browser.", 403);
+        }
+      }
+    }
     const error = url.searchParams.get("error");
     if (error) {
       return { status: 400, html: htmlPage("Connection cancelled", `<p>${escapeHtml(error)}</p>`) };
@@ -130,6 +163,9 @@ export function createOAuthRuntime({
     pendingStates.delete(state.nonce);
     if (!pending || pending.exp < Date.now()) {
       throw mcpError("invalid_state", "The connection attempt expired or was already used. Start again.");
+    }
+    if (state.browser_nonce && pending.browser_nonce && state.browser_nonce !== pending.browser_nonce) {
+      throw mcpError("invalid_state", "The connection attempt is not bound to this browser.");
     }
     state.code_verifier = pending.code_verifier || "";
     if (state.tenant_id && tenantId && state.tenant_id !== tenantId) {
@@ -186,25 +222,33 @@ export function createOAuthRuntime({
     };
   }
 
+  const CALLBACK_HEADERS = {
+    "content-type": "text/html; charset=utf-8",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; sandbox",
+  };
+
   async function handleCallbackRequest(req, res) {
     try {
       const host = req.headers.host || `127.0.0.1:${port}`;
       const url = new URL(req.url || "/", `http://${host}`);
       if (url.pathname !== "/oauth/callback") {
-        res.writeHead(404, { "content-type": "text/html; charset=utf-8" });
+        res.writeHead(404, CALLBACK_HEADERS);
         res.end(htmlPage("Not found", "<p>Use connect_accounts from your AI client.</p>"));
         return;
       }
-      const result = await finishCallback(url);
+      const result = await finishCallback(url, req);
       if (result.location) {
         res.writeHead(302, { location: result.location });
         res.end();
         return;
       }
-      res.writeHead(result.status || 200, { "content-type": "text/html; charset=utf-8" });
+      res.writeHead(result.status || 200, CALLBACK_HEADERS);
       res.end(result.html);
     } catch (error) {
-      res.writeHead(error.statusCode || 500, { "content-type": "text/html; charset=utf-8" });
+      res.writeHead(error.statusCode || 500, CALLBACK_HEADERS);
       res.end(htmlPage("Connection failed", `<p>${error.message || "Unexpected error."}</p>`));
     }
   }
@@ -232,7 +276,13 @@ export function createOAuthRuntime({
     const config = oauthConfig(env, redirectUri);
     const pkce = provider === "x" ? createPkcePair() : null;
     const nonce = store.newId("nonce");
-    pendingStates.set(nonce, { code_verifier: pkce?.verifier || "", exp: Date.now() + 15 * 60 * 1000 });
+    const browserNonce = store.newId("oauthnonce");
+    pendingStates.set(nonce, {
+      code_verifier: pkce?.verifier || "",
+      pkce,
+      browser_nonce: browserNonce,
+      exp: Date.now() + 15 * 60 * 1000,
+    });
     const state = signState(
       {
         profile_id: profileId,
@@ -240,15 +290,30 @@ export function createOAuthRuntime({
         chain: remainingChain,
         ts: Date.now(),
         nonce,
+        browser_nonce: browserNonce,
         discovery: Boolean(discovery),
         tenant_id: tenantId,
         ...extraState,
       },
       signingKey,
     );
-    const url = authorizationUrl(provider, { state, config, pkce });
+    const providerUrl = authorizationUrl(provider, { state, config, pkce });
+    const url = `${publicBase(env)}/oauth/connect?state=${encodeURIComponent(state)}`;
     const browser = open ? await tryOpenBrowser(url, env) : { opened: false };
-    return { url, browser_opened: Boolean(browser.opened) };
+    return { url, provider_url: providerUrl, browser_nonce: browserNonce, browser_opened: Boolean(browser.opened) };
+  }
+
+  function startConnect(stateToken) {
+    const state = verifyState(stateToken, signingKey);
+    const pending = pendingStates.get(state.nonce);
+    if (!pending || pending.exp < Date.now() || pending.browser_nonce !== state.browser_nonce) {
+      throw mcpError("invalid_state", "The connection attempt expired or was already used. Start again.");
+    }
+    const config = oauthConfig(env, refreshRedirect());
+    return {
+      location: authorizationUrl(state.provider, { state: stateToken, config, pkce: pending.pkce }),
+      cookie: oauthNonceCookie(state.browser_nonce, env),
+    };
   }
 
   async function connectAccounts(profileId, { platforms, open = true } = {}) {
@@ -299,6 +364,7 @@ export function createOAuthRuntime({
   return {
     connectAccounts,
     beginProvider,
+    startConnect,
     ensureListening,
     handleCallbackRequest,
     finishCallback,

@@ -106,6 +106,13 @@ const SECURITY_HEADERS = {
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
+  "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
+};
+
+const MEDIA_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "content-security-policy": "default-src 'none'; sandbox",
+  "referrer-policy": "no-referrer",
 };
 
 function sendJson(res, status, payload) {
@@ -466,14 +473,30 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         if (!asset?.media_path || !existsSync(asset.media_path)) {
           throw mcpError("not_found", "Media asset not found.", 404);
         }
+        const { assertMime } = await import("../mediaAssets.js");
+        const mime = assertMime(asset.mime);
         const stat = statSync(asset.media_path);
         res.writeHead(200, {
-          "content-type": asset.mime || "application/octet-stream",
+          "content-type": mime,
+          "content-disposition": `attachment; filename="${String(asset.filename || "download").replace(/"/g, "")}"`,
           "cache-control": "no-store",
           "content-length": stat.size,
-          ...SECURITY_HEADERS,
+          ...MEDIA_HEADERS,
         });
         createReadStream(asset.media_path).pipe(res);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/oauth/connect") {
+        let scoped = rootEngine;
+        if (deskRuntime.enabled) {
+          const { verifyState } = await import("../crypto.js");
+          const state = verifyState(url.searchParams.get("state"), rootEngine.store.key);
+          if (state?.tenant_id) scoped = deskRuntime.engineFor(state.tenant_id);
+        }
+        const started = scoped.oauth.startConnect(url.searchParams.get("state"));
+        res.writeHead(302, { location: started.location, "set-cookie": started.cookie, ...SECURITY_HEADERS });
+        res.end();
         return;
       }
 
@@ -751,7 +774,8 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         const id = url.pathname.split("/")[2];
         const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
         const started = await engine.startDiscoveryOAuth(id, provider);
-        res.writeHead(302, { location: started.url });
+        const connect = engine.oauth.startConnect(new URL(started.url).searchParams.get("state"));
+        res.writeHead(302, { location: connect.location, "set-cookie": connect.cookie, ...SECURITY_HEADERS });
         res.end();
         return;
       }

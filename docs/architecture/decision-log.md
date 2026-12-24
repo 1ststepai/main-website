@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath PR 121 re-audit closes stored XSS, proxy spoofing, and publish URL expiry
+
+- **Owner / status:** Independent re-audit of `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
+- **Decision:** `stage_media` accepts only raster images and common videos after magic-byte checks, and `/media/assets/:id` is served as an attachment with nosniff and a sandboxed CSP. Client IP ignores spoofed `X-Real-IP` unless a trusted proxy is explicitly configured. Authenticated API/MCP limits are keyed by tenant. Media downloads stream with a hard byte cap. Social OAuth state is bound to an HttpOnly browser nonce cookie. Publish remints signed media URLs at send time. Root and social-mcp lockfiles were updated so `npm audit --audit-level=high` is clean.
+- **Rationale:** The re-audit confirmed the original P0s were closed and found stored XSS, proxy-header spoofing, stale signed URLs, shared-IP tenant throttling, unbounded downloads, and OAuth login CSRF.
+- **Affected systems:** `packages/social-mcp` media, desk, OAuth, publish, rate limits, tests, root and package lockfiles.
+- **Rollback:** Revert this follow-up commit. Earlier PR 121 security commits remain until the branch is closed.
+
 ## 2026-12-24: PostPath closes 2026-12-23 P0/P1 social-mcp security findings
 
 - **Owner / status:** Independent post-merge audit follow-up for `packages/social-mcp`. Implemented on `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.

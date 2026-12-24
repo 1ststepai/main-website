@@ -20,11 +20,27 @@ function throwMetaFailure(response, payload, fallbackCode, fallbackMessage) {
   throw mcpError(fallbackCode, payload?.error?.message || fallbackMessage, 502);
 }
 
-function isVideoMedia(post) {
+function mediaKind(post) {
   const mime = String(post.media_content_type || "").toLowerCase();
-  if (mime.startsWith("video/")) return true;
-  if (mime.startsWith("image/")) return false;
-  return /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(String(post.media_url || ""));
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("image/")) return "image";
+  let path = String(post.media_url || "");
+  try {
+    path = new URL(path).pathname;
+  } catch {
+    // Keep the raw value when media_url is not an absolute URL.
+  }
+  if (/\.(jpe?g|png|webp|gif)$/i.test(path)) return "image";
+  if (/\.(mp4|mov|m4v|webm)$/i.test(path)) return "video";
+  throw mcpError(
+    "media_type_ambiguous",
+    "Instagram publish needs a known image or video type. Attach a media asset or set media_content_type.",
+    400,
+  );
+}
+
+function isVideoMedia(post) {
+  return mediaKind(post) === "video";
 }
 
 function graphObjectId(value) {
