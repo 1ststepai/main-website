@@ -1,5 +1,12 @@
+import { safeOwnerReturnPath } from "./ownerAuth.js";
+
 function esc(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 const STYLE = `
@@ -21,13 +28,14 @@ export function htmlShell(title, body) {
 }
 
 export function workspaceSignInPage({ next = "/", sandbox = false, error = "" } = {}) {
+  const safeNext = safeOwnerReturnPath(next);
   return htmlShell(
     "Workspace sign-in",
     `<h1>Sign in to your workspace</h1>
 <p>Each PostPath user gets an isolated workspace. Owner brands stay private.</p>
 ${error ? `<p>${esc(error)}</p>` : ""}
 <form method="post" action="/workspace/session">
-<input type="hidden" name="next" value="${esc(next)}" />
+<input type="hidden" name="next" value="${esc(safeNext)}" />
 <label>Workspace id <input name="tenant_id" placeholder="owner" /></label>
 <label>PIN <input type="password" name="pin" required /></label>
 <p><button class="yes" type="submit">Open workspace</button></p>
@@ -76,13 +84,14 @@ function ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) {
 }
 
 export function ownerSignInPage({ pinRequired = false, next = "/", csrf = "", error = "" } = {}) {
+  const safeNext = safeOwnerReturnPath(next);
   return htmlShell(
     "Owner sign-in",
     `<h1>Owner sign-in</h1>
 <p>Confirm you are the PostPath owner on this browser. Assistants cannot complete this step or use an MCP access token here.</p>
 ${error ? `<p>${esc(error)}</p>` : ""}
 <form method="post" action="/owner/session">
-<input type="hidden" name="next" value="${esc(next)}" />
+<input type="hidden" name="next" value="${esc(safeNext)}" />
 <input type="hidden" name="csrf" value="${esc(csrf)}" />
 ${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<label class="card"><input type="checkbox" name="owner_confirm" value="1" required /> I am the PostPath owner on this browser</label>`}
 <p><button class="yes" type="submit">Continue as owner</button></p>

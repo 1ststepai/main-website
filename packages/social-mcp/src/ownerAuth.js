@@ -157,6 +157,7 @@ export function assertOwnerBrowserRequest(req, { env = process.env, port } = {})
 export function safeOwnerReturnPath(value) {
   const path = String(value || "").trim() || "/";
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("://")) return "/";
+  if (!/^\/[A-Za-z0-9/_\-.?=&%]*$/.test(path)) return "/";
   if (path === "/" || path.startsWith("/connect/") || path.startsWith("/approve/") || path.startsWith("/owner")) return path;
   return "/";
 }

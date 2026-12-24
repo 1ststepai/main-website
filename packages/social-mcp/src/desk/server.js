@@ -12,7 +12,6 @@ import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js
 import { handleRemoteMcp } from "../mcp/http.js";
 import { approvalPage, connectPage, esc, htmlShell, ownerInboxPage, ownerSignInPage, workspaceSignInPage } from "../pages.js";
 import { createRuntime } from "../runtime.js";
-import { assertPublicAuthReady } from "../ownerAuth.js";
 import { OWNER_TENANT_ID } from "../tenants.js";
 import { applyStripeEvent, createCheckoutSessionDraft, createPortalSessionDraft, verifyStripeWebhookSignature } from "../billing.js";
 import { dueReminderKeys, publicTrialState } from "../trial.js";
@@ -21,16 +20,15 @@ import {
   assertIpLimit,
   assertPinNotLocked,
   clearPinFailures,
-  clientIp,
   normalizeEmail,
   recordPinFailure,
 } from "../rateLimit.js";
-import { verifyOwnerPin } from "../ownerAuth.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
 import {
   assertOwnerBrowserRequest,
   assertOwnerSession,
+  assertPublicAuthReady,
   currentOwnerSession,
   issueOwnerCsrf,
   ownerSessionCookie,
@@ -215,12 +213,6 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
     const tenant = deskRuntime.tenantFromRequest(req);
     if (!tenant) return null;
     return deskRuntime.engineFor(tenant.id);
-  }
-
-  function requireDeskEngine(req) {
-    const scoped = requestEngine(req);
-    if (scoped) return scoped;
-    throw mcpError("owner_auth_required", "Sign in to your isolated PostPath workspace.", 401);
   }
 
   async function sendDueTrialReminders(tenant) {
@@ -494,7 +486,10 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
             sendText(
               res,
               200,
-              workspaceSignInPage({ next: `${url.pathname}${url.search}`, sandbox: deskRuntime.sandboxEnabled }),
+              workspaceSignInPage({
+                next: safeOwnerReturnPath(`${url.pathname}${url.search}`),
+                sandbox: deskRuntime.sandboxEnabled,
+              }),
               "text/html; charset=utf-8",
             );
             return;
