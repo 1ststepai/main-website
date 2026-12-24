@@ -20,14 +20,20 @@ import {
   STAGE_MEDIA_MAX_BYTES,
   UPLOAD_MAX_BYTES,
   assertMime,
+  assertMediaSignature,
   assertPublicHttpsUrl,
-  downloadHttpsMedia,
+  downloadHttpsMediaToFile,
   publicAsset,
+  unlinkQuietly,
+  withMediaImportSlot,
   safeMediaName,
   signUploadToken,
+  signedMediaUrl,
   validateCarousel,
   writeAssetFile,
 } from "./mediaAssets.js";
+import { mkdirSync, readFileSync, renameSync } from "node:fs";
+import { join } from "node:path";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { publishTikTokInboxFromFile } from "./publish/tiktok.js";
 import { publishMetaReel } from "./publish/meta.js";
@@ -51,10 +57,25 @@ function optionalMediaPath(value, mediaRoot) {
   return resolveSafeMediaPath(String(value), mediaRoot);
 }
 
+function inferDraftMediaType(input) {
+  if (input.media_content_type) return String(input.media_content_type).slice(0, 80);
+  const source = String(input.media_url || input.media_path || "");
+  if (/\.jpe?g(?:$|\?)/i.test(source)) return "image/jpeg";
+  if (/\.png(?:$|\?)/i.test(source)) return "image/png";
+  if (/\.webp(?:$|\?)/i.test(source)) return "image/webp";
+  if (/\.gif(?:$|\?)/i.test(source)) return "image/gif";
+  if (/\.mp4(?:$|\?)/i.test(source) || /\.m4v(?:$|\?)/i.test(source)) return "video/mp4";
+  if (/\.mov(?:$|\?)/i.test(source)) return "video/quicktime";
+  if (/\.webm(?:$|\?)/i.test(source)) return "video/webm";
+  if (source) return "";
+  return "video/mp4";
+}
+
 export function createEngine({
   home,
   env = process.env,
   fetchImpl = fetch,
+  lookupImpl,
   now = () => Date.now(),
   tenantId = "owner",
   stateKey,
@@ -71,6 +92,7 @@ export function createEngine({
     tenantId,
     stateKey: stateKey || store.key,
     onDiscovery: (payload) => finishDiscovery(payload),
+    bindOAuthIdentity,
   });
 
   function requireProfile(profileId) {
@@ -242,7 +264,7 @@ export function createEngine({
       privacy_status: normalizePrivacyStatus(platform, input.privacy_status || defaultPrivacyStatus(platform)),
       media_path: optionalMediaPath(input.media_path, mediaRoot),
       media_url: input.media_url ? String(input.media_url).slice(0, 2000) : null,
-      media_content_type: String(input.media_content_type || "video/mp4").slice(0, 80),
+      media_content_type: inferDraftMediaType(input),
       media: [],
       scheduled_at: null,
       published_url: null,
@@ -284,7 +306,7 @@ export function createEngine({
     if (assets[0]) {
       post.media_path = assets[0].media_path;
       post.media_content_type = assets[0].mime;
-      if (assets[0].public_url) post.media_url = assets[0].public_url;
+      if (assets[0].public_url) post.media_url = refreshAssetPublicUrl(assets[0]) || assets[0].public_url;
     }
   }
 
@@ -327,9 +349,15 @@ export function createEngine({
     const when = Date.parse(String(scheduled_at || ""));
     if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
     if (when < now() - 30_000) throw mcpError("invalid_schedule", "scheduled_at must be in the future.");
-    post.scheduled_at = new Date(when).toISOString();
+    const previous = post.scheduled_at;
+    const nextScheduled = new Date(when).toISOString();
+    const reschedule = Boolean(previous) && previous !== nextScheduled;
+    post.scheduled_at = nextScheduled;
     post.status = "scheduled";
-    post.approval = null;
+    if (reschedule) {
+      post.schedule_bound = true;
+      post.approval = null;
+    }
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
     store.appendAudit({
@@ -673,17 +701,12 @@ export function createEngine({
     if (used >= cap) throw mcpError("rate_limited", "Daily publish limit reached for this workspace.", 429);
     store.incrementCounter(tenantId, "publishes", day);
 
-    if (Array.isArray(post.media) && post.media.length) {
-      post.media_urls = post.media
-        .map((id) => store.getAsset(id))
-        .filter(Boolean)
-        .map((asset) => asset.public_url || post.media_url)
-        .filter(Boolean);
-    }
     const publishView = {
       ...post,
+      media: Array.isArray(post.media) ? [...post.media] : post.media,
       privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
     };
+    mintFreshPublishMedia(publishView);
     const validation = validateDraftForPublish(publishView);
     if (!validation.ok) {
       const error = mcpError("validation_failed", validation.errors.join(" "), 400);
@@ -794,18 +817,56 @@ export function createEngine({
     return { count: results.length, results };
   }
 
+  function refreshAssetPublicUrl(asset) {
+    if (!asset?.id) return null;
+    asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
+    store.saveAsset(asset);
+    return asset.public_url;
+  }
+
+  function ownMediaAssetId(mediaUrl) {
+    try {
+      const url = new URL(String(mediaUrl || ""), baseUrl());
+      const match = /^\/media\/assets\/([^/?#]+)/.exec(url.pathname);
+      return match ? decodeURIComponent(match[1]) : "";
+    } catch {
+      return "";
+    }
+  }
+
+  function mintFreshPublishMedia(post) {
+    if (Array.isArray(post.media) && post.media.length) {
+      post.media_urls = post.media
+        .map((id) => store.getAsset(id))
+        .filter(Boolean)
+        .map((asset) => refreshAssetPublicUrl(asset))
+        .filter(Boolean);
+      if (post.media_urls[0]) post.media_url = post.media_urls[0];
+      const first = store.getAsset(post.media[0]);
+      if (first?.mime) post.media_content_type = first.mime;
+      return;
+    }
+    const assetId = ownMediaAssetId(post.media_url);
+    const asset = assetId ? store.getAsset(assetId) : null;
+    if (asset) {
+      post.media_url = refreshAssetPublicUrl(asset);
+      if (asset.mime) post.media_content_type = asset.mime;
+    }
+  }
+
   function saveImportedAsset({ filename, mime, bytes, source }) {
+    const cleanMime = assertMediaSignature(bytes, mime);
     const written = writeAssetFile(mediaRoot, filename, bytes);
     const asset = {
       id: store.newId("asset"),
       filename: written.name,
-      mime,
+      mime: cleanMime,
       size: written.size,
       media_path: written.path,
       source: source || "upload",
       created_at: new Date(now()).toISOString(),
     };
-    asset.public_url = `${baseUrl()}/media/assets/${asset.id}`;
+    asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
     store.saveAsset(asset);
     return publicAsset(asset);
   }
@@ -815,7 +876,8 @@ export function createEngine({
     if (!bytes.length || bytes.length > STAGE_MEDIA_MAX_BYTES) {
       throw mcpError("invalid_media", "stage_media accepts between 1 byte and 8 MB. Use create_upload_url or import_media for larger files.");
     }
-    return { asset: saveImportedAsset({ filename: filename || "upload.bin", mime: mime || "application/octet-stream", bytes, source: "stage_media" }) };
+    const cleanMime = assertMime(mime);
+    return { asset: saveImportedAsset({ filename: filename || "upload.bin", mime: cleanMime, bytes, source: "stage_media" }) };
   }
 
   async function createUploadUrl({ filename, mime, size }) {
@@ -850,13 +912,24 @@ export function createEngine({
     const payload = verifyUploadToken(token, store.key);
     const pending = store.getAsset(payload.asset_id);
     if (!pending) throw mcpError("not_found", "Upload asset was not found.", 404);
-    const written = await writeUploadStream(mediaRoot, pending.filename, req, payload.size);
+    if (!pending.pending || pending.media_path) {
+      throw mcpError("upload_reused", "This upload link was already used.", 409);
+    }
+    let written;
+    try {
+      written = await writeUploadStream(mediaRoot, pending.filename, req, payload.size);
+      assertMediaSignature(readFileSync(written.path), pending.mime);
+    } catch (error) {
+      unlinkQuietly(written?.path);
+      throw error;
+    }
     const asset = {
       ...pending,
       media_path: written.path,
       size: written.size,
       pending: false,
     };
+    asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
     store.saveAsset(asset);
     return publicAsset(asset);
   }
@@ -867,16 +940,32 @@ export function createEngine({
     const existing = store.getAsset(raw);
     if (existing?.media_path) return { asset: publicAsset(existing) };
     const url = assertPublicHttpsUrl(raw);
-    const downloaded = await downloadHttpsMedia(url, fetchImpl);
-    const mime = downloaded.mime === "application/octet-stream" ? "image/jpeg" : downloaded.mime;
-    return {
-      asset: saveImportedAsset({
-        filename: url.pathname.split("/").pop() || "import.bin",
-        mime: assertMime(mime),
-        bytes: downloaded.bytes,
-        source: "import_media",
-      }),
-    };
+    return withMediaImportSlot(async () => {
+      mkdirSync(mediaRoot, { recursive: true, mode: 0o700 });
+      const tempPath = join(mediaRoot, `import-${store.newId("tmp")}.part`);
+      try {
+        const downloaded = await downloadHttpsMediaToFile(url, tempPath, fetchImpl, lookupImpl ? { lookupImpl } : {});
+        const filename = safeMediaName(downloaded.filename || "import.bin");
+        const finalName = `${Date.now()}-${filename}`;
+        const finalPath = join(mediaRoot, finalName);
+        renameSync(downloaded.path, finalPath);
+        const asset = {
+          id: store.newId("asset"),
+          filename: finalName,
+          mime: assertMime(downloaded.mime),
+          size: downloaded.size,
+          media_path: finalPath,
+          source: "import_media",
+          created_at: new Date(now()).toISOString(),
+        };
+        asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
+        store.saveAsset(asset);
+        return { asset: publicAsset(asset) };
+      } catch (error) {
+        unlinkQuietly(tempPath);
+        throw error;
+      }
+    });
   }
 
   async function connectSocials({ profile_id, network } = {}) {

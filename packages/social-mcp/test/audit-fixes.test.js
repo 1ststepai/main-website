@@ -18,10 +18,11 @@ function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-audit-"));
 }
 
-test("agency plan maps to 15 brands and scale maps to 50", () => {
-  assert.equal(planFromStripeTier("agency").max_brands, 15);
+test("agency plan maps to 50 brands and growth maps to 15", () => {
+  assert.equal(planFromStripeTier("agency").max_brands, 50);
   assert.equal(planFromStripeTier("growth").max_brands, 15);
   assert.equal(planFromStripeTier("scale").max_brands, 50);
+  assert.equal(planFromStripeTier("starter").max_brands, 3);
   const pastDue = applyStripeEvent(
     { type: "customer.subscription.updated", data: { object: { status: "past_due", metadata: { postpath_tier: "pro" } } } },
     { plan: "pro", max_brands: 3, trial_conversion_status: "converted" },

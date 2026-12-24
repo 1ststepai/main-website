@@ -13,7 +13,7 @@ Locked public prices stay `$0` / `$29` / `$89` / `$199`. Brand Command Center is
 | Free | $0/mo | 1 | 1 | none |
 | Starter / Pro | $29/mo | 3 | 2 | `STRIPE_PRICE_STARTER` |
 | Brand Command Center add-on | +$29/mo | unchanged | unchanged | `STRIPE_PRICE_BRAND_COMMAND_CENTER` |
-| Growth / Agency | $89/mo | 15 | 10 | `STRIPE_PRICE_GROWTH` |
+| Growth | $89/mo | 15 | 10 | `STRIPE_PRICE_GROWTH` |
 | Agency / Scale | $199/mo | 50 | unlimited | `STRIPE_PRICE_AGENCY` |
 
 Set `POSTPATH_TIER` / `POSTPATH_PLAN` to the active plan. Brand-count enforcement runs when `POSTPATH_LICENSE_ENFORCE=true` or `POSTPATH_STRIPE_LIVE=true`.

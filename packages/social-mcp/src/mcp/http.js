@@ -13,13 +13,13 @@ import {
   registerClient,
   resolveClient,
   rotateRefresh,
+  peekConsent,
   takeConsent,
   validVerifier,
 } from "./auth.js";
 import { mcpResourceUrl, originAllowed, publicBase } from "../publicUrl.js";
 import {
   assertOwnerBrowserRequest,
-  ownerSessionCookie,
   pinRequired,
   unauthorizedMessage,
   verifyOwnerPin,
@@ -45,12 +45,19 @@ function pruneSessions(now = Date.now()) {
   }
 }
 
+const SECURITY_HEADERS = {
+  "x-frame-options": "DENY",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+};
+
 function sendJson(res, status, payload, extra = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(body),
+    ...SECURITY_HEADERS,
     ...extra,
   });
   res.end(body);
@@ -61,6 +68,7 @@ function sendHtml(res, status, html) {
     "content-type": "text/html; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(html),
+    ...SECURITY_HEADERS,
   });
   res.end(html);
 }
@@ -181,8 +189,9 @@ async function handleAuthorize(req, res, ctx) {
   sendHtml(res, 200, consentPage(consent, client, { pinRequired: pinRequired(ctx.env) }));
 }
 
-function ownerDecisionCookie(ctx) {
-  return ownerSessionCookie(ctx.store.key, ctx.env, { pinOk: true });
+function consentPinOk(ctx, tenant, pin) {
+  if (tenant?.id && tenant.id !== "owner") return ctx.runtime.tenants.verifyTenantPin(tenant.id, pin);
+  return verifyOwnerPin(pin, ctx.env);
 }
 
 async function handleDecision(req, res, ctx) {
@@ -196,22 +205,22 @@ async function handleDecision(req, res, ctx) {
   if (ctx.runtime?.enabled && !tenant) {
     return oauthError(res, 401, "owner_auth", "Sign in to your PostPath workspace first.");
   }
-  if (pinRequired(ctx.env)) {
-    const pinOk =
-      tenant?.id && tenant.id !== "owner"
-        ? ctx.runtime.tenants.verifyTenantPin(tenant.id, body.owner_pin)
-        : verifyOwnerPin(body.owner_pin, ctx.env);
-    if (!pinOk) return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+  const pending = peekConsent(ctx.store, String(body.consent_id || ""));
+  if (!pending) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.");
+  if (String(pending.tenant_id || "owner") !== String(tenant?.id || "owner")) {
+    return oauthError(res, 403, "forbidden", "This consent belongs to a different workspace.");
+  }
+  if (pinRequired(ctx.env) && !consentPinOk(ctx, tenant, body.owner_pin)) {
+    return oauthError(res, 401, "owner_auth", "Owner PIN required.");
   }
   const scopes = normalizeScopes([].concat(body.scope || []));
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));
   if (!consent) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.");
   const back = new URL(consent.redirect_uri);
-  const cookie = ownerDecisionCookie(ctx);
   if (body.decision !== "approve") {
     back.searchParams.set("error", "access_denied");
     back.searchParams.set("state", consent.state || "");
-    res.writeHead(302, { location: back.toString(), "set-cookie": cookie });
+    res.writeHead(302, { location: back.toString(), ...SECURITY_HEADERS });
     res.end();
     return;
   }
@@ -220,7 +229,7 @@ async function handleDecision(req, res, ctx) {
   const code = issueCode(ctx.store, consent, granted);
   back.searchParams.set("code", code);
   if (consent.state) back.searchParams.set("state", consent.state);
-  res.writeHead(302, { location: back.toString(), "set-cookie": cookie });
+  res.writeHead(302, { location: back.toString(), ...SECURITY_HEADERS });
   res.end();
 }
 
@@ -366,6 +375,19 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
     return true;
   }
   if (url.pathname === "/mcp") {
+    try {
+      const { assertPlanRateLimit } = await import("../rateLimit.js");
+      const presented = String(req.headers.authorization || "").startsWith("Bearer ")
+        ? String(req.headers.authorization).slice(7).trim()
+        : "";
+      const auth = presented ? authenticateBearer(store, presented, ctx.resource) : null;
+      const tenantId = auth?.tenantId || ctx.runtime?.tenantFromRequest(req)?.id || "";
+      const plan = tenantId && ctx.runtime?.enabled ? ctx.runtime.tenants.getTenant(tenantId)?.plan : "free";
+      assertPlanRateLimit(req, { plan: plan || "free", tenantId, kind: "mcp", env });
+    } catch (error) {
+      sendJson(res, error.statusCode || 429, { error: error.code || "rate_limited", message: error.message });
+      return true;
+    }
     let parsed;
     if (req.method === "POST") {
       try {
