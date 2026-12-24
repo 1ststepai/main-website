@@ -134,6 +134,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.ok(html.indexOf('id="story"') < html.indexOf('id="pricing"'), "Story must sit above pricing");
   assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="waitlist-section"'), "Pricing must sit above waitlist");
   assert.match(html, /© 2026 PostPath/);
+  assert.match(html, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels and upload user-approved videos\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
   assert.doesNotMatch(html, /PostPath is a registered alternate name of Pancis Financial Consulting LLC\. Built by Evan Pancis/);
   assert.match(html, /Pancis Financial Consulting LLC/);
   assert.match(html, /Try it free with 1 brand/);

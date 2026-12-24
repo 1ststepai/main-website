@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-24: PostPath homepage footer states purpose and Google API acceptable use
+
+- **Owner / status:** Google Cloud OAuth branding follow-up for `postpath.dev`. Implemented on `cursor/postpath-oauth-footer-disclosure-7259`. No merge and no public deploy.
+- **Decision:** Add one muted homepage-footer disclosure that states PostPath’s scheduling purpose, limited YouTube channel list/upload use, NCII prohibition including AI-generated NCII, and Google API Services User Data Policy compliance. Keep the public footer brand line as `© 2026 PostPath`. Leave `/privacy`, `/terms`, `/data-deletion`, legal-entity footer language, and the rest of the homepage copy unchanged.
+- **Rationale:** Google’s automated OAuth branding check asked the homepage to outline the application purpose and confirm Google APIs are not used for AI NCII. The disclosure belongs on the public homepage footer so reviewers can read it without changing legal pages or adding LLC/DBA names to the marketing footer.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath homepage until a later approved deploy.
+
 ## 2026-12-24: PostPath marketing uses obvious sample brands
 
 - **Owner / status:** Buyer-clarity follow-up for `postpath.dev`. Implemented on `cursor/postpath-example-brands-cee2`. No merge and no public deploy.
