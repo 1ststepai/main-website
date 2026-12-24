@@ -47,9 +47,11 @@ test("stage_media rejects HTML/SVG and media responses are attachment downloads"
     assert.match(res.headers.get("content-disposition") || "", /attachment/i);
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
     assert.match(res.headers.get("content-security-policy") || "", /default-src 'none'/);
+    assert.equal(res.headers.get("referrer-policy"), "no-referrer");
     const page = await fetch("http://127.0.0.1:49101/");
     assert.equal(page.headers.get("x-frame-options"), "DENY");
     assert.match(page.headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
+    assert.equal(page.headers.get("referrer-policy"), "same-origin");
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });

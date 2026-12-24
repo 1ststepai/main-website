@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath hosted pages use same-origin Referrer-Policy and YouTube OAuth disables include_granted_scopes
+
+- **Owner / status:** Production verification follow-up for `packages/social-mcp` on `mcp.postpath.dev`. Implemented on `cursor/social-mcp-referrer-oauth-33e9`. No merge and no public deploy.
+- **Decision:** Send `Referrer-Policy: same-origin` on interactive PostPath HTML and API responses so Chrome includes `Origin` and `Referer` on same-origin owner form POSTs. Keep `Referrer-Policy: no-referrer` on sandboxed media downloads and the sandboxed OAuth callback pages. Keep `assertOwnerBrowserRequest()` strict: `Origin: null`, foreign origins, and missing Origin/Referer still return 403. Set Google/YouTube `include_granted_scopes` to `"false"` so consent requests only `youtube.upload`, `youtube.readonly`, and `openid`.
+- **Rationale:** Live YouTube OAuth Production Verification found that `no-referrer` made Chrome submit owner forms with `Origin: null` and no `Referer`, which `assertOwnerBrowserRequest()` correctly rejected as 403. Incremental Google scopes also re-surfaced previously granted deprecated scopes such as `youtube.force-ssl`.
+- **Affected systems:** `packages/social-mcp` desk headers, MCP HTTP headers, YouTube authorize URL, owner CSRF checks, tests. The VPS Caddyfile is not in this repository; live `mcp.postpath.dev` already returns `referrer-policy: same-origin`.
+- **Rollback:** Revert this branch. Hosted PostPath stays on the previously deployed Referrer-Policy and Google scope settings until a later approved deploy.
+
 ## 2026-12-24: PostPath self-serve trial and Stripe Checkout stay draft-safe
 
 - **Owner / status:** Launch-readiness checkout and trial path for PostPath. Implemented on `cursor/postpath-stripe-checkout-f1e5`. Draft PR only. No merge, no public deploy, and no live Stripe charges.

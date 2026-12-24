@@ -261,7 +261,7 @@ test("unified human and MCP OAuth uses the same signed-in session", async () => 
   });
 });
 
-test("YouTube OAuth still requests include_granted_scopes and desk keeps no-referrer", async () => {
+test("YouTube OAuth disables include_granted_scopes and desk uses same-origin referrer policy", async () => {
   const url = authorizationUrl("youtube", {
     state: "abc",
     config: oauthConfig(
@@ -269,9 +269,10 @@ test("YouTube OAuth still requests include_granted_scopes and desk keeps no-refe
       "https://mcp.postpath.test/oauth/callback",
     ),
   });
-  assert.match(url, /include_granted_scopes=true/);
+  assert.match(url, /include_granted_scopes=false/);
+  assert.doesNotMatch(url, /include_granted_scopes=true/);
   await withDesk({ port: 49661 }, async ({ base }) => {
     const res = await fetch(`${base}/workspace`);
-    assert.equal(res.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(res.headers.get("referrer-policy"), "same-origin");
   });
 });
