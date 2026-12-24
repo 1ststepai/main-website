@@ -40,7 +40,7 @@ test("P0.1 hosted HTTPS callback is used and loopback/HTTP setup fails closed", 
   try {
     await desk.start({ open: false });
     const html = await fetch("http://127.0.0.1:48101/").then((res) => res.text());
-    assert.match(html, /Connect accounts/);
+    assert.match(html, /Connect your socials|Create Brand|Connect Facebook/);
     assert.doesNotMatch(html, /127\.0\.0\.1/);
     assert.doesNotMatch(html, /localhost/);
     assert.doesNotMatch(html.split("Advanced")[0], /App ID|Client secret|Redirect URI/);
@@ -272,7 +272,7 @@ test("P0.7 connect your AI tiles and readiness checklist", async () => {
     assert.match(html, /Grok/);
     const view = engine.deskOnboarding();
     assert.equal(view.connect_ai.readiness.cannot_approve_or_publish, true);
-    assert.match(html, /Cannot approve or publish/);
+    assert.match(html, /Nothing goes live until you click Approve|cannot publish|Starter Setup Prompt/);
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });

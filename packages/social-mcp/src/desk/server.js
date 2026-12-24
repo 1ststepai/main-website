@@ -13,14 +13,20 @@ import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js
 import { handleRemoteMcp } from "../mcp/http.js";
 import {
   approvalPage,
+  beginnerGuidePage,
+  billingCancelPage,
+  billingSuccessPage,
+  billingUnavailablePage,
   connectPage,
   esc,
   htmlShell,
   legacyPinSignInPage,
   magicLinkSentPage,
+  messagePage,
   ownerInboxPage,
   ownerSignInPage,
   sandboxSignInPage,
+  workspacePage,
   workspaceSignInPage,
 } from "../pages.js";
 import { SETUP_INCOMPLETE_COPY, connectionsSetupState, publicErrorPayload } from "../p0/index.js";
@@ -256,6 +262,21 @@ function loginNextFromRequest(url, fallback = "/workspace") {
 
 function wantsJson(req) {
   return String(req.headers.accept || "").includes("application/json");
+}
+
+function wantsHtmlPage(req) {
+  return String(req.headers.accept || "").includes("text/html");
+}
+
+function slugifyBrand(name) {
+  return (
+    String(name || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 64) || "brand"
+  );
 }
 
 function redirectSeeOther(res, location) {
@@ -516,6 +537,24 @@ export function createDeskServer({
     };
   }
 
+  function workspaceView(engine, url, extra = {}) {
+    const snap = snapshot(engine);
+    const tab = url.pathname === "/owner" ? "queue" : String(url.searchParams.get("tab") || extra.tab || "start");
+    return workspacePage({
+      tab,
+      profiles: snap.profiles,
+      connections: snap.connections,
+      pendingItems: engine.listPendingApprovals().items,
+      posts: engine.store.listPosts(),
+      trial: snap.trial,
+      mcpUrl: snap.mcp_url,
+      tenantId: snap.tenant_id || "",
+      setupBlocked: Boolean(snap.connections_setup?.public_configured && !snap.connections_setup?.ready),
+      upgraded: url.searchParams.get("upgraded") === "1",
+      ...extra,
+    });
+  }
+
   const server = createServer(async (req, res) => {
     let engine = rootEngine;
     try {
@@ -677,6 +716,16 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "GET" && (url.pathname === "/guide" || url.pathname === "/start")) {
+        sendText(
+          res,
+          200,
+          beginnerGuidePage({ signedIn: Boolean(deskRuntime.tenantFromRequest(req) || (!deskRuntime.enabled && !pinRequired(env))) }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
       if (req.method === "GET" && (url.pathname === "/legacy" || url.pathname === "/workspace/pin")) {
         sendText(
           res,
@@ -822,6 +871,19 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/workspace/brand") {
+        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const name = String(body.name || "").trim();
+        if (!name) throw mcpError("invalid_profile", "Enter a brand or business name.", 400);
+        await scoped.upsertProfile({ id: slugifyBrand(name), name });
+        res.writeHead(303, { location: "/?tab=socials", ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/workspace/create") {
         if (!deskRuntime.enabled) throw mcpError("tenants_disabled", "Workspaces are available in hosted mode.", 409);
         if (!publicSignupAllowed(env)) throw mcpError("public_signup_closed", "Public signups are closed. Join the waitlist at https://postpath.dev/#waitlist.", 403);
@@ -931,16 +993,7 @@ export function createDeskServer({
             localOwnerBrowser(req, env),
         );
         if (signedIn && url.pathname === "/owner" && !url.searchParams.get("next")) {
-          sendText(
-            res,
-            200,
-            ownerInboxPage({
-              ...ownerInboxPayload(engine),
-              pinRequired: pinRequired(env),
-              ...ownerPageState(req, engine, env),
-            }),
-            "text/html; charset=utf-8",
-          );
+          sendText(res, 200, workspaceView(engine, url, ownerPageState(req, engine, env)), "text/html; charset=utf-8");
           return;
         }
         const next = safeOwnerReturnPath(url.searchParams.get("next") || "/owner");
@@ -963,16 +1016,7 @@ export function createDeskServer({
         const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
         await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
-        sendText(
-          res,
-          200,
-          ownerInboxPage({
-            ...ownerInboxPayload(engine),
-            pinRequired: pinRequired(env),
-            ownerSignedIn: true,
-          }),
-          "text/html; charset=utf-8",
-        );
+        sendText(res, 200, workspaceView(engine, new URL("/owner", "http://postpath.local"), { ownerSignedIn: true }), "text/html; charset=utf-8");
         return;
       }
 
@@ -988,10 +1032,13 @@ export function createDeskServer({
         sendText(
           res,
           result.skipped.length ? 409 : 200,
-          htmlShell(
-            "Approve all",
-            `<h1>${result.approved.length} approved</h1>${skipped}<p><a href="/owner">Back to pending approvals</a></p>`,
-          ),
+          messagePage({
+            title: "Approve all",
+            heading: `${result.approved.length} approved`,
+            body: skipped ? `${result.skipped.length} item(s) changed and were not approved.` : "Those drafts are approved.",
+            actionHref: "/owner",
+            actionLabel: "Back to Queue",
+          }),
           "text/html; charset=utf-8",
         );
         return;
@@ -1060,7 +1107,18 @@ export function createDeskServer({
           throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
         }
         const result = await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at });
-        sendText(res, 200, htmlShell("Decision saved", `<h1>${body.decision === "approve" ? "Approved" : "Rejected"}</h1><p>You can return to your AI client.</p>`), "text/html; charset=utf-8");
+        sendText(
+          res,
+          200,
+          messagePage({
+            title: body.decision === "approve" ? "Approved" : "Rejected",
+            heading: body.decision === "approve" ? "Approved" : "Rejected",
+            body: body.decision === "approve" ? "This post is approved. You can return to your AI or the Approval Queue." : "This draft was rejected. Nothing was published.",
+            actionHref: "/owner",
+            actionLabel: "Back to Queue",
+          }),
+          "text/html; charset=utf-8",
+        );
         void result;
         return;
       }
@@ -1090,7 +1148,18 @@ export function createDeskServer({
       if (req.method === "POST" && url.pathname.startsWith("/posts/") && url.pathname.endsWith("/restore")) {
         const postId = url.pathname.split("/")[2];
         await engine.restoreApprovedVersion({ post_id: postId });
-        sendText(res, 200, htmlShell("Approved version restored", "<h1>Approved version restored</h1><p>Review it again before publishing.</p>"), "text/html; charset=utf-8");
+        sendText(
+          res,
+          200,
+          messagePage({
+            title: "Approved version restored",
+            heading: "Approved version restored",
+            body: "Review it again before publishing.",
+            actionHref: "/owner",
+            actionLabel: "Back to Queue",
+          }),
+          "text/html; charset=utf-8",
+        );
         return;
       }
 
@@ -1166,10 +1235,13 @@ export function createDeskServer({
         sendText(
           res,
           200,
-          htmlShell(
-            "Mapping saved",
-            `<h1>Mapping saved</h1><p>${esc(linked.onboarding?.banner || "Safe mode is on. Nothing will publish until you approve it and turn on publishing.")}</p><p><a href="/">Back to PostPath</a></p>`,
-          ),
+          messagePage({
+            title: "Accounts connected",
+            heading: "Facebook, Instagram, or YouTube connected",
+            body: linked.onboarding?.banner || "Your accounts are saved. Nothing will publish until you approve it.",
+            actionHref: "/",
+            actionLabel: "Continue to Workspace",
+          }),
           "text/html; charset=utf-8",
         );
         void discovery;
@@ -1206,8 +1278,8 @@ export function createDeskServer({
         const checkout = await createCheckoutSession({
           tier,
           bcc: body.bcc === true || body.bcc === "1" || url.searchParams.get("bcc") === "1",
-          successUrl: `${publicBase(env, port)}/?upgraded=1`,
-          cancelUrl: `${publicBase(env, port)}/`,
+          successUrl: `${publicBase(env, port)}/billing/success`,
+          cancelUrl: `${publicBase(env, port)}/billing/cancel`,
           tenantId: tenant?.id || engine.tenantId,
           env,
           fetchImpl,
@@ -1220,7 +1292,21 @@ export function createDeskServer({
           redirectSeeOther(res, checkout.url);
           return;
         }
+        if (wantsHtmlPage(req) && !wantsJson(req)) {
+          sendText(res, 200, billingUnavailablePage({ message: "Paid checkout is not open on this server yet. You can keep setting up your workspace." }), "text/html; charset=utf-8");
+          return;
+        }
         sendJson(res, 200, { ok: true, tenant_id: tenant?.id || engine.tenantId, checkout });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/billing/success") {
+        sendText(res, 200, billingSuccessPage(), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/billing/cancel") {
+        sendText(res, 200, billingCancelPage(), "text/html; charset=utf-8");
         return;
       }
 
@@ -1238,6 +1324,10 @@ export function createDeskServer({
             return;
           }
           redirectSeeOther(res, portal.url);
+          return;
+        }
+        if (wantsHtmlPage(req) && !wantsJson(req)) {
+          sendText(res, 200, billingUnavailablePage({ message: "Billing management is not open on this server yet." }), "text/html; charset=utf-8");
           return;
         }
         sendJson(res, 200, { ok: true, portal });
@@ -1308,14 +1398,51 @@ export function createDeskServer({
         return;
       }
 
-      if (req.method === "GET" && (url.pathname === "/" || extname(url.pathname))) {
+      if (req.method === "GET" && url.pathname === "/") {
+        sendText(res, 200, workspaceView(engine, url), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "GET" && extname(url.pathname)) {
         serveStatic(url.pathname, res);
         return;
       }
 
+      if (wantsHtmlPage(req)) {
+        sendText(
+          res,
+          404,
+          messagePage({
+            title: "Page not found",
+            heading: "That page is not here",
+            body: "The link may be old or mistyped. Go back to PostPath to keep going.",
+            actionHref: "/",
+            actionLabel: "Back to PostPath",
+          }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
       sendJson(res, 404, { ok: false, message: "Not found" });
     } catch (error) {
       const translated = publicErrorPayload(error);
+      if (wantsHtmlPage(req) && !String(url.pathname || "").startsWith("/api/")) {
+        const status = error.statusCode || 500;
+        const heading = status === 401 ? "Please sign in again" : status === 403 ? "You cannot open that" : "Something went wrong";
+        sendText(
+          res,
+          status,
+          messagePage({
+            title: heading,
+            heading,
+            body: translated.message || error.message || "Try again from your workspace.",
+            actionHref: status === 401 ? "/workspace" : "/",
+            actionLabel: status === 401 ? "Sign in" : "Back to PostPath",
+          }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
       sendJson(
         res,
         error.statusCode || 500,
