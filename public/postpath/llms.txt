@@ -77,11 +77,11 @@ The local package still contains publisher modules for other networks. Those pat
 Every plan joins the Early Access waitlist until checkout opens.
 
 - Free: $0/mo, 1 brand, 1 seat
-- Pro: $29/mo, up to 3 brands, 2 seats
-- Agency: $89/mo, up to 15 client brands, 10 seats, client approval links
-- Scale: $199/mo, up to 50 client brands, unlimited seats, custom over 50 brands
+- Pro: $29/mo, up to 3 brands, 2 seats. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
+- Agency: $89/mo, up to 15 client brands, 10 seats, client approval links. Brand Command Center + AI-readable Founder Brief included.
+- Scale: $199/mo, up to 50 client brands, unlimited seats, custom over 50 brands. Brand Command Center + AI-readable Founder Brief included.
 
-Brand Command Center at https://command.postpath.dev/ is an optional add-on for a unified portfolio view, health checks, triggers, and an action queue.
+Brand Command Center at https://command.postpath.dev/ is included on Agency and Scale, and is an optional +$29/mo add-on on Pro.
 
 ## Live vs roadmap
 
