@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath marketing pages drop legal-entity clutter and repeated copy
+
+- **Owner / status:** Follow-up polish for `postpath.dev` marketing pages. Implemented on `cursor/postpath-marketing-polish-51cc`. No merge and no public deploy.
+- **Decision:** Keep Pancis Financial Consulting LLC, Morris Plains NJ, and DBA disclosures on `/privacy`, `/terms`, and `/data-deletion`. Public marketing pages keep a short founder note on `/about` without hometown or legal-entity boilerplate. Trim repeated LinkedIn/network lines, duplicate AI-app lists, and wordy Early Access paragraphs. Leave locked pricing, the four core differentiators, the interactive demo, waitlist wiring, and legal-page disclosures unchanged.
+- **Rationale:** After the footer copyright simplification, About and several marketing ledes still repeated legal-entity facts and the same network/roadmap paragraph. Visitors should get the product in plain language, with legal details on the review pages.
+- **Affected systems:** `postpath/index.html`, `postpath/about/index.html`, `postpath/pricing/index.html`, `postpath/developers/index.html`, `postpath/postpath.css`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath marketing pages until a later approved deploy.
+
 ## 2026-12-24: PostPath conversion, clarity, and compliance rebuild
 
 - **Owner / status:** Pre-launch site batch for `postpath.dev`. Implemented on `cursor/postpath-conversion-rebuild-f21d`. No merge and no public deploy.
