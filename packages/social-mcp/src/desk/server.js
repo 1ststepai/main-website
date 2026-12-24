@@ -44,6 +44,7 @@ import {
   createPortalSession,
   intendedPlanNext,
   normalizeTierId,
+  safeStripeRedirectUrl,
   verifyStripeWebhookSignature,
 } from "../billing.js";
 import { dueReminderKeys, publicTrialState } from "../trial.js";
@@ -258,8 +259,16 @@ function wantsJson(req) {
 }
 
 function redirectSeeOther(res, location) {
-  res.writeHead(303, { location, ...SECURITY_HEADERS });
+  const target = location === "/" ? "/" : safeStripeRedirectUrl(location);
+  res.writeHead(303, { location: target, ...SECURITY_HEADERS });
   res.end();
+}
+
+async function readCheckoutBody(req) {
+  if (req.method !== "POST") return {};
+  const contentType = String(req.headers["content-type"] || "");
+  if (contentType.includes("application/json")) return readJson(req);
+  return readForm(req);
 }
 
 function attachOwnerCookie(res, engine, env, session, req) {
@@ -1183,9 +1192,7 @@ export function createDeskServer({
       }
 
       if ((req.method === "POST" || req.method === "GET") && url.pathname === "/billing/checkout") {
-        const body = req.method === "POST"
-          ? (String(req.headers["content-type"] || "").includes("application/json") ? await readJson(req) : await readForm(req))
-          : {};
+        const body = await readCheckoutBody(req);
         const tenant = deskRuntime.tenantFromRequest(req);
         const tier = body.tier || body.plan || url.searchParams.get("tier") || url.searchParams.get("plan") || "pro";
         if (normalizeTierId(tier) === "free") {
@@ -1207,7 +1214,7 @@ export function createDeskServer({
         });
         if (checkout.submitted && checkout.url) {
           if (wantsJson(req)) {
-            sendJson(res, 200, { ok: true, url: checkout.url, tenant_id: tenant?.id || engine.tenantId });
+            sendJson(res, 200, { ok: true, url: safeStripeRedirectUrl(checkout.url), tenant_id: tenant?.id || engine.tenantId });
             return;
           }
           redirectSeeOther(res, checkout.url);
@@ -1227,7 +1234,7 @@ export function createDeskServer({
         });
         if (portal.submitted && portal.url) {
           if (wantsJson(req)) {
-            sendJson(res, 200, { ok: true, url: portal.url });
+            sendJson(res, 200, { ok: true, url: safeStripeRedirectUrl(portal.url) });
             return;
           }
           redirectSeeOther(res, portal.url);

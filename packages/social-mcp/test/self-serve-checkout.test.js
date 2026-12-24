@@ -1,89 +1,27 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { createEngine } from "../src/engine.js";
-import { createDeskServer } from "../src/desk/server.js";
-import { createRuntime } from "../src/runtime.js";
-import { resetRateLimits } from "../src/rateLimit.js";
-import { resetMcpSessions } from "../src/mcp/http.js";
 import {
   applyStripeEvent,
   checkoutPathForPlan,
   createCheckoutSession,
   createCheckoutSessionDraft,
+  safeStripeRedirectUrl,
   verifyStripeWebhookSignature,
 } from "../src/billing.js";
 import { firstRunChecklist } from "../src/p0/onboarding.js";
 import { safeOwnerReturnPath } from "../src/ownerAuth.js";
+import { googleLoginFetch, googleSignIn, withSelfServeDesk as withDesk } from "./helpers/selfServeDesk.js";
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), "../src/desk/public");
-
-function tempHome() {
-  return mkdtempSync(join(tmpdir(), "postpath-self-serve-"));
-}
-
-function cookieValue(res, name) {
-  const raw = res.headers.getSetCookie?.() || [res.headers.get("set-cookie") || ""];
-  const joined = Array.isArray(raw) ? raw.join(";") : String(raw);
-  const match = new RegExp(`${name}=([^;]+)`).exec(joined);
-  return match ? `${name}=${match[1]}` : "";
-}
 
 function stripeSignature(payload, secret, extras = []) {
   const timestamp = Math.floor(Date.now() / 1000);
   const v1 = createHmac("sha256", secret).update(`${timestamp}.${payload}`).digest("hex");
   return [`t=${timestamp}`, ...extras.map((value) => `v1=${value}`), `v1=${v1}`].join(",");
-}
-
-async function withDesk({ port, envExtra = {}, fetchImpl }, fn) {
-  resetRateLimits();
-  const home = tempHome();
-  const env = {
-    POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test",
-    POSTPATH_OWNER_PIN: "owner-pin-checkout",
-    POSTPATH_OWNER_EMAIL: "owner@example.com",
-    POSTPATH_MULTI_TENANT: "true",
-    POSTPATH_ALLOW_PUBLIC_SIGNUP: "true",
-    POSTPATH_NO_BROWSER: "1",
-    GOOGLE_OAUTH_CLIENT_ID: "gid.apps.googleusercontent.com",
-    GOOGLE_OAUTH_CLIENT_SECRET: "gsecret",
-    POSTPATH_MAIL_LIVE: "true",
-    RESEND_API_KEY: "re_test_key",
-    SOCIAL_MCP_DESK_PORT: String(port),
-    SOCIAL_MCP_OAUTH_PORT: String(port + 1),
-    ...envExtra,
-  };
-  const engine = createEngine({ home, env, fetchImpl });
-  const runtime = createRuntime({ home, env, engine, fetchImpl });
-  const desk = createDeskServer({ engine, env, port, runtime, fetchImpl });
-  try {
-    await desk.start({ open: false });
-    await fn({ base: `http://127.0.0.1:${port}`, env, home, engine, runtime });
-  } finally {
-    resetMcpSessions();
-    resetRateLimits();
-    await desk.stop();
-    rmSync(home, { recursive: true, force: true });
-  }
-}
-
-async function googleSignIn(base, { next, email = "ada@example.com" } = {}) {
-  const start = await fetch(`${base}/auth/google?next=${encodeURIComponent(next || "/")}`, { redirect: "manual" });
-  const nonce = cookieValue(start, "postpath_login_nonce");
-  const state = new URL(start.headers.get("location")).searchParams.get("state");
-  const callback = await fetch(`${base}/auth/google/callback?code=ok&state=${encodeURIComponent(state)}`, {
-    headers: { cookie: nonce },
-    redirect: "manual",
-  });
-  return {
-    callback,
-    cookie: `${cookieValue(callback, "postpath_tenant")}; ${cookieValue(callback, "postpath_owner")}`,
-    email,
-  };
 }
 
 test("plan query maps paid tiers onto checkout and leaves free on the desk", () => {
@@ -99,20 +37,16 @@ test("plan query maps paid tiers onto checkout and leaves free on the desk", () 
 
 test("workspace plan intent survives Google and magic-link sign-in", async () => {
   let mailed = "";
-  const fetchImpl = async (url, opts) => {
-    const href = String(url);
-    if (href.includes("oauth2.googleapis.com/token")) {
-      return { ok: true, json: async () => ({ access_token: "google-access" }) };
-    }
-    if (href.includes("googleapis.com/oauth2/v2/userinfo")) {
-      return { ok: true, json: async () => ({ email: "plan@example.com", verified_email: true, name: "Plan", id: "gid-plan" }) };
-    }
-    if (href.includes("api.resend.com/emails")) {
+  const fetchImpl = googleLoginFetch({
+    email: "plan@example.com",
+    name: "Plan",
+    id: "gid-plan",
+    extra: async (href, opts) => {
+      if (!href.includes("api.resend.com/emails")) throw new Error(`unexpected fetch ${href}`);
       mailed = JSON.parse(opts.body).text;
       return { ok: true, json: async () => ({ id: "msg_plan" }) };
-    }
-    throw new Error(`unexpected fetch ${href}`);
-  };
+    },
+  });
 
   await withDesk({ port: 49701, fetchImpl }, async ({ base }) => {
     const page = await fetch(`${base}/workspace?plan=starter&bcc=1`).then((res) => res.text());
@@ -184,30 +118,22 @@ test("founding checkout uses one-time payment mode", () => {
 
 test("live Checkout redirects with 303 or JSON url and stays dry-run otherwise", async () => {
   const stripeCalls = [];
-  const fetchImpl = async (url, opts) => {
-    const href = String(url);
-    if (href.includes("oauth2.googleapis.com/token")) {
-      return { ok: true, json: async () => ({ access_token: "google-access" }) };
-    }
-    if (href.includes("googleapis.com/oauth2/v2/userinfo")) {
-      return { ok: true, json: async () => ({ email: "paylive@example.com", verified_email: true, name: "Pay", id: "gid-pay" }) };
-    }
-    if (href === "https://api.stripe.com/v1/checkout/sessions") {
-      stripeCalls.push({ href, body: String(opts.body || ""), auth: opts.headers.authorization });
-      return {
-        ok: true,
-        json: async () => ({ id: "cs_test_123", url: "https://checkout.stripe.com/c/pay/cs_test_123" }),
-      };
-    }
-    if (href === "https://api.stripe.com/v1/billing_portal/sessions") {
-      stripeCalls.push({ href, body: String(opts.body || ""), auth: opts.headers.authorization });
-      return {
-        ok: true,
-        json: async () => ({ id: "bps_test_123", url: "https://billing.stripe.com/p/session/test_123" }),
-      };
-    }
-    throw new Error(`unexpected fetch ${href}`);
-  };
+  const fetchImpl = googleLoginFetch({
+    email: "paylive@example.com",
+    name: "Pay",
+    id: "gid-pay",
+    extra: async (href, opts) => {
+      if (href === "https://api.stripe.com/v1/checkout/sessions") {
+        stripeCalls.push({ href, body: String(opts.body || ""), auth: opts.headers.authorization });
+        return { ok: true, json: async () => ({ id: "cs_test_123", url: "https://checkout.stripe.com/c/pay/cs_test_123" }) };
+      }
+      if (href === "https://api.stripe.com/v1/billing_portal/sessions") {
+        stripeCalls.push({ href, body: String(opts.body || ""), auth: opts.headers.authorization });
+        return { ok: true, json: async () => ({ id: "bps_test_123", url: "https://billing.stripe.com/p/session/test_123" }) };
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    },
+  });
 
   await withDesk(
     {
@@ -309,6 +235,8 @@ test("live checkout helper posts to Stripe only when the live flag and secret ar
   assert.equal(live.url, "https://checkout.stripe.com/c/pay/cs_live");
   assert.equal(calls[0].url, "https://api.stripe.com/v1/checkout/sessions");
   assert.match(calls[0].body, /price_growth/);
+  assert.equal(safeStripeRedirectUrl("https://checkout.stripe.com/c/pay/cs_live?foo=1"), "https://checkout.stripe.com/c/pay/cs_live?foo=1");
+  assert.throws(() => safeStripeRedirectUrl("https://evil.example/phish"), /billing URL/);
 });
 
 test("new workspace desk shows the 3-step empty-state checklist without innerHTML", async () => {
@@ -329,16 +257,7 @@ test("new workspace desk shows the 3-step empty-state checklist without innerHTM
   assert.equal(empty.steps[0].action_href, "#connect-form");
   assert.equal(empty.steps[2].action_href, "/owner");
 
-  const fetchImpl = async (url) => {
-    const href = String(url);
-    if (href.includes("oauth2.googleapis.com/token")) {
-      return { ok: true, json: async () => ({ access_token: "google-access" }) };
-    }
-    if (href.includes("googleapis.com/oauth2/v2/userinfo")) {
-      return { ok: true, json: async () => ({ email: "new@example.com", verified_email: true, name: "New", id: "gid-new" }) };
-    }
-    throw new Error(`unexpected fetch ${href}`);
-  };
+  const fetchImpl = googleLoginFetch({ email: "new@example.com", name: "New", id: "gid-new" });
 
   await withDesk({ port: 49731, fetchImpl }, async ({ base }) => {
     const google = await googleSignIn(base, { next: "/" });

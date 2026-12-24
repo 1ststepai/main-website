@@ -245,13 +245,23 @@ export function encodeStripeForm(value, prefix = "") {
   return params;
 }
 
-function stripeHostAllowed(url, hosts) {
+export function safeStripeRedirectUrl(url) {
+  let parsed;
   try {
-    const parsed = new URL(String(url || ""));
-    return parsed.protocol === "https:" && hosts.includes(parsed.hostname);
+    parsed = new URL(String(url || ""));
   } catch {
-    return false;
+    throw mcpError("stripe_request_failed", "Stripe did not return a billing URL.", 502);
   }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw mcpError("stripe_request_failed", "Stripe did not return a billing URL.", 502);
+  }
+  if (parsed.hostname === "checkout.stripe.com") {
+    return `https://checkout.stripe.com${parsed.pathname}${parsed.search}`;
+  }
+  if (parsed.hostname === "billing.stripe.com") {
+    return `https://billing.stripe.com${parsed.pathname}${parsed.search}`;
+  }
+  throw mcpError("stripe_request_failed", "Stripe did not return a billing URL.", 502);
 }
 
 async function postStripeForm({ url, secret, body, fetchImpl }) {
@@ -294,13 +304,10 @@ export async function createCheckoutSession({
     body: prepared.draft,
     fetchImpl,
   });
-  if (!stripeHostAllowed(session.url, ["checkout.stripe.com"])) {
-    throw mcpError("stripe_request_failed", "Stripe did not return a Checkout URL.", 502);
-  }
   return {
     submitted: true,
     id: session.id || null,
-    url: session.url,
+    url: safeStripeRedirectUrl(session.url),
     draft: prepared.draft,
   };
 }
@@ -326,13 +333,10 @@ export async function createPortalSession({
     body: prepared.draft,
     fetchImpl,
   });
-  if (!stripeHostAllowed(session.url, ["billing.stripe.com"])) {
-    throw mcpError("stripe_request_failed", "Stripe did not return a Billing Portal URL.", 502);
-  }
   return {
     submitted: true,
     id: session.id || null,
-    url: session.url,
+    url: safeStripeRedirectUrl(session.url),
     draft: prepared.draft,
   };
 }
