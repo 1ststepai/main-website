@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-24: PostPath host about/pricing pages, approval-first copy, and hosted MCP tool list
+
+- **Owner / status:** Audit follow-up for `postpath.dev`. Implemented on `cursor/postpath-audit-fixes-4117`. No merge and no public deploy.
+- **Decision:** Serve PostPath About and Pricing at `postpath.dev/about` and `postpath.dev/pricing` through host rewrites plus middleware, because the 1stStep.ai `/about` and `/pricing` files otherwise win on those paths. Keep `www.1ststep.ai/about` and `www.1ststep.ai/pricing` unchanged. Homepage copy stays approval-first: every AI draft goes to Queue Draft, and per-brand Auto-post is optional after the owner opts in. Public MCP docs list the hosted tool set and omit `connect_socials`, `create_upload_url`, and `import_media`. Public plan labels follow the locked Free / Starter / Growth / Agency names at `$0` / `$29` / `$89` / `$199`.
+- **Rationale:** Visitors on the PostPath host should never land on 1stStep.ai consultancy pages. Approval-first copy must match optional Auto-post. Developer docs must not advertise MCP tools the hosted server does not expose.
+- **Affected systems:** `middleware.js`, `vercel.json`, `vite.config.js`, `postpath/`, `public/postpath/`, `public/.well-known/mcp/server-card.json`, `test/postpathMarketing.test.js`, `test/seoAeoSocialAudit.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath host routing until a later approved deploy.
+
 ## 2026-12-24: PostPath hosted desk is multi-tenant, PIN fail-closed, and token-health aware
 
 - **Owner / status:** Launch-audit blockers for `packages/social-mcp`. Implemented on `cursor/postpath-tenant-pin-health-f75a`. No merge and no public deploy.

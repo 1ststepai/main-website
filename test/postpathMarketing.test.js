@@ -42,7 +42,10 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Draft in your AI/);
   assert.match(html, /Claude, Cursor, ChatGPT, or Grok writes the post/);
   assert.match(html, /Approve every post/);
-  assert.match(html, /Nothing publishes until you click Approve/);
+  assert.match(html, /Drafts wait in Queue Draft until you click Approve/);
+  assert.match(html, /Queue Draft approval inbox/);
+  assert.match(html, /Auto-post/);
+  assert.doesNotMatch(html, /Nothing publishes until you click Approve/);
   assert.match(html, /Queue safely per brand/);
   assert.match(html, /Each brand stays in its own lane — zero mix-ups/);
   assert.match(html, /data-demo-beat="draft"/);
@@ -89,9 +92,11 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Agency managing multiple brands/);
   assert.match(html, /id="pricing"/);
   assert.match(html, /data-plan="free" data-price="0" data-brands="1" data-seats="1"/);
-  assert.match(html, /data-plan="pro" data-price="29" data-brands="3" data-seats="2"/);
-  assert.match(html, /data-plan="agency" data-price="89" data-brands="15" data-seats="10"/);
-  assert.match(html, /data-plan="scale" data-price="199" data-brands="50" data-seats="unlimited"/);
+  assert.match(html, /data-plan="starter" data-price="29" data-brands="3" data-seats="2"/);
+  assert.match(html, /data-plan="growth" data-price="89" data-brands="15" data-seats="10"/);
+  assert.match(html, /data-plan="agency" data-price="199" data-brands="50" data-seats="unlimited"/);
+  assert.match(html, /Starter/);
+  assert.match(html, /Growth/);
   assert.match(html, /\$0<span>\/mo<\/span>/);
   assert.match(html, /\$29<span>\/mo<\/span>/);
   assert.match(html, /\$89<span>\/mo<\/span>/);
@@ -162,7 +167,42 @@ test("PostPath developers page holds parked technical specs", async () => {
   assert.match(html, /JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM/);
   assert.match(html, /id="faq"/);
   assert.match(html, /What is PostPath\?/);
+  assert.match(html, /MCP tools/);
+  assert.match(html, /create_draft/);
+  assert.match(html, /list_accounts/);
+  assert.match(html, /check_account_health/);
+  assert.match(html, /Queue Draft/);
+  assert.doesNotMatch(html, /connect_socials|create_upload_url|import_media/);
   assert.doesNotMatch(html, /Connect Free|vidIQ|Postiz|publish everywhere through official APIs/);
+});
+
+test("PostPath about and pricing pages stay on-brand", async () => {
+  const about = await source("postpath/about/index.html");
+  const pricing = await source("postpath/pricing/index.html");
+  for (const html of [about, pricing]) {
+    assert.match(html, /PostPath/);
+    assert.match(html, /Join Early Access/);
+    assert.match(html, /Evan Pancis, Pancis Financial Consulting LLC \(1stStep\.ai, NJ\)/);
+    assert.match(html, /mailto:evan@1ststep\.ai/);
+    assert.match(html, /data-about-link/);
+    assert.match(html, /data-pricing-link/);
+    assert.doesNotMatch(html, /1stStep\.ai at a glance|Free Bottleneck Call|GoHighLevel|vidIQ|Postiz/);
+  }
+  assert.match(about, /rel="canonical" href="https:\/\/postpath\.dev\/about"/);
+  assert.match(about, /Queue Draft/);
+  assert.match(about, /Auto-post/);
+  assert.match(pricing, /rel="canonical" href="https:\/\/postpath\.dev\/pricing"/);
+  assert.match(pricing, /\$0<span>\/mo<\/span>/);
+  assert.match(pricing, /\$29<span>\/mo<\/span>/);
+  assert.match(pricing, /\$89<span>\/mo<\/span>/);
+  assert.match(pricing, /\$199<span>\/mo<\/span>/);
+  assert.match(pricing, /Starter/);
+  assert.match(pricing, /Growth/);
+  assert.match(pricing, /Agency/);
+  assert.equal(await exists("about/index.html"), true);
+  assert.equal(await exists("pricing/index.html"), true);
+  assert.match(await source("about/index.html"), /1stStep\.ai at a glance/);
+  assert.match(await source("pricing/index.html"), /Pricing \| 1ststep\.ai/);
 });
 
 test("PostPath docs page holds developer setup details", async () => {
@@ -173,6 +213,9 @@ test("PostPath docs page holds developer setup details", async () => {
   assert.match(html, /data-mode="agent"/);
   assert.match(html, /MCP tools/);
   assert.match(html, /create_draft/);
+  assert.match(html, /stage_media/);
+  assert.match(html, /connect_accounts/);
+  assert.doesNotMatch(html, /connect_socials|create_upload_url|import_media/);
   assert.match(html, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(html, /Copy JSON/);
   assert.match(html, /currently in owner pilot and Meta App Review/);
@@ -262,7 +305,13 @@ test("PostPath discovery files describe the hosted MCP server and Early Access l
   assert.match(llms, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(llms, /https:\/\/postpath-mcp\.1ststep\.ai\/mcp/);
   assert.match(llms, /OAuth 2\.1/);
-  assert.match(llms, /connect_socials/);
+  assert.match(llms, /connect_accounts/);
+  assert.doesNotMatch(llms, /connect_socials|create_upload_url|import_media/);
+  assert.doesNotMatch(llmsFull, /connect_socials|create_upload_url|import_media/);
+  assert.equal(card.tools.includes("connect_socials"), false);
+  assert.equal(card.tools.includes("create_upload_url"), false);
+  assert.equal(card.tools.includes("import_media"), false);
+  assert.equal(card.tools.includes("create_draft"), true);
   assert.match(llms, /per-brand Auto-post/);
   assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
   assert.match(llms, /https:\/\/postpath\.dev\/terms/);
@@ -379,6 +428,8 @@ test("Vercel maps postpath host, docs, legal pages, and www path", async () => {
   assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/developers") && row.includes("/postpath/developers/index.html")));
   assert.ok(rewrites.some((row) => row.includes("www.postpath.dev") && row.includes("/developers") && row.includes("/postpath/developers/index.html")));
   assert.ok(rewrites.some((row) => row.includes('"/postpath/developers/"')));
+  assert.ok(rewrites.some((row) => row.includes('"/postpath/about/"')));
+  assert.ok(rewrites.some((row) => row.includes('"/postpath/pricing/"')));
   const csp = vercel.headers[0].headers.find((header) => header.key === "Content-Security-Policy").value;
   assert.match(csp, /us\.i\.posthog\.com/);
   assert.match(csp, /static\.cloudflareinsights\.com/);
@@ -390,6 +441,14 @@ test("Vercel maps postpath host, docs, legal pages, and www path", async () => {
     assert.ok(
       vercel.rewrites.some((row) => row.source === "/terms" && row.has?.[0]?.value === host && row.destination === "/postpath/terms/index.html"),
       `${host} /terms should serve the PostPath terms page`,
+    );
+    assert.ok(
+      vercel.rewrites.some((row) => row.source === "/about" && row.has?.[0]?.value === host && row.destination === "/postpath/about/index.html"),
+      `${host} /about should serve the PostPath about page`,
+    );
+    assert.ok(
+      vercel.rewrites.some((row) => row.source === "/pricing" && row.has?.[0]?.value === host && row.destination === "/postpath/pricing/index.html"),
+      `${host} /pricing should serve the PostPath pricing page`,
     );
   }
   assert.ok(rewrites.some((row) => row.includes('"/postpath/privacy/"')));

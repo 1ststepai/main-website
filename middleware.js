@@ -6,6 +6,18 @@ const POSTPATH_HOSTS = new Set([
 
 export const POSTPATH_HOST_REWRITES = {
   "/": "/postpath/index.html",
+  "/about": "/postpath/about/index.html",
+  "/about/": "/postpath/about/index.html",
+  "/pricing": "/postpath/pricing/index.html",
+  "/pricing/": "/postpath/pricing/index.html",
+  "/docs": "/postpath/docs/index.html",
+  "/docs/": "/postpath/docs/index.html",
+  "/developers": "/postpath/developers/index.html",
+  "/developers/": "/postpath/developers/index.html",
+  "/privacy": "/postpath/privacy/index.html",
+  "/privacy/": "/postpath/privacy/index.html",
+  "/terms": "/postpath/terms/index.html",
+  "/terms/": "/postpath/terms/index.html",
   "/llms.txt": "/postpath/llms.txt",
   "/llms-full.txt": "/postpath/llms-full.txt",
   "/sitemap.xml": "/postpath/sitemap.xml",
@@ -39,5 +51,24 @@ export default function middleware(request) {
 }
 
 export const config = {
-  matcher: ["/", "/llms.txt", "/llms-full.txt", "/sitemap.xml", "/robots.txt", "/server.json"],
+  matcher: [
+    "/",
+    "/about",
+    "/about/",
+    "/pricing",
+    "/pricing/",
+    "/docs",
+    "/docs/",
+    "/developers",
+    "/developers/",
+    "/privacy",
+    "/privacy/",
+    "/terms",
+    "/terms/",
+    "/llms.txt",
+    "/llms-full.txt",
+    "/sitemap.xml",
+    "/robots.txt",
+    "/server.json",
+  ],
 };

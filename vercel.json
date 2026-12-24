@@ -32,6 +32,26 @@
       "destination": "/postpath/server.json"
     },
     {
+      "source": "/about",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/about/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/pricing",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/pricing/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/:path*"
@@ -67,6 +87,26 @@
       "destination": "/postpath/server.json"
     },
     {
+      "source": "/about",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/about/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/pricing",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/pricing/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/:path*"
@@ -100,6 +140,26 @@
       "source": "/server.json",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/server.json"
+    },
+    {
+      "source": "/about",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/about/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/pricing",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/pricing/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/pricing/index.html"
     },
     {
       "source": "/:path*",
@@ -290,6 +350,10 @@
     { "source": "/postpath/privacy/", "destination": "/postpath/privacy/index.html" },
     { "source": "/postpath/terms", "destination": "/postpath/terms/index.html" },
     { "source": "/postpath/terms/", "destination": "/postpath/terms/index.html" },
+    { "source": "/postpath/about", "destination": "/postpath/about/index.html" },
+    { "source": "/postpath/about/", "destination": "/postpath/about/index.html" },
+    { "source": "/postpath/pricing", "destination": "/postpath/pricing/index.html" },
+    { "source": "/postpath/pricing/", "destination": "/postpath/pricing/index.html" },
     { "source": "/card", "destination": "/card/index.html" },
     { "source": "/card/", "destination": "/card/index.html" },
     { "source": "/os", "destination": "/os/index.html" },
