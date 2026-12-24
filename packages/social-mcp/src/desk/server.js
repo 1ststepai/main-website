@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createReadStream, readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -595,9 +596,16 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         if (!deskRuntime.sandboxEnabled) throw mcpError("sandbox_disabled", "Reviewer sandbox is disabled.", 403);
         assertIpLimit(req, "sandbox-create", 3, 24 * 60 * 60 * 1000, env);
         const body = await readForm(req);
-        const sandboxToken = String(env.POSTPATH_SANDBOX_TOKEN || env.POSTPATH_OWNER_PIN || "").trim();
-        if (!sandboxToken || String(body.sandbox_token || body.owner_pin || "") !== sandboxToken) {
-          throw mcpError("sandbox_forbidden", "Reviewer sandbox requires the sandbox token or owner PIN.", 403);
+        // Dedicated reviewer token only. Never fall back to the owner PIN.
+        const sandboxToken = String(env.POSTPATH_SANDBOX_TOKEN || "").trim();
+        if (!sandboxToken) {
+          throw mcpError("sandbox_unconfigured", "Reviewer sandbox is not configured.", 503);
+        }
+        const presented = String(body.sandbox_token || "");
+        const a = createHash("sha256").update(presented).digest();
+        const b = createHash("sha256").update(sandboxToken).digest();
+        if (!presented || !timingSafeEqual(a, b)) {
+          throw mcpError("sandbox_forbidden", "Reviewer sandbox requires the sandbox token.", 403);
         }
         const created = deskRuntime.tenants.createTenant({ name: "Reviewer sandbox", pin: `sandbox-${Date.now()}`, sandbox: true });
         deskRuntime.attachTenantCookie(res, created.tenant.id);
