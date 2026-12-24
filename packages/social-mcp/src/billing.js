@@ -33,7 +33,7 @@ export const POSTPATH_TIERS = Object.freeze({
   growth: {
     id: "growth",
     name: "Growth",
-    marketing_aliases: ["growth", "agency"],
+    marketing_aliases: ["growth"],
     price_usd: 89,
     interval: "month",
     brand_limit: 15,
@@ -43,7 +43,7 @@ export const POSTPATH_TIERS = Object.freeze({
   agency: {
     id: "agency",
     name: "Agency",
-    marketing_aliases: ["agency_scale", "scale"],
+    marketing_aliases: ["agency", "agency_scale", "scale"],
     price_usd: 199,
     interval: "month",
     brand_limit: 50,
@@ -65,7 +65,7 @@ export const POSTPATH_TIERS = Object.freeze({
 
 export function normalizeTierId(value) {
   const raw = String(value || "free").trim().toLowerCase().replace(/[\s-]+/g, "_");
-  if (raw === "agency") return "growth";
+  if (raw === "pro") return "starter";
   if (raw === "scale") return "agency";
   if (POSTPATH_TIERS[raw]) return raw;
   for (const tier of Object.values(POSTPATH_TIERS)) {
@@ -132,7 +132,7 @@ export function planFromStripeTier(tier) {
   return { plan: "free", max_brands: 1, bcc_enabled: false };
 }
 
-export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = false, env = process.env } = {}) {
+export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = false, tenantId, env = process.env } = {}) {
   const id = normalizeTierId(tier);
   const plan = POSTPATH_TIERS[id] || POSTPATH_TIERS.starter;
   const price = plan.stripe_price_env ? String(env[plan.stripe_price_env] || "").trim() : null;
@@ -146,14 +146,19 @@ export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = 
     if (!bccPrice) throw mcpError("stripe_price_missing", "Set STRIPE_PRICE_BRAND_COMMAND_CENTER before adding Brand Command Center.", 503);
     line_items.push({ price: bccPrice, quantity: 1 });
   }
+  const tenant_id = String(tenantId || "").trim();
   const draft = {
     mode: "subscription",
     payment_behavior: "pending_if_incomplete",
-    subscription_data: { payment_behavior: "pending_if_incomplete" },
+    subscription_data: {
+      payment_behavior: "pending_if_incomplete",
+      metadata: { postpath_tier: plan.id, tenant_id, bcc: includeBcc || id === "growth" || id === "agency" ? "1" : "0" },
+    },
     line_items,
     success_url: successUrl || "",
     cancel_url: cancelUrl || "",
-    metadata: { postpath_tier: plan.id, bcc: includeBcc || id === "growth" || id === "agency" ? "1" : "0" },
+    client_reference_id: tenant_id,
+    metadata: { postpath_tier: plan.id, tenant_id, bcc: includeBcc || id === "growth" || id === "agency" ? "1" : "0" },
   };
   if (String(env.POSTPATH_STRIPE_LIVE || "").toLowerCase() !== "true") {
     return { submitted: false, draft, note: "Dry-run only. POSTPATH_STRIPE_LIVE is not true." };
@@ -191,6 +196,20 @@ export function verifyStripeWebhookSignature({ payload, header, secret }) {
   return timingSafeEqual(left, right);
 }
 
+function checkoutSubscriptionStatus(type, paid, status) {
+  if (type !== "checkout.session.completed") return status;
+  if (paid) return "active";
+  return status || "incomplete";
+}
+
+export function checkoutSessionPaid(object = {}) {
+  const status = String(object.status || "");
+  const payment = String(object.payment_status || "");
+  if (status === "complete" && (payment === "paid" || payment === "no_payment_required")) return true;
+  if (status === "active" || status === "trialing") return true;
+  return false;
+}
+
 export function applyStripeEvent(event, tenantBilling = {}) {
   const type = String(event?.type || "");
   const object = event?.data?.object || {};
@@ -202,14 +221,17 @@ export function applyStripeEvent(event, tenantBilling = {}) {
     type === "customer.subscription.created" ||
     type === "customer.subscription.updated"
   ) {
-    const paid = status === "active" || status === "trialing";
+    const paid =
+      type === "checkout.session.completed"
+        ? checkoutSessionPaid(object)
+        : status === "active" || status === "trialing";
     return {
       ...tenantBilling,
       plan: paid ? mapped.plan : tenantBilling.plan || "free",
       max_brands: paid ? mapped.max_brands : tenantBilling.max_brands || 1,
       bcc_enabled: paid ? (mapped.plan === "pro" ? bcc : mapped.bcc_enabled) : false,
       trial_conversion_status: paid ? "converted" : tenantBilling.trial_conversion_status,
-      subscription_status: status,
+      subscription_status: checkoutSubscriptionStatus(type, paid, status),
       stripe_customer_id: object.customer || tenantBilling.stripe_customer_id || null,
       updated_from: type,
     };

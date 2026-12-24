@@ -56,7 +56,7 @@ test("workspace sign-in does not reflect unsanitized request paths", async () =>
   assert.equal(safeOwnerReturnPath("/approve/abc.def"), "/approve/abc.def");
   const page = workspaceSignInPage({ next: '/"><script>alert(1)</script>' });
   assert.doesNotMatch(page, /<script>alert\(1\)<\/script>/);
-  assert.match(page, /name="next" value="\/"/);
+  assert.match(page, /name="next" value="\/workspace"/);
 
   const home = tempHome();
   const env = {
@@ -73,7 +73,7 @@ test("workspace sign-in does not reflect unsanitized request paths", async () =>
     const html = await fetch('http://127.0.0.1:48613/approve/%22%3E%3Cscript%3Ealert(1)%3C/script%3E').then((res) => res.text());
     assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
     assert.doesNotMatch(html, /"><script>/);
-    assert.match(html, /name="next" value="\/"/);
+    assert.match(html, /name="next" value="\/workspace"/);
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { safeOwnerReturnPath } from "./ownerAuth.js";
+import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 
 function esc(value) {
   return String(value ?? "")
@@ -27,8 +27,8 @@ export function htmlShell(title, body) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
 }
 
-export function workspaceSignInPage({ next = "/", sandbox = false, error = "" } = {}) {
-  const safeNext = safeOwnerReturnPath(next);
+export function workspaceSignInPage({ next = "/workspace", sandbox = false, error = "" } = {}) {
+  const safeNext = workspaceReturnPath(next);
   return htmlShell(
     "Workspace sign-in",
     `<h1>Sign in to your workspace</h1>
@@ -61,10 +61,17 @@ export function consentPage(consent, client, { pinRequired = false } = {}) {
       return `<label class="card"><input type="checkbox" name="scope" value="${esc(scope)}"${checked} /> ${esc(scope)}${esc(note)}</label>`;
     })
     .join("");
+  let redirectHost = "";
+  try {
+    redirectHost = new URL(consent.redirect_uri).host;
+  } catch {
+    redirectHost = "";
+  }
   return htmlShell(
     "Approve PostPath access",
     `<h1>Approve this connection</h1>
 <p><strong>${esc(client.client_name)}</strong> is asking to use PostPath.</p>
+<p>After you decide, PostPath will return to <strong>${esc(redirectHost || "the registered app")}</strong>.</p>
 <form method="post" action="/oauth/authorize/decision">
 <input type="hidden" name="consent_id" value="${esc(consent.id)}" />
 ${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p>No owner PIN is configured. Approving this connection lets the assistant draft. Publishing follows each brand's Review or Auto-post setting on the owner page.</p>`}
@@ -190,7 +197,7 @@ export function approvalPage({
   privacyStatus = "",
 }) {
   const media = Array.isArray(post.media) && post.media.length ? post.media.join(", ") : post.media_path || post.media_url || "None";
-  const accounts = (connections || []).map((row) => `${row.platform}: ${row.account_label || "connected"}`).join("<br>") || "No connected account for this brand yet.";
+  const accounts = (connections || []).map((row) => `${esc(row.platform)}: ${esc(row.account_label || "connected")}`).join("<br>") || "No connected account for this brand yet.";
   const others = (pendingItems || []).filter((item) => !(item.kind === "post" && item.id === post.id));
   return htmlShell(
     "Approve post",
