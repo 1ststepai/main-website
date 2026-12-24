@@ -51,7 +51,8 @@ function pruneSessions(now = Date.now()) {
 const SECURITY_HEADERS = {
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
-  "referrer-policy": "no-referrer",
+  // same-origin keeps Referer/Origin on PostPath form POSTs; no-referrer made Chrome send Origin: null.
+  "referrer-policy": "same-origin",
 };
 
 function sendJson(res, status, payload, extra = {}) {

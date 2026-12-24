@@ -617,7 +617,7 @@ test("P2 desk responses send defensive security headers", async () => {
     const res = await fetch(`${base}/workspace`);
     assert.equal(res.headers.get("x-frame-options"), "DENY");
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
-    assert.equal(res.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(res.headers.get("referrer-policy"), "same-origin");
   });
 });
 
