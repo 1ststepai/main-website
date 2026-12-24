@@ -221,6 +221,16 @@
       "destination": "/postpath/docs/index.html"
     },
     {
+      "source": "/data-deletion",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/data-deletion/index.html"
+    },
+    {
+      "source": "/data-deletion/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/data-deletion/index.html"
+    },
+    {
       "source": "/privacy",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/privacy/index.html"
@@ -239,6 +249,16 @@
       "source": "/terms/",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/terms/index.html"
+    },
+    {
+      "source": "/data-deletion",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/data-deletion/index.html"
+    },
+    {
+      "source": "/data-deletion/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/data-deletion/index.html"
     },
     {
       "source": "/developers",
@@ -299,6 +319,16 @@
       "source": "/terms/",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/terms/index.html"
+    },
+    {
+      "source": "/data-deletion",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/data-deletion/index.html"
+    },
+    {
+      "source": "/data-deletion/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/data-deletion/index.html"
     },
     {
       "source": "/developers",
@@ -350,6 +380,8 @@
     { "source": "/postpath/privacy/", "destination": "/postpath/privacy/index.html" },
     { "source": "/postpath/terms", "destination": "/postpath/terms/index.html" },
     { "source": "/postpath/terms/", "destination": "/postpath/terms/index.html" },
+    { "source": "/postpath/data-deletion", "destination": "/postpath/data-deletion/index.html" },
+    { "source": "/postpath/data-deletion/", "destination": "/postpath/data-deletion/index.html" },
     { "source": "/postpath/about", "destination": "/postpath/about/index.html" },
     { "source": "/postpath/about/", "destination": "/postpath/about/index.html" },
     { "source": "/postpath/pricing", "destination": "/postpath/pricing/index.html" },

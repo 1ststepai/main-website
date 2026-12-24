@@ -40,6 +40,15 @@ document.querySelectorAll("[data-home-link]").forEach((link) => {
   const hash = link.dataset.homeHash || "";
   link.setAttribute("href", `${postpathHost ? "/" : "/postpath/"}${hash}`);
 });
+document.querySelectorAll('a[href="/postpath/privacy/"]').forEach((link) => {
+  if (postpathHost) link.setAttribute("href", "/privacy");
+});
+document.querySelectorAll('a[href="/postpath/terms/"]').forEach((link) => {
+  if (postpathHost) link.setAttribute("href", "/terms");
+});
+document.querySelectorAll('a[href="/postpath/data-deletion/"]').forEach((link) => {
+  if (postpathHost) link.setAttribute("href", "/data-deletion");
+});
 
 function setMode(mode) {
   const agent = mode === "agent";
@@ -196,6 +205,86 @@ demoVideo?.addEventListener("timeupdate", syncDemoBeats);
 demoVideo?.addEventListener("seeked", syncDemoBeats);
 syncDemoBeats();
 
+const sandbox = document.querySelector("[data-sandbox]");
+const sandboxDrafts = {
+  SkillSprout: {
+    title: "Spring worksheet pack",
+    copy: "New spring worksheets are ready. Print a pack and try one page today.",
+  },
+  "Swing Trade Pros": {
+    title: "Morning chart notes",
+    copy: "Three charts to watch at the open. Save this list before the bell.",
+  },
+};
+
+function sandboxBrand() {
+  return sandbox?.querySelector("[data-sandbox-brand].active")?.dataset.sandboxBrand || "SkillSprout";
+}
+
+function setSandboxStep(step) {
+  if (!sandbox) return;
+  const order = ["prompt", "draft", "approve", "publish"];
+  const panel = step === "approve" ? "draft" : step;
+  sandbox.querySelectorAll("[data-sandbox-panel]").forEach((item) => {
+    item.hidden = item.dataset.sandboxPanel !== panel;
+  });
+  sandbox.querySelectorAll("[data-sandbox-jump]").forEach((button) => {
+    const on = button.dataset.sandboxJump === step || (step === "approve" && button.dataset.sandboxJump === "draft");
+    button.classList.toggle("active", button.dataset.sandboxJump === step);
+    if (button.dataset.sandboxJump === step) button.setAttribute("aria-current", "step");
+    else button.removeAttribute("aria-current");
+    button.disabled = order.indexOf(button.dataset.sandboxJump) > order.indexOf(step) && step !== "publish";
+  });
+}
+
+function fillSandboxDraft() {
+  const brand = sandboxBrand();
+  const draft = sandboxDrafts[brand];
+  const prompt = sandbox.querySelector("[data-sandbox-prompt]")?.value.trim();
+  sandbox.querySelector("[data-sandbox-badge]").textContent = `${brand} · sample`;
+  sandbox.querySelector("[data-sandbox-title]").textContent = draft.title;
+  sandbox.querySelector("[data-sandbox-copy]").textContent = prompt || draft.copy;
+  const other = brand === "SkillSprout" ? "Swing Trade Pros" : "SkillSprout";
+  sandbox.querySelector("[data-sandbox-isolation]").textContent = `${brand} went out. ${other} stayed untouched.`;
+}
+
+sandbox?.querySelectorAll("[data-sandbox-brand]").forEach((button) => {
+  button.addEventListener("click", () => {
+    sandbox.querySelectorAll("[data-sandbox-brand]").forEach((item) => {
+      item.classList.toggle("active", item === button);
+    });
+  });
+});
+
+sandbox?.querySelector("[data-sandbox-draft]")?.addEventListener("click", () => {
+  fillSandboxDraft();
+  setSandboxStep("draft");
+});
+
+sandbox?.querySelector("[data-sandbox-approve]")?.addEventListener("click", () => {
+  setSandboxStep("publish");
+});
+
+sandbox?.querySelector("[data-sandbox-reset]")?.addEventListener("click", () => {
+  setSandboxStep("prompt");
+});
+
+sandbox?.querySelectorAll("[data-sandbox-jump]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const step = button.dataset.sandboxJump;
+    if (step === "prompt") setSandboxStep("prompt");
+    if (step === "draft" || step === "approve") {
+      fillSandboxDraft();
+      setSandboxStep(step === "approve" ? "approve" : "draft");
+    }
+    if (step === "publish" && !sandbox.querySelector('[data-sandbox-panel="publish"]').hidden) {
+      setSandboxStep("publish");
+    }
+  });
+});
+
+if (sandbox) setSandboxStep("prompt");
+
 function mountWaitlists() {
   const template = document.getElementById("waitlist-template");
   if (!template) return;
@@ -240,24 +329,12 @@ document.querySelectorAll("[data-waitlist-form]").forEach((form) => {
   });
 });
 
-function focusWaitlist(useCase) {
+function focusWaitlist() {
   const form = document.getElementById("waitlist");
   if (!form) return;
-  if (useCase) {
-    document.querySelectorAll("[data-waitlist-form]").forEach((item) => {
-      selectIntent(item, "use_case", useCase);
-    });
-  }
   form.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
   form.querySelector('input[name="email"]')?.focus();
 }
-
-document.querySelectorAll("[data-use-case]").forEach((link) => {
-  link.addEventListener("click", (event) => {
-    event.preventDefault();
-    focusWaitlist(link.dataset.useCase);
-  });
-});
 
 document.querySelectorAll('a[href="#waitlist"]').forEach((link) => {
   if (link.dataset.useCase) return;
@@ -270,14 +347,12 @@ document.querySelectorAll('a[href="#waitlist"]').forEach((link) => {
 async function submitWaitlist(form) {
   const status = form.querySelector("[data-waitlist-status]");
   const email = String(form.email?.value || "").trim();
-  const primaryAiClient = String(form.primary_ai_client?.value || "").trim();
-  const useCase = String(form.use_case?.value || "").trim();
   const placement = form.dataset.placement || "page";
 
   analytics().track("waitlist_started", { placement });
 
-  if (!email || !primaryAiClient || !useCase) {
-    if (status) status.textContent = "Choose an AI client, a use case, and enter your email.";
+  if (!email) {
+    if (status) status.textContent = "Enter your email.";
     analytics().track("waitlist_error", { placement, code: "invalid_request" });
     return;
   }
@@ -294,8 +369,6 @@ async function submitWaitlist(form) {
       body: JSON.stringify({
         brand: "postpath",
         email,
-        primary_ai_client: primaryAiClient,
-        use_case: useCase,
         referrer: attribution.referrer || document.referrer || "",
         source: placement,
         company_website: String(form.company_website?.value || ""),
@@ -313,14 +386,8 @@ async function submitWaitlist(form) {
     analytics().track("waitlist_submitted", {
       placement,
       duplicate: Boolean(payload.duplicate),
-      primary_ai_client: primaryAiClient,
-      use_case: useCase,
     });
     form.reset();
-    form.querySelectorAll("[data-intent-group] button").forEach((button) => {
-      button.classList.remove("active");
-      button.setAttribute("aria-pressed", "false");
-    });
   } catch (error) {
     if (status) status.textContent = error.message || "Early access could not be saved. Please try again.";
     analytics().track("waitlist_error", { placement, code: error.code || "network_error" });

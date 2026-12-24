@@ -31,12 +31,30 @@ const postpathLegalChrome = {
     order: "pre",
     handler(html, ctx) {
       const file = `${ctx?.path || ""} ${ctx?.filename || ""}`;
-      if (!/postpath\/(privacy|terms)/.test(file)) return html;
+      if (!/postpath\/(privacy|terms|data-deletion)/.test(file)) return html;
       const header = readFileSync(join(repoRoot, "src/partials/postpath-legal-header.html"), "utf8").trim();
       const footer = readFileSync(join(repoRoot, "src/partials/postpath-legal-footer.html"), "utf8").trim();
       return html
         .replace("<!--postpath-legal:header-->", header)
         .replace("<!--postpath-legal:footer-->", footer);
+    },
+  },
+};
+
+const postpathSharedChrome = {
+  name: "postpath-shared-chrome",
+  transformIndexHtml: {
+    order: "pre",
+    handler(html, ctx) {
+      const file = `${ctx?.path || ""} ${ctx?.filename || ""}`;
+      if (!/postpath\//.test(file)) return html;
+      const faq = readFileSync(join(repoRoot, "src/partials/postpath-faq.html"), "utf8").trim();
+      const tools = readFileSync(join(repoRoot, "src/partials/postpath-mcp-tools.html"), "utf8").trim();
+      const footer = readFileSync(join(repoRoot, "src/partials/postpath-site-footer.html"), "utf8").trim();
+      return html
+        .replace("<!--postpath:faq-->", faq)
+        .replace("<!--postpath:mcp-tools-->", tools)
+        .replace("<!--postpath:site-footer-->", footer);
     },
   },
 };
@@ -79,7 +97,7 @@ const siteAnalytics = {
 };
 
 function serveExactIndexPaths(server) {
-  const routes = ["/blog/how-to-start-using-ai-in-your-small-business","/blog/how-to-start-using-ai-in-your-small-business/","/blog/ai-for-business-privacy-and-checking-answers","/blog/ai-for-business-privacy-and-checking-answers/", "/course", "/course/", "/course/library", "/course/library/", "/card", "/card/", "/blog", "/blog/", "/about", "/about/", "/blog/what-is-a-bottleneck-audit", "/blog/what-is-a-bottleneck-audit/", "/blog/agency-vs-freelancer-vs-diy", "/blog/agency-vs-freelancer-vs-diy/", "/blog/gohighlevel-automation-cost", "/blog/gohighlevel-automation-cost/", "/blog/automation-for-insurance-agencies", "/blog/automation-for-insurance-agencies/", "/blog/automation-for-real-estate-brokerages", "/blog/automation-for-real-estate-brokerages/", "/blog/follow-up-every-lead-faster", "/blog/follow-up-every-lead-faster/", "/blog/how-to-choose-a-web-designer", "/blog/how-to-choose-a-web-designer/", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/"].concat(["/os", "/pricing", "/pricing/", "/work", "/work/", "/tools", "/tools/auto-model-router", "/tools/1ststep-os-audit", "/tools/1ststep-os", "/work/lyons-life-demo", "/work/lyons-life-demo/", "/work/universal-relocations", "/work/universal-relocations/", "/postpath/docs", "/postpath/docs/", "/postpath/developers", "/postpath/developers/", "/postpath/about", "/postpath/about/", "/postpath/pricing", "/postpath/pricing/", "/postpath/privacy", "/postpath/privacy/", "/postpath/terms", "/postpath/terms/"]);
+  const routes = ["/blog/how-to-start-using-ai-in-your-small-business","/blog/how-to-start-using-ai-in-your-small-business/","/blog/ai-for-business-privacy-and-checking-answers","/blog/ai-for-business-privacy-and-checking-answers/", "/course", "/course/", "/course/library", "/course/library/", "/card", "/card/", "/blog", "/blog/", "/about", "/about/", "/blog/what-is-a-bottleneck-audit", "/blog/what-is-a-bottleneck-audit/", "/blog/agency-vs-freelancer-vs-diy", "/blog/agency-vs-freelancer-vs-diy/", "/blog/gohighlevel-automation-cost", "/blog/gohighlevel-automation-cost/", "/blog/automation-for-insurance-agencies", "/blog/automation-for-insurance-agencies/", "/blog/automation-for-real-estate-brokerages", "/blog/automation-for-real-estate-brokerages/", "/blog/follow-up-every-lead-faster", "/blog/follow-up-every-lead-faster/", "/blog/how-to-choose-a-web-designer", "/blog/how-to-choose-a-web-designer/", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/"].concat(["/os", "/pricing", "/pricing/", "/work", "/work/", "/tools", "/tools/auto-model-router", "/tools/1ststep-os-audit", "/tools/1ststep-os", "/work/lyons-life-demo", "/work/lyons-life-demo/", "/work/universal-relocations", "/work/universal-relocations/", "/postpath/docs", "/postpath/docs/", "/postpath/developers", "/postpath/developers/", "/postpath/about", "/postpath/about/", "/postpath/pricing", "/postpath/pricing/", "/postpath/privacy", "/postpath/privacy/", "/postpath/terms", "/postpath/terms/", "/postpath/data-deletion", "/postpath/data-deletion/"]);
   const postpathHosts = new Set(["postpath.dev", "www.postpath.dev", "postpath.1ststep.ai"]);
   const postpathHostPages = {
     "/about": "/postpath/about/index.html",
@@ -92,6 +110,8 @@ function serveExactIndexPaths(server) {
     "/developers/": "/postpath/developers/index.html",
     "/privacy": "/postpath/privacy/index.html",
     "/privacy/": "/postpath/privacy/index.html",
+    "/data-deletion": "/postpath/data-deletion/index.html",
+    "/data-deletion/": "/postpath/data-deletion/index.html",
     "/terms": "/postpath/terms/index.html",
     "/terms/": "/postpath/terms/index.html",
   };
@@ -114,7 +134,7 @@ function serveExactIndexPaths(server) {
 
 export default defineConfig({
   define: { __FOUNDRY_RD__: JSON.stringify(process.env.VERCEL_ENV !== "production") },
-  plugins: [react(), courseArticleChrome, postpathLegalChrome, firststepLogoPlugin(), siteAnalytics, motion, {
+  plugins: [react(), courseArticleChrome, postpathLegalChrome, postpathSharedChrome, firststepLogoPlugin(), siteAnalytics, motion, {
     name: "firststep-exact-index-paths",
     configureServer: serveExactIndexPaths,
     configurePreviewServer: serveExactIndexPaths,
@@ -150,6 +170,7 @@ export default defineConfig({
         postpathPricing: "postpath/pricing/index.html",
         postpathPrivacy: "postpath/privacy/index.html",
         postpathTerms: "postpath/terms/index.html",
+        postpathDataDeletion: "postpath/data-deletion/index.html",
         journey: "journey/index.html",
         book: "book/index.html",
         pricing: "pricing/index.html",
