@@ -24,9 +24,26 @@ import {
   unauthorizedMessage,
   verifyOwnerPin,
 } from "../ownerAuth.js";
-import { consentPage } from "../pages.js";
+import { consentPage, workspaceSignInPage } from "../pages.js";
 
 const sessions = new Map();
+const SESSION_IDLE_MS = 30 * 60 * 1000;
+const SESSION_MAX = 200;
+
+function pruneSessions(now = Date.now()) {
+  for (const [sid, session] of sessions) {
+    if (now - (session.lastSeen || 0) > SESSION_IDLE_MS) {
+      session.transport.close?.();
+      sessions.delete(sid);
+    }
+  }
+  while (sessions.size > SESSION_MAX) {
+    const oldest = [...sessions.entries()].sort((a, b) => (a[1].lastSeen || 0) - (b[1].lastSeen || 0))[0];
+    if (!oldest) break;
+    oldest[1].transport.close?.();
+    sessions.delete(oldest[0]);
+  }
+}
 
 function sendJson(res, status, payload, extra = {}) {
   const body = JSON.stringify(payload);
@@ -138,6 +155,18 @@ async function handleAuthorize(req, res, ctx) {
     return oauthError(res, 400, "invalid_request", "redirect_uri is not allowed for this client.");
   }
   if (resource !== ctx.resource) return oauthError(res, 400, "invalid_target", "resource must be this PostPath MCP endpoint.");
+  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  if (ctx.runtime?.enabled && !tenant) {
+    sendHtml(
+      res,
+      200,
+      workspaceSignInPage({
+        next: `${url.pathname}${url.search}`,
+        sandbox: ctx.runtime.sandboxEnabled,
+      }),
+    );
+    return;
+  }
   const requested = normalizeScopes(url.searchParams.get("scope") || client.scope || DEFAULT_SCOPES.join(" "));
   const consent = createConsent(ctx.store, {
     client_id: client.client_id,
@@ -147,6 +176,7 @@ async function handleAuthorize(req, res, ctx) {
     code_challenge: challenge,
     resource: ctx.resource,
     state,
+    tenant_id: tenant?.id || "owner",
   });
   sendHtml(res, 200, consentPage(consent, client, { pinRequired: pinRequired(ctx.env) }));
 }
@@ -162,8 +192,16 @@ async function handleDecision(req, res, ctx) {
     return oauthError(res, error.statusCode || 403, error.code || "forbidden", error.message);
   }
   const body = formOrJson(await readBody(req), req.headers["content-type"]);
-  if (pinRequired(ctx.env) && !verifyOwnerPin(body.owner_pin, ctx.env)) {
-    return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  if (ctx.runtime?.enabled && !tenant) {
+    return oauthError(res, 401, "owner_auth", "Sign in to your PostPath workspace first.");
+  }
+  if (pinRequired(ctx.env)) {
+    const pinOk =
+      tenant?.id && tenant.id !== "owner"
+        ? ctx.runtime.tenants.verifyTenantPin(tenant.id, body.owner_pin)
+        : verifyOwnerPin(body.owner_pin, ctx.env);
+    if (!pinOk) return oauthError(res, 401, "owner_auth", "Owner PIN required.");
   }
   const scopes = normalizeScopes([].concat(body.scope || []));
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));
@@ -237,6 +275,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
   const presented = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   const auth = presented ? authenticateBearer(ctx.store, presented, ctx.resource) : null;
   if (!auth) return unauthorized(res, ctx);
+  pruneSessions();
   const sid = String(req.headers["mcp-session-id"] || "");
   if (sid) {
     const session = sessions.get(sid);
@@ -251,12 +290,18 @@ async function handleMcp(req, res, ctx, parsedBody) {
       sendJson(res, 403, { error: "forbidden", message: "This session belongs to a different token." });
       return;
     }
+    if ((session.tenantId || "owner") !== (auth.tenantId || "owner")) {
+      sendJson(res, 403, { error: "forbidden", message: "This session belongs to a different workspace." });
+      return;
+    }
     session.tokenHash = auth.tokenHash;
+    session.lastSeen = Date.now();
     await session.transport.handleRequest(req, res, parsedBody);
     return;
   }
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
-  const { server } = createSocialMcpServer({ engine: ctx.engine, auth });
+  const engine = ctx.runtime?.enabled ? ctx.runtime.engineFor(auth.tenantId || "owner") : ctx.engine;
+  const { server } = createSocialMcpServer({ engine, auth });
   await server.connect(transport);
   await transport.handleRequest(req, res, parsedBody);
   if (transport.sessionId) {
@@ -266,15 +311,17 @@ async function handleMcp(req, res, ctx, parsedBody) {
       tokenHash: auth.tokenHash,
       grantId: auth.grantId,
       clientId: auth.clientId,
+      tenantId: auth.tenantId || "owner",
+      lastSeen: Date.now(),
     });
     transport.onclose = () => sessions.delete(transport.sessionId);
   }
 }
 
-export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl = fetch }) {
-  const store = engine.store;
+export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl = fetch, runtime }) {
+  const store = runtime?.enabled ? runtime.mcpStore() : engine.store;
   const base = publicBase(env, port);
-  const ctx = { engine, store, env, port, base, resource: mcpResourceUrl(env, port), fetchImpl };
+  const ctx = { engine, store, env, port, base, resource: mcpResourceUrl(env, port), fetchImpl, runtime };
   const url = new URL(req.url || "/", base);
   const origin = req.headers.origin;
   if (req.method === "OPTIONS" && (url.pathname === "/mcp" || url.pathname.startsWith("/oauth/") || url.pathname.startsWith("/.well-known/"))) {
@@ -295,6 +342,8 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
   }
   if (url.pathname === "/oauth/register" && req.method === "POST") {
     try {
+      const { assertIpLimit } = await import("../rateLimit.js");
+      assertIpLimit(req, "oauth-register", 10, 60 * 60 * 1000);
       const body = JSON.parse(await readBody(req));
       sendJson(res, 201, registerClient(store, body));
     } catch (error) {
@@ -311,6 +360,8 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
     return true;
   }
   if (url.pathname === "/oauth/token" && req.method === "POST") {
+    const { assertIpLimit } = await import("../rateLimit.js");
+    assertIpLimit(req, "oauth-token", 30, 60 * 1000);
     await handleToken(req, res, ctx);
     return true;
   }

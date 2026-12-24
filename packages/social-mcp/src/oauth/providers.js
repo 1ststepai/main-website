@@ -24,14 +24,17 @@ const THREADS_GRAPH = "https://graph.threads.net/v1.0";
 export const YOUTUBE_SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube.readonly",
+  "openid",
 ];
 
 export const GBP_SCOPES = [
   "https://www.googleapis.com/auth/business.manage",
   "https://www.googleapis.com/auth/userinfo.email",
+  "openid",
 ];
 
 export const META_SCOPES = [
+  "public_profile",
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_posts",

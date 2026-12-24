@@ -404,6 +404,29 @@ legend {
   border-color: rgba(255, 141, 122, 0.4);
 }
 
+.trial-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.trial-banner.expired {
+  background: rgba(255, 107, 107, 0.12);
+  border-color: rgba(255, 107, 107, 0.4);
+}
+
+.trial-banner p {
+  margin: 0;
+  color: var(--text);
+}
+
 .foot {
   margin-top: 2rem;
   display: flex;

@@ -22,6 +22,7 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
     SOCIAL_MCP_DESK_PORT: "47981",
     SOCIAL_MCP_OAUTH_PORT: "47982",
     POSTPATH_NO_BROWSER: "1",
+    POSTPATH_OWNER_PIN: "owner-pin-47981",
   };
   const engine = createEngine({ home, env });
   const desk = createDeskServer({ engine, env, port: 47981 });
@@ -38,8 +39,8 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
     const denied = await fetch("http://127.0.0.1:47981/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     assert.equal(denied.status, 401);
     const body = await denied.json();
-    assert.equal(body.pin_required, false);
-    assert.doesNotMatch(body.message, /PIN required|owner PIN is required/i);
+    assert.equal(body.pin_required, true);
+    assert.match(body.message, /PIN|owner/i);
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });

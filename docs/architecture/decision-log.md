@@ -1,5 +1,29 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath hosted desk is multi-tenant, PIN fail-closed, and token-health aware
+
+- **Owner / status:** Launch-audit blockers for `packages/social-mcp`. Implemented on `cursor/postpath-tenant-pin-health-f75a`. No merge and no public deploy.
+- **Decision:** Hosted/public PostPath isolates each user in a tenant vault, refuses to start without `POSTPATH_OWNER_PIN` or `POSTPATH_OWNER_PIN_HASH`, and marks Meta/YouTube connections `needs_reconnect` when Graph/Google return invalid-token errors such as Meta code 190. Reviewer sandbox workspaces are empty and cannot see owner brands. Stripe checkout remains dry-run scaffolding.
+- **Rationale:** A single shared vault on `mcp.postpath.dev` would expose the owner's brands. Unlocked desk pages and stale `connected` status were launch blockers.
+- **Affected systems:** `packages/social-mcp` store, desk, MCP OAuth, publish health, tests, readiness docs.
+- **Rollback:** Revert this branch. Localhost desk stays single-owner when `POSTPATH_PUBLIC_BASE_URL` is unset.
+
+## 2026-12-24: PostPath audit fixes for approval, signup, billing, and SQLite
+
+- **Owner / status:** Independent audit follow-up on PR #119. No merge and no live Stripe/Meta submission.
+- **Decision:** Rejected scheduled posts are unscheduled. `publishDue` rechecks approval, destination lock, and past-due billing. OAuth `state` uses a separate HMAC purpose, one-time nonce, and no PKCE verifier in the token. Self-signup cannot write server OAuth app credentials. Workspace signup needs a normalized email and IP cap. Trial starts on first Meta/Google link. `$89` Agency is 15 brands; `$199` Scale is 50. Storage uses SQLite WAL with `db.json` migration.
+- **Rationale:** The audit reproduced approval bypasses, credential overwrite, open media, unlimited workspaces, and billing mistakes on this branch.
+- **Affected systems:** `packages/social-mcp` desk, engine, store, billing, OAuth, MCP tools, tests.
+- **Rollback:** Revert the audit-fix commit. Earlier tenant/PIN/trial commits remain.
+
+## 2026-12-24: PostPath hosted tenants start a 30-day Pro trial
+
+- **Owner / status:** Added to the same launch-audit PR after the tenant isolation work. No merge, no live Stripe, no Meta submission.
+- **Decision:** New hosted tenants get a 30-day Pro trial (3 brands, no card). After `trial_ends_at` without a paid subscription they drop to Free (1 writable brand; extras stay read-only). Brand slots are enforced in `store.upsertProfile`. Meta/Google account IDs cannot start a second trial. Checkout and Customer Portal stay dry-run unless `POSTPATH_STRIPE_LIVE=true`.
+- **Rationale:** Reviewers and new users need Pro limits without exposing owner brands or taking payment in this change set.
+- **Affected systems:** `packages/social-mcp` tenants, store, desk UI, billing hooks, reminder mailer, tests.
+- **Rollback:** Revert the trial commits. Isolation, PIN, and token-health fixes remain if only the trial commit is reverted.
+
 ## 2026-12-24: PostPath hero uses the branded 45-second demo
 
 - **Owner / status:** Evan asked to replace the four-step animated hero loop with the approved 45-second demo, then add a branded frame and a synced three-beat chapter strip. No merge and no public deploy.

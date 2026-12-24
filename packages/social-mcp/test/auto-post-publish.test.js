@@ -42,7 +42,7 @@ async function withHostedDesk({ port, oauthPort, pin }, fn) {
     SOCIAL_MCP_DESK_PORT: String(port),
     SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
     POSTPATH_NO_BROWSER: "1",
-    ...(pin ? { POSTPATH_OWNER_PIN: pin } : {}),
+    POSTPATH_OWNER_PIN: pin || "hosted-owner-pin",
   };
   const engine = createEngine({ home, env, fetchImpl: xTweetFetchMock() });
   const desk = createDeskServer({ engine, env, port });
@@ -64,6 +64,13 @@ async function withHostedDesk({ port, oauthPort, pin }, fn) {
 }
 
 async function authorizeAndToken(base, { resource, origin, pin, scope }) {
+  const login = await fetch(`${base}/workspace/session`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ tenant_id: "owner", pin: pin || "hosted-owner-pin", next: "/" }),
+    redirect: "manual",
+  });
+  const tenantCookie = ((login.headers.get("set-cookie") || "").match(/postpath_tenant=[^;]+/) || [])[0] || "";
   const client = await fetch(`${base}/oauth/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -82,14 +89,14 @@ async function authorizeAndToken(base, { resource, origin, pin, scope }) {
   authUrl.searchParams.set("code_challenge_method", "S256");
   authUrl.searchParams.set("resource", resource);
   authUrl.searchParams.set("scope", scope);
-  const html = await fetch(authUrl).then((res) => res.text());
+  const html = await fetch(authUrl, { headers: { cookie: tenantCookie } }).then((res) => res.text());
   const consent = /name="consent_id" value="([^"]+)"/.exec(html)?.[1];
   assert.ok(consent);
   const body = new URLSearchParams({ consent_id: consent, decision: "approve", scope });
   if (pin) body.set("owner_pin", pin);
   const decision = await fetch(`${base}/oauth/authorize/decision`, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", origin },
+    headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: tenantCookie },
     body,
     redirect: "manual",
   });
@@ -108,7 +115,7 @@ async function authorizeAndToken(base, { resource, origin, pin, scope }) {
     }),
   }).then((res) => res.json());
   assert.ok(tokens.access_token);
-  return { tokens, cookie, consentHtml: html };
+  return { tokens, cookie: `${tenantCookie}; ${cookie}`.replace(/^; /, ""), consentHtml: html, tenantCookie };
 }
 
 async function mcpCall(base, accessToken, sid, name, args, id = 2) {
@@ -250,6 +257,7 @@ test("MCP cannot escalate trust, approve Review drafts, or publish with a read-o
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         origin,
+        cookie: standard.tenantCookie,
         authorization: `Bearer ${standard.tokens.access_token}`,
       },
       body: new URLSearchParams({ profile_id: "acme", mode: "auto_post", owner_pin: pin }),
@@ -262,6 +270,7 @@ test("MCP cannot escalate trust, approve Review drafts, or publish with a read-o
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         origin,
+        cookie: standard.tenantCookie,
         authorization: `Bearer ${standard.tokens.access_token}`,
       },
       body: new URLSearchParams({
