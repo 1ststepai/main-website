@@ -187,6 +187,11 @@ test("owner trust toggle stays owner-only and MCP cannot escalate", async () => 
       body: new URLSearchParams({ profile_id: "skillsprout", mode: "auto_post" }),
     });
     assert.equal(raised.status, 200);
+    const raisedHtml = await raised.text();
+    assert.match(raisedHtml, /Pending approvals/);
+    assert.match(raisedHtml, /Auto-post lets a connected assistant publish/);
+    assert.doesNotMatch(raisedHtml, /postpath\.local/);
+    assert.doesNotMatch(raisedHtml, /http:\/\/postpath/);
     assert.equal(engine.store.getProfile("skillsprout").trust_mode, "full_auto_post");
 
     const bearer = await fetch("http://127.0.0.1:48321/owner/trust", {

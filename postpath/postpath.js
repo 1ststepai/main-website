@@ -36,6 +36,9 @@ document.querySelectorAll("[data-about-link]").forEach((link) => {
 document.querySelectorAll("[data-pricing-link]").forEach((link) => {
   link.setAttribute("href", postpathHost ? "/pricing" : "/postpath/pricing/");
 });
+document.querySelectorAll("[data-guide-link]").forEach((link) => {
+  link.setAttribute("href", postpathHost ? "/guide" : "/postpath/guide/");
+});
 document.querySelectorAll("[data-home-link]").forEach((link) => {
   const hash = link.dataset.homeHash || "";
   link.setAttribute("href", `${postpathHost ? "/" : "/postpath/"}${hash}`);

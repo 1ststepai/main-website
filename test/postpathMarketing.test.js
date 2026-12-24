@@ -63,7 +63,9 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /The payoff/);
   assert.match(html, /LinkedIn personal profiles — January 2027/);
   assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
-  assert.doesNotMatch(html, /LinkedIn and TikTok coming soon|LinkedIn and TikTok are coming soon/);
+  assert.match(html, /Facebook, Instagram, and YouTube are live today/);
+  assert.match(html, /coming soon/);
+  assert.doesNotMatch(html, /13 platforms|TikTok is live|LinkedIn is live/);
   assert.doesNotMatch(
     hero
       .replace(/pending LinkedIn API approval/g, "")
@@ -73,7 +75,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   );
   assert.doesNotMatch(html, /Brand A/);
   assert.doesNotMatch(html, /Brand B/);
-  assert.doesNotMatch(html, /Live today: Facebook Pages, Instagram, and YouTube/);
+  assert.match(html, /Facebook, Instagram, and YouTube are live today/);
   assert.doesNotMatch(html, /publish through official APIs\. Live today/);
   assert.doesNotMatch(html, /Connect Free/);
   assert.doesNotMatch(html, /Join Early Access/);
@@ -374,6 +376,19 @@ test("PostPath logo assets exist", async () => {
   assert.match(mark, /PostPath/);
 });
 
+test("PostPath beginner guide is plain English and copy-paste ready", async () => {
+  const html = await source("postpath/guide/index.html");
+  assert.match(html, /How to use PostPath/);
+  assert.match(html, /Facebook, Instagram, and YouTube are live today/);
+  assert.match(html, /coming soon/);
+  assert.match(html, /Starter Setup Prompt/);
+  assert.match(html, /Connect to my PostPath account at https:\/\/mcp\.postpath\.dev\/mcp/);
+  assert.match(html, /Never publish without my approval/);
+  assert.match(html, /Draft a short post for my brand and save it to PostPath for my approval/);
+  assert.match(html, /© 2026 PostPath/);
+  assert.doesNotMatch(html, /13 platforms/);
+});
+
 test("PostPath discovery files describe the hosted MCP server and Early Access limits", async () => {
   const llms = await source("public/postpath/llms.txt");
   const llmsFull = await source("public/postpath/llms-full.txt");
@@ -407,7 +422,8 @@ test("PostPath discovery files describe the hosted MCP server and Early Access l
   assert.match(llms, /OAuth 2\.1/);
   assert.match(llmsFull, /https:\/\/postpath\.dev\/llms\.txt/);
   assert.match(llmsFull, /Brand A can never publish to Brand B/);
-  assert.doesNotMatch(llms, /Live today: Facebook Pages, Instagram, and YouTube/);
+  assert.match(llms, /Facebook, Instagram, and YouTube are live today/);
+  assert.match(llms, /coming soon/);
   assert.doesNotMatch(llms, /publish safely across every network/);
   assert.doesNotMatch(llms, /Connect and publish paths exist for YouTube, Instagram, Facebook, TikTok, LinkedIn/);
   assert.doesNotMatch(llms, /vidIQ/);
@@ -544,6 +560,7 @@ test("Vercel maps postpath host, docs, legal pages, and www path", async () => {
   assert.ok(rewrites.some((row) => row.includes('"/postpath/developers/"')));
   assert.ok(rewrites.some((row) => row.includes('"/postpath/about/"')));
   assert.ok(rewrites.some((row) => row.includes('"/postpath/pricing/"')));
+  assert.ok(rewrites.some((row) => row.includes('"/postpath/guide/"')));
   const csp = vercel.headers[0].headers.find((header) => header.key === "Content-Security-Policy").value;
   assert.match(csp, /us\.i\.posthog\.com/);
   assert.match(csp, /static\.cloudflareinsights\.com/);

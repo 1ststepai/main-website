@@ -72,7 +72,7 @@ export function firstRunChecklist({ connections, posts, pendingDraft, mcpUrl } =
         detail: "Sign in to Facebook, Instagram, or YouTube and match each account to a brand.",
         done: socialsConnected,
         action_label: "Connect accounts",
-        action_href: "#connect-form",
+        action_href: "/?tab=socials",
       },
       {
         id: "connect_ai",
@@ -80,7 +80,7 @@ export function firstRunChecklist({ connections, posts, pendingDraft, mcpUrl } =
         detail: "Add PostPath in Claude, ChatGPT, Cursor, Grok, or Gemini, then ask it to write a post.",
         done: socialsConnected && hasDraft,
         action_label: "Copy PostPath address",
-        action_href: "#ai-title",
+        action_href: "/?tab=ai",
       },
       {
         id: "approve_post",

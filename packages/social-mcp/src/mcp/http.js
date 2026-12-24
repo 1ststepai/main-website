@@ -24,7 +24,7 @@ import {
   unauthorizedMessage,
   verifyOwnerPin,
 } from "../ownerAuth.js";
-import { consentPage, workspaceSignInPage } from "../pages.js";
+import { consentPage, messagePage, workspaceSignInPage } from "../pages.js";
 import { publicSignupAllowed } from "../tenants.js";
 import { googleLoginConfigured, mailTransportLive } from "../userAuth.js";
 import { assertPinNotLocked, clearPinFailures, recordPinFailure } from "../rateLimit.js";
@@ -117,7 +117,18 @@ function formOrJson(text, type) {
   return body;
 }
 
-function oauthError(res, status, code, description) {
+function oauthError(res, status, code, description, req) {
+  if (req && String(req.headers.accept || "").includes("text/html")) {
+    const html = messagePage({
+      title: "Could not connect your AI",
+      heading: "Could not connect your AI",
+      body: description || "Start the connection again from your AI app.",
+      actionHref: "/",
+      actionLabel: "Back to PostPath",
+    });
+    sendHtml(res, status, html);
+    return;
+  }
   sendJson(res, status, { error: code, error_description: description });
 }
 
@@ -160,15 +171,15 @@ async function handleAuthorize(req, res, ctx) {
   } catch {
     client = null;
   }
-  if (!client) return oauthError(res, 400, "invalid_client", "Unknown client. Register it first, or use an https client metadata document.");
-  if (url.searchParams.get("response_type") !== "code") return oauthError(res, 400, "unsupported_response_type", "Only authorization code is supported.");
+  if (!client) return oauthError(res, 400, "invalid_client", "Unknown client. Register it first, or use an https client metadata document.", req);
+  if (url.searchParams.get("response_type") !== "code") return oauthError(res, 400, "unsupported_response_type", "Only authorization code is supported.", req);
   if (method !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) {
-    return oauthError(res, 400, "invalid_request", "PKCE S256 is required.");
+    return oauthError(res, 400, "invalid_request", "PKCE S256 is required.", req);
   }
   if (!redirectAllowed(redirectUri, client.redirect_uris)) {
-    return oauthError(res, 400, "invalid_request", "redirect_uri is not allowed for this client.");
+    return oauthError(res, 400, "invalid_request", "redirect_uri is not allowed for this client.", req);
   }
-  if (resource !== ctx.resource) return oauthError(res, 400, "invalid_target", "resource must be this PostPath MCP endpoint.");
+  if (resource !== ctx.resource) return oauthError(res, 400, "invalid_target", "resource must be this PostPath MCP endpoint.", req);
   const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
   if (ctx.runtime?.enabled && !tenant) {
     sendHtml(
@@ -213,40 +224,40 @@ async function handleDecision(req, res, ctx) {
   try {
     assertOwnerBrowserRequest(req, { env: ctx.env, port: ctx.port });
   } catch (error) {
-    return oauthError(res, error.statusCode || 403, error.code || "forbidden", error.message);
+    return oauthError(res, error.statusCode || 403, error.code || "forbidden", error.message, req);
   }
   const body = formOrJson(await readBody(req), req.headers["content-type"]);
   const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
   if (ctx.runtime?.enabled && !tenant) {
-    return oauthError(res, 401, "owner_auth", "Sign in to your PostPath workspace first.");
+    return oauthError(res, 401, "owner_auth", "Sign in to your PostPath workspace first.", req);
   }
   const pending = peekConsent(ctx.store, String(body.consent_id || ""));
-  if (!pending) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.");
+  if (!pending) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.", req);
   if (String(pending.tenant_id || "owner") !== String(tenant?.id || "owner")) {
-    return oauthError(res, 403, "forbidden", "This consent belongs to a different workspace.");
+    return oauthError(res, 403, "forbidden", "This consent belongs to a different workspace.", req);
   }
   if (pinRequired(ctx.env) && !tenant) {
     const tenantId = "owner";
     try {
       assertPinNotLocked(req, Date.now(), ctx.env, tenantId);
     } catch (error) {
-      return oauthError(res, error.statusCode || 429, error.code || "pin_locked", error.message);
+      return oauthError(res, error.statusCode || 429, error.code || "pin_locked", error.message, req);
     }
     if (!consentPinOk(ctx, tenant, body.owner_pin)) {
       if (body.owner_pin) recordPinFailure(req, Date.now(), ctx.env, tenantId);
-      return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+      return oauthError(res, 401, "owner_auth", "Owner PIN required.", req);
     }
     clearPinFailures(req, ctx.env, tenantId);
   } else if (pinRequired(ctx.env) && tenant && !tenant.pin_ok && body.owner_pin) {
     const tenantId = tenant.id || "owner";
     if (!consentPinOk(ctx, tenant, body.owner_pin)) {
-      return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+      return oauthError(res, 401, "owner_auth", "Owner PIN required.", req);
     }
     void tenantId;
   }
   const scopes = normalizeScopes([].concat(body.scope || []));
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));
-  if (!consent) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.");
+  if (!consent) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.", req);
   const back = new URL(consent.redirect_uri);
   if (body.decision !== "approve") {
     back.searchParams.set("error", "access_denied");
@@ -256,7 +267,7 @@ async function handleDecision(req, res, ctx) {
     return;
   }
   const granted = scopes.filter((scope) => consent.requested_scopes.includes(scope));
-  if (!granted.length) return oauthError(res, 400, "invalid_scope", "Tick at least one scope.");
+  if (!granted.length) return oauthError(res, 400, "invalid_scope", "Tick at least one scope.", req);
   const code = issueCode(ctx.store, consent, granted);
   back.searchParams.set("code", code);
   if (consent.state) back.searchParams.set("state", consent.state);

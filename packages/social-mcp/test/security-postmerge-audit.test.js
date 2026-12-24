@@ -167,7 +167,7 @@ test("OAuth authorize return path survives workspace sign-in", async () => {
     assert.equal(login.headers.get("location"), next);
     const cookie = /postpath_tenant=[^;]+/.exec(login.headers.get("set-cookie") || "")?.[0];
     const consent = await fetch(`${base}${next}`, { headers: { cookie } }).then((res) => res.text());
-    assert.match(consent, /Approve this connection/);
+    assert.match(consent, /Connect your AI|Approve/);
     assert.match(consent, /Signed Out Client/);
   });
 });

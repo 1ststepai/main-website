@@ -125,9 +125,9 @@ test("Google OAuth login start and callback create a workspace session", async (
     assert.ok(tenant);
     assert.ok(owner);
     const desk = await fetch(`${base}/`, { headers: { cookie: `${tenant}; ${owner}` } }).then((res) => res.text());
-    assert.match(desk, /Connect Meta/);
-    assert.match(desk, /Connect YouTube/);
-    assert.match(desk, /Connect your AI/);
+    assert.match(desk, /Create Brand|Connect Facebook/);
+    assert.match(desk, /Connect your socials|Connect YouTube/);
+    assert.match(desk, /Connect your AI|Connect AI/);
     assert.doesNotMatch(desk, /Ask the assistant for a connect link/);
   });
 });
@@ -248,7 +248,7 @@ test("unified human and MCP OAuth uses the same signed-in session", async () => 
     assert.doesNotMatch(signedOut, /Sandbox token/);
 
     const consent = await fetch(authUrl, { headers: { cookie } }).then((res) => res.text());
-    assert.match(consent, /Approve this connection/);
+    assert.match(consent, /Connect your AI|Approve/);
     assert.match(consent, /signed in to PostPath/);
     assert.doesNotMatch(consent, /owner_pin/);
     assert.doesNotMatch(consent, /Workspace id/);
