@@ -56,6 +56,7 @@ export function createEngine({
   home,
   env = process.env,
   fetchImpl = fetch,
+  lookupImpl,
   now = () => Date.now(),
   tenantId = "owner",
   stateKey,
@@ -886,7 +887,7 @@ export function createEngine({
     const existing = store.getAsset(raw);
     if (existing?.media_path) return { asset: publicAsset(existing) };
     const url = assertPublicHttpsUrl(raw);
-    const downloaded = await downloadHttpsMedia(url, fetchImpl);
+    const downloaded = await downloadHttpsMedia(url, fetchImpl, lookupImpl ? { lookupImpl } : {});
     const mime = downloaded.mime === "application/octet-stream" ? "image/jpeg" : downloaded.mime;
     return {
       asset: saveImportedAsset({
