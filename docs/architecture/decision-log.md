@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath marketing uses obvious sample brands
+
+- **Owner / status:** Buyer-clarity follow-up for `postpath.dev`. Implemented on `cursor/postpath-example-brands-cee2`. No merge and no public deploy.
+- **Decision:** Replace SkillSprout and Swing Trade Pros on PostPath public marketing pages, the interactive demo, FAQ, developers isolation copy, and `llms-full.txt` with Northside Coffee and Harbor Fitness. Use Oakridge Dental as the third story-card brand. Keep 1stStep.ai as builder attribution, legal-page operator disclosures, locked pricing, and waitlist wiring unchanged. This supersedes the 2026-12-23 decision to show Evan’s owned brands as PostPath sample pages.
+- **Rationale:** First-time buyers should not need to know SkillSprout or Swing Trade Pros to understand brand isolation. A coffee shop, a neighborhood gym, and a dental office read as obviously different businesses.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.js`, `postpath/postpath.css`, `postpath/developers/index.html`, `src/partials/postpath-faq.html`, `public/postpath/llms-full.txt`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath marketing pages until a later approved deploy.
+
 ## 2026-12-24: PostPath marketing pages drop legal-entity clutter and repeated copy
 
 - **Owner / status:** Follow-up polish for `postpath.dev` marketing pages. Implemented on `cursor/postpath-marketing-polish-51cc`. No merge and no public deploy.
