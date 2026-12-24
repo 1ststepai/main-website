@@ -7,6 +7,7 @@
 - For developers: https://postpath.dev/developers
 - Docs: https://postpath.dev/docs
 - Privacy Policy: https://postpath.dev/privacy
+- Data deletion: https://postpath.dev/data-deletion
 - Terms of Service: https://postpath.dev/terms
 - LLM notes: https://postpath.dev/llms.txt
 - Full LLM notes: https://postpath.dev/llms-full.txt
@@ -15,13 +16,13 @@
 - Brand Command Center add-on: https://command.postpath.dev/
 - Publisher: 1stStep.ai, https://www.1ststep.ai/
 - Contact: evan@1ststep.ai
-- Builder: Built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ)
+- Builder: PostPath is a registered alternate name of Pancis Financial Consulting LLC. Built by Evan Pancis, Morris Plains, NJ.
 
 ## What PostPath does
 
-PostPath is an MCP social media scheduler and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in Queue Draft, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
+PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
-Join Early Access. Do not treat public live publishing or self-serve OAuth onboarding as open today. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
+Try it free with 1 brand. Do not treat public live publishing or self-serve OAuth onboarding as open today. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok is still on the roadmap.
 
 Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
@@ -39,12 +40,12 @@ Local stdio MCP remains available by running the PostPath package and adding the
 
 ## Connect in any AI
 
-1. Join Early Access at https://postpath.dev/.
+1. Try it free with 1 brand at https://postpath.dev/.
 2. Read https://postpath.dev/docs.
 3. When a seat is opened, add the Streamable HTTP MCP URL in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client.
 4. Complete OAuth 2.1 with PKCE.
 5. Ask the assistant to run `connect_accounts` only after onboarding is opened for that workspace. The owner maps discovered Pages, Instagram accounts, or YouTube channels to brands.
-6. Let the assistant draft and attach media with `stage_media`, a public https `media_url`, or a `media_path`. Open the owner approval link. Review brands wait in Queue Draft for the owner.
+6. Let the assistant draft and attach media with `stage_media`, a public https `media_url`, or a `media_path`. Open the owner approval link. Review brands wait in the approval inbox for the owner.
 
 ## Core MCP tools
 
@@ -54,7 +55,7 @@ Attach media on `create_draft` with `media_url`, `media_path`, or a staged asset
 
 ## Supported networks
 
-Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
+Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok is still on the roadmap.
 
 Account connection currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels. Hosted `connect_accounts` discovery currently supports Meta and YouTube.
 
@@ -76,12 +77,13 @@ The local package still contains publisher modules for other networks. Those pat
 
 ## Pricing
 
-Every plan joins the Early Access waitlist until checkout opens.
+Every plan joins the Early Access waitlist until checkout opens. Early Access members keep the listed monthly price when checkout opens, for as long as they stay on that plan.
 
-- Free: $0/mo, 1 brand, 1 seat
+- Free: $0/mo, 1 brand, 1 seat, owner approval on every post
 - Starter: $29/mo, up to 3 brands, 2 seats. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
 - Growth: $89/mo, up to 15 client brands, 10 seats, client approval links. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 - Agency: $199/mo, up to 50 client brands, unlimited seats, custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+- Done-For-You Founding Spots: 10 numbered spots at $250 one-time. Evan connects 3 brands and writes the Founder Brief.
 
 Brand Command Center at https://command.postpath.dev/ is included on Growth and Agency, and is an optional +$29/mo add-on on Starter.
 
@@ -93,11 +95,13 @@ Available in the product, with public onboarding still in Early Access:
 - Brand profiles, Meta and YouTube discovery, media staging
 - Drafts, owner approval links, per-brand Auto-post, scheduling, official-API publishing
 
-Roadmap, coming soon:
+Roadmap:
 - MCP-native analytics
 - Unified comment and DM inbox over MCP
 - Keyword-triggered comment-to-DM flows
-- LinkedIn and TikTok on the early-access roadmap
+- LinkedIn personal profiles — January 2027 (target Fri Jan 15, 2027)
+- LinkedIn Company Pages — March 2027 (pending LinkedIn API approval)
+- TikTok is still on the roadmap
 
 ## Honest limits
 

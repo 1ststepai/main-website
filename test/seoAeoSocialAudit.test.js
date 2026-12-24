@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, access } from "node:fs/promises";
 import { constants } from "node:fs";
-import { postpathRewriteDestination } from "../middleware.js";
+import { postpathAdminNotFound, postpathRewriteDestination } from "../middleware.js";
 
 const root = new URL("../", import.meta.url);
 const source = (path) => readFile(new URL(path, root), "utf8");
@@ -105,6 +105,9 @@ test("PostPath discovery files stay on postpath.dev and host rewrites beat the 1
   assert.equal(postpathRewriteDestination("postpath.dev", "/"), "/postpath/index.html");
   assert.equal(postpathRewriteDestination("postpath.dev", "/about"), "/postpath/about/index.html");
   assert.equal(postpathRewriteDestination("postpath.dev", "/pricing"), "/postpath/pricing/index.html");
+  assert.equal(postpathRewriteDestination("postpath.dev", "/data-deletion"), "/postpath/data-deletion/index.html");
+  assert.equal(postpathAdminNotFound("postpath.dev", "/admin"), true);
+  assert.equal(postpathAdminNotFound("www.1ststep.ai", "/admin"), false);
   assert.equal(postpathRewriteDestination("www.postpath.dev", "/about/"), "/postpath/about/index.html");
   assert.equal(postpathRewriteDestination("www.1ststep.ai", "/about"), null);
   assert.equal(postpathRewriteDestination("www.1ststep.ai", "/pricing"), null);

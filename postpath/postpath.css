@@ -2107,7 +2107,147 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 .limit-list { color: #CBD5E1; display: grid; gap: 0.45rem; }
 .footer { grid-template-columns: 1fr; }
 
+.hero-clients {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+.hero-clients li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(16, 24, 43, 0.78);
+  font-size: 0.82rem;
+}
+.sandbox { width: 100%; }
+.sandbox-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+}
+.sandbox-steps button {
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #CBD5E1;
+  padding: 0.45rem 0.35rem;
+  font-size: 0.74rem;
+}
+.sandbox-steps button.active,
+.sandbox-steps button[aria-current="step"] {
+  border-color: rgba(96, 165, 250, 0.7);
+  background: rgba(37, 99, 235, 0.22);
+  color: #F8FAFC;
+}
+.sandbox-panel { display: grid; gap: 0.7rem; }
+.sandbox-kicker {
+  margin: 0;
+  color: #93C5FD;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.sandbox textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 5.2rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #070B16;
+  color: var(--cloud);
+  padding: 0.75rem 0.8rem;
+}
+.sandbox-brands { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.sandbox-brands button {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #CBD5E1;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.78rem;
+}
+.sandbox-brands button.active {
+  border-color: rgba(96, 165, 250, 0.7);
+  background: rgba(37, 99, 235, 0.22);
+  color: #fff;
+}
+.inbox-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: #141A28;
+}
+.brand-badge {
+  justify-self: start;
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.18);
+  color: #DBEAFE;
+  font-size: 0.72rem;
+}
+.inbox-card p { margin: 0; color: #CBD5E1; }
+.inbox-wait { color: #94A3B8 !important; font-size: 0.78rem; }
+.sandbox-note, .demo-caption { margin: 0; color: #94A3B8; font-size: 0.78rem; }
+.sandbox-publish { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.sandbox-publish li {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 0.55rem;
+  align-items: center;
+  padding: 0.65rem 0.7rem;
+  border-radius: 10px;
+  background: #141A28;
+  font-size: 0.84rem;
+}
+.sandbox-publish b { color: #6EE7B7; font-size: 0.74rem; }
+.founding {
+  margin-top: 1.6rem;
+  padding: 1.2rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  background: rgba(16, 24, 43, 0.72);
+}
+.founding-spots {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.5rem;
+  margin: 1rem 0;
+  padding: 0;
+}
+.founding-spots li {
+  display: grid;
+  gap: 0.15rem;
+  justify-items: center;
+  padding: 0.7rem 0.4rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #10182B;
+  font-size: 0.78rem;
+  color: #CBD5E1;
+}
+.founding-spots span {
+  font-family: var(--display);
+  font-size: 1.1rem;
+  color: #F8FAFC;
+}
+.agency-note { margin: 0; color: #93C5FD; font-size: 0.8rem; }
+.price-card .btn { margin-top: 0.35rem; }
+
 @media (max-width: 980px) {
+  .journey-hero, .story-grid, .founding-spots { grid-template-columns: 1fr 1fr; }
+  .founding-spots { grid-template-columns: repeat(5, 1fr); }
   .journey-hero, .story-grid { grid-template-columns: 1fr; }
   .journey-hero { padding-top: 1.5rem; }
   .hero-video .demo-caption { text-align: center; }
@@ -2135,6 +2275,8 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
   .nav-actions .btn.tiny { padding-inline: 0.65rem; font-size: 0.72rem; white-space: nowrap; }
   .journey-hero .hero-actions { flex-direction: column; align-items: stretch; }
   .journey-hero .hero-actions .btn { width: 100%; }
+  .sandbox-steps { grid-template-columns: 1fr 1fr; }
+  .founding-spots { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

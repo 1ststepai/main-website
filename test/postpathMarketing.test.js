@@ -23,13 +23,18 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /<h1 id="hero-title">Ask AI to write a post\. You tap Approve\.<\/h1>/);
   assert.match(html, /<title>PostPath — Ask AI for a post\. Approve it\. Send it out\.<\/title>/);
   assert.doesNotMatch(html, /Approve once\. Queue every brand/);
-  assert.match(html, /Join Early Access/);
+  assert.match(html, /Try it free with 1 brand/);
+  assert.match(html, /AI social posting desk/);
   assert.match(html, /For developers/);
   assert.match(html, /data-dev-link/);
   assert.doesNotMatch(html, /data-journey/);
   assert.doesNotMatch(html, /data-step-tab=/);
   assert.doesNotMatch(html, /1 · Prompt/);
-  assert.match(html, /Watch 45-sec demo/);
+  assert.match(html, /Try the live demo/);
+  assert.match(html, /id="try-demo"/);
+  assert.match(html, /data-sandbox/);
+  assert.match(html, /data-sandbox-draft/);
+  assert.match(html, /data-sandbox-approve/);
   assert.match(html, /id="demo-video-stage"/);
   assert.match(html, /<video\b[^>]*\bautoplay\b[^>]*\bmuted\b[^>]*\bloop\b[^>]*\bplaysinline\b[^>]*\bpreload="metadata"[^>]*\bposter="\/assets\/postpath\/postpath-demo-poster\.webp"/);
   assert.match(html, /<source src="\/assets\/postpath\/postpath-demo\.mp4" type="video\/mp4" \/>/);
@@ -40,14 +45,15 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /45-second demo · sample brands inside PostPath/);
   assert.match(html, /PostPath · 45-sec walkthrough/);
   assert.match(html, /Draft in your AI/);
-  assert.match(html, /Claude, Cursor, ChatGPT, or Grok writes the post/);
+  assert.match(html, /Claude, Cursor, ChatGPT, Grok, or Gemini writes the post/);
   assert.match(html, /Approve every post/);
-  assert.match(html, /Drafts wait in Queue Draft until you click Approve/);
-  assert.match(html, /Queue Draft approval inbox/);
+  assert.match(html, /Drafts wait in your approval inbox until you tap Approve/);
+  assert.match(html, /approval inbox/);
   assert.match(html, /Auto-post/);
   assert.doesNotMatch(html, /Nothing publishes until you click Approve/);
-  assert.match(html, /Queue safely per brand/);
-  assert.match(html, /Each brand stays in its own lane — zero mix-ups/);
+  assert.doesNotMatch(html, /Queue Draft/);
+  assert.match(html, /Keep each brand apart/);
+  assert.match(html, /Each brand stays in its own lane/);
   assert.match(html, /data-demo-beat="draft"/);
   assert.match(html, /data-demo-beat="approve"/);
   assert.match(html, /data-demo-beat="queue"/);
@@ -55,19 +61,24 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /The problem/);
   assert.match(html, /The relief/);
   assert.match(html, /The payoff/);
-  assert.match(html, /LinkedIn and TikTok coming soon|LinkedIn and TikTok are coming soon/);
-  assert.doesNotMatch(hero, /\bMCP\b|\bOAuth\b|\bAPI\b|tenant isolation/i);
+  assert.match(html, /LinkedIn personal profiles — January 2027/);
+  assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
+  assert.doesNotMatch(html, /LinkedIn and TikTok coming soon|LinkedIn and TikTok are coming soon/);
+  assert.doesNotMatch(
+    hero.replace(/pending LinkedIn API approval/g, "").replace(/\/assets\/postpath\/mcp\//g, "/assets/postpath/clients/"),
+    /\bMCP\b|\bOAuth\b|\bAPI\b|tenant isolation/i,
+  );
   assert.doesNotMatch(html, /Brand A/);
   assert.doesNotMatch(html, /Brand B/);
   assert.doesNotMatch(html, /Live today: Facebook Pages, Instagram, and YouTube/);
   assert.doesNotMatch(html, /publish through official APIs\. Live today/);
   assert.doesNotMatch(html, /Connect Free/);
-  assert.doesNotMatch(html, /Try it free/);
+  assert.doesNotMatch(html, /Join Early Access/);
   assert.doesNotMatch(html, /vidIQ/);
   assert.doesNotMatch(html, /Postiz/);
   assert.doesNotMatch(html, /publish everywhere through official APIs/);
   assert.doesNotMatch(html, /LinkedIn · scheduled/);
-  assert.doesNotMatch(html, /id="faq"/);
+  assert.match(html, /id="faq"/);
   assert.doesNotMatch(html, /postpath-hero-banner\.png/);
   assert.match(html, /data-waitlist-form/);
   assert.match(html, /data-waitlist-mount="hero"/);
@@ -87,9 +98,9 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /assets\/postpath\/mcp\/gemini\.svg/);
   assert.match(html, /assets\/postpath\/mcp\/cursor\.svg/);
   assert.doesNotMatch(html, /icon-chip/);
-  assert.match(html, /Solo creator/);
-  assert.match(html, /Small business/);
-  assert.match(html, /Agency managing multiple brands/);
+  assert.doesNotMatch(html, /Primary AI client/);
+  assert.doesNotMatch(html, /name="primary_ai_client"/);
+  assert.doesNotMatch(html, /name="use_case"/);
   assert.match(html, /id="pricing"/);
   assert.match(html, /data-plan="free" data-price="0" data-brands="1" data-seats="1"/);
   assert.match(html, /data-plan="starter" data-price="29" data-brands="3" data-seats="2"/);
@@ -111,11 +122,19 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Unlimited seats/);
   assert.match(html, /Brand Command Center \+ AI-readable Founder Brief: optional \+\$29\/mo/);
   assert.match(html, /Brand Command Center \+ Read &amp; Act AI Brief \(spot slow brands and queue drafts in one click\)/);
+  assert.match(html, /data-plan="growth"[\s\S]*Popular/);
+  assert.doesNotMatch(html, /data-plan="starter"[\s\S]{0,180}Popular/);
+  assert.match(html, /id="founding"/);
+  assert.match(html, /\$250 one-time/);
+  assert.match(html, /<span>10<\/span> Open/);
+  assert.match(html, /Founder Brief/);
+  assert.match(html, /Early Access/);
+  assert.match(html, /keep the listed monthly price when checkout opens/);
   assert.doesNotMatch(html, /\$29–\$39|\$79–\$99|\$199–\$299|Multiple brands/);
   assert.ok(html.indexOf('id="story"') < html.indexOf('id="pricing"'), "Story must sit above pricing");
   assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="waitlist-section"'), "Pricing must sit above waitlist");
-  assert.match(html, /Evan Pancis, Pancis Financial Consulting LLC \(1stStep\.ai, NJ\)/);
-  assert.match(html, /Save your spot/);
+  assert.match(html, /registered alternate name of Pancis Financial Consulting LLC/);
+  assert.match(html, /Try it free with 1 brand/);
   assert.match(html, /No credit card required · Revoke access anytime · Official connections/);
   assert.match(html, /YouTube/);
   assert.match(html, /SkillSprout/);
@@ -163,7 +182,8 @@ test("PostPath developers page holds parked technical specs", async () => {
   assert.match(html, /Cursor/);
   assert.match(html, /Codex/);
   assert.match(html, /currently in owner pilot and Meta App Review/);
-  assert.match(html, /LinkedIn and TikTok on the early-access roadmap/);
+  assert.match(html, /LinkedIn personal profiles — January 2027/);
+  assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
   assert.match(html, /JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM/);
   assert.match(html, /id="faq"/);
   assert.match(html, /What is PostPath\?/);
@@ -171,7 +191,8 @@ test("PostPath developers page holds parked technical specs", async () => {
   assert.match(html, /create_draft/);
   assert.match(html, /list_accounts/);
   assert.match(html, /check_account_health/);
-  assert.match(html, /Queue Draft/);
+  assert.match(html, /approval inbox/);
+  assert.doesNotMatch(html, /Queue Draft/);
   assert.doesNotMatch(html, /connect_socials|create_upload_url|import_media/);
   assert.doesNotMatch(html, /Connect Free|vidIQ|Postiz|publish everywhere through official APIs/);
 });
@@ -181,17 +202,22 @@ test("PostPath about and pricing pages stay on-brand", async () => {
   const pricing = await source("postpath/pricing/index.html");
   for (const html of [about, pricing]) {
     assert.match(html, /PostPath/);
-    assert.match(html, /Join Early Access/);
-    assert.match(html, /Evan Pancis, Pancis Financial Consulting LLC \(1stStep\.ai, NJ\)/);
+    assert.match(html, /Try it free with 1 brand/);
+    assert.match(html, /registered alternate name of Pancis Financial Consulting LLC/);
     assert.match(html, /mailto:evan@1ststep\.ai/);
     assert.match(html, /data-about-link/);
     assert.match(html, /data-pricing-link/);
     assert.doesNotMatch(html, /1stStep\.ai at a glance|Free Bottleneck Call|GoHighLevel|vidIQ|Postiz/);
   }
   assert.match(about, /rel="canonical" href="https:\/\/postpath\.dev\/about"/);
-  assert.match(about, /Queue Draft/);
+  assert.match(about, /approval inbox/);
   assert.match(about, /Auto-post/);
+  assert.doesNotMatch(about, /Queue Draft/);
   assert.match(pricing, /rel="canonical" href="https:\/\/postpath\.dev\/pricing"/);
+  assert.match(pricing, /id="founding"/);
+  assert.match(pricing, /\$250 one-time/);
+  assert.match(pricing, /Early Access price lock/);
+  assert.match(pricing, /Agencies: LinkedIn Company Pages targeted for March 2027/);
   assert.match(pricing, /\$0<span>\/mo<\/span>/);
   assert.match(pricing, /\$29<span>\/mo<\/span>/);
   assert.match(pricing, /\$89<span>\/mo<\/span>/);
@@ -219,7 +245,9 @@ test("PostPath docs page holds developer setup details", async () => {
   assert.match(html, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(html, /Copy JSON/);
   assert.match(html, /currently in owner pilot and Meta App Review/);
-  assert.match(html, /LinkedIn and TikTok on the early-access roadmap/);
+  assert.match(html, /LinkedIn personal profiles — January 2027/);
+  assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
+  assert.doesNotMatch(html, /Queue Draft/);
   assert.doesNotMatch(html, /Live today: Facebook Pages, Instagram, and YouTube/);
   assert.doesNotMatch(html, /Connect Free|vidIQ|publish everywhere through official APIs/);
 });
@@ -245,8 +273,11 @@ test("PostPath landing keeps the product palette", async () => {
   assert.match(js, /prefers-reduced-motion/);
   assert.match(js, /unmute:\s*true/);
   assert.match(js, /data-demo-beat/);
+  assert.match(js, /data-sandbox/);
   assert.match(js, /currentTime/);
   assert.match(css, /\.waitlist-card/);
+  assert.match(css, /\.sandbox/);
+  assert.match(css, /\.founding-spots/);
   assert.match(css, /\.demo-video-frame[\s\S]*aspect-ratio:\s*16\s*\/\s*9/);
   assert.match(css, /\.postpath-stage/);
   assert.match(css, /\.demo-beats/);
@@ -315,10 +346,12 @@ test("PostPath discovery files describe the hosted MCP server and Early Access l
   assert.match(llms, /per-brand Auto-post/);
   assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
   assert.match(llms, /https:\/\/postpath\.dev\/terms/);
-  assert.match(llms, /Roadmap, coming soon/);
+  assert.match(llms, /Roadmap:/);
   assert.match(llms, /currently in owner pilot and Meta App Review/);
-  assert.match(llms, /LinkedIn and TikTok on the early-access roadmap/);
-  assert.match(llms, /Join Early Access/);
+  assert.match(llms, /LinkedIn personal profiles — January 2027/);
+  assert.match(llms, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
+  assert.match(llms, /Try it free with 1 brand/);
+  assert.match(llms, /https:\/\/postpath\.dev\/data-deletion/);
   assert.match(llms, /JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM/);
   assert.match(llms, /OAuth 2\.1/);
   assert.match(llmsFull, /https:\/\/postpath\.dev\/llms\.txt/);
@@ -360,14 +393,18 @@ test("robots.txt names the requested AI crawlers", async () => {
 
 test("PostPath FAQ JSON-LD matches the visible FAQ answers", async () => {
   const home = await source("postpath/index.html");
-  const html = await source("postpath/developers/index.html");
+  const developers = await source("postpath/developers/index.html");
   const faq = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
     .map((match) => JSON.parse(match[1]))
     .find((block) => block["@type"] === "FAQPage");
   assert.ok(faq);
   for (const item of faq.mainEntity) {
-    assert.match(html, new RegExp(`<summary>${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</summary>`));
-    assert.match(html, new RegExp(item.acceptedAnswer.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    const question = new RegExp(`<summary>${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</summary>`);
+    const answer = new RegExp(item.acceptedAnswer.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    assert.match(home, question);
+    assert.match(home, answer);
+    assert.match(developers, question);
+    assert.match(developers, answer);
   }
 });
 
@@ -403,6 +440,14 @@ test("PostPath privacy and terms pages name the operator and live controls", asy
   assert.match(privacy, /does not sell user data/i);
   assert.match(privacy, /browser-bot/);
   assert.match(privacy, /data deletion|delete/i);
+  assert.match(privacy, /Google API Services User Data Policy/);
+  assert.match(privacy, /Limited Use requirements/);
+  assert.match(privacy, /registered alternate name of/);
+  const deletion = await source("postpath/data-deletion/index.html");
+  assert.match(deletion, /rel="canonical" href="https:\/\/postpath\.dev\/data-deletion"/);
+  assert.match(deletion, /PostPath data deletion/);
+  assert.match(deletion, /<!--postpath-legal:header-->/);
+  assert.equal(await exists("postpath/data-deletion/index.html"), true);
   assert.match(terms, /rel="canonical" href="https:\/\/postpath\.dev\/terms"/);
   assert.match(terms, /official platform APIs/);
   assert.equal(await exists("privacy.html"), true);
@@ -449,6 +494,10 @@ test("Vercel maps postpath host, docs, legal pages, and www path", async () => {
     assert.ok(
       vercel.rewrites.some((row) => row.source === "/pricing" && row.has?.[0]?.value === host && row.destination === "/postpath/pricing/index.html"),
       `${host} /pricing should serve the PostPath pricing page`,
+    );
+    assert.ok(
+      vercel.rewrites.some((row) => row.source === "/data-deletion" && row.has?.[0]?.value === host && row.destination === "/postpath/data-deletion/index.html"),
+      `${host} /data-deletion should serve the PostPath data deletion page`,
     );
   }
   assert.ok(rewrites.some((row) => row.includes('"/postpath/privacy/"')));
