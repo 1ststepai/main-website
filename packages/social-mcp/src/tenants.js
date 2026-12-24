@@ -229,10 +229,45 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     return false;
   }
 
-  function createTenant({ name, pin, sandbox = false, kind = "user", email, email_normalized } = {}) {
+  function rememberEmail(tenant) {
+    if (!tenant?.email_normalized) return;
+    if (!registry.emails) registry.emails = {};
+    registry.emails[String(tenant.email_normalized)] = tenant.id;
+  }
+
+  function tenantIdForEmail(emailNormalized) {
+    registry = loadJson(registryPath(root), emptyRegistry);
+    if (!registry.emails) registry.emails = {};
+    const mapped = registry.emails[String(emailNormalized || "")];
+    if (mapped && registry.tenants[mapped]) return mapped;
+    for (const tenant of Object.values(registry.tenants || {})) {
+      if (tenant?.email_normalized && tenant.email_normalized === emailNormalized) return tenant.id;
+    }
+    return null;
+  }
+
+  function bindEmail({ tenantId, email, email_normalized }) {
+    const tenant = getTenant(tenantId);
+    if (!tenant) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
+    const next = {
+      ...tenant,
+      email: email || tenant.email || null,
+      email_normalized: email_normalized || tenant.email_normalized || null,
+      updated_at: new Date(now()).toISOString(),
+    };
+    registry.tenants[tenant.id] = next;
+    rememberEmail(next);
+    persistRegistry();
+    return next;
+  }
+
+  function createTenantRecord({ name, pin, sandbox = false, kind = "user", email, email_normalized, requirePin = true } = {}) {
     if (!enabled) throw mcpError("tenants_disabled", "Multi-tenant workspaces are only available in hosted mode.", 409);
     const pinValue = String(pin || "").trim();
-    if (pinValue.length < 8) throw mcpError("invalid_pin", "Workspace PIN must be at least 8 characters.", 400);
+    if (requirePin && pinValue.length < 8) throw mcpError("invalid_pin", "Workspace PIN must be at least 8 characters.", 400);
+    if (email_normalized && tenantIdForEmail(email_normalized) && !sandbox) {
+      throw mcpError("email_in_use", "That email already has a PostPath workspace. Sign in instead.", 409);
+    }
     const id = sandbox ? `sandbox-${randomBytes(6).toString("hex")}` : `user-${randomBytes(6).toString("hex")}`;
     const stamp = new Date(now()).toISOString();
     const tenant = {
@@ -240,7 +275,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
       name: String(name || (sandbox ? "Reviewer sandbox" : "Workspace")).trim().slice(0, 120) || id,
       kind: sandbox ? "sandbox" : kind,
       sandbox: Boolean(sandbox),
-      pin_hash: hashTenantSecret(pinValue),
+      pin_hash: pinValue ? hashTenantSecret(pinValue) : null,
       email: email || null,
       email_normalized: email_normalized || null,
       plan: "free",
@@ -255,9 +290,18 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
       updated_at: stamp,
     };
     registry.tenants[id] = tenant;
+    rememberEmail(tenant);
     persistRegistry();
     mkdirSync(tenantHome(root, id), { recursive: true, mode: 0o700 });
-    return { tenant: publicTenant(tenant), pin: pinValue };
+    return { tenant: publicTenant(tenant), pin: pinValue || null };
+  }
+
+  function createTenant(fields = {}) {
+    return createTenantRecord({ ...fields, requirePin: true });
+  }
+
+  function createIdentityTenant(fields = {}) {
+    return createTenantRecord({ ...fields, pin: "", requirePin: false, kind: "user" });
   }
 
   function verifyTenantPin(tenantId, pin, envPin) {
@@ -267,6 +311,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
       if (tenant.pin_hash) return verifyTenantSecret(pin, tenant.pin_hash);
       return Boolean(envPin) && safeEqual(String(pin || ""), String(envPin));
     }
+    if (!tenant.pin_hash) return false;
     return verifyTenantSecret(pin, tenant.pin_hash);
   }
 
@@ -306,6 +351,9 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     startTrialIfEligible,
     rememberEvent,
     createTenant,
+    createIdentityTenant,
+    tenantIdForEmail,
+    bindEmail,
     verifyTenantPin,
     publicTenant,
     ensureOwnerTenant,

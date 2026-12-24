@@ -8,6 +8,46 @@
 - **Affected systems:** `packages/social-mcp` desk headers, MCP HTTP headers, YouTube authorize URL, owner CSRF checks, tests. The VPS Caddyfile is not in this repository; live `mcp.postpath.dev` already returns `referrer-policy: same-origin`.
 - **Rollback:** Revert this branch. Hosted PostPath stays on the previously deployed Referrer-Policy and Google scope settings until a later approved deploy.
 
+## 2026-12-24: PostPath self-serve trial and Stripe Checkout stay draft-safe
+
+- **Owner / status:** Launch-readiness checkout and trial path for PostPath. Implemented on `cursor/postpath-stripe-checkout-f1e5`. Draft PR only. No merge, no public deploy, and no live Stripe charges.
+- **Decision:** Carry `?plan=` from `postpath.dev` through `/workspace` Google and magic-link sign-in into `/billing/checkout`. Support Free, Starter, Growth, Agency, Brand Command Center, and the `$250` Founding Spot. Keep Checkout and Billing Portal in dry-run unless `POSTPATH_STRIPE_LIVE=true` and the matching Stripe secrets are set. Accept every `v1=` webhook signature during secret rotation. Point public Free / paid / Founding CTAs at `https://mcp.postpath.dev/workspace`. Show a 3-step empty-state checklist on a new desk. Leave `© 2026 PostPath` and the homepage Google OAuth disclosure unchanged.
+- **Rationale:** Waitlist and `mailto:` founding CTAs were the remaining conversion bottleneck after hosted Google and magic-link sign-in landed. Live charges still need Evan's Price IDs and an explicit live-flag approval.
+- **Affected systems:** `packages/social-mcp` billing, desk, auth return paths, onboarding UI, `postpath/` marketing CTAs, tests, Stripe readiness docs.
+- **Rollback:** Revert this branch. Production stays on the previous waitlist CTAs and dry-run billing scaffold until a later approved deploy.
+
+## 2026-12-24: PostPath default MCP surface includes brand creation
+
+- **Owner / status:** Launch-readiness Step 2 for PostPath MCP and public docs. Implemented on `cursor/postpath-compact-upsert-profile-6181`. Draft PR only. No merge and no public deploy.
+- **Decision:** Add `upsert_profile` to the default compact MCP toolset so a new workspace can create or rename its first brand from an AI client. Keep the default surface at 12 tools: `status`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`. Keep advanced and legacy tools, including `stage_media`, behind `POSTPATH_MCP_TOOLS=full`. Publish `https://mcp.postpath.dev/mcp` as the live hosted MCP URL and sync `postpath.dev` docs plus `llms.txt` to that 12-tool surface.
+- **Rationale:** The compact default omitted brand creation, so a brand-new workspace could not create its first brand from Claude, ChatGPT, Cursor, or Grok. Public docs still listed the old 17-tool set, `stage_media`, and the previous fallback host after `mcp.postpath.dev` began serving HTTPS.
+- **Affected systems:** `packages/social-mcp` MCP tools and instructions, PostPath docs, `llms.txt`, MCP server card, registry manifest, tests.
+- **Rollback:** Revert this branch. Production stays on the previous compact 11-tool surface and stale public docs until a later approved deploy.
+
+## 2026-12-24: PostPath hosted sign-in uses Google or email magic link
+
+- **Owner / status:** Pre-launch P0 onboarding and auth overhaul for `packages/social-mcp`. Implemented on `cursor/postpath-prelaunch-auth-76e8`. Draft PR only. No merge and no public deploy.
+- **Decision:** Replace the public `/owner` and `/workspace` workspace-id + PIN + sandbox-token form with a styled PostPath sign-in that offers Continue with Google and an email magic link. Resolve or create the workspace from the verified email. Keep PIN auth on hidden `/legacy`. Keep reviewer sandbox token auth on hidden `/sandbox`. Treat the resulting browser session as enough for social mapping, owner approval, and MCP OAuth consent.
+- **Rationale:** The raw hosted sign-in screen is a public-launch blocker. Users should not type workspace ids, memorize PINs, or see reviewer sandbox controls. Claude, ChatGPT, Cursor, and Grok should reuse the same human session against `https://mcp.postpath.dev/mcp`.
+- **Affected systems:** `packages/social-mcp` desk, pages, tenants, MCP OAuth, mailer, tests, README.
+- **Rollback:** Revert this branch. Production stays on the previous hosted PostPath until a later approved deploy.
+
+## 2026-12-24: 1ststep.ai homepage footer names Pancis Financial Consulting LLC
+
+- **Owner / status:** Meta Business Verification follow-up for `1ststep.ai`. Implemented on `cursor/homepage-legal-name-footer-2d14`. No merge and no public deploy.
+- **Decision:** Add the legal business name `Pancis Financial Consulting LLC` to the visible `1ststep.ai` homepage footer copyright line. Keep the existing founder credit. Leave `postpath/index.html` on `© 2026 PostPath`.
+- **Rationale:** Meta Business Verification returned Action Required because the legal business name was not present on `https://1ststep.ai/`. The homepage footer is the public place reviewers can confirm the operating entity without changing PostPath marketing copy.
+- **Affected systems:** `index.html`, `test/publicConversionPaths.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous 1ststep.ai homepage until a later approved deploy.
+
+## 2026-12-24: PostPath homepage footer states purpose and Google API acceptable use
+
+- **Owner / status:** Google Cloud OAuth branding follow-up for `postpath.dev`. Implemented on `cursor/postpath-oauth-footer-disclosure-7259`. No merge and no public deploy.
+- **Decision:** Add one muted homepage-footer disclosure that states PostPath’s scheduling purpose, limited YouTube channel list/upload use, NCII prohibition including AI-generated NCII, and Google API Services User Data Policy compliance. Keep the public footer brand line as `© 2026 PostPath`. Leave `/privacy`, `/terms`, `/data-deletion`, legal-entity footer language, and the rest of the homepage copy unchanged.
+- **Rationale:** Google’s automated OAuth branding check asked the homepage to outline the application purpose and confirm Google APIs are not used for AI NCII. The disclosure belongs on the public homepage footer so reviewers can read it without changing legal pages or adding LLC/DBA names to the marketing footer.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath homepage until a later approved deploy.
+
 ## 2026-12-24: PostPath marketing uses obvious sample brands
 
 - **Owner / status:** Buyer-clarity follow-up for `postpath.dev`. Implemented on `cursor/postpath-example-brands-cee2`. No merge and no public deploy.

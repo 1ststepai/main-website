@@ -5,17 +5,47 @@ export function mcpError(code, message, statusCode = 400) {
   return error;
 }
 
+export function nextActionFor(error) {
+  if (error?.next_action) return error.next_action;
+  const code = String(error?.code || "");
+  if (code === "setup_incomplete") return "Wait until PostPath finishes connection setup, then try again.";
+  if (code === "needs_reconnect" || code === "meta_auth_failed" || code === "youtube_auth_failed") {
+    return "Open the reconnect_url from list_accounts and ask the owner to sign in again.";
+  }
+  if (code === "approval_required") return "Send the owner the approval_url and wait. Do not approve it yourself.";
+  if (code === "unknown_profile") return "Call upsert_profile to create the brand, or list_accounts to see existing brand ids.";
+  if (code === "invalid_profile") return "Retry upsert_profile with an id of 2–64 characters using letters, numbers, _ or -.";
+  if (code === "duplicate_post") return "Open the earlier post instead of creating the same draft again.";
+  if (code === "idempotency_conflict") return "Create a new draft with the changed content.";
+  if (code === "sample_only") return "Leave the Practice post alone and create a real draft.";
+  if (code === "publishing_off") return "Ask the owner to approve the draft and turn on publishing.";
+  if (code === "delivery_uncertain") return "Use Check on the platform before any retry.";
+  if (code === "invalid_media" || code === "payload_too_large") return "Call upload_media with a file size or a public https link. Do not paste the file as base64.";
+  if (code === "not_found") return "Call list_posts to find the correct post id.";
+  if (code === "not_connected") return "Call connect_socials and share the connect_url with the owner.";
+  return "Read the message, fix that one issue, and retry the same tool once.";
+}
+
 export function formatToolError(error) {
   const code = error?.code || "error";
-  const message = error?.message || "Unexpected error.";
+  const message = error?.public_message || error?.message || "Unexpected error.";
+  const payload = {
+    ok: false,
+    code,
+    message,
+    next_action: nextActionFor(error),
+  };
+  if (error?.reconnect_url) payload.reconnect_url = error.reconnect_url;
+  if (error?.approval_url) payload.approval_url = error.approval_url;
+  if (error?.earlier_post_id) payload.earlier_post_id = error.earlier_post_id;
   return {
-    content: [{ type: "text", text: JSON.stringify({ ok: false, code, message }, null, 2) }],
+    content: [{ type: "text", text: JSON.stringify(payload) }],
     isError: true,
   };
 }
 
 export function formatToolResult(payload) {
   return {
-    content: [{ type: "text", text: JSON.stringify({ ok: true, ...payload }, null, 2) }],
+    content: [{ type: "text", text: JSON.stringify({ ok: true, ...payload }) }],
   };
 }

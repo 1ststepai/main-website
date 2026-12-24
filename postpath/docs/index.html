@@ -54,7 +54,7 @@
           <a href="/docs" data-docs-link>Docs</a>
         </nav>
         <div class="nav-actions">
-          <a class="btn tiny" href="/postpath/#waitlist" data-home-link data-home-hash="#waitlist" data-cta="Try it free with 1 brand" data-placement="docs-nav">Try it free with 1 brand</a>
+          <a class="btn tiny" href="https://mcp.postpath.dev/workspace" data-cta="Try it free with 1 brand" data-placement="docs-nav">Try it free with 1 brand</a>
         </div>
       </div>
     </div>
@@ -65,12 +65,12 @@
       <p class="eyebrow">Developer docs</p>
       <h1>Connect PostPath in any AI client</h1>
       <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft while you approve. Drafts wait in your approval inbox by default. Auto-post is optional per brand after the owner opts in. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok is still on the roadmap. Public self-serve onboarding is not open yet.</p>
-      <p>Attach media on <code>create_draft</code> with a public https <code>media_url</code>, a <code>media_path</code> under the PostPath media directory, or a staged asset from <code>stage_media</code>. There is no MCP analytics tool.</p>
+      <p>The default hosted MCP surface is 12 tools. Create or rename a brand with <code>upsert_profile</code>. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>. There is no MCP analytics tool.</p>
       <div class="mcp-url">
         <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
         <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
       </div>
-      <p class="fine">Until mcp.postpath.dev serves HTTPS, the live host is https://postpath-mcp.1ststep.ai/mcp.</p>
+      <p class="fine">Live hosted MCP URL: https://mcp.postpath.dev/mcp. Unauthenticated requests return 401 until the client completes OAuth.</p>
 
       <section class="section" id="oauth">
         <h2 class="section-title">OAuth 2.1 and PKCE</h2>
@@ -79,7 +79,9 @@
 
       <section class="section" id="tools">
         <h2 class="section-title">MCP tools</h2>
+        <p>Default compact tools. Start a new workspace with <code>upsert_profile</code>, then connect accounts and draft.</p>
         <!--postpath:mcp-tools-->
+        <p class="fine">Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>.</p>
       </section>
 
       <section class="section" id="clients">
@@ -98,7 +100,7 @@
     <section class="agent-view" id="agent-view" hidden>
       <p class="eyebrow">Agent spec</p>
       <h2>PostPath machine-readable setup</h2>
-      <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Live fallback until that host serves HTTPS: <code>https://postpath-mcp.1ststep.ai/mcp</code>.</p>
+      <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Default surface: 12 tools, including <code>upsert_profile</code> and <code>upload_media</code>. Advanced tools: <code>POSTPATH_MCP_TOOLS=full</code>.</p>
       <ul class="checks">
         <li><a href="https://postpath.dev/llms.txt">https://postpath.dev/llms.txt</a> · preview <a href="/postpath/llms.txt">/postpath/llms.txt</a></li>
         <li><a href="https://postpath.dev/llms-full.txt">https://postpath.dev/llms-full.txt</a> · preview <a href="/postpath/llms-full.txt">/postpath/llms-full.txt</a></li>
@@ -108,7 +110,7 @@
       <h2>OAuth 2.1</h2>
       <p>Authorization code with PKCE S256 and dynamic client registration. Unauthenticated MCP calls return 401. Assistants cannot approve posts or raise trust mode.</p>
       <h2>MCP tools</h2>
-      <p><code>status</code>, <code>get_posting_permissions</code>, <code>upsert_profile</code>, <code>list_accounts</code>, <code>check_account_health</code>, <code>connect_accounts</code>, <code>connect_bluesky</code>, <code>stage_media</code>, <code>create_draft</code>, <code>update_draft</code>, <code>request_approval</code>, <code>schedule_post</code>, <code>cancel_scheduled_post</code>, <code>publish_post</code>, <code>publish_due</code>, <code>list_posts</code>, <code>get_post_status</code></p>
+      <p><code>status</code>, <code>upsert_profile</code>, <code>list_accounts</code>, <code>connect_socials</code>, <code>upload_media</code>, <code>create_draft</code>, <code>update_draft</code>, <code>request_approval</code>, <code>schedule_post</code>, <code>publish_post</code>, <code>list_posts</code>, <code>get_posting_permissions</code></p>
     </section>
   </main>
 

@@ -112,7 +112,9 @@ social-mcp connect <id>         CLI fallback
 
 ## MCP tools (for agents)
 
-`status`, `get_posting_permissions`, `upsert_profile`, `list_accounts`, `check_account_health`, `connect_socials`, `connect_accounts`, `connect_bluesky`, `stage_media`, `create_upload_url`, `import_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
+Default compact surface (12 tools): `status`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`.
+
+Use `upsert_profile` to create or rename a brand workspace. Attach media with `upload_media`. Advanced and legacy tools, including `stage_media`, stay behind `POSTPATH_MCP_TOOLS=full`.
 
 ## Scheduling
 
@@ -124,10 +126,12 @@ social-mcp connect <id>         CLI fallback
 ## Security
 
 - Local desk and OAuth bind to `127.0.0.1` unless `POSTPATH_PUBLIC_BASE_URL` is set
-- Hosted mode: set `POSTPATH_PUBLIC_BASE_URL=https://mcp.postpath.ai` (or your HTTPS origin). MCP discovery, DCR, CIMD, `/mcp`, approval links, connect links, and social OAuth callbacks then use that origin. Hosted/public binds **fail closed** unless `POSTPATH_OWNER_PIN` or `POSTPATH_OWNER_PIN_HASH` is set. Optional `POSTPATH_BIND_HOST`, `POSTPATH_NO_BROWSER`, `POSTPATH_MULTI_TENANT`, `POSTPATH_SANDBOX`
+- Hosted mode: set `POSTPATH_PUBLIC_BASE_URL=https://mcp.postpath.dev` (or your HTTPS origin). MCP discovery, DCR, CIMD, `/mcp`, approval links, connect links, and social OAuth callbacks then use that origin. Hosted/public binds **fail closed** unless `POSTPATH_OWNER_PIN` or `POSTPATH_OWNER_PIN_HASH` is set. Optional `POSTPATH_BIND_HOST`, `POSTPATH_NO_BROWSER`, `POSTPATH_MULTI_TENANT`, `POSTPATH_SANDBOX`
+- Hosted sign-in is Google (`openid email profile`) or an email magic link. Register `https://mcp.postpath.dev/auth/google/callback` on the existing Google OAuth client. Magic links need `POSTPATH_MAIL_LIVE=true` and `RESEND_API_KEY`. After a verified email, PostPath resolves or creates the workspace. The main `/owner` and `/workspace` screens do not ask for a workspace id, PIN, or sandbox token.
+- Legacy PIN sign-in stays on the hidden `/legacy` route for older invites. Reviewer sandbox sign-in is only on `/sandbox` and accepts `POSTPATH_SANDBOX_TOKEN`.
 - Hosted multi-tenant mode is on by default. Each workspace has its own vault under `tenants/<id>/`. Owner brands stay in the owner vault and are never listed to another tenant or reviewer sandbox.
-- Hosted public self-signup is closed by default. Set `POSTPATH_ALLOW_PUBLIC_SIGNUP=true` to show the create-workspace form and accept `POST /workspace/create`. Workspace PINs must be at least 8 characters.
-- Reviewer sandbox: POST /sandbox accepts only the dedicated POSTPATH_SANDBOX_TOKEN. It never accepts the owner PIN. When POSTPATH_SANDBOX_TOKEN is unset or empty, POST /sandbox returns 503 sandbox_unconfigured.
+- Hosted public self-signup is closed by default. Set `POSTPATH_ALLOW_PUBLIC_SIGNUP=true` to let a newly verified Google or email identity create a workspace. `POST /workspace/create` remains for legacy PIN workspaces. Workspace PINs must be at least 8 characters.
+- Reviewer sandbox: GET/POST `/sandbox` accepts only the dedicated POSTPATH_SANDBOX_TOKEN. It never accepts the owner PIN. When POSTPATH_SANDBOX_TOKEN is unset or empty, POST /sandbox returns 503 sandbox_unconfigured.
 - New hosted tenants start a 30-day Pro trial (3 brands, no card). After expiry the workspace drops to Free and extra brands become read-only. Trial reminders are Day 7 / 23 / 28 dry-run emails unless `POSTPATH_MAIL_LIVE=true` and `RESEND_API_KEY` are set.
 - MCP sessions bind to the OAuth grant/client, so a refreshed access token can continue the same session. Unknown or expired `mcp-session-id` returns HTTP 404 so the client can re-initialize.
 - Owner actions stay in the browser. `/oauth/authorize`, `/owner`, `/connect/:id/link`, and `/approve/:token` can set the HttpOnly `postpath_owner` cookie. An MCP bearer token cannot mint that cookie or complete owner actions.

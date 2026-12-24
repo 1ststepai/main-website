@@ -102,7 +102,7 @@ test("assertOwnerBrowserRequest keeps strict same-origin CSRF checks", () => {
 });
 
 test("hosted owner and workspace HTML send Referrer-Policy same-origin", async () => {
-  await withHostedDesk({ port: 49221, oauthPort: 49222 }, async ({ base, origin }) => {
+  await withHostedDesk({ port: 49821, oauthPort: 49822 }, async ({ base, origin }) => {
     const workspace = await fetch(`${base}/workspace`);
     assert.equal(workspace.status, 200);
     assert.match(workspace.headers.get("content-type") || "", /text\/html/);
@@ -122,7 +122,10 @@ test("hosted owner and workspace HTML send Referrer-Policy same-origin", async (
     assert.match(owner.headers.get("content-type") || "", /text\/html/);
     assert.equal(owner.headers.get("referrer-policy"), "same-origin");
 
-    const csrfHtml = await owner.text();
+    const ownerSession = await fetch(`${base}/owner/session?next=/owner`, { headers: { cookie: workspaceCookie } });
+    assert.equal(ownerSession.status, 200);
+    assert.equal(ownerSession.headers.get("referrer-policy"), "same-origin");
+    const csrfHtml = await ownerSession.text();
     const csrf = /name="csrf" value="([^"]+)"/.exec(csrfHtml)?.[1];
     assert.ok(csrf);
 
@@ -147,7 +150,7 @@ test("hosted owner and workspace HTML send Referrer-Policy same-origin", async (
 });
 
 test("MCP OAuth consent HTML sends Referrer-Policy same-origin", async () => {
-  await withHostedDesk({ port: 49231, oauthPort: 49232 }, async ({ base, origin, resource }) => {
+  await withHostedDesk({ port: 49831, oauthPort: 49832 }, async ({ base, origin, resource }) => {
     const login = await fetch(`${base}/workspace/session`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },

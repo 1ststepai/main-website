@@ -153,7 +153,7 @@ test("OAuth authorize return path survives workspace sign-in", async () => {
     authUrl.searchParams.set("code_challenge_method", "S256");
     authUrl.searchParams.set("resource", resource);
     const signedOut = await fetch(authUrl).then((res) => res.text());
-    assert.match(signedOut, /Sign in to your workspace/);
+    assert.match(signedOut, /Sign in to PostPath/);
     const next = (/name="next" value="([^"]+)"/.exec(signedOut)?.[1] || "").replaceAll("&amp;", "&");
     assert.match(next, /^\/oauth\/authorize\?/);
     assert.match(next, /client_id=/);
@@ -178,39 +178,27 @@ test("PIN lockout applies to approve and owner session", async () => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Lock me" });
     const approvePath = new URL(draft.approval_url).pathname;
-    for (let i = 0; i < 5; i += 1) {
-      const failed = await fetch(`${base}${approvePath}`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie },
-        body: new URLSearchParams({ decision: "approve", owner_pin: "wrong-pin" }),
-      });
-      assert.equal(failed.status, 401);
-    }
-    const lockedApprove = await fetch(`${base}${approvePath}`, {
+    const approved = await fetch(`${base}${approvePath}`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie },
-      body: new URLSearchParams({ decision: "approve", owner_pin: "wrong-pin" }),
+      body: new URLSearchParams({ decision: "approve" }),
     });
-    assert.equal(lockedApprove.status, 429);
+    assert.equal(approved.status, 200);
 
-    resetRateLimits();
-    const csrfPage = await fetch(`${base}/owner?next=/owner`, { headers: { cookie } }).then((res) => res.text());
-    const csrf = /name="csrf" value="([^"]+)"/.exec(csrfPage)?.[1];
-    assert.ok(csrf);
     for (let i = 0; i < 5; i += 1) {
-      const failed = await fetch(`${base}/owner/session`, {
+      const failed = await fetch(`${base}/workspace/session`, {
         method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie },
-        body: new URLSearchParams({ next: "/owner", csrf, owner_pin: "wrong-pin" }),
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ tenant_id: "owner", pin: "wrong-pin" }),
       });
       assert.equal(failed.status, 401);
     }
-    const lockedOwner = await fetch(`${base}/owner/session`, {
+    const lockedSession = await fetch(`${base}/workspace/session`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie },
-      body: new URLSearchParams({ next: "/owner", csrf, owner_pin: "wrong-pin" }),
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ tenant_id: "owner", pin: "wrong-pin" }),
     });
-    assert.equal(lockedOwner.status, 429);
+    assert.equal(lockedSession.status, 429);
   });
 });
 
@@ -228,6 +216,8 @@ test("hosted public signup stays closed unless the env flag is set", async () =>
   await withHostedDesk({ port: 49321, oauthPort: 49322 }, async ({ base }) => {
     const page = await fetch(`${base}/workspace`).then((res) => res.text());
     assert.doesNotMatch(page, /Create isolated workspace/);
+    assert.doesNotMatch(page, /Workspace id/);
+    assert.doesNotMatch(page, /Sandbox token/);
     assert.match(page, /Public signups open soon/);
     assert.match(page, /https:\/\/postpath.dev\/#waitlist/);
     const closed = await fetch(`${base}/workspace/create`, {
@@ -242,7 +232,7 @@ test("hosted public signup stays closed unless the env flag is set", async () =>
 
   await withHostedDesk({ port: 49323, oauthPort: 49324, envExtra: { POSTPATH_ALLOW_PUBLIC_SIGNUP: "true" } }, async ({ base }) => {
     const page = await fetch(`${base}/workspace`).then((res) => res.text());
-    assert.match(page, /Create isolated workspace/);
+    assert.match(page, /New accounts are created automatically/);
     const created = await fetch(`${base}/workspace/create`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },

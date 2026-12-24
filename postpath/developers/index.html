@@ -43,7 +43,7 @@
           <a href="/docs" data-docs-link>MCP docs</a>
         </nav>
         <div class="nav-actions">
-          <a class="btn tiny" href="/postpath/#waitlist" data-home-link data-home-hash="#waitlist" data-cta="Try it free with 1 brand" data-placement="developers-nav">Try it free with 1 brand</a>
+          <a class="btn tiny" href="https://mcp.postpath.dev/workspace" data-cta="Try it free with 1 brand" data-placement="developers-nav">Try it free with 1 brand</a>
         </div>
       </div>
     </div>
@@ -61,13 +61,13 @@
         <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
         <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
       </div>
-      <p class="fine">Until mcp.postpath.dev serves HTTPS, the live host is https://postpath-mcp.1ststep.ai/mcp. Unauthenticated requests return 401 until the client completes OAuth. Local stdio MCP remains available from the PostPath package.</p>
+      <p class="fine">Live hosted MCP URL: https://mcp.postpath.dev/mcp. Unauthenticated requests return 401 until the client completes OAuth. Local stdio MCP remains available from the PostPath package.</p>
       <p>Copyable client configs live in the <a href="/docs" data-docs-link>MCP docs</a>. Machine-readable notes: <a href="https://postpath.dev/llms.txt">llms.txt</a> and <a href="https://postpath.dev/llms-full.txt">llms-full.txt</a>.</p>
     </section>
 
     <section class="section" id="tools">
       <h2 class="section-title">MCP tools</h2>
-      <p>Hosted MCP tools can check status, list brands, save a draft, request approval, schedule, and publish after owner approval or per-brand Auto-post. There is no MCP analytics tool. Attach media with a public https <code>media_url</code>, a <code>media_path</code>, or <code>stage_media</code>.</p>
+      <p>The default hosted MCP surface is 12 tools. A new workspace creates its first brand with <code>upsert_profile</code>. Hosted MCP tools can check status, list brands, save a draft, request approval, schedule, and publish after owner approval or per-brand Auto-post. There is no MCP analytics tool. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>.</p>
       <!--postpath:mcp-tools-->
     </section>
 

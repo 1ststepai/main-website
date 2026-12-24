@@ -26,6 +26,7 @@ import {
 } from "../ownerAuth.js";
 import { consentPage, workspaceSignInPage } from "../pages.js";
 import { publicSignupAllowed } from "../tenants.js";
+import { googleLoginConfigured, mailTransportLive } from "../userAuth.js";
 import { assertPinNotLocked, clearPinFailures, recordPinFailure } from "../rateLimit.js";
 
 const sessions = new Map();
@@ -92,8 +93,10 @@ async function readBody(req, limit = 1_000_000) {
   for await (const chunk of req) {
     size += chunk.length;
     if (size > limit) {
-      const error = new Error("Request body is too large.");
+      const error = new Error("This upload is too large to paste into chat. Use upload_media to get a signed upload link.");
       error.statusCode = 413;
+      error.code = "payload_too_large";
+      error.next_action = "Call upload_media with filename, mime, and size. Do not paste the file as base64.";
       throw error;
     }
     chunks.push(chunk);
@@ -173,8 +176,9 @@ async function handleAuthorize(req, res, ctx) {
       200,
       workspaceSignInPage({
         next: `${url.pathname}${url.search}`,
-        sandbox: ctx.runtime.sandboxEnabled,
         allowPublicSignup: publicSignupAllowed(ctx.env),
+        googleEnabled: googleLoginConfigured(ctx.env),
+        mailEnabled: mailTransportLive(ctx.env),
       }),
     );
     return;
@@ -190,7 +194,14 @@ async function handleAuthorize(req, res, ctx) {
     state,
     tenant_id: tenant?.id || "owner",
   });
-  sendHtml(res, 200, consentPage(consent, client, { pinRequired: pinRequired(ctx.env) }));
+  sendHtml(
+    res,
+    200,
+    consentPage(consent, client, {
+      pinRequired: pinRequired(ctx.env) && !tenant,
+      sessionAuthenticated: Boolean(tenant),
+    }),
+  );
 }
 
 function consentPinOk(ctx, tenant, pin) {
@@ -214,8 +225,8 @@ async function handleDecision(req, res, ctx) {
   if (String(pending.tenant_id || "owner") !== String(tenant?.id || "owner")) {
     return oauthError(res, 403, "forbidden", "This consent belongs to a different workspace.");
   }
-  if (pinRequired(ctx.env)) {
-    const tenantId = tenant?.id || "owner";
+  if (pinRequired(ctx.env) && !tenant) {
+    const tenantId = "owner";
     try {
       assertPinNotLocked(req, Date.now(), ctx.env, tenantId);
     } catch (error) {
@@ -226,6 +237,12 @@ async function handleDecision(req, res, ctx) {
       return oauthError(res, 401, "owner_auth", "Owner PIN required.");
     }
     clearPinFailures(req, ctx.env, tenantId);
+  } else if (pinRequired(ctx.env) && tenant && !tenant.pin_ok && body.owner_pin) {
+    const tenantId = tenant.id || "owner";
+    if (!consentPinOk(ctx, tenant, body.owner_pin)) {
+      return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+    }
+    void tenantId;
   }
   const scopes = normalizeScopes([].concat(body.scope || []));
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));
@@ -324,7 +341,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
   }
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
   const engine = ctx.runtime?.enabled ? ctx.runtime.engineFor(auth.tenantId || "owner") : ctx.engine;
-  const { server } = createSocialMcpServer({ engine, auth });
+  const { server } = createSocialMcpServer({ engine, auth, env: ctx.env });
   await server.connect(transport);
   await transport.handleRequest(req, res, parsedBody);
   if (transport.sessionId) {
@@ -408,7 +425,11 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
         const text = await readBody(req);
         parsed = text ? JSON.parse(text) : undefined;
       } catch {
-        sendJson(res, 400, { error: "invalid_json", message: "MCP request body must be JSON." });
+        sendJson(res, 400, {
+          error: "invalid_json",
+          message: "The request was not valid. If you were sending a video, use upload_media instead of pasting the file.",
+          next_action: "Call upload_media with filename, mime, and size, then PUT the file to upload_url.",
+        });
         return true;
       }
     }

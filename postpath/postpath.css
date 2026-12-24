@@ -932,6 +932,13 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
   padding: 3rem 0 3.4rem;
 }
 .footer-brand { display: grid; gap: 0.7rem; }
+.footer-disclosure {
+  margin: 0;
+  max-width: 42rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
 .footer-links { display: flex; flex-wrap: wrap; gap: 0.8rem; color: #CBD5E1; }
 .footer-links a:hover { color: #fff; }
 

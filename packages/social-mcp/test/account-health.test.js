@@ -59,7 +59,7 @@ test("dead Meta token flips Facebook/Instagram out of connected", async () => {
       media_url: "https://cdn.example.com/reel.mp4",
     });
     await engine.ownerDecide({ post_id: draft.post.id, decision: "approve" });
-    await assert.rejects(() => engine.publishPost({ post_id: draft.post.id }), /session is invalid|password|190|Facebook/i);
+    await assert.rejects(() => engine.publishPost({ post_id: draft.post.id }), /session is invalid|password|190|Facebook|Reconnect|reconnected/i);
 
     const listed = await engine.listAccounts("acme");
     const facebook = listed.connections.find((row) => row.platform === "facebook");

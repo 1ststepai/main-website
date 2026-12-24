@@ -11,15 +11,13 @@
   },
   "transport": {
     "type": "streamable-http",
-    "url": "https://mcp.postpath.dev/mcp",
-    "liveFallbackUrl": "https://postpath-mcp.1ststep.ai/mcp"
+    "url": "https://mcp.postpath.dev/mcp"
   },
   "authentication": {
     "type": "oauth2.1",
     "authorizationServer": "https://mcp.postpath.dev",
     "resourceMetadata": "https://mcp.postpath.dev/.well-known/oauth-protected-resource",
     "authorizationServerMetadata": "https://mcp.postpath.dev/.well-known/oauth-authorization-server",
-    "liveFallbackAuthorizationServer": "https://postpath-mcp.1ststep.ai",
     "dynamicClientRegistration": true,
     "pkce": "S256"
   },
@@ -39,22 +37,17 @@
   ],
   "tools": [
     "status",
-    "get_posting_permissions",
     "upsert_profile",
     "list_accounts",
-    "check_account_health",
-    "connect_accounts",
-    "connect_bluesky",
-    "stage_media",
+    "connect_socials",
+    "upload_media",
     "create_draft",
     "update_draft",
     "request_approval",
     "schedule_post",
-    "cancel_scheduled_post",
     "publish_post",
-    "publish_due",
     "list_posts",
-    "get_post_status"
+    "get_posting_permissions"
   ],
   "roadmap": [
     "MCP-native analytics",

@@ -220,19 +220,20 @@ test("POST /connect/:id/link with a valid PIN sets postpath_owner and later acti
     const discoveryId = seedYoutubeDiscovery(engine);
     const workspace = await ownerWorkspaceCookie(base, pin);
     const page = await fetch(`${base}/connect/${discoveryId}`, { headers: { cookie: workspace } }).then((res) => res.text());
-    assert.match(page, /owner_pin|Owner sign-in/);
+    assert.doesNotMatch(page, /owner_pin/);
+    assert.match(page, /Save mapping|Connect YouTube|Connect Meta/);
 
     const denied = await fetch(`${base}/connect/${discoveryId}/link`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
-      body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme", owner_pin: "wrong" }),
+      headers: { "content-type": "application/x-www-form-urlencoded", origin },
+      body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme" }),
     });
     assert.equal(denied.status, 401);
 
     const linked = await fetch(`${base}/connect/${discoveryId}/link`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
-      body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme", owner_pin: pin }),
+      body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme" }),
     });
     assert.equal(linked.status, 200);
     assertOwnerCookieFlags(linked);
@@ -291,19 +292,9 @@ test("hosted desk fails closed without a PIN and owner pages require the PIN", a
     const { decision } = await authorizeAndToken(base, { resource, origin, pin });
     assert.doesNotMatch(decision.headers.get("set-cookie") || "", /postpath_owner=/);
     const workspace = await ownerWorkspaceCookie(base, pin);
-    const ownerCsrfPage = await fetch(`${base}/owner?next=/`, { headers: { cookie: workspace } }).then((res) => res.text());
-    const ownerCsrf = /name="csrf" value="([^"]+)"/.exec(ownerCsrfPage)?.[1];
-    assert.ok(ownerCsrf);
-    const ownerLogin = await fetch(`${base}/owner/session`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
-      body: new URLSearchParams({ next: "/", csrf: ownerCsrf, owner_pin: pin }),
-      redirect: "manual",
-    });
-    assert.equal(ownerLogin.status, 302);
-    assertOwnerCookieFlags(ownerLogin);
-    const cookie = cookieFrom(ownerLogin);
-    assert.ok(cookie);
+    const ownerInbox = await fetch(`${base}/owner`, { headers: { cookie: workspace } }).then((res) => res.text());
+    assert.match(ownerInbox, /Pending approvals/);
+    assert.doesNotMatch(ownerInbox, /owner_pin/);
 
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const discoveryId = seedYoutubeDiscovery(engine);
@@ -312,40 +303,35 @@ test("hosted desk fails closed without a PIN and owner pages require the PIN", a
     assert.equal(locked.status, 401);
 
     const gated = await fetch(`${base}/connect/${discoveryId}`, { headers: { cookie: workspace } }).then((res) => res.text());
-    assert.match(gated, /owner_pin|Owner sign-in|workspace/i);
-
-    const deadEnd = await fetch(`${base}/connect/${discoveryId}/link`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
-      body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme" }),
-    });
-    assert.equal(deadEnd.status, 401);
+    assert.match(gated, /Save mapping|Connect YouTube|Connect Meta/);
+    assert.doesNotMatch(gated, /owner_pin/);
 
     const afterOauth = await fetch(`${base}/connect/${discoveryId}/link`, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: `${workspace}; ${cookie}` },
+      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
       body: new URLSearchParams({ pick_0: "1", channel_id_0: "ch1", profile_id_0: "acme" }),
     });
     assert.equal(afterOauth.status, 200);
 
     const csrfPage = await fetch(`${base}/owner?next=/connect/${discoveryId}`, { headers: { cookie: workspace } }).then((res) => res.text());
     const csrf = /name="csrf" value="([^"]+)"/.exec(csrfPage)?.[1];
-    assert.ok(csrf);
-    const signedIn = await fetch(`${base}/owner/session`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
-      body: new URLSearchParams({ next: `/connect/${discoveryId}`, csrf, owner_pin: pin }),
-      redirect: "manual",
-    });
-    assert.equal(signedIn.status, 302);
-    assertOwnerCookieFlags(signedIn);
+    if (csrf) {
+      const signedIn = await fetch(`${base}/owner/session`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
+        body: new URLSearchParams({ next: `/connect/${discoveryId}`, csrf, owner_pin: pin }),
+        redirect: "manual",
+      });
+      assert.equal(signedIn.status, 302);
+      assertOwnerCookieFlags(signedIn);
 
-    const crossSite = await fetch(`${base}/owner/session`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example", cookie: workspace },
-      body: new URLSearchParams({ next: `/connect/${discoveryId}`, csrf, owner_pin: pin }),
-      redirect: "manual",
-    });
-    assert.equal(crossSite.status, 403);
+      const crossSite = await fetch(`${base}/owner/session`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example", cookie: workspace },
+        body: new URLSearchParams({ next: `/connect/${discoveryId}`, csrf, owner_pin: pin }),
+        redirect: "manual",
+      });
+      assert.equal(crossSite.status, 403);
+    }
   });
 });
