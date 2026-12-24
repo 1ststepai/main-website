@@ -250,6 +250,7 @@ export function createEngine({
       connections: store.listConnections(),
       mcpUrl: `${baseUrl()}/mcp`,
       pendingDraft: pending || null,
+      posts: store.listPosts(),
     });
   }
 

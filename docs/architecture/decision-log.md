@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: PostPath self-serve trial and Stripe Checkout stay draft-safe
+
+- **Owner / status:** Launch-readiness checkout and trial path for PostPath. Implemented on `cursor/postpath-stripe-checkout-f1e5`. Draft PR only. No merge, no public deploy, and no live Stripe charges.
+- **Decision:** Carry `?plan=` from `postpath.dev` through `/workspace` Google and magic-link sign-in into `/billing/checkout`. Support Free, Starter, Growth, Agency, Brand Command Center, and the `$250` Founding Spot. Keep Checkout and Billing Portal in dry-run unless `POSTPATH_STRIPE_LIVE=true` and the matching Stripe secrets are set. Accept every `v1=` webhook signature during secret rotation. Point public Free / paid / Founding CTAs at `https://mcp.postpath.dev/workspace`. Show a 3-step empty-state checklist on a new desk. Leave `© 2026 PostPath` and the homepage Google OAuth disclosure unchanged.
+- **Rationale:** Waitlist and `mailto:` founding CTAs were the remaining conversion bottleneck after hosted Google and magic-link sign-in landed. Live charges still need Evan's Price IDs and an explicit live-flag approval.
+- **Affected systems:** `packages/social-mcp` billing, desk, auth return paths, onboarding UI, `postpath/` marketing CTAs, tests, Stripe readiness docs.
+- **Rollback:** Revert this branch. Production stays on the previous waitlist CTAs and dry-run billing scaffold until a later approved deploy.
+
 ## 2026-12-24: PostPath default MCP surface includes brand creation
 
 - **Owner / status:** Launch-readiness Step 2 for PostPath MCP and public docs. Implemented on `cursor/postpath-compact-upsert-profile-6181`. Draft PR only. No merge and no public deploy.

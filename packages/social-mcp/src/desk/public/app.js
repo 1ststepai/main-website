@@ -202,10 +202,52 @@ function renderStatus(data) {
   }
 
   renderScheduled(data.scheduled_posts);
+  renderChecklist(data);
   renderOnboarding(data);
   renderHeld(data);
   renderAi(data);
   renderNotices(data);
+}
+
+function renderChecklist(data) {
+  const panel = document.getElementById("first-run-checklist");
+  const list = document.getElementById("checklist-steps");
+  if (!panel || !list) return;
+  const checklist = data.onboarding?.checklist;
+  const show = Boolean(checklist?.show);
+  panel.hidden = !show;
+  list.replaceChildren();
+  if (!show) return;
+  for (const step of checklist.steps || []) {
+    const item = document.createElement("li");
+    item.className = step.done ? "checklist-step done" : "checklist-step";
+    const copy = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = step.title || "";
+    const detail = document.createElement("p");
+    detail.textContent = step.detail || "";
+    copy.append(title, detail);
+    const action = document.createElement("a");
+    action.className = "btn secondary";
+    action.href = step.action_href || "/";
+    action.textContent = step.done ? "Done" : step.action_label || "Continue";
+    if (step.id === "connect_ai") {
+      action.addEventListener("click", async (event) => {
+        const mcp = data.mcp_url || checklist.mcp_url || "";
+        if (!mcp) return;
+        event.preventDefault();
+        try {
+          await navigator.clipboard.writeText(mcp);
+          showToast("PostPath address copied");
+        } catch {
+          showToast("Copy the PostPath address from Connect your AI", true);
+        }
+        document.getElementById("ai-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+    item.append(copy, action);
+    list.append(item);
+  }
 }
 
 function renderNotices(data) {
