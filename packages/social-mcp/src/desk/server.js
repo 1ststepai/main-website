@@ -10,7 +10,7 @@ import { mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
-import { approvalPage, connectPage, htmlShell, ownerInboxPage, ownerSignInPage, workspaceSignInPage } from "../pages.js";
+import { approvalPage, connectPage, esc, htmlShell, ownerInboxPage, ownerSignInPage, workspaceSignInPage } from "../pages.js";
 import { createRuntime } from "../runtime.js";
 import { assertPublicAuthReady } from "../ownerAuth.js";
 import { OWNER_TENANT_ID } from "../tenants.js";
@@ -388,7 +388,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         sendText(
           res,
           200,
-          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${created.tenant.id}</code></p><p>Save this PIN. It cannot be recovered.</p><p><a href="/">Open desk</a></p>`),
+          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Save this PIN. It cannot be recovered.</p><p><a href="/">Open desk</a></p>`),
           "text/html; charset=utf-8",
         );
         return;
@@ -403,7 +403,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
           200,
           htmlShell(
             "Reviewer sandbox",
-            `<h1>Isolated reviewer sandbox</h1><p>Workspace id: <code>${created.tenant.id}</code></p><p>Sandbox PIN: <code>${created.pin}</code></p><p>This workspace cannot see owner brands, tokens, or the queue.</p><p><a href="/">Open sandbox desk</a></p>`,
+            `<h1>Isolated reviewer sandbox</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Sandbox PIN: <code>${esc(created.pin)}</code></p><p>This workspace cannot see owner brands, tokens, or the queue.</p><p><a href="/">Open sandbox desk</a></p>`,
           ),
           "text/html; charset=utf-8",
         );

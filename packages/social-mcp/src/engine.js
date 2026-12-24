@@ -854,7 +854,9 @@ export function createEngine({
       }));
       let metaUserId = "";
       try {
-        const me = await fetchImpl(`https://graph.facebook.com/v22.0/me?fields=id&access_token=${encodeURIComponent(userToken)}`);
+        const meUrl = new URL("https://graph.facebook.com/v22.0/me");
+        meUrl.searchParams.set("fields", "id");
+        const me = await fetchImpl(meUrl, { headers: { authorization: `Bearer ${userToken}` } });
         const mePayload = JSON.parse(await me.text());
         metaUserId = String(mePayload?.id || "");
       } catch {
