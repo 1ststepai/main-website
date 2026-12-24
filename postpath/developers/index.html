@@ -26,12 +26,12 @@
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
-    {"@type":"Question","name":"What is PostPath?","acceptedAnswer":{"@type":"Answer","text":"PostPath is an MCP-native multi-brand social publishing desk built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ). An AI assistant drafts the post. The owner reviews it and clicks Approve before anything goes live on Facebook, Instagram, or YouTube."}},
+    {"@type":"Question","name":"What is PostPath?","acceptedAnswer":{"@type":"Answer","text":"PostPath is an MCP-native multi-brand social publishing desk built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ). An AI assistant drafts the post. By default, every draft waits in the Queue Draft approval inbox until the owner clicks Approve. The owner can turn on per-brand Auto-post after an explicit opt-in."}},
     {"@type":"Question","name":"How does PostPath prevent an AI assistant from posting to the wrong client brand?","acceptedAnswer":{"@type":"Answer","text":"Each draft stores a per-brand profile_id, and publish uses only that brand’s mapped Facebook Page, Instagram account, or YouTube channel. Owner approval is bound to the brand, platform, copy, media, and revision hash, and any later edit invalidates the prior approval."}},
     {"@type":"Question","name":"Which AI assistants and social platforms does PostPath support?","acceptedAnswer":{"@type":"Answer","text":"Any MCP-compatible AI client can connect, including ChatGPT, Claude, Grok, Gemini, and Cursor. PostPath is built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap."}},
     {"@type":"Question","name":"How is PostPath different from traditional schedulers like Buffer or Metricool?","acceptedAnswer":{"@type":"Answer","text":"PostPath is MCP-native, so an assistant writes structured drafts into a brand-isolated approval queue instead of a browser copy-paste workflow. It uses official Meta and YouTube APIs and OAuth, with no shared social passwords and no browser automation."}},
     {"@type":"Question","name":"How does PostPath handle security, OAuth tokens, and revoking access?","acceptedAnswer":{"@type":"Answer","text":"MCP clients use OAuth 2.1 authorization code with PKCE S256, and social tokens are stored as AES-256-GCM envelopes with scoped official-API permissions. Revoke PostPath in Meta or Google account settings or email evan@1ststep.ai to delete hosted drafts, media, tokens, and logs."}},
-    {"@type":"Question","name":"How does pricing work, and what is included in Early Access?","acceptedAnswer":{"@type":"Answer","text":"Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on the $89 and $199 plans, and is an optional +$29/mo add-on on the $29 plan. Every plan joins the Early Access waitlist until self-serve checkout opens."}}
+    {"@type":"Question","name":"How does pricing work, and what is included in Early Access?","acceptedAnswer":{"@type":"Answer","text":"Free is $0/mo for 1 brand and 1 seat, Starter is $29/mo for up to 3 brands and 2 seats, Growth is $89/mo for up to 15 client brands and 10 seats with client approval links, and Agency is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on the $89 and $199 plans, and is an optional +$29/mo add-on on the $29 plan. Every plan joins the Early Access waitlist until self-serve checkout opens."}}
   ]}
   </script>
 </head>
@@ -48,6 +48,8 @@
       <div class="menu open" id="site-menu">
         <nav class="links" aria-label="Primary">
           <a href="/postpath/" data-home-link>Home</a>
+          <a href="/postpath/about/" data-about-link>About</a>
+          <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
           <a href="/docs" data-docs-link>MCP docs</a>
         </nav>
         <div class="nav-actions">
@@ -60,7 +62,7 @@
   <main id="main" class="wrap docs-main developers-main">
     <p class="eyebrow">For developers</p>
     <h1>MCP setup, official connections, and operating limits</h1>
-    <p class="hero-lede">PostPath is an MCP-native multi-brand publishing desk. An AI client drafts. The owner approves. Delivery uses official Facebook Pages, Instagram, and YouTube connections, currently in owner pilot and Meta App Review. LinkedIn and TikTok are on the early-access roadmap.</p>
+    <p class="hero-lede">PostPath is an MCP-native multi-brand publishing desk. An AI client drafts. By default, every draft waits in the Queue Draft approval inbox until the owner approves. The owner can turn on per-brand Auto-post after an explicit opt-in. Delivery uses official Facebook Pages, Instagram, and YouTube connections, currently in owner pilot and Meta App Review. LinkedIn and TikTok are on the early-access roadmap.</p>
 
     <section class="section" id="mcp">
       <h2 class="section-title">MCP server setup</h2>
@@ -70,7 +72,38 @@
         <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
       </div>
       <p class="fine">Until mcp.postpath.dev serves HTTPS, the live host is https://postpath-mcp.1ststep.ai/mcp. Unauthenticated requests return 401 until the client completes OAuth. Local stdio MCP remains available from the PostPath package.</p>
-      <p>Full tool list and copyable client configs live in the <a href="/docs" data-docs-link>MCP docs</a>. Machine-readable notes: <a href="https://postpath.dev/llms.txt">llms.txt</a> and <a href="https://postpath.dev/llms-full.txt">llms-full.txt</a>.</p>
+      <p>Copyable client configs live in the <a href="/docs" data-docs-link>MCP docs</a>. Machine-readable notes: <a href="https://postpath.dev/llms.txt">llms.txt</a> and <a href="https://postpath.dev/llms-full.txt">llms-full.txt</a>.</p>
+    </section>
+
+    <section class="section" id="tools">
+      <h2 class="section-title">MCP tools</h2>
+      <p>These are the hosted PostPath MCP tools. Assistants can check status, list brands and accounts, draft into Queue Draft, request approval, schedule, and publish after owner approval or after the owner turns on per-brand Auto-post. There is no MCP analytics tool. Media attaches on the draft as a public https <code>media_url</code>, a <code>media_path</code> under the PostPath media directory, or a staged asset from <code>stage_media</code>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Tool</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><th>status</th><td>Read connector status</td></tr>
+            <tr><th>get_posting_permissions</th><td>See review, hold, or auto-post</td></tr>
+            <tr><th>upsert_profile</th><td>Create or update a brand profile</td></tr>
+            <tr><th>list_accounts</th><td>List connected social accounts</td></tr>
+            <tr><th>check_account_health</th><td>Check whether connected Meta or YouTube tokens still work</td></tr>
+            <tr><th>connect_accounts</th><td>Start the official connect flow and map accounts to brands</td></tr>
+            <tr><th>connect_bluesky</th><td>Connect a Bluesky account</td></tr>
+            <tr><th>stage_media</th><td>Stage a local media file for a draft</td></tr>
+            <tr><th>create_draft</th><td>Save a draft post into Queue Draft</td></tr>
+            <tr><th>update_draft</th><td>Edit a draft and void prior approval</td></tr>
+            <tr><th>request_approval</th><td>Create a 1-click owner approval link</td></tr>
+            <tr><th>schedule_post</th><td>Schedule an approved post</td></tr>
+            <tr><th>cancel_scheduled_post</th><td>Cancel a scheduled post</td></tr>
+            <tr><th>publish_post</th><td>Publish through official APIs</td></tr>
+            <tr><th>publish_due</th><td>Publish due scheduled posts</td></tr>
+            <tr><th>list_posts</th><td>List drafts and posts</td></tr>
+            <tr><th>get_post_status</th><td>Read one post status</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section class="section" id="oauth">
@@ -103,7 +136,7 @@
         <li>Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM.</li>
         <li>The marketing site does not receive social tokens.</li>
         <li>Platform developer approval can still block posting on some networks.</li>
-        <li>Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on the $89 and $199 plans, and is an optional +$29/mo add-on on the $29 plan. See <a href="https://command.postpath.dev/">command.postpath.dev</a>.</li>
+        <li>Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on Growth ($89) and Agency ($199), and is an optional +$29/mo add-on on Starter ($29). See <a href="https://command.postpath.dev/">command.postpath.dev</a>.</li>
       </ul>
     </section>
 
@@ -111,7 +144,7 @@
       <h2 class="section-title" id="faq-title">FAQ</h2>
       <details>
         <summary>What is PostPath?</summary>
-        <p>PostPath is an MCP-native multi-brand social publishing desk built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ). An AI assistant drafts the post. The owner reviews it and clicks Approve before anything goes live on Facebook, Instagram, or YouTube.</p>
+        <p>PostPath is an MCP-native multi-brand social publishing desk built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ). An AI assistant drafts the post. By default, every draft waits in the Queue Draft approval inbox until the owner clicks Approve. The owner can turn on per-brand Auto-post after an explicit opt-in.</p>
       </details>
       <details>
         <summary>How does PostPath prevent an AI assistant from posting to the wrong client brand?</summary>
@@ -131,7 +164,7 @@
       </details>
       <details>
         <summary>How does pricing work, and what is included in Early Access?</summary>
-        <p>Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on the $89 and $199 plans, and is an optional +$29/mo add-on on the $29 plan. Every plan joins the Early Access waitlist until self-serve checkout opens.</p>
+        <p>Free is $0/mo for 1 brand and 1 seat, Starter is $29/mo for up to 3 brands and 2 seats, Growth is $89/mo for up to 15 client brands and 10 seats with client approval links, and Agency is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on the $89 and $199 plans, and is an optional +$29/mo add-on on the $29 plan. Every plan joins the Early Access waitlist until self-serve checkout opens.</p>
       </details>
     </section>
   </main>
@@ -145,6 +178,8 @@
       <p>Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ) — <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a></p>
       <div class="footer-links">
         <a href="/postpath/" data-home-link>Home</a>
+        <a href="/postpath/about/" data-about-link>About</a>
+        <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
         <a href="/docs" data-docs-link>MCP docs</a>
         <a href="/postpath/privacy/">Privacy</a>
         <a href="/postpath/terms/">Terms</a>

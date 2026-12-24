@@ -35,20 +35,20 @@
   {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://postpath.dev/#organization","name":"PostPath","url":"https://postpath.dev/","logo":"https://postpath.dev/assets/postpath/postpath-mark-512.png","founder":{"@type":"Person","name":"Evan Pancis","email":"evan@1ststep.ai"},"parentOrganization":{"@type":"Organization","name":"Pancis Financial Consulting LLC","alternateName":"1stStep.ai","url":"https://www.1ststep.ai/"},"sameAs":["https://www.facebook.com/profile.php?id=61597651775266"]},{"@type":"WebSite","@id":"https://postpath.dev/#website","name":"PostPath","url":"https://postpath.dev/","publisher":{"@id":"https://postpath.dev/#organization"}}]}
   </script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Windows, macOS, Linux, Web","description":"PostPath is an MCP-native multi-brand social publishing desk. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor, keep each brand isolated, and join Early Access. Built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn and TikTok are on the early-access roadmap. MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration. Social tokens are stored as AES-256-GCM envelopes. Approval is bound to brand, platform, copy, media, and schedule; an edit voids it. Media stays in the PostPath media directory and accepts JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM.","url":"https://postpath.dev/","creator":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"publisher":{"@id":"https://postpath.dev/#organization"},"offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Pro","price":"29","priceCurrency":"USD"},{"@type":"Offer","name":"Agency","price":"89","priceCurrency":"USD"},{"@type":"Offer","name":"Scale","price":"199","priceCurrency":"USD"}]}
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Windows, macOS, Linux, Web","description":"PostPath is an MCP-native multi-brand social publishing desk. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor, keep each brand isolated, and join Early Access. Built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review. LinkedIn and TikTok are on the early-access roadmap. MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration. Social tokens are stored as AES-256-GCM envelopes. Approval is bound to brand, platform, copy, media, and schedule; an edit voids it. Media stays in the PostPath media directory and accepts JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM.","url":"https://postpath.dev/","creator":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"publisher":{"@id":"https://postpath.dev/#organization"},"offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Starter","price":"29","priceCurrency":"USD"},{"@type":"Offer","name":"Growth","price":"89","priceCurrency":"USD"},{"@type":"Offer","name":"Agency","price":"199","priceCurrency":"USD"}]}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
-    {"@type":"Question","name":"What is PostPath?","acceptedAnswer":{"@type":"Answer","text":"PostPath is an MCP-native multi-brand social publishing desk built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ). An AI assistant drafts the post. The owner reviews it and clicks Approve before anything goes live on Facebook, Instagram, or YouTube."}},
+    {"@type":"Question","name":"What is PostPath?","acceptedAnswer":{"@type":"Answer","text":"PostPath is an MCP-native multi-brand social publishing desk built by Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ). An AI assistant drafts the post. By default, every draft waits in the Queue Draft approval inbox until the owner clicks Approve. The owner can turn on per-brand Auto-post after an explicit opt-in."}},
     {"@type":"Question","name":"How does PostPath prevent an AI assistant from posting to the wrong client brand?","acceptedAnswer":{"@type":"Answer","text":"Each draft stores a per-brand profile_id, and publish uses only that brand’s mapped Facebook Page, Instagram account, or YouTube channel. Owner approval is bound to the brand, platform, copy, media, and revision hash, and any later edit invalidates the prior approval."}},
     {"@type":"Question","name":"Which AI assistants and social platforms does PostPath support?","acceptedAnswer":{"@type":"Answer","text":"Any MCP-compatible AI client can connect, including ChatGPT, Claude, Grok, Gemini, and Cursor. PostPath is built for official Facebook Pages, Instagram, and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap."}},
     {"@type":"Question","name":"How is PostPath different from traditional schedulers like Buffer or Metricool?","acceptedAnswer":{"@type":"Answer","text":"PostPath is MCP-native, so an assistant writes structured drafts into a brand-isolated approval queue instead of a browser copy-paste workflow. It uses official Meta and YouTube APIs and OAuth, with no shared social passwords and no browser automation."}},
     {"@type":"Question","name":"How does PostPath handle security, OAuth tokens, and revoking access?","acceptedAnswer":{"@type":"Answer","text":"MCP clients use OAuth 2.1 authorization code with PKCE S256, and social tokens are stored as AES-256-GCM envelopes with scoped official-API permissions. Revoke PostPath in Meta or Google account settings or email evan@1ststep.ai to delete hosted drafts, media, tokens, and logs."}},
-    {"@type":"Question","name":"How does pricing work, and what is included in Early Access?","acceptedAnswer":{"@type":"Answer","text":"Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on the $89 and $199 plans, and is an optional +$29/mo add-on on the $29 plan. Every plan joins the Early Access waitlist until self-serve checkout opens."}}
+    {"@type":"Question","name":"How does pricing work, and what is included in Early Access?","acceptedAnswer":{"@type":"Answer","text":"Free is $0/mo for 1 brand and 1 seat, Starter is $29/mo for up to 3 brands and 2 seats, Growth is $89/mo for up to 15 client brands and 10 seats with client approval links, and Agency is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on the $89 and $199 plans, and is an optional +$29/mo add-on on the $29 plan. Every plan joins the Early Access waitlist until self-serve checkout opens."}}
   ]}
   </script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"HowTo","name":"Join PostPath Early Access","description":"Four steps from an AI draft to a scheduled post.","step":[{"@type":"HowToStep","position":1,"name":"Ask AI to write a post","text":"Tell your AI assistant what to write and which networks it is for."},{"@type":"HowToStep","position":2,"name":"Review the draft in PostPath","text":"The finished draft lands in a calm inbox, in that brand’s own lane."},{"@type":"HowToStep","position":3,"name":"Approve with one click","text":"You tap Approve after you check the brand, copy, and picture."},{"@type":"HowToStep","position":4,"name":"See it scheduled","text":"The post is lined up for Facebook, Instagram, and YouTube."}]}
+  {"@context":"https://schema.org","@type":"HowTo","name":"Join PostPath Early Access","description":"Four steps from an AI draft to a scheduled post.","step":[{"@type":"HowToStep","position":1,"name":"Ask AI to write a post","text":"Tell your AI assistant what to write and which networks it is for."},{"@type":"HowToStep","position":2,"name":"Review the draft in PostPath","text":"The finished draft lands in Queue Draft, in that brand’s own lane."},{"@type":"HowToStep","position":3,"name":"Approve with one click","text":"You tap Approve after you check the brand, copy, and picture. Auto-post stays off until you turn it on for a brand."},{"@type":"HowToStep","position":4,"name":"See it scheduled","text":"The post is lined up for Facebook, Instagram, and YouTube."}]}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"1stStep.ai","item":"https://www.1ststep.ai/"},{"@type":"ListItem","position":2,"name":"PostPath","item":"https://postpath.dev/"}]}
@@ -66,6 +66,8 @@
       </a>
       <div class="menu open" id="site-menu">
         <nav class="links" aria-label="Primary">
+          <a href="/postpath/about/" data-about-link>About</a>
+          <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
           <a class="dev-link" href="/postpath/developers/" data-dev-link>For developers</a>
         </nav>
         <div class="nav-actions">
@@ -80,7 +82,7 @@
       <div class="hero-copy">
         <p class="eyebrow pill-eye">Early Access</p>
         <h1 id="hero-title">Ask AI to write a post. You tap Approve.</h1>
-        <p class="hero-lede">PostPath shows you the draft, waits for your click, and lines it up for Facebook, Instagram, and YouTube.</p>
+        <p class="hero-lede">Every AI draft goes to your Queue Draft approval inbox. You check it, then tap Approve. If you want, you can later turn on Auto-post for one brand.</p>
         <div class="hero-actions">
           <a class="btn" href="#waitlist" data-cta="Join Early Access" data-placement="hero">Join Early Access</a>
           <a class="btn secondary" href="#demo-video-stage" data-watch-demo data-cta="Watch 45-sec demo" data-placement="hero">Watch 45-sec demo</a>
@@ -129,7 +131,7 @@
           </button>
           <button type="button" role="tab" data-demo-beat="approve" data-start="20" aria-selected="false">
             <b>Approve every post</b>
-            <span>Nothing publishes until you click Approve</span>
+            <span>Drafts wait in Queue Draft until you click Approve</span>
           </button>
           <button type="button" role="tab" data-demo-beat="queue" data-start="34" aria-selected="false">
             <b>Queue safely per brand</b>
@@ -178,7 +180,7 @@
               </div>
             </div>
           </div>
-          <p>Drafts wait in a quiet inbox until you approve the one you meant to send.</p>
+          <p>Every AI draft waits in Queue Draft. You approve the one you meant to send. Auto-post stays off until you turn it on for that brand.</p>
         </article>
         <article class="story-panel">
           <p class="story-kicker">3 · The payoff</p>
@@ -208,21 +210,21 @@
           <ul><li>1 brand</li><li>1 seat</li><li>Owner approval links</li></ul>
           <a class="btn secondary" href="#waitlist" data-use-case="Solo creator" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
         </article>
-        <article class="price-card featured" data-plan="pro" data-price="29" data-brands="3" data-seats="2">
+        <article class="price-card featured" data-plan="starter" data-price="29" data-brands="3" data-seats="2">
           <p class="price-flag">Popular</p>
-          <p class="eyebrow">Pro</p>
+          <p class="eyebrow">Starter</p>
           <h3>$29<span>/mo</span></h3>
           <ul><li>Up to 3 brands</li><li>2 seats</li><li>Scheduling</li><li>Brand Command Center + AI-readable Founder Brief: optional +$29/mo</li></ul>
           <a class="btn" href="#waitlist" data-use-case="Small business" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
         </article>
-        <article class="price-card" data-plan="agency" data-price="89" data-brands="15" data-seats="10">
-          <p class="eyebrow">Agency</p>
+        <article class="price-card" data-plan="growth" data-price="89" data-brands="15" data-seats="10">
+          <p class="eyebrow">Growth</p>
           <h3>$89<span>/mo</span></h3>
           <ul><li>Up to 15 client brands</li><li>10 seats</li><li>Client approval links</li><li>Brand Command Center + Read &amp; Act AI Brief (spot slow brands and queue drafts in one click)</li></ul>
           <a class="btn secondary" href="#waitlist" data-use-case="Agency managing multiple brands" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
         </article>
-        <article class="price-card" data-plan="scale" data-price="199" data-brands="50" data-seats="unlimited">
-          <p class="eyebrow">Scale</p>
+        <article class="price-card" data-plan="agency" data-price="199" data-brands="50" data-seats="unlimited">
+          <p class="eyebrow">Agency</p>
           <h3>$199<span>/mo</span></h3>
           <ul><li>Up to 50 client brands</li><li>Unlimited seats</li><li>Custom over 50 brands</li><li>Brand Command Center + Read &amp; Act AI Brief (spot slow brands and queue drafts in one click)</li></ul>
           <a class="btn secondary" href="#waitlist" data-use-case="Agency managing multiple brands" data-cta="Join Early Access" data-placement="pricing">Join Early Access</a>
@@ -286,6 +288,8 @@
       </a>
       <p>Evan Pancis, Pancis Financial Consulting LLC (1stStep.ai, NJ) — <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a></p>
       <div class="footer-links">
+        <a href="/postpath/about/" data-about-link>About</a>
+        <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
         <a href="/postpath/developers/" data-dev-link>For developers</a>
         <a href="/postpath/privacy/">Privacy</a>
         <a href="/postpath/terms/">Terms</a>

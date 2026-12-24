@@ -2077,12 +2077,18 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 }
 .vignette.payoff b { color: #6EE7B7; font-size: 0.74rem; }
 
-.developers-main .hero-lede {
+.developers-main .hero-lede,
+.about-main .hero-lede,
+.pricing-main .hero-lede {
   margin: 1rem 0 0;
   max-width: 46rem;
   text-align: left;
 }
-.developers-main a { color: #93C5FD; }
+.developers-main a:not(.btn),
+.about-main a:not(.btn) { color: #93C5FD; }
+.about-main p { color: #CBD5E1; max-width: 46rem; }
+.about-main .btn { margin-top: 0.8rem; }
+.pricing-main .price-grid { margin-top: 1.6rem; }
 .client-logo-row {
   display: flex;
   flex-wrap: wrap;
@@ -2108,6 +2114,13 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
   .demo-controls { justify-content: flex-start; }
   .demo-beats { grid-template-columns: 1fr; }
   .stage-bar { flex-wrap: wrap; }
+}
+
+@media (max-width: 720px) {
+  .nav .links { display: none; }
+  .nav-in { gap: 0.6rem; }
+  .brand { min-width: 0; }
+  .menu { margin-left: auto; }
 }
 
 @media (max-width: 560px) {

@@ -19,7 +19,7 @@
 
 ## What PostPath does
 
-PostPath is an MCP social media scheduler and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
+PostPath is an MCP social media scheduler and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in Queue Draft, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can draft, stage media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
 Join Early Access. Do not treat public live publishing or self-serve OAuth onboarding as open today. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
 
@@ -43,18 +43,20 @@ Local stdio MCP remains available by running the PostPath package and adding the
 2. Read https://postpath.dev/docs.
 3. When a seat is opened, add the Streamable HTTP MCP URL in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client.
 4. Complete OAuth 2.1 with PKCE.
-5. Ask the assistant to run `connect_socials` only after onboarding is opened for that workspace. The owner maps discovered Pages, Instagram accounts, or YouTube channels to brands.
-6. Let the assistant draft and stage media. Open the owner approval link. Review brands wait for the owner.
+5. Ask the assistant to run `connect_accounts` only after onboarding is opened for that workspace. The owner maps discovered Pages, Instagram accounts, or YouTube channels to brands.
+6. Let the assistant draft and attach media with `stage_media`, a public https `media_url`, or a `media_path`. Open the owner approval link. Review brands wait in Queue Draft for the owner.
 
 ## Core MCP tools
 
-`status`, `get_posting_permissions`, `upsert_profile`, `list_accounts`, `connect_socials`, `connect_accounts`, `connect_bluesky`, `stage_media`, `create_upload_url`, `import_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
+`status`, `get_posting_permissions`, `upsert_profile`, `list_accounts`, `check_account_health`, `connect_accounts`, `connect_bluesky`, `stage_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `cancel_scheduled_post`, `publish_post`, `publish_due`, `list_posts`, `get_post_status`
+
+Attach media on `create_draft` with `media_url`, `media_path`, or a staged asset id. There is no MCP analytics tool.
 
 ## Supported networks
 
 Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap.
 
-One-click discovery currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels. Hosted `connect_socials` discovery currently supports Meta and YouTube.
+Account connection currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels. Hosted `connect_accounts` discovery currently supports Meta and YouTube.
 
 Facebook Pages publish a public https `media_url`. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs `media_path` under the PostPath media directory. The current publisher does not send alt text.
 
@@ -77,11 +79,11 @@ The local package still contains publisher modules for other networks. Those pat
 Every plan joins the Early Access waitlist until checkout opens.
 
 - Free: $0/mo, 1 brand, 1 seat
-- Pro: $29/mo, up to 3 brands, 2 seats. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
-- Agency: $89/mo, up to 15 client brands, 10 seats, client approval links. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
-- Scale: $199/mo, up to 50 client brands, unlimited seats, custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+- Starter: $29/mo, up to 3 brands, 2 seats. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
+- Growth: $89/mo, up to 15 client brands, 10 seats, client approval links. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+- Agency: $199/mo, up to 50 client brands, unlimited seats, custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 
-Brand Command Center at https://command.postpath.dev/ is included on Agency and Scale, and is an optional +$29/mo add-on on Pro.
+Brand Command Center at https://command.postpath.dev/ is included on Growth and Agency, and is an optional +$29/mo add-on on Starter.
 
 ## Live vs roadmap
 

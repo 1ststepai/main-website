@@ -4,6 +4,8 @@
 - **Also:** https://postpath.1ststep.ai/
 - **Also:** https://www.1ststep.ai/postpath/
 - **Source:** `postpath/index.html`
+- **About:** `postpath/about/index.html` (`/about` on `postpath.dev`, `/postpath/about/` on preview)
+- **Pricing:** `postpath/pricing/index.html` (`/pricing` on `postpath.dev`, `/postpath/pricing/` on preview)
 - **Developer specs:** `postpath/developers/index.html` (`/developers` on `postpath.dev`, `/postpath/developers/` on preview)
 - **Brand board:** `public/assets/postpath/postpath-brand-board.png` (visual source of truth)
 
