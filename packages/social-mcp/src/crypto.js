@@ -76,7 +76,7 @@ export function decryptJson(envelope, purpose, key) {
     throw mcpError("vault_decrypt_failed", "Stored credentials could not be decrypted.", 503);
   }
   try {
-    const decipher = createDecipheriv("aes-256-gcm", key, iv);
+    const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
     decipher.setAAD(aad(purpose));
     decipher.setAuthTag(tag);
     const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);

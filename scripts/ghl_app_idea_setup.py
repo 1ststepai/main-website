@@ -10,6 +10,8 @@ Required environment variables:
   GHL_ACCESS_TOKEN
   GHL_LOCATION_ID
 
+Requires the `requests` package.
+
 Optional environment variables:
   GHL_PIPELINE_ID
 """
@@ -20,11 +22,11 @@ import argparse
 import json
 import os
 import sys
-import urllib.error
 import urllib.parse
-import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
+
+import requests
 
 
 BASE_URL = "https://services.leadconnectorhq.com"
@@ -99,35 +101,36 @@ class GHLClient:
         query: dict[str, Any] | None = None,
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if not str(path).startswith("/") or "://" in str(path):
+            raise RuntimeError(f"Refusing unexpected GHL path: {path}")
+
         url = BASE_URL + path
-        if query:
-            url += "?" + urllib.parse.urlencode(query)
-
-        data = None
-        if payload is not None:
-            data = json.dumps(payload).encode("utf-8")
-
-        req = urllib.request.Request(
-            url,
-            data=data,
-            method=method.upper(),
-            headers={
-                "Authorization": f"Bearer {self.access_token}",
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-                "Version": API_VERSION,
-            },
-        )
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname != "services.leadconnectorhq.com":
+            raise RuntimeError(f"Refusing non-HTTPS GHL URL: {url}")
 
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                body = resp.read().decode("utf-8")
-                return json.loads(body) if body else {}
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")[:500]
-            raise RuntimeError(f"GHL API {method} {path} failed with {exc.code}: {body}") from exc
-        except urllib.error.URLError as exc:
-            raise RuntimeError(f"GHL API {method} {path} failed: {exc.reason}") from exc
+            response = requests.request(
+                method.upper(),
+                url,
+                params=query,
+                json=payload,
+                timeout=30,
+                headers={
+                    "Authorization": f"Bearer {self.access_token}",
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                    "Version": API_VERSION,
+                },
+            )
+        except requests.RequestException as exc:
+            raise RuntimeError(f"GHL API {method} {path} failed: {exc}") from exc
+
+        if response.status_code >= 400:
+            raise RuntimeError(
+                f"GHL API {method} {path} failed with {response.status_code}: {response.text[:500]}"
+            )
+        return response.json() if response.content else {}
 
     def get_custom_fields(self) -> list[dict[str, Any]]:
         data = self.request("GET", f"/locations/{self.location_id}/customFields")
