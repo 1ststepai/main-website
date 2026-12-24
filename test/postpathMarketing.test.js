@@ -133,7 +133,9 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.doesNotMatch(html, /\$29–\$39|\$79–\$99|\$199–\$299|Multiple brands/);
   assert.ok(html.indexOf('id="story"') < html.indexOf('id="pricing"'), "Story must sit above pricing");
   assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="waitlist-section"'), "Pricing must sit above waitlist");
-  assert.match(html, /registered alternate name of Pancis Financial Consulting LLC/);
+  assert.match(html, /© 2026 PostPath/);
+  assert.doesNotMatch(html, /PostPath is a registered alternate name of Pancis Financial Consulting LLC\. Built by Evan Pancis/);
+  assert.match(html, /Pancis Financial Consulting LLC/);
   assert.match(html, /Try it free with 1 brand/);
   assert.match(html, /No credit card required · Revoke access anytime · Official connections/);
   assert.match(html, /YouTube/);
@@ -206,8 +208,9 @@ test("PostPath about and pricing pages stay on-brand", async () => {
   const about = await source("postpath/about/index.html");
   const pricing = await source("postpath/pricing/index.html");
   const footer = await source("src/partials/postpath-site-footer.html");
-  assert.match(footer, /registered alternate name of Pancis Financial Consulting LLC/);
-  assert.match(footer, /mailto:evan@1ststep\.ai/);
+  assert.match(footer, /© 2026 PostPath/);
+  assert.doesNotMatch(footer, /registered alternate name of Pancis Financial Consulting LLC/);
+  assert.doesNotMatch(footer, /Built by Evan Pancis/);
   for (const html of [about, pricing]) {
     assert.match(html, /PostPath/);
     assert.match(html, /Try it free with 1 brand/);
@@ -442,6 +445,7 @@ test("PostPath privacy and terms pages name the operator and live controls", asy
   assert.match(footer, /href="https:\/\/postpath\.dev\/"/);
   assert.match(footer, /href="\/postpath\/privacy\/"/);
   assert.match(footer, /href="\/postpath\/terms\/"/);
+  assert.match(footer, /registered alternate name of Pancis Financial Consulting LLC/);
   assert.match(await source("vite.config.js"), /postpath-legal-chrome/);
   assert.match(privacy, /rel="canonical" href="https:\/\/postpath\.dev\/privacy"/);
   assert.match(privacy, /OAuth tokens/);
