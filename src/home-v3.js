@@ -1,4 +1,4 @@
-// 1ststep.ai homepage: menu, services dropdown, testimonial video, sticky CTA.
+// 1ststep.ai homepage: menu, services dropdown, testimonial video, sticky CTA, tucked work.
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Mobile menu
