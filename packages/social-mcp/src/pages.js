@@ -187,6 +187,14 @@ ${setupDrawer()}`,
   );
 }
 
+function approvalRemovedCard(post, token) {
+  if (!post.approval_removed) return "";
+  const diffs = (post.approval_diff || [])
+    .map((row) => `<p>${esc(row.field)}: ${esc(row.from)} → ${esc(row.to)}</p>`)
+    .join("");
+  return `<div class="card"><strong>Approval removed: edited after approval</strong><p>${esc(post.approval_diff_summary || "A field changed after approval.")}</p>${diffs}<form method="post" action="/approve/${encodeURIComponent(token)}"><button class="yes" name="decision" value="approve">Re-approve</button></form><form method="post" action="/posts/${esc(post.id)}/restore"><button class="no" type="submit">Restore approved version</button></form></div>`;
+}
+
 export function approvalPage({
   post,
   connections,
@@ -211,12 +219,14 @@ ${error ? `<p>${esc(error)}</p>` : ""}
 <div class="card"><strong>Caption</strong><p>${esc(post.caption || post.description || post.title || "")}</p></div>
 <div class="card"><strong>Media</strong><p>${esc(media)}</p>${post.media_url ? `<p><a href="${esc(post.media_url)}">${esc(post.media_url)}</a></p>` : ""}</div>
 <div class="card"><strong>Target accounts</strong><p>${accounts}</p></div>
-<div class="card"><strong>Privacy</strong><p>${esc(privacyStatus || post.privacy_status || "public")}</p></div>
+<div class="card"><strong>Privacy</strong><p>${esc(post.platform === "youtube" ? privacyStatus || post.privacy_status || "private" : "Public")}</p></div>
+${approvalRemovedCard(post, token)}
+${post.sample_only ? `<p>Practice post. Approving still won't publish.</p>` : ""}
 <div class="card"><strong>Schedule</strong><p>${esc(post.scheduled_at || "Publish after approval")}</p></div>
 <form method="post" action="/approve/${encodeURIComponent(token)}">
 ${ownerSignedIn ? `<p>This browser is signed in as the PostPath owner.</p>` : pinRequired ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : needsOwnerConfirm ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : `<p>No owner PIN is configured. Confirm below as the owner.</p>`}
 <p>
-<button class="yes" name="decision" value="approve">Approve</button>
+<button class="yes" name="decision" value="approve">${post.sample_only ? "Approve (still won't publish)" : "Approve"}</button>
 <button class="no" name="decision" value="reject">Reject</button>
 </p>
 </form>
@@ -227,34 +237,56 @@ ${setupDrawer()}`,
   );
 }
 
-export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false }) {
+export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false, setupMessage = "" }) {
+  if (setupMessage) {
+    return htmlShell("Connect socials", `<h1>Connect your socials</h1><p>${esc(setupMessage)}</p>`);
+  }
   const accounts = discovery?.accounts || [];
-  const profileOptions = (profiles || [])
-    .map((profile) => `<option value="${esc(profile.id)}">${esc(profile.name || profile.id)}</option>`)
+  const profileOptions = [`<option value="unassigned">Unassigned</option>`]
+    .concat((profiles || []).map((profile) => `<option value="${esc(profile.id)}">${esc(profile.name || profile.id)}</option>`))
     .join("");
   const rows = accounts
     .map((account, index) => {
-      const ig = account.instagram_id
-        ? `<label><input type="checkbox" name="instagram_${index}" value="1" checked /> Instagram ${esc(account.instagram_username ? `@${account.instagram_username}` : account.instagram_id)}</label>`
-        : "";
-      const idField = account.page_id
-        ? `<input type="hidden" name="page_id_${index}" value="${esc(account.page_id)}" />`
-        : `<input type="hidden" name="channel_id_${index}" value="${esc(account.channel_id)}" />`;
-      return `<div class="card">
+      const suggested = account.suggested_profile_id || "unassigned";
+      const idField = account.channel_id
+        ? `<input type="hidden" name="channel_id_${index}" value="${esc(account.channel_id)}" />`
+        : `<input type="hidden" name="page_id_${index}" value="${esc(account.page_id || "")}" />`;
+      const platform = account.platform || (account.channel_id ? "youtube" : "facebook");
+      const accountKey = account.account_id || account.page_id || account.channel_id || "";
+      const rowKey = `${account.name} ${platform} ${accountKey}`;
+      return `<tr data-account-row="${esc(rowKey)}">
+<td>${account.avatar ? `<img src="${esc(account.avatar)}" alt="" width="32" height="32" />` : ""} ${esc(account.name)}</td>
+<td>${esc(platform)}</td>
+<td>${esc(account.account_id || account.page_id || account.instagram_id || account.channel_id || "")}</td>
+<td><select name="profile_id_${index}"><option value="${esc(suggested)}" selected>${esc(suggested === "unassigned" ? "Unassigned" : suggested)}</option>${profileOptions}</select></td>
+<td><input type="checkbox" name="pick_${index}" value="1" checked /></td>
+<input type="hidden" name="platform_${index}" value="${esc(platform)}" />
+<input type="hidden" name="instagram_id_${index}" value="${esc(account.instagram_id || "")}" />
+${platform === "facebook" ? `<input type="hidden" name="facebook_${index}" value="1" />` : ""}
+${platform === "instagram" ? `<input type="hidden" name="instagram_${index}" value="1" />` : ""}
 ${idField}
-<label><input type="checkbox" name="pick_${index}" value="1" checked /> ${esc(account.name)}</label>
-${account.page_id ? `<label><input type="checkbox" name="facebook_${index}" value="1" checked /> Facebook Page</label>${ig}` : ""}
-<label>Brand <select name="profile_id_${index}"><option value="${esc(account.suggested_profile_id || "")}">${esc(account.suggested_profile_id || "new brand")}</option>${profileOptions}</select></label>
-</div>`;
+</tr>`;
     })
     .join("");
-  const start = discovery?.status === "discovered"
-    ? `<form method="post" action="/connect/${esc(discovery.id)}/link">${rows || "<p>No accounts were discovered.</p>"}
+  const unresolved = discovery?.unresolved
+    ? `<p>Some accounts changed. Review the new or missing accounts below.</p>`
+    : "";
+  const start = discovery?.status === "discovered" || discovery?.status === "linked"
+    ? `${unresolved}<p><label>Search accounts <input id="account-filter" type="search" /></label></p>
+<form method="post" action="/connect/${esc(discovery.id)}/link">
+<table>
+<thead><tr><th>Account</th><th>Platform</th><th>Account id</th><th>Brand</th><th>Include</th></tr></thead>
+<tbody>${rows || `<tr><td colspan="5">No accounts were discovered.</td></tr>`}</tbody>
+</table>
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
-<p><button class="yes" type="submit">Link selected</button></p></form>`
+<p><button class="no" type="button" id="accept-matches">Accept all matches</button>
+<button class="yes" type="submit">Save mapping</button></p></form>
+<script src="/connect.js"></script>`
     : `<p>Connect a network. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
 <p><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Meta</a>
-<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></p>`;
+<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect Google</a></p>
+<p><a class="btn no" href="/reconnect/meta">Reconnect Meta</a>
+<a class="btn no" href="/reconnect/youtube">Reconnect Google</a></p>`;
   return htmlShell("Connect socials", `<h1>Connect your socials</h1>${start}`);
 }
 

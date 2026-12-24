@@ -9,11 +9,25 @@ import { PUBLISH_SCOPES, assertTokenScope } from "./scopes.js";
 
 const HINTS = {
   read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  write: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  write: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   connect: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   publish: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   destroy: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 };
+
+export const DEFAULT_MCP_TOOLS = [
+  "status",
+  "list_accounts",
+  "connect_socials",
+  "upload_media",
+  "create_draft",
+  "update_draft",
+  "request_approval",
+  "schedule_post",
+  "publish_post",
+  "list_posts",
+  "get_posting_permissions",
+];
 
 function tool(handler, { auth, scope } = {}) {
   return async (args) => {
@@ -26,15 +40,21 @@ function tool(handler, { auth, scope } = {}) {
   };
 }
 
+export function mcpToolMode(env = process.env) {
+  return String(env.POSTPATH_MCP_TOOLS || "").trim().toLowerCase() === "full" ? "full" : "default";
+}
+
 export function createSocialMcpServer({ engine, env = process.env, auth } = {}) {
   if (!engine) loadOAuthEnvFile(paths(), env);
   const eng = engine || createEngine({ env });
+  const mode = mcpToolMode(env);
   const server = new McpServer(
     { name: "postpath", version: "0.1.0" },
     { instructions: postpathInstructionsForPinState(env) },
   );
 
   function add(name, description, schema, hints, handler, scope) {
+    if (mode !== "full" && !DEFAULT_MCP_TOOLS.includes(name)) return;
     server.registerTool(
       name,
       {
@@ -52,11 +72,11 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     );
   }
 
-  add("status", "Show PostPath home path, profiles, connections, public MCP URL, OAuth redirect URI, and pin_required.", {}, HINTS.read, async () => eng.publicStatus(), "posts:read");
+  add("status", "Show brands, connections, and the PostPath address.", {}, HINTS.read, async () => eng.publicStatus(), "posts:read");
 
   add(
     "get_posting_permissions",
-    "Show pin_required, owner hint, and each brand trust mode. Auto-post brands can be published with a standard drafts:write token. Never claims an owner PIN is required when pin_required is false.",
+    "Show pin_required, owner hint, and each brand trust mode.",
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.getPostingPermissions(args.profile_id),
@@ -65,10 +85,10 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "upsert_profile",
-    "Create or update a brand/user profile. Any AI can use multiple profiles on one machine.",
+    "Create or update a brand.",
     {
-      id: z.string().min(2).max(64).describe("Stable profile id, e.g. swingtradepros or acme"),
-      name: z.string().min(1).max(120).optional().describe("Display name"),
+      id: z.string().min(2).max(64),
+      name: z.string().min(1).max(120).optional(),
     },
     HINTS.write,
     async (args) => eng.upsertProfile(args),
@@ -77,7 +97,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "list_accounts",
-    "List profiles and connected social accounts. Optionally filter by profile_id.",
+    "List brands and connected accounts. If a login expired, status is needs_reconnect and reconnect_url is a clickable sign-in link. Omit profile_id to list every brand.",
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.listAccounts(args.profile_id),
@@ -86,7 +106,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "check_account_health",
-    "Validate connected Meta and YouTube tokens. Invalid or expired tokens flip the account out of connected and record the reason.",
+    "Check Meta and YouTube logins. Expired logins become needs_reconnect.",
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.checkAccountHealth(args),
@@ -95,7 +115,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "connect_socials",
-    "Return a clickable connect_url for one-click multi-brand social onboarding. The owner signs in on that page and maps discovered Meta Pages, Instagram accounts, or YouTube channels to brands.",
+    "Return a clickable connect_url. The owner signs in once and maps every discovered account.",
     {
       profile_id: z.string().min(2).max(64).optional(),
       network: z.enum(["meta", "youtube"]).optional(),
@@ -107,7 +127,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "connect_accounts",
-    "Start the OAuth connect chain. Always returns authorize_url. browser_opened is true only when a browser actually launched.",
+    "Start the local OAuth connect chain. Always returns authorize_url.",
     {
       profile_id: z.string().min(2).max(64),
       platforms: z
@@ -121,7 +141,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "connect_bluesky",
-    "Connect Bluesky with a handle and app password (not browser OAuth).",
+    "Connect Bluesky with a handle and app password.",
     {
       profile_id: z.string().min(2).max(64),
       handle: z.string().min(2).max(120),
@@ -133,8 +153,22 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   );
 
   add(
+    "upload_media",
+    "Upload one media file. Pass filename, mime, and size to get a signed upload_url, or pass a public https source to import it. Do not send base64.",
+    {
+      filename: z.string().min(1).max(80).optional(),
+      mime: z.string().min(3).max(80).optional(),
+      size: z.number().int().min(1).max(100 * 1024 * 1024).optional(),
+      source: z.string().min(1).max(2000).optional(),
+    },
+    HINTS.write,
+    async (args) => eng.uploadMedia(args),
+    "drafts:write",
+  );
+
+  add(
     "stage_media",
-    "Save a local base64 file into the PostPath media folder. Maximum 8 MB. Prefer create_upload_url or import_media for larger files.",
+    "Legacy base64 upload. Prefer upload_media.",
     {
       filename: z.string().min(1).max(80),
       bytes_base64: z.string().min(1).max(12_000_000),
@@ -147,7 +181,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "create_upload_url",
-    "Create a short-lived upload URL for a media file. PUT the bytes to upload_url. Returns asset_id.",
+    "Legacy signed upload URL. Prefer upload_media.",
     {
       filename: z.string().min(1).max(80),
       mime: z.string().min(3).max(80),
@@ -160,7 +194,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "import_media",
-    "Import media from a public https URL or an existing PostPath asset id.",
+    "Legacy URL import. Prefer upload_media.",
     { source: z.string().min(1).max(2000) },
     HINTS.connect,
     async (args) => eng.importMedia(args),
@@ -178,12 +212,13 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     media_path: z.string().optional(),
     media_url: z.string().url().optional(),
     media_content_type: z.string().optional(),
-    media: z.array(z.string().min(4).max(80)).max(10).optional().describe("Ordered asset ids for a carousel."),
+    media: z.array(z.string().min(4).max(80)).max(10).optional(),
+    idempotency_key: z.string().min(4).max(120).optional(),
   };
 
   add(
     "create_draft",
-    "Create a draft. Returns approval_url bound to the draft content hash. Attach media_path, media_url, or media asset ids.",
+    "Create a draft. Facebook and Instagram are always Public. Retrying the same brand and content returns the existing draft.",
     draftFields,
     HINTS.write,
     async (args) => eng.createDraft(args),
@@ -192,7 +227,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "update_draft",
-    "Update copy or media on a draft. Any edit voids a previous approval.",
+    "Update a draft. Any edit removes a previous approval.",
     {
       post_id: z.string().min(8),
       title: z.string().max(100).optional(),
@@ -212,7 +247,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "request_approval",
-    "Return a signed, short-lived approval_url for the owner. Assistants cannot approve.",
+    "Return a signed approval_url for the owner. Assistants cannot approve.",
     { post_id: z.string().min(8) },
     HINTS.read,
     async (args) => eng.requestApproval(args),
@@ -221,8 +256,8 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "schedule_post",
-    "Schedule a draft. Auto-post brands can be scheduled with a standard drafts:write token. Review mode still needs owner approval via approval_url.",
-    { post_id: z.string().min(8), scheduled_at: z.string() },
+    "Schedule a draft. Review mode still needs owner approval.",
+    { post_id: z.string().min(8), scheduled_at: z.string(), confirm_private: z.boolean().optional() },
     HINTS.write,
     async (args) => {
       const post = eng.store.getPost(args.post_id);
@@ -235,7 +270,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "cancel_scheduled_post",
-    "Cancel a scheduled post: sets status back to draft and clears scheduled_at.",
+    "Cancel a scheduled post.",
     { post_id: z.string().min(8) },
     HINTS.destroy,
     async (args) => eng.cancelScheduledPost(args),
@@ -244,7 +279,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "publish_post",
-    "Publish now. Auto-post brands can be published with a standard drafts:write token after the owner turns Auto-post on. Review drafts still need owner approval. Assistants cannot self-approve. Destructive and open-world.",
+    "Publish now. Review drafts still need owner approval. Assistants cannot self-approve.",
     { post_id: z.string().min(8), force: z.boolean().optional() },
     HINTS.publish,
     async (args) => {
@@ -258,40 +293,31 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "publish_due",
-    "Publish scheduled posts whose scheduled_at is due. Auto-post brands do not need a separate queue:approve grant. Review posts still need a valid owner approval.",
+    "Publish scheduled posts that are due.",
     { profile_id: z.string().min(2).max(64).optional(), limit: z.number().int().min(1).max(20).optional() },
     HINTS.publish,
-    async (args) => {
-      const due = eng.store
-        .listPosts({ profileId: args.profile_id, status: "scheduled" })
-        .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= Date.now())
-        .slice(0, Math.max(1, Math.min(20, Number(args.limit) || 5)));
-      const results = [];
-      for (const post of due) {
-        try {
-          eng.assertApprovedForAssistant(post);
-          results.push(await eng.publishPost({ post_id: post.id, force: true }));
-        } catch (error) {
-          results.push({
-            post_id: post.id,
-            error: { code: error.code || "publish_failed", message: error.message || "Publish failed." },
-          });
-        }
-      }
-      return { count: results.length, results };
-    },
+    async (args) => eng.publishDue(args),
     PUBLISH_SCOPES,
   );
 
   add(
     "list_posts",
-    "List local drafts and posts.",
+    "List drafts and posts. Omit profile_id to list every brand.",
     {
       profile_id: z.string().min(2).max(64).optional(),
-      status: z.enum(["draft", "scheduled", "publishing", "published", "handed_off", "failed"]).optional(),
+      status: z.enum(["draft", "scheduled", "publishing", "published", "handed_off", "failed", "on_hold", "delivery_uncertain"]).optional(),
     },
     HINTS.read,
     async (args) => eng.listPosts(args),
+    "posts:read",
+  );
+
+  add(
+    "list_autolists",
+    "List auto-lists. Omit profile_id to list every brand. Facebook and Instagram stay Public.",
+    { profile_id: z.string().min(2).max(64).optional() },
+    HINTS.read,
+    async (args) => eng.listAutolists(args),
     "posts:read",
   );
 
