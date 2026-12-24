@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-24: 1ststep.ai homepage footer names Pancis Financial Consulting LLC
+
+- **Owner / status:** Meta Business Verification follow-up for `1ststep.ai`. Implemented on `cursor/homepage-legal-name-footer-2d14`. No merge and no public deploy.
+- **Decision:** Add the legal business name `Pancis Financial Consulting LLC` to the visible `1ststep.ai` homepage footer copyright line. Keep the existing founder credit. Leave `postpath/index.html` on `© 2026 PostPath`.
+- **Rationale:** Meta Business Verification returned Action Required because the legal business name was not present on `https://1ststep.ai/`. The homepage footer is the public place reviewers can confirm the operating entity without changing PostPath marketing copy.
+- **Affected systems:** `index.html`, `test/publicConversionPaths.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous 1ststep.ai homepage until a later approved deploy.
+
 ## 2026-12-24: PostPath homepage footer states purpose and Google API acceptable use
 
 - **Owner / status:** Google Cloud OAuth branding follow-up for `postpath.dev`. Implemented on `cursor/postpath-oauth-footer-disclosure-7259`. No merge and no public deploy.

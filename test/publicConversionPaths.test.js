@@ -651,6 +651,16 @@ test("public conversion pages share one named offer and preserve the calendar de
   assert.match(home, /assets\/og-home-v3.png/);
 });
 
+test("the 1ststep.ai homepage footer names the operating legal entity", async () => {
+  const html = await source("index.html");
+  const postpath = await source("postpath/index.html");
+  const footer = html.slice(html.indexOf('<footer class="foot">'), html.indexOf("</footer>"));
+  assert.match(footer, /Pancis Financial Consulting LLC/);
+  assert.match(footer, /© 2026 1ststep\.ai · Led by Evan Pancis · Operated by Pancis Financial Consulting LLC/);
+  assert.match(postpath, /© 2026 PostPath/);
+  assert.doesNotMatch(postpath, /© 2026 1ststep\.ai · Led by Evan Pancis · Operated by Pancis Financial Consulting LLC/);
+});
+
 test("the tour's sticky stages are not trapped by body overflow", async () => {
   const css = await source("src/tour.css");
   // home-v3.css loads after tour.css in production; html body outranks its body{overflow-x:hidden}.
