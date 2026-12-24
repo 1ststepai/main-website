@@ -196,6 +196,12 @@ export function verifyStripeWebhookSignature({ payload, header, secret }) {
   return timingSafeEqual(left, right);
 }
 
+function checkoutSubscriptionStatus(type, paid, status) {
+  if (type !== "checkout.session.completed") return status;
+  if (paid) return "active";
+  return status || "incomplete";
+}
+
 export function checkoutSessionPaid(object = {}) {
   const status = String(object.status || "");
   const payment = String(object.payment_status || "");
@@ -225,7 +231,7 @@ export function applyStripeEvent(event, tenantBilling = {}) {
       max_brands: paid ? mapped.max_brands : tenantBilling.max_brands || 1,
       bcc_enabled: paid ? (mapped.plan === "pro" ? bcc : mapped.bcc_enabled) : false,
       trial_conversion_status: paid ? "converted" : tenantBilling.trial_conversion_status,
-      subscription_status: type === "checkout.session.completed" ? (paid ? "active" : status || "incomplete") : status,
+      subscription_status: checkoutSubscriptionStatus(type, paid, status),
       stripe_customer_id: object.customer || tenantBilling.stripe_customer_id || null,
       updated_from: type,
     };

@@ -80,6 +80,24 @@ async function ownerWorkspaceCookie(base, pin) {
   return match ? `postpath_tenant=${match[1]}` : "";
 }
 
+async function startConsent(base, { workspace, resource, clientName }) {
+  const client = await fetch(`${base}/oauth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ redirect_uris: ["http://127.0.0.1:9/cb"], client_name: clientName }),
+  }).then((res) => res.json());
+  const { challenge } = pkce();
+  const authUrl = new URL(`${base}/oauth/authorize`);
+  authUrl.searchParams.set("response_type", "code");
+  authUrl.searchParams.set("client_id", client.client_id);
+  authUrl.searchParams.set("redirect_uri", "http://127.0.0.1:9/cb");
+  authUrl.searchParams.set("code_challenge", challenge);
+  authUrl.searchParams.set("code_challenge_method", "S256");
+  authUrl.searchParams.set("resource", resource);
+  const html = await fetch(authUrl, { headers: { cookie: workspace } }).then((res) => res.text());
+  return { html, consent: /name="consent_id" value="([^"]+)"/.exec(html)?.[1] };
+}
+
 test("P0-1 unsigned Stripe webhook fails closed with 503 or 401", async () => {
   await withHostedDesk({ port: 48901, oauthPort: 48902 }, async ({ base, runtime }) => {
     const created = runtime.tenants.createTenant({
@@ -137,22 +155,8 @@ test("P0-2 OAuth consent does not mint owner cookie and garbage Bearer cannot by
   const pin = "owner-pin-audit";
   await withHostedDesk({ port: 48911, oauthPort: 48912 }, async ({ engine, base, origin, resource }) => {
     const workspace = await ownerWorkspaceCookie(base, pin);
-    const client = await fetch(`${base}/oauth/register`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ redirect_uris: ["http://127.0.0.1:9/cb"], client_name: "Audit" }),
-    }).then((res) => res.json());
-    const { challenge } = pkce();
-    const authUrl = new URL(`${base}/oauth/authorize`);
-    authUrl.searchParams.set("response_type", "code");
-    authUrl.searchParams.set("client_id", client.client_id);
-    authUrl.searchParams.set("redirect_uri", "http://127.0.0.1:9/cb");
-    authUrl.searchParams.set("code_challenge", challenge);
-    authUrl.searchParams.set("code_challenge_method", "S256");
-    authUrl.searchParams.set("resource", resource);
-    const html = await fetch(authUrl, { headers: { cookie: workspace } }).then((res) => res.text());
+    const { html, consent } = await startConsent(base, { workspace, resource, clientName: "Audit" });
     assert.match(html, /127\.0\.0\.1:9/);
-    const consent = /name="consent_id" value="([^"]+)"/.exec(html)?.[1];
     const decision = await fetch(`${base}/oauth/authorize/decision`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: workspace },
@@ -594,21 +598,7 @@ test("P1-10 consent decision rejects a tenant mismatch", async () => {
       redirect: "manual",
     });
     const otherCookie = /postpath_tenant=[^;]+/.exec(otherLogin.headers.get("set-cookie") || "")?.[0];
-    const client = await fetch(`${base}/oauth/register`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ redirect_uris: ["http://127.0.0.1:9/cb"], client_name: "Mismatch" }),
-    }).then((res) => res.json());
-    const { challenge } = pkce();
-    const authUrl = new URL(`${base}/oauth/authorize`);
-    authUrl.searchParams.set("response_type", "code");
-    authUrl.searchParams.set("client_id", client.client_id);
-    authUrl.searchParams.set("redirect_uri", "http://127.0.0.1:9/cb");
-    authUrl.searchParams.set("code_challenge", challenge);
-    authUrl.searchParams.set("code_challenge_method", "S256");
-    authUrl.searchParams.set("resource", resource);
-    const html = await fetch(authUrl, { headers: { cookie: ownerCookie } }).then((res) => res.text());
-    const consent = /name="consent_id" value="([^"]+)"/.exec(html)?.[1];
+    const { consent } = await startConsent(base, { workspace: ownerCookie, resource, clientName: "Mismatch" });
     const mismatched = await fetch(`${base}/oauth/authorize/decision`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: otherCookie },

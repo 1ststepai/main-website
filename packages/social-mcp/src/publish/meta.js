@@ -27,12 +27,20 @@ function isVideoMedia(post) {
   return /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(String(post.media_url || ""));
 }
 
+function graphObjectId(value) {
+  const id = String(value || "").trim();
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
+    throw mcpError("instagram_publish_failed", "Instagram container id is invalid.", 502);
+  }
+  return encodeURIComponent(id);
+}
+
 async function waitForInstagramContainer(containerId, token, fetchImpl, { timeoutMs = 60_000, intervalMs = 1500 } = {}) {
   const deadline = Date.now() + timeoutMs;
+  const safeId = graphObjectId(containerId);
+  const safeToken = encodeURIComponent(String(token || ""));
   while (Date.now() < deadline) {
-    const statusRes = await fetchImpl(
-      `${META_GRAPH}/${containerId}?fields=status_code&access_token=${encodeURIComponent(token)}`,
-    );
+    const statusRes = await fetchImpl(`${META_GRAPH}/${safeId}?fields=status_code&access_token=${safeToken}`);
     const payload = await readJson(statusRes);
     const code = String(payload.status_code || payload.status || "").toUpperCase();
     if (code === "FINISHED" || code === "PUBLISHED") return payload;

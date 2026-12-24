@@ -71,7 +71,7 @@ export function verifyUploadToken(token, key) {
 }
 
 function ipv4Private(host) {
-  if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^127\./.test(host) || host === "0.0.0.0") return true;
+  if (host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || host.startsWith("127.") || host === "0.0.0.0") return true;
   const match = /^172\.(\d+)\./.exec(host);
   if (match && Number(match[1]) >= 16 && Number(match[1]) <= 31) return true;
   return false;
@@ -155,33 +155,6 @@ export function signMediaAccess({ assetId, tenantId, exp }, key) {
   return { ...payload, sig, token: `${body}.${sig}` };
 }
 
-export function verifyMediaAccess({ assetId, exp, sig, token }, key) {
-  let payload;
-  let signature = sig;
-  if (token) {
-    const [body, signed, extra] = String(token).split(".");
-    if (!body || !signed || extra) return null;
-    const expected = createHmac("sha256", key).update(`media:${body}`).digest("base64url");
-    if (!safeEqual(signed, expected)) return null;
-    try {
-      payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
-    } catch {
-      return null;
-    }
-  } else {
-    if (!assetId || !exp || !sig) return null;
-    payload = { asset_id: String(assetId), tenant_id: "", exp: Number(exp) };
-    const body = Buffer.from(JSON.stringify({ asset_id: String(assetId), tenant_id: "", exp: Number(exp) }), "utf8").toString("base64url");
-    signature = sig;
-    // Query-string signatures bind assetId + tenantId + expiry. Caller supplies tenant via payload reconstruction below.
-    void body;
-  }
-  if (!payload?.asset_id || Number(payload.exp) < Date.now()) return null;
-  if (assetId && payload.asset_id !== String(assetId)) return null;
-  if (token) return payload;
-  return null;
-}
-
 export function signedMediaUrl(base, { assetId, tenantId, key, ttlMs = MEDIA_URL_TTL_MS }) {
   const exp = Date.now() + ttlMs;
   const signed = signMediaAccess({ assetId, tenantId, exp }, key);
@@ -199,6 +172,23 @@ export function verifyMediaQuery({ assetId, tenantId, exp, sig }, key) {
   return safeEqual(sig, expected);
 }
 
+function nextMediaRedirect(current, response, hop) {
+  if (hop === MAX_MEDIA_REDIRECTS) throw mcpError("invalid_media", "Media URL redirected too many times.");
+  const location = response.headers.get("location");
+  if (!location) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
+  return assertPublicHttpsUrl(new URL(location, current).toString());
+}
+
+async function readMediaResponse(response) {
+  if (!response.ok) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
+  const mime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  const buf = Buffer.from(await response.arrayBuffer());
+  if (!buf.length || buf.length > UPLOAD_MAX_BYTES) {
+    throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
+  }
+  return { bytes: buf, mime: ALLOWED_MIME.has(mime) ? mime : "application/octet-stream" };
+}
+
 export async function downloadHttpsMedia(url, fetchImpl = fetch, { lookupImpl = dnsLookup } = {}) {
   let current = assertPublicHttpsUrl(url);
   for (let hop = 0; hop <= MAX_MEDIA_REDIRECTS; hop += 1) {
@@ -206,19 +196,10 @@ export async function downloadHttpsMedia(url, fetchImpl = fetch, { lookupImpl = 
     const response = await fetchImpl(current, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
     const status = Number(response.status || 0);
     if (status >= 300 && status < 400) {
-      if (hop === MAX_MEDIA_REDIRECTS) throw mcpError("invalid_media", "Media URL redirected too many times.");
-      const location = response.headers.get("location");
-      if (!location) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
-      current = assertPublicHttpsUrl(new URL(location, current).toString());
+      current = nextMediaRedirect(current, response, hop);
       continue;
     }
-    if (!response.ok) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
-    const mime = String(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    const buf = Buffer.from(await response.arrayBuffer());
-    if (!buf.length || buf.length > UPLOAD_MAX_BYTES) {
-      throw mcpError("invalid_media", "Imported media must be between 1 byte and 100 MB.");
-    }
-    return { bytes: buf, mime: ALLOWED_MIME.has(mime) ? mime : "application/octet-stream" };
+    return readMediaResponse(response);
   }
   throw mcpError("invalid_media", "Media URL redirected too many times.");
 }

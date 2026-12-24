@@ -39,7 +39,7 @@ export function clientIp(req, env = process.env) {
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
-    if (hops.length) return hops[hops.length - 1];
+    if (hops.length) return hops.at(-1);
   }
   return socketIp(req);
 }

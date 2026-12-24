@@ -12,7 +12,7 @@ import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js
 import { handleRemoteMcp } from "../mcp/http.js";
 import { approvalPage, connectPage, esc, htmlShell, ownerInboxPage, ownerSignInPage, workspaceSignInPage } from "../pages.js";
 import { createRuntime } from "../runtime.js";
-import { OWNER_TENANT_ID } from "../tenants.js";
+import { OWNER_TENANT_ID, clearTenantCookieHeader } from "../tenants.js";
 import { applyStripeEvent, createCheckoutSessionDraft, createPortalSessionDraft, verifyStripeWebhookSignature } from "../billing.js";
 import { dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
@@ -40,7 +40,6 @@ import {
   safeOwnerReturnPath,
   verifyOwnerCsrf,
 } from "../ownerAuth.js";
-import { clearTenantCookieHeader } from "../tenants.js";
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), "public");
 const CONTENT_TYPES = {
@@ -279,6 +278,17 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       return deskRuntime.tenants.verifyTenantPin(tenant.id, pin);
     }
     return undefined;
+  }
+
+  function ownerActionSession(req, engine, body) {
+    return assertOwnerSession(req, {
+      key: engine.store.key,
+      env,
+      pin: body.owner_pin,
+      confirm: ownerConfirmFlag(body),
+      verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
+      ...ownerSessionOpts(req, engine, env),
+    });
   }
   const dueIntervalMs = resolveDueIntervalMs(env);
   let dueTimer = null;
@@ -632,14 +642,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       if (req.method === "POST" && url.pathname === "/owner/trust") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
-          ...ownerSessionOpts(req, engine, env),
-        });
+        const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
         await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
         sendText(
@@ -658,14 +661,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       if (req.method === "POST" && url.pathname === "/owner/approve-all") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
-          ...ownerSessionOpts(req, engine, env),
-        });
+        const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
         const result = await engine.ownerApproveAll({ items: listedApprovalItems(body) });
         const skipped = result.skipped.length
@@ -690,14 +686,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         if (!verifyOwnerCsrf(body.csrf, engine.store.key, next)) {
           throw mcpError("forbidden", "Owner sign-in expired. Open the PostPath page again.", 403);
         }
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
-          ...ownerSessionOpts(req, engine, env),
-        });
+        const session = ownerActionSession(req, engine, body);
         const opts = ownerSessionOpts(req, engine, env);
         const cookie = ownerSessionCookie(engine.store.key, env, {
           pinOk: Boolean(session.pin_ok || session.local || session.hosted || !pinRequired(env)),
@@ -745,14 +734,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         const token = decodeURIComponent(url.pathname.slice("/approve/".length));
         const payload = verifyApprovalToken(token, engine.store.key);
         const body = await readForm(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
-          ...ownerSessionOpts(req, engine, env),
-        });
+        const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
@@ -796,14 +778,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
         assertOwnerBrowserRequest(req, { env, port });
         const id = url.pathname.split("/")[2];
         const body = await readForm(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
-          ...ownerSessionOpts(req, engine, env),
-        });
+        const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
         const discovery = engine.getDiscoveryPublic(id);
         const links = [];
@@ -826,14 +801,7 @@ export function createDeskServer({ engine: rootEngine, env = process.env, port =
       if (req.method === "POST" && url.pathname === "/api/trust-mode") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readJson(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-          verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (pin) => verifyRequestPin(req, pin),
-          ...ownerSessionOpts(req, engine, env),
-        });
+        const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
         const result = await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
         sendJson(res, 200, { ok: true, ...result });

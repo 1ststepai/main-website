@@ -189,6 +189,11 @@ async function handleAuthorize(req, res, ctx) {
   sendHtml(res, 200, consentPage(consent, client, { pinRequired: pinRequired(ctx.env) }));
 }
 
+function consentPinOk(ctx, tenant, pin) {
+  if (tenant?.id && tenant.id !== "owner") return ctx.runtime.tenants.verifyTenantPin(tenant.id, pin);
+  return verifyOwnerPin(pin, ctx.env);
+}
+
 async function handleDecision(req, res, ctx) {
   try {
     assertOwnerBrowserRequest(req, { env: ctx.env, port: ctx.port });
@@ -205,12 +210,8 @@ async function handleDecision(req, res, ctx) {
   if (String(pending.tenant_id || "owner") !== String(tenant?.id || "owner")) {
     return oauthError(res, 403, "forbidden", "This consent belongs to a different workspace.");
   }
-  if (pinRequired(ctx.env)) {
-    const pinOk =
-      tenant?.id && tenant.id !== "owner"
-        ? ctx.runtime.tenants.verifyTenantPin(tenant.id, body.owner_pin)
-        : verifyOwnerPin(body.owner_pin, ctx.env);
-    if (!pinOk) return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+  if (pinRequired(ctx.env) && !consentPinOk(ctx, tenant, body.owner_pin)) {
+    return oauthError(res, 401, "owner_auth", "Owner PIN required.");
   }
   const scopes = normalizeScopes([].concat(body.scope || []));
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));
