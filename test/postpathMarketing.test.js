@@ -93,7 +93,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Up to 50 client brands/);
   assert.match(html, /Unlimited seats/);
   assert.match(html, /Brand Command Center \+ AI-readable Founder Brief: optional \+\$29\/mo/);
-  assert.match(html, /Brand Command Center \+ AI-readable Founder Brief included/);
+  assert.match(html, /Brand Command Center \+ Read &amp; Act AI Brief \(spot slow brands and queue drafts in one click\)/);
   assert.doesNotMatch(html, /\$29–\$39|\$79–\$99|\$199–\$299|Multiple brands/);
   assert.ok(html.indexOf('id="story"') < html.indexOf('id="pricing"'), "Story must sit above pricing");
   assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="waitlist-section"'), "Pricing must sit above waitlist");

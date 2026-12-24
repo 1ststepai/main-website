@@ -67,8 +67,8 @@ Revoke PostPath in Meta or Google account settings, or email evan@1ststep.ai for
 Every plan joins the Early Access waitlist until checkout opens.
 Free $0/mo — 1 brand, 1 seat.
 Pro $29/mo — up to 3 brands, 2 seats. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
-Agency $89/mo — up to 15 client brands, 10 seats, client approval links. Brand Command Center + AI-readable Founder Brief included.
-Scale $199/mo — up to 50 client brands, unlimited seats, custom over 50. Brand Command Center + AI-readable Founder Brief included.
+Agency $89/mo — up to 15 client brands, 10 seats, client approval links. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+Scale $199/mo — up to 50 client brands, unlimited seats, custom over 50. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 
 ## Brand Command Center
 
@@ -96,4 +96,4 @@ How does PostPath handle security, OAuth tokens, and revoking access?
 MCP clients use OAuth 2.1 authorization code with PKCE S256, and social tokens are stored as AES-256-GCM envelopes with scoped official-API permissions. Revoke PostPath in Meta or Google account settings or email evan@1ststep.ai to delete hosted drafts, media, tokens, and logs.
 
 How does pricing work, and what is included in Early Access?
-Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Brand Command Center + AI-readable Founder Brief is included on the $89 and $199 plans, and is an optional +$29/mo add-on on the $29 plan. Every plan joins the Early Access waitlist until self-serve checkout opens.
+Free is $0/mo for 1 brand and 1 seat, Pro is $29/mo for up to 3 brands and 2 seats, Agency is $89/mo for up to 15 client brands and 10 seats with client approval links, and Scale is $199/mo for up to 50 client brands and unlimited seats, or custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on the $89 and $199 plans, and is an optional +$29/mo add-on on the $29 plan. Every plan joins the Early Access waitlist until self-serve checkout opens.

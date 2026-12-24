@@ -1542,7 +1542,7 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 .pilot-callout a { color: #93C5FD; }
 .story-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; margin-top: 0.8rem; }
 .story-queue { color: #FDE68A; }
-.price-card ul { min-height: 7.2rem; }
+.price-card ul { min-height: 8.6rem; }
 
 @media (max-width: 980px) {
   .stage-body, .post-grid, .bento, .cal-grid, .how-steps { grid-template-columns: 1fr; }
