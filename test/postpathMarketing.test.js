@@ -65,7 +65,10 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
   assert.doesNotMatch(html, /LinkedIn and TikTok coming soon|LinkedIn and TikTok are coming soon/);
   assert.doesNotMatch(
-    hero.replace(/pending LinkedIn API approval/g, "").replace(/\/assets\/postpath\/mcp\//g, "/assets/postpath/clients/"),
+    hero
+      .replace(/pending LinkedIn API approval/g, "")
+      .replace(/\/assets\/postpath\/mcp\//g, "/assets/postpath/clients/")
+      .replace(/https:\/\/mcp\.postpath\.dev\/workspace(?:\?[^"]*)?/g, "/workspace"),
     /\bMCP\b|\bOAuth\b|\bAPI\b|tenant isolation/i,
   );
   assert.doesNotMatch(html, /Brand A/);
@@ -158,7 +161,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(await source("postpath/developers/index.html"), /A draft for Northside Coffee stays off Harbor Fitness/);
   assert.match(html, /href="\/postpath\/privacy\/"/);
   assert.match(html, /href="\/postpath\/terms\/"/);
-  assert.match(html, /mailto:evan@1ststep\.ai/);
+  assert.match(html, /https:\/\/mcp\.postpath\.dev\/workspace/);
+  assert.doesNotMatch(html, /mailto:evan@1ststep\.ai\?subject=PostPath%20Founding%20Spot/);
   assert.match(html, /assets\/postpath\/postpath-mark-3d\.png|assets\/postpath\/postpath-mark\.svg/);
   assert.match(html, /SoftwareApplication/);
   assert.match(html, /FAQPage/);
@@ -256,6 +260,11 @@ test("PostPath about and pricing pages stay on-brand", async () => {
   assert.match(pricing, /Starter/);
   assert.match(pricing, /Growth/);
   assert.match(pricing, /Agency/);
+  assert.match(pricing, /https:\/\/mcp\.postpath\.dev\/workspace\?plan=starter/);
+  assert.match(pricing, /https:\/\/mcp\.postpath\.dev\/workspace\?plan=growth/);
+  assert.match(pricing, /https:\/\/mcp\.postpath\.dev\/workspace\?plan=agency/);
+  assert.match(pricing, /https:\/\/mcp\.postpath\.dev\/workspace\?plan=founding/);
+  assert.doesNotMatch(pricing, /mailto:evan@1ststep\.ai\?subject=PostPath%20Founding%20Spot/);
   assert.equal(await exists("about/index.html"), true);
   assert.equal(await exists("pricing/index.html"), true);
   assert.match(await source("about/index.html"), /1stStep\.ai at a glance/);
@@ -411,6 +420,22 @@ test("PostPath discovery files describe the hosted MCP server and Early Access l
   assert.equal(manifest.remotes[0].type, "streamable-http");
   assert.doesNotMatch(JSON.stringify(card), /vidIQ/);
   assert.doesNotMatch(JSON.stringify(manifest), /vidIQ/);
+});
+
+test("PostPath trial, pricing, and founding CTAs open hosted workspace checkout", async () => {
+  const home = await source("postpath/index.html");
+  const pricing = await source("postpath/pricing/index.html");
+  for (const html of [home, pricing]) {
+    assert.match(html, /href="https:\/\/mcp\.postpath\.dev\/workspace"/);
+    assert.match(html, /href="https:\/\/mcp\.postpath\.dev\/workspace\?plan=starter"/);
+    assert.match(html, /href="https:\/\/mcp\.postpath\.dev\/workspace\?plan=growth"/);
+    assert.match(html, /href="https:\/\/mcp\.postpath\.dev\/workspace\?plan=agency"/);
+    assert.match(html, /href="https:\/\/mcp\.postpath\.dev\/workspace\?plan=founding"/);
+    assert.doesNotMatch(html, /mailto:evan@1ststep\.ai\?subject=PostPath%20Founding%20Spot/);
+  }
+  assert.match(home, /© 2026 PostPath/);
+  assert.match(home, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels and upload user-approved videos/);
+  assert.match(await source("postpath/about/index.html"), /href="https:\/\/mcp\.postpath\.dev\/workspace"/);
 });
 
 test("robots.txt names the requested AI crawlers", async () => {

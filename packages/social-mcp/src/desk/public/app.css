@@ -172,6 +172,7 @@ input:focus {
   font-weight: 700;
   cursor: pointer;
   padding: 0.85rem 1.35rem;
+  text-decoration: none;
   transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -417,6 +418,12 @@ legend {
   background: rgba(59, 130, 246, 0.12);
 }
 
+.trial-banner[hidden],
+.checklist-panel[hidden],
+.panel[hidden] {
+  display: none;
+}
+
 .trial-banner.expired {
   background: rgba(255, 107, 107, 0.12);
   border-color: rgba(255, 107, 107, 0.4);
@@ -425,6 +432,42 @@ legend {
 .trial-banner p {
   margin: 0;
   color: var(--text);
+}
+
+.checklist-panel {
+  margin-bottom: 1.25rem;
+}
+
+.checklist-panel .hint {
+  margin: 0 0 0.9rem;
+}
+
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.checklist-step {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+}
+
+.checklist-step p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
+
+.checklist-step.done {
+  opacity: 0.78;
 }
 
 .ai-tiles {
