@@ -47,6 +47,21 @@ function isVideoMedia(post) {
   return mediaKind(post) === "video";
 }
 
+function isImageMedia(post) {
+  return /\.(jpe?g|png|webp|gif)$/i.test(mediaPath(post)) || /^image\//i.test(String(post.media_content_type || ""));
+}
+
+/** Best effort: a missing link must never turn a successful publish into a failure. */
+async function instagramPermalink(mediaId, token, fetchImpl) {
+  try {
+    const response = await fetchImpl(`${META_GRAPH}/${graphObjectId(mediaId)}?fields=permalink&access_token=${encodeURIComponent(token)}`);
+    const link = String((await readJson(response)).permalink || "");
+    return link.startsWith("https://www.instagram.com/") ? link : null;
+  } catch {
+    return null;
+  }
+}
+
 function graphObjectId(value) {
   const id = String(value || "").trim();
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
@@ -140,7 +155,7 @@ export async function publishMetaReel({
     if (!publish.ok || !published.id) {
       throwMetaFailure(publish, published, "instagram_publish_failed", "Instagram carousel publish failed.");
     }
-    return { platform_post_id: String(published.id), published_url: null };
+    return { platform_post_id: String(published.id), published_url: await instagramPermalink(published.id, token, fetchImpl) };
   }
 
   if (platform === "instagram") {
@@ -189,12 +204,30 @@ export async function publishMetaReel({
     }
     return {
       platform_post_id: String(published.id),
-      published_url: null,
+      published_url: await instagramPermalink(published.id, token, fetchImpl),
     };
   }
 
   const pageId = connection.page_id;
   if (!pageId) throw mcpError("facebook_not_connected", "No Facebook Page on this Meta connection.", 409);
+  if (isImageMedia(post)) {
+    const isPublic = (post.privacy_status || "public") === "public";
+    const photo = await fetchImpl(`${META_GRAPH}/${pageId}/photos`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ url: mediaUrl, caption, published: String(isPublic), access_token: token }),
+    });
+    const uploaded = await readJson(photo);
+    if (!photo.ok || !uploaded.id) {
+      throwMetaFailure(photo, uploaded, "facebook_publish_failed", "Facebook photo publish failed.");
+    }
+    const id = String(uploaded.post_id || uploaded.id);
+    return {
+      platform_post_id: id,
+      published_url: `https://www.facebook.com/${id}`,
+      handoff: isPublic ? null : "facebook_unpublished",
+    };
+  }
   const create = await fetchImpl(`${META_GRAPH}/${pageId}/video_reels`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },

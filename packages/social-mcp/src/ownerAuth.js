@@ -41,7 +41,7 @@ function verifyHashedPin(pin, encoded) {
 
 export function ownerApprovalHint(env = process.env) {
   if (pinRequired(env)) {
-    return "Open the approval link and confirm with the owner PIN on the PostPath page.";
+    return "Open the approval link and sign in to PostPath. Only older PIN workspaces are asked for an owner PIN.";
   }
   if (isHostedMode(env)) {
     return "Open the approval link and sign in on the PostPath owner page. No owner PIN is configured.";
@@ -186,6 +186,7 @@ export function safeOwnerReturnPath(value) {
     path === "/" ||
     path === "/workspace" ||
     path.startsWith("/workspace?") ||
+    path.startsWith("/?tab=") ||
     path.startsWith("/connect/") ||
     path.startsWith("/approve/") ||
     path.startsWith("/owner") ||

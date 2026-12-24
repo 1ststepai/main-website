@@ -1,3 +1,4 @@
+import { NOTIFICATION_PREFS, networkName, plainReason } from "./notifications.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 
 export function esc(value) {
@@ -48,9 +49,14 @@ body{min-height:100vh;background:#07080D;color:var(--text);font:16px/1.55 Inter,
 .brand-copy em{color:#94a3b8;font-style:normal;font-size:.75rem;font-weight:500}
 .plan{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:#dbeafe;font-size:.78rem;font-weight:600;letter-spacing:.02em}
 .nav{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.nav form,.nav form button{margin:0}
 .nav a,.nav button{color:#cbd5e1;text-decoration:none;background:transparent;border:0;font:inherit;padding:8px 10px;border-radius:10px;cursor:pointer}
 .nav a[aria-current=page],.nav a:hover,.nav button:hover{background:rgba(59,130,246,.14);color:#fff}
 .signout{color:#94a3b8}
+.account{color:#94a3b8;font-size:.85rem;padding-left:8px;overflow-wrap:anywhere}
+.history li{margin:0 0 14px}
+.history form{display:inline}
+.check-row{display:flex;gap:10px;align-items:center;min-height:44px;margin:0}
 main.card, .panel, .spotlight, .connect-card, .queue-card, .prompt-card{border:1px solid var(--line);border-radius:18px;background:rgba(16,24,43,.92);box-shadow:0 18px 50px rgba(0,0,0,.28)}
 main.card{position:relative;z-index:1;max-width:520px;margin:8vh auto;padding:32px 28px}
 .hero-copy{max-width:40rem}
@@ -89,7 +95,7 @@ button,.btn{font:inherit;border-radius:12px;padding:12px 16px;border:0;cursor:po
 .tabs button{margin:0;background:transparent;border:1px solid var(--line);color:#cbd5e1}
 .tabs button[aria-selected=true]{background:#3b82f6;color:#fff;border-color:#3b82f6}
 .copy-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.copy-row code,.prompt-text{flex:1;min-width:0;padding:12px;border-radius:12px;background:#0b1220;border:1px solid var(--line);color:#dbeafe;white-space:pre-wrap;word-break:break-word}
+.copy-row code,.prompt-text{flex:1 1 14rem;min-width:0;padding:12px;border-radius:12px;background:#0b1220;border:1px solid var(--line);color:#dbeafe;white-space:pre-wrap;word-break:break-word}
 details.setup,details.manual{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 details summary{cursor:pointer;color:#93c5fd}
 .trust{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
@@ -148,8 +154,9 @@ function planLabel(trial) {
   const plan = String(trial?.plan || "free").toLowerCase();
   if (plan === "trial") return trial?.expired ? "Free" : "Trial";
   if (plan === "starter" || plan === "pro") return "Starter";
-  if (plan === "growth") return "Growth";
-  if (plan === "agency" || plan === "scale") return "Agency";
+  // Billing stores Growth as "agency" and Agency as "scale".
+  if (plan === "growth" || plan === "agency") return "Growth";
+  if (plan === "scale") return "Agency";
   return "Free";
 }
 
@@ -211,18 +218,26 @@ ${guideBlocks()}
   );
 }
 
-function workspaceNav(tab) {
+function formatWhen(value) {
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return "";
+  return `${at.toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" })} UTC`;
+}
+
+function workspaceNav(tab, { userEmail = "", showSettings = false } = {}) {
   const items = [
     ["start", "/", "Get Started"],
     ["socials", "/?tab=socials", "Socials"],
     ["ai", "/?tab=ai", "Connect AI"],
     ["queue", "/owner", "Approval Queue"],
     ["billing", "/?tab=billing", "Billing"],
+    ...(showSettings ? [["settings", "/?tab=settings", "Email alerts"]] : []),
   ];
   return `<nav class="nav" aria-label="Workspace">
 ${items.map(([id, href, label]) => `<a href="${href}"${tab === id ? ' aria-current="page"' : ""}>${label}</a>`).join("")}
 <a href="/guide">Guide</a>
 <a href="/?tab=developer">Developer</a>
+${userEmail ? `<span class="account" title="Signed in as">${esc(userEmail)}</span>` : ""}
 <form method="post" action="/workspace/logout" style="display:inline"><button class="signout" type="submit">Sign out</button></form>
 </nav>`;
 }
@@ -319,7 +334,7 @@ ${promptCard("starter-prompt-queue", "Copy starter prompt", "Draft a short post 
 <input type="hidden" name="hash_${index}" value="${esc(item.content_hash)}" />
 <p><span class="pill off">${esc(brand)}</span> <span class="pill off">${esc(item.platform || "Post")}</span></p>
 <p>${esc(item.title || "")}</p>
-${item.kind === "post" ? `<div class="queue-actions"><a class="btn yes" href="${esc(approveHref)}">Approve &amp; Publish</a><a class="btn no" href="${esc(approveHref)}">Edit</a><a class="btn no" href="${esc(approveHref)}">Reject</a></div>` : `<p class="note">Account change waiting for your review.</p><p><a class="btn yes" href="/owner">Review</a></p>`}
+${item.kind === "post" ? `<div class="queue-actions"><a class="btn yes" href="${esc(approveHref)}">Review &amp; approve</a></div>` : `<p class="note">Account change waiting for your review.</p><p><a class="btn yes" href="/owner">Review</a></p>`}
 </article>`;
     })
     .join("");
@@ -327,7 +342,7 @@ ${item.kind === "post" ? `<div class="queue-actions"><a class="btn yes" href="${
 <form method="post" action="/owner/approve-all">
 <input type="hidden" name="item_count" value="${items.length}" />
 <div class="grid">${cards}</div>
-<p><button class="btn no" type="submit">Approve all</button></p>
+<p><button class="btn no" type="submit">Approve all &amp; publish</button></p>
 </form>`;
 }
 
@@ -348,17 +363,86 @@ function trustControls(profiles) {
     : "";
 }
 
-function billingPanel(trial) {
+function billingPanel(trial, { subscribed = false } = {}) {
   const plan = planLabel(trial);
+  const actions = subscribed
+    ? `<a class="btn yes" href="/billing/portal">Manage billing</a>`
+    : `<a class="btn yes" href="/billing/checkout?tier=starter">Upgrade to Starter</a>
+<a class="btn no" href="/billing/checkout?tier=growth">Upgrade to Growth</a>
+<a class="btn no" href="/billing/checkout?tier=agency">Upgrade to Agency</a>`;
   return `<section class="panel">
 <h2>Billing</h2>
 <p>You are on the <strong>${esc(plan)}</strong> plan.</p>
 <p class="note">Free is $0. Starter is $29/mo. Growth is $89/mo. Agency is $199/mo. Brand Command Center is an optional +$29/mo add-on.</p>
 <p>
-<a class="btn yes" href="/billing/checkout?tier=starter">Upgrade to Starter</a>
-<a class="btn no" href="/billing/portal">Manage billing</a>
+${actions}
 </p>
 </section>`;
+}
+
+function settingsPanel(notifications, saved) {
+  if (!notifications) {
+    return `<section class="panel"><h1>Email alerts</h1><p>Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.</p></section>`;
+  }
+  return `<section class="panel">
+<h1>Email alerts</h1>
+<p>We send these to <strong>${esc(notifications.email)}</strong>, whichever AI app wrote the post.</p>
+${saved ? `<p class="ok" role="status">Saved.</p>` : ""}
+<form method="post" action="/workspace/notifications">
+${NOTIFICATION_PREFS.map(({ key, label }) => `<label class="check-row"><input type="checkbox" name="${key}" value="1"${notifications.prefs[key] ? " checked" : ""} /> ${esc(label)}</label>`).join("")}
+<p><button class="btn yes" type="submit">Save</button></p>
+</form>
+</section>`;
+}
+
+function historyRow(post, { brand, connected }) {
+  const network = networkName(post.platform);
+  const publishButton = (label) =>
+    `<form method="post" action="/owner/publish"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn yes" type="submit">${label}</button></form>`;
+  const reconnect = `<a class="btn yes" href="/?tab=socials">Reconnect ${esc(network)}</a>`;
+  const retry = (label) => (connected ? publishButton(label) : reconnect);
+  let status = "";
+  let action = "";
+  if (post.status === "published") {
+    status = "Published";
+    if (/^https:\/\//i.test(post.published_url || "")) action = `<a href="${esc(post.published_url)}" rel="noopener" target="_blank">View post</a>`;
+  } else if (post.status === "handed_off") {
+    status = `Sent to ${network} as a draft. Finish it in the ${network} app.`;
+  } else if (post.status === "publishing") {
+    status = "Sending now";
+  } else if (post.status === "scheduled") {
+    status = post.scheduled_at && Date.parse(post.scheduled_at) <= Date.now() ? "Sending now" : `Scheduled for ${formatWhen(post.scheduled_at)}`;
+  } else if (post.status === "failed") {
+    status = `Did not publish. ${plainReason(post)}`;
+    action = retry("Try again");
+  } else if (post.status === "on_hold") {
+    status = `On hold until ${network} is reconnected.`;
+    action = retry("Publish now");
+  } else if (post.status === "delivery_uncertain") {
+    status = `We could not confirm it went out. Check ${network} before sending it again.`;
+  } else {
+    status = "Approved, not sent yet.";
+    action = retry("Publish now");
+  }
+  return `<li><strong>${esc(brand)} · ${esc(network)}</strong><br>${esc(post.caption || post.title || post.description || "")}<br><span class="note">${esc(status)}</span> ${action}</li>`;
+}
+
+function postHistory({ posts, pendingItems, profiles, connections }) {
+  const pending = new Set((pendingItems || []).map((item) => item.id));
+  const rows = (posts || [])
+    .filter((post) => !post.sample_only && !pending.has(post.id))
+    .filter((post) => post.status !== "draft" || post.approval?.status === "approved")
+    .slice(0, 15)
+    .map((post) =>
+      historyRow(post, {
+        brand: (profiles || []).find((profile) => profile.id === post.profile_id)?.name || post.profile_id,
+        connected: (connections || []).some(
+          (row) => row.profile_id === post.profile_id && row.platform === post.platform && (!row.status || row.status === "connected"),
+        ),
+      }),
+    )
+    .join("");
+  return rows ? `<section class="panel"><h2>Your posts</h2><ul class="history">${rows}</ul></section>` : "";
 }
 
 function developerPanel({ mcpUrl, tenantId, profiles }) {
@@ -386,6 +470,10 @@ export function workspacePage({
   setupBlocked = false,
   upgraded = false,
   error = "",
+  userEmail = "",
+  notifications = null,
+  subscribed = false,
+  saved = false,
 } = {}) {
   const live = liveNetworkState(connections);
   const socialsDone = live.any;
@@ -393,7 +481,7 @@ export function workspacePage({
   const approveDone = (posts || []).some((post) => !post.sample_only && ["approved", "scheduled", "published"].includes(post.status));
   const aiDone = socialsDone && (hasDraft || approveDone);
   const active = !profiles.length || !socialsDone ? 1 : !aiDone ? 2 : 3;
-  const currentTab = ["start", "socials", "ai", "queue", "billing", "developer", "guide"].includes(tab) ? tab : "start";
+  const currentTab = ["start", "socials", "ai", "queue", "billing", "developer", "guide", "settings"].includes(tab) ? tab : "start";
 
   let spotlight = "";
   if (!profiles.length) {
@@ -412,9 +500,11 @@ export function workspacePage({
   } else if (currentTab === "ai") {
     body = aiPanel(mcpUrl);
   } else if (currentTab === "queue") {
-    body = `<section class="panel"><h1>Pending approvals</h1>${error ? `<p class="error">${esc(error)}</p>` : ""}${trustControls(profiles)}${queueCards(pendingItems, profiles)}<details class="setup"><summary>Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve, raise trust, or publish without you.</p><p><a class="btn yes" href="/?tab=socials">Connect socials</a></p></details></section>`;
+    body = `<section class="panel"><h1>Pending approvals</h1>${error ? `<p class="error">${esc(error)}</p>` : ""}${trustControls(profiles)}${queueCards(pendingItems, profiles)}<details class="setup"><summary>Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve, raise trust, or publish without you.</p><p><a class="btn yes" href="/?tab=socials">Connect socials</a></p></details></section>${postHistory({ posts, pendingItems, profiles, connections })}`;
   } else if (currentTab === "billing") {
-    body = billingPanel(trial);
+    body = billingPanel(trial, { subscribed });
+  } else if (currentTab === "settings") {
+    body = settingsPanel(notifications, saved);
   } else if (currentTab === "developer") {
     body = developerPanel({ mcpUrl, tenantId, profiles });
   } else if (currentTab === "guide") {
@@ -428,7 +518,7 @@ ${guideBlocks()}`;
 
   return htmlShell(
     "PostPath workspace",
-    `<header class="top">${brandLockup("/")}<span class="plan">${esc(planLabel(trial))}</span>${workspaceNav(currentTab)}</header>
+    `<header class="top">${brandLockup("/")}<span class="plan">${esc(planLabel(trial))}</span>${workspaceNav(currentTab, { userEmail, showSettings: Boolean(userEmail || notifications) })}</header>
 ${upgraded ? `<section class="panel"><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><p><a class="btn yes" href="/">Continue setup</a></p></section>` : ""}
 ${error && currentTab !== "queue" ? `<p class="error">${esc(error)}</p>` : ""}
 ${body}
@@ -618,10 +708,20 @@ export function approvalPage({
   profiles = [],
   pendingItems = [],
   privacyStatus = "",
+  previews = [],
+  publishingOn = true,
 }) {
   const brand = (profiles || []).find((profile) => profile.id === post.profile_id);
-  const mediaUrl = post.media_url || "";
-  const localMedia = mediaUrl.startsWith("/") ? mediaUrl : "";
+  const later = Boolean(post.scheduled_at) && Date.parse(post.scheduled_at) > Date.now();
+  const media = previews
+    .map((item) =>
+      item.type === "video"
+        ? `<video class="thumb" src="${esc(item.url)}" controls preload="metadata"></video>`
+        : item.type === "image"
+          ? `<img class="thumb" src="${esc(item.url)}" alt="Image attached to this post" />`
+          : `<p><a href="${esc(item.url)}" rel="noopener" target="_blank">Open the attached image or video</a></p>`,
+    )
+    .join("");
   const accounts = (connections || []).map((row) => `${esc(row.account_label || row.platform)}`).join(", ") || "No connected account for this brand yet.";
   return htmlShell(
     "Approve post",
@@ -632,19 +732,20 @@ ${trustControls(profiles)}
 <p>Nothing goes live until you tap Approve.</p>
 ${error ? `<p class="error">${esc(error)}</p>` : ""}
 <div class="panel">
-<p><span class="pill off">${esc(brand?.name || post.profile_id)}</span> <span class="pill off">${esc(post.platform)}</span></p>
+<p><span class="pill off">${esc(brand?.name || post.profile_id)}</span> <span class="pill off">${esc(networkName(post.platform))}</span></p>
 <p>${esc(post.caption || post.description || post.title || "")}</p>
-${localMedia ? `<img class="thumb" src="${esc(localMedia)}" alt="" />` : ""}
+${media}
 <p class="note">Accounts: ${accounts}</p>
-<p class="note">${esc(post.platform === "youtube" ? privacyStatus || post.privacy_status || "private" : "Goes out after you approve")}</p>
-<p class="note">${esc(post.scheduled_at || "Publish after approval")}</p>
+${post.platform === "youtube" ? `<p class="note">YouTube visibility: ${esc(privacyStatus || post.privacy_status || "private")}</p>` : ""}
+<p class="note">${esc(later ? `Scheduled for ${formatWhen(post.scheduled_at)}` : "Goes out right after you approve")}</p>
+${publishingOn || post.sample_only ? "" : `<p class="note">Publishing is currently off for ${esc(brand?.name || post.profile_id)}. Approving turns it on.</p>`}
 </div>
 ${approvalRemovedCard(post, token)}
 ${post.sample_only ? `<p>Practice post. Approving still won't publish.</p>` : ""}
 <form method="post" action="/approve/${encodeURIComponent(token)}">
 ${ownerSignedIn ? `<p>This browser is signed in as the PostPath owner.</p>` : pinRequired ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : needsOwnerConfirm ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : `<p>Confirm below as the owner.</p>`}
 <p>
-<button class="yes big" name="decision" value="approve">${post.sample_only ? "Approve (still won't publish)" : "Approve &amp; Publish"}</button>
+<button class="yes big" name="decision" value="approve">${post.sample_only ? "Approve (still won't publish)" : later ? "Approve &amp; Schedule" : "Approve &amp; Publish"}</button>
 <button class="no big" name="decision" value="reject">Reject</button>
 </p>
 </form>
