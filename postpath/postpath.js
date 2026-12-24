@@ -30,6 +30,12 @@ document.querySelectorAll("[data-docs-link]").forEach((link) => {
 document.querySelectorAll("[data-dev-link]").forEach((link) => {
   link.setAttribute("href", postpathHost ? "/developers" : "/postpath/developers/");
 });
+document.querySelectorAll("[data-about-link]").forEach((link) => {
+  link.setAttribute("href", postpathHost ? "/about" : "/postpath/about/");
+});
+document.querySelectorAll("[data-pricing-link]").forEach((link) => {
+  link.setAttribute("href", postpathHost ? "/pricing" : "/postpath/pricing/");
+});
 document.querySelectorAll("[data-home-link]").forEach((link) => {
   const hash = link.dataset.homeHash || "";
   link.setAttribute("href", `${postpathHost ? "/" : "/postpath/"}${hash}`);

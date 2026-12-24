@@ -79,10 +79,31 @@ const siteAnalytics = {
 };
 
 function serveExactIndexPaths(server) {
-  const routes = ["/blog/how-to-start-using-ai-in-your-small-business","/blog/how-to-start-using-ai-in-your-small-business/","/blog/ai-for-business-privacy-and-checking-answers","/blog/ai-for-business-privacy-and-checking-answers/", "/course", "/course/", "/course/library", "/course/library/", "/card", "/card/", "/blog", "/blog/", "/about", "/about/", "/blog/what-is-a-bottleneck-audit", "/blog/what-is-a-bottleneck-audit/", "/blog/agency-vs-freelancer-vs-diy", "/blog/agency-vs-freelancer-vs-diy/", "/blog/gohighlevel-automation-cost", "/blog/gohighlevel-automation-cost/", "/blog/automation-for-insurance-agencies", "/blog/automation-for-insurance-agencies/", "/blog/automation-for-real-estate-brokerages", "/blog/automation-for-real-estate-brokerages/", "/blog/follow-up-every-lead-faster", "/blog/follow-up-every-lead-faster/", "/blog/how-to-choose-a-web-designer", "/blog/how-to-choose-a-web-designer/", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/"].concat(["/os", "/pricing", "/pricing/", "/work", "/work/", "/tools", "/tools/auto-model-router", "/tools/1ststep-os-audit", "/tools/1ststep-os", "/work/lyons-life-demo", "/work/lyons-life-demo/", "/work/universal-relocations", "/work/universal-relocations/", "/postpath/docs", "/postpath/docs/", "/postpath/developers", "/postpath/developers/", "/postpath/privacy", "/postpath/privacy/", "/postpath/terms", "/postpath/terms/"]);
+  const routes = ["/blog/how-to-start-using-ai-in-your-small-business","/blog/how-to-start-using-ai-in-your-small-business/","/blog/ai-for-business-privacy-and-checking-answers","/blog/ai-for-business-privacy-and-checking-answers/", "/course", "/course/", "/course/library", "/course/library/", "/card", "/card/", "/blog", "/blog/", "/about", "/about/", "/blog/what-is-a-bottleneck-audit", "/blog/what-is-a-bottleneck-audit/", "/blog/agency-vs-freelancer-vs-diy", "/blog/agency-vs-freelancer-vs-diy/", "/blog/gohighlevel-automation-cost", "/blog/gohighlevel-automation-cost/", "/blog/automation-for-insurance-agencies", "/blog/automation-for-insurance-agencies/", "/blog/automation-for-real-estate-brokerages", "/blog/automation-for-real-estate-brokerages/", "/blog/follow-up-every-lead-faster", "/blog/follow-up-every-lead-faster/", "/blog/how-to-choose-a-web-designer", "/blog/how-to-choose-a-web-designer/", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/"].concat(["/os", "/pricing", "/pricing/", "/work", "/work/", "/tools", "/tools/auto-model-router", "/tools/1ststep-os-audit", "/tools/1ststep-os", "/work/lyons-life-demo", "/work/lyons-life-demo/", "/work/universal-relocations", "/work/universal-relocations/", "/postpath/docs", "/postpath/docs/", "/postpath/developers", "/postpath/developers/", "/postpath/about", "/postpath/about/", "/postpath/pricing", "/postpath/pricing/", "/postpath/privacy", "/postpath/privacy/", "/postpath/terms", "/postpath/terms/"]);
+  const postpathHosts = new Set(["postpath.dev", "www.postpath.dev", "postpath.1ststep.ai"]);
+  const postpathHostPages = {
+    "/about": "/postpath/about/index.html",
+    "/about/": "/postpath/about/index.html",
+    "/pricing": "/postpath/pricing/index.html",
+    "/pricing/": "/postpath/pricing/index.html",
+    "/docs": "/postpath/docs/index.html",
+    "/docs/": "/postpath/docs/index.html",
+    "/developers": "/postpath/developers/index.html",
+    "/developers/": "/postpath/developers/index.html",
+    "/privacy": "/postpath/privacy/index.html",
+    "/privacy/": "/postpath/privacy/index.html",
+    "/terms": "/postpath/terms/index.html",
+    "/terms/": "/postpath/terms/index.html",
+  };
   server.middlewares.use((request, _response, next) => {
     const url = request.url || "";
     const path = url.split("?")[0];
+    const host = String(request.headers.host || "").split(":")[0].toLowerCase();
+    if (postpathHosts.has(host) && postpathHostPages[path]) {
+      request.url = url.replace(path, postpathHostPages[path]);
+      next();
+      return;
+    }
     if (routes.includes(path)) {
       const clean = path.endsWith("/") ? path.slice(0, -1) : path;
       request.url = url.replace(path, `${clean}/index.html`);
@@ -125,6 +146,8 @@ export default defineConfig({
         postpath: "postpath/index.html",
         postpathDocs: "postpath/docs/index.html",
         postpathDevelopers: "postpath/developers/index.html",
+        postpathAbout: "postpath/about/index.html",
+        postpathPricing: "postpath/pricing/index.html",
         postpathPrivacy: "postpath/privacy/index.html",
         postpathTerms: "postpath/terms/index.html",
         journey: "journey/index.html",
