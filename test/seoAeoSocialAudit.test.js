@@ -74,8 +74,10 @@ test("SkillSprout, llms.txt, and llms-full.txt use the current public URLs", asy
 test("PostPath landing has one h1, indexable robots, schema, and a 1200x630 OG image", async () => {
   const html = await source("postpath/index.html");
   const docs = await source("postpath/docs/index.html");
+  const developers = await source("postpath/developers/index.html");
   assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
   assert.equal((docs.match(/<h1[\s>]/g) || []).length, 1);
+  assert.equal((developers.match(/<h1[\s>]/g) || []).length, 1);
   assert.match(docs, /<h2>PostPath machine-readable setup<\/h2>/);
   assert.match(html, /<meta name="robots" content="index, follow" \/>/);
   assert.match(html, /"@type":"Organization"/);
