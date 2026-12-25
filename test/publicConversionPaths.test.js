@@ -9,13 +9,16 @@ test("the homepage leads with the studio offer and keeps products distinct", asy
   const html = await source("index.html");
   const llms = await source("public/llms.txt");
   const work = await source("work/index.html");
-  assert.match(html, /Take the manual work off your plate\./);
+  assert.match(html, /Two ways to start\. Pick the one that fits\./);
+  assert.match(html, /Book a Business &amp; Bottleneck Audit/);
+  assert.match(html, /Join the \$297 Live AI Course/);
+  assert.match(html, /href="\/course\/"/);
   assert.match(work, /Node AI/);
   assert.doesNotMatch(work, /8,000\+|4,000\+|TradingView/);
   assert.match(html, /href="\/tools\/"/);
   assert.match(html, /href="\/journey\/"/);
   assert.match(html, /firststep-logo-transparent-cleaned\.png/);
-  assert.equal((html.match(/href="\/book\/"/g) || []).length, 6);
+  assert.equal((html.match(/href="\/book\/"/g) || []).length, 5);
   assert.match(html, /Free Bottleneck Call/);
   assert.doesNotMatch(html, /Book a 20-min call/);
   assert.match(llms, /Take the manual work off your plate/);
@@ -25,13 +28,8 @@ test("the homepage leads with the studio offer and keeps products distinct", asy
   assert.match(work, /data-src="\/home-v2\/1ststep-reel-v4\.mp4"/);
   assert.match(work, /poster="\/home-v2\/poster_16x9\.webp"/);
   assert.doesNotMatch(html, /class="piece"|data-src="\/home-v2\/1ststep-reel-v4\.mp4"/);
-  assert.match(html, /Happy Boy Theme/);
-  assert.match(html, /Kevin MacLeod/);
-  assert.match(html, /https:\/\/creativecommons\.org\/licenses\/by\/4\.0\//);
-  assert.match(html, /BigSoundBank\.com/);
-  assert.match(html, /Brainiac/);
-  assert.match(html, /Alejandro Magaña/);
-  assert.match(html, /Mixkit Stock Music Free License/);
+  assert.doesNotMatch(html, /DaySetGo|Lyons Life/);
+  assert.match(html, /https:\/\/partners\.1ststep\.ai\//);
   const reel = await readFile(new URL("public/home-v2/1ststep-reel-v4.mp4", root));
   assert.ok(reel.includes(Buffer.from("mp4a")));
   assert.doesNotMatch(html, /<a\b[^>]*\bhref=(?:""|'')/i);
@@ -46,25 +44,13 @@ test("the homepage keeps a short section order and service pages keep their own 
     assert.ok(next > at, anchor);
     at = next;
   }
-  assert.match(html, /Lyons Life Command Center/);
   assert.match(html, /Universal Relocations Origin Service Portal/);
-  assert.equal((html.match(/<dt>Bottleneck<\/dt>/g) || []).length, 3);
-  assert.equal((html.match(/<dt>What we built<\/dt>/g) || []).length, 3);
-  assert.equal((html.match(/<dt>Result<\/dt>/g) || []).length, 3);
-  assert.match(html, /Admin quote builder/);
-  assert.match(html, /Writing quotes by hand/);
-  assert.match(html, /Sample data/);
-  assert.match(html, /studio-quote-builder-demo-poster\.webp/);
-  assert.match(html, /studio-quote-builder-demo\.webm/);
-  assert.match(html, /studio-quote-builder-demo\.mp4/);
-  assert.match(html, /<video[^>]*class="studio-vid"[^>]*>/);
-  assert.match(html, /<video[^>]*\bautoplay\b[^>]*>/);
-  assert.match(html, /<video[^>]*\bmuted\b[^>]*>/);
-  assert.match(html, /<video[^>]*\bloop\b[^>]*>/);
-  assert.match(html, /<video[^>]*\bplaysinline\b[^>]*>/);
-  assert.match(html, /<video[^>]*preload="none"[^>]*>/);
-  assert.match(html, /<video[^>]*poster="\/home-v2\/studio-quote-builder-demo-poster\.webp"/);
-  assert.match(html, /<button class="studio-sound" type="button" aria-pressed="false" aria-label="Play sound">/);
+  assert.match(html, /01 · Problem/);
+  assert.match(html, /02 · What we built/);
+  assert.match(html, /03 · Real outcome/);
+  assert.match(html, /<h3>Audit<\/h3>/);
+  assert.match(html, /<h3>Build<\/h3>/);
+  assert.match(html, /<h3>Automate<\/h3>/);
   assert.doesNotMatch(html, /class="reel-sound"|class="sound"/);
   assert.doesNotMatch(html, /quote-builder-demo-music/);
   const studioMp4 = await readFile(new URL("public/home-v2/studio-quote-builder-demo.mp4", root));
@@ -74,7 +60,6 @@ test("the homepage keeps a short section order and service pages keep their own 
   assert.ok(studioMp4.byteLength < 3_500_000);
   assert.ok(studioWebm.byteLength < 2_500_000);
   assert.doesNotMatch(html, /href=\"\/admin|admin\/\?preview/);
-  assert.match(html, /Outbound messages and CRM writes stay queued until approval/);
   assert.match(html, /The customer sees Origin Service\. The working file stays with the team\./);
   assert.match(html, /<h3>Audit<\/h3>/);
   assert.match(html, /<h3>Build<\/h3>/);
@@ -85,8 +70,7 @@ test("the homepage keeps a short section order and service pages keep their own 
   assert.ok(html.indexOf('id="work"') < html.indexOf('id="quotes"') && html.indexOf('id="quotes"') < html.indexOf('id="founder"') && html.indexOf('id="founder"') < html.indexOf('id="pricing"'));
   assert.match(html, /class="book-bar"/);
   assert.doesNotMatch(html, /id="makeover"|id="flow"|id="paths"|id="works"|id="how"|id="example"|id="agents"/);
-  assert.equal((html.match(/href="\/book\/"/g) || []).length, 6);
-  assert.match(html, /Illustrative data/);
+  assert.equal((html.match(/href="\/book\/"/g) || []).length, 5);
   assert.doesNotMatch(html, /Example console, simulated|SIMULATED|SAMPLE DEMO/);
   const demo = await source("public/work/lyons-life-demo/index.html");
   assert.doesNotMatch(demo, /Florida Private Health|Self Employed Health|ACA Florida/);
@@ -114,10 +98,7 @@ test("the Studio demo loop stays muted until a tap and respects reduced motion",
   const html = await source("index.html");
   const js = await source("src/home-v3.js");
   const css = await source("src/home-v3.css");
-  assert.match(html, /<video[^>]*class="studio-vid"[^>]*\bautoplay\b[^>]*\bmuted\b[^>]*\bloop\b[^>]*\bplaysinline\b[^>]*preload="none"/);
-  assert.match(html, /source data-src="\/home-v2\/studio-quote-builder-demo\.webm"/);
-  assert.match(html, /source data-src="\/home-v2\/studio-quote-builder-demo\.mp4"/);
-  assert.match(html, /aria-label="Play sound"/);
+  assert.doesNotMatch(html, /class="studio-vid"/);
   assert.match(js, /querySelector\('\.studio-vid'\)/);
   assert.match(js, /querySelector\('\.studio-sound'\)/);
   assert.match(js, /source\[data-src\]/);
@@ -171,6 +152,7 @@ test("selected work shows first-party products without invented metrics", async 
   assert.match(home, /href="\/work\/universal-relocations\/"/);
   assert.match(home, /Fictional sample records/);
   assert.match(home, /Try the demo/);
+  assert.doesNotMatch(home, /DaySetGo|Lyons Life Command Center/);
   const universal = await source("public/work/universal-relocations/index.html");
   assert.equal((universal.match(/Fictional placeholders only/g) || []).length, 1);
   assert.match(universal, /Nothing here is a quote or a rate\./);
@@ -604,30 +586,27 @@ test("the redesigned homepage keeps the mockup's truth corrections", async () =>
   assert.doesNotMatch(visible, /\+37%|\+62%|\+28%|\+34%|Active Leads/);
   assert.doesNotMatch(html, /id="course"|Practical AI for Business Beginners|Join the Waitlist/);
   const hero = html.slice(html.indexOf('<section class="hero"'), html.indexOf("</section>", html.indexOf('<section class="hero"')));
-  assert.match(hero, /steve-dressler-site\.webp/);
-  assert.match(hero, /Take the manual work off your plate/);
-  assert.match(hero, /Custom websites, automation workflows, and apps that stop leads from slipping through the cracks/);
-  assert.match(hero, /Something I built/);
-  assert.match(hero, /Steve Dressler · music licensing site/);
+  assert.match(hero, /Two ways to start\. Pick the one that fits\./);
+  assert.match(hero, /Book a Business &amp; Bottleneck Audit/);
+  assert.match(hero, /Join the \$297 Live AI Course/);
+  assert.match(hero, /href="\/course\/"/);
   assert.doesNotMatch(hero, /68 original tracks|Nature Plays|RTL and VOX/);
   assert.equal((hero.match(/\$55K/g) || []).length, 0);
   assert.doesNotMatch(hero, /class="hero-result"|Universal Relocations|Preview uses sample records/);
   assert.match(html, /Quoting volume tripled, with about \$55K a month in revenue/);
-  assert.match(hero, /Evan Pancis · Morris Plains, NJ/);
+  assert.match(hero, /Morris Plains, NJ · Evan Pancis/);
   assert.doesNotMatch(hero, /5\.0 · 9 Google reviews/);
   assert.doesNotMatch(hero, /hero-reviews/);
-  assert.match(hero, /class="text-link" href="#tour">See the work/);
-  assert.match(hero, /30 minutes, no pitch deck/);
   assert.doesNotMatch(hero, /Business Command Center|Lead captured/);
   assert.doesNotMatch(hero, /\d+%/);
-  assert.match(hero, /href="\/book\/"[^>]*>Free Bottleneck Call/);
+  assert.match(hero, /href="\/book\/"[^>]*>Book a Business &amp; Bottleneck Audit/);
   assert.equal((hero.match(/href="\/book\/"/g) || []).length, 1);
   assert.match(html, /href="\/book\/"[^>]*>Free Bottleneck Call/);
   assert.match(html, /href="tel:\+19738003729"/);
   assert.match(html, /Morris Plains, NJ/);
   const copy = visible.replace(/<ul class="rv-list">[\s\S]*?<\/ul>/, "").replace(/<[^>]+>/g, " ");
   const aiWords = (copy.match(/\bAI\b/g) || []).length;
-  assert.equal(aiWords, 0, "AI does not appear in homepage chrome outside reviews");
+  assert.ok(aiWords >= 1, "course path names AI in plain English");
   const css = await source("src/home-v3.css");
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.doesNotMatch(css, /cursor:\s*none|backdrop-filter/);
@@ -641,7 +620,10 @@ test("public conversion pages share one named offer and preserve the calendar de
     assert.doesNotMatch(html, /20-min|Website Strategy Call|Get Started|Let’s Talk/, path);
     const links = [...html.matchAll(/<a\b[^>]*href="\/book\/"[^>]*>([\s\S]*?)<\/a>/g)];
     assert.ok(links.length, `${path}: booking action available`);
-    for (const link of links) assert.equal(link[1], "Free Bottleneck Call", path);
+    for (const link of links) {
+      if (path === "index.html" && link[1] === "Book a Business &amp; Bottleneck Audit") continue;
+      assert.equal(link[1], "Free Bottleneck Call", path);
+    }
   }
   const book = await source("book/index.html");
   assert.match(book, /<iframe[^>]*src="https:\/\/api.leadconnectorhq.com\/widget\/booking\/Rb4aqLM1NdU5kvZcqNmj"/);
@@ -669,10 +651,10 @@ test("the tour's sticky stages are not trapped by body overflow", async () => {
 });
 
 test("the tour reel holds the collage poster over the blank first frame", async () => {
-  const html = await source("index.html");
+  const html = await source("work/index.html");
   const js = await source("src/tour.js");
   const css = await source("src/tour.css");
-  assert.match(html, /<img class="tour-reel-poster" src="\/showcase\/reel-poster\.webp"/);
+  assert.match(html, /poster="\/home-v2\/poster_16x9\.webp"/);
   assert.match(js, /tour-reel-poster/);
   assert.match(js, /holdUntil = 0\.9/);
   assert.match(js, /classList\.toggle\('is-off'/);
