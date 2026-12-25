@@ -42,16 +42,17 @@ import { memberMayRequest, roleCan, roleLabel } from "../team.js";
 import { createClientApprovalRoutes, isClientApprovalPath, withoutClientToken } from "./clientApproval.js";
 import { sendFile } from "./sendFile.js";
 import { createTeamRoutes } from "./teamRoutes.js";
-import { OWNER_TENANT_ID, clearTenantCookieHeader, publicSignupAllowed } from "../tenants.js";
+import { OWNER_TENANT_ID, clearTenantCookieHeader, publicSignupAllowed, sandboxSignInAvailable } from "../tenants.js";
 import {
   SIGNUP_CLOSED_COPY,
+  clearLoginNonceCookie,
   createMagicLinkStore,
   exchangeGoogleLogin,
+  finishLoginState,
   googleLoginConfigured,
+  googleLoginReusesYouTubeClient,
   magicLinkEmail,
   mailTransportLive,
-  readLoginNonce,
-  readLoginState,
   resolveWorkspaceForEmail,
   startGoogleLogin,
 } from "../userAuth.js";
@@ -240,6 +241,7 @@ function loginPageOpts(next, error = "") {
     allowPublicSignup: publicSignupAllowed(envRef),
     googleEnabled: googleLoginConfigured(envRef),
     mailEnabled: mailTransportLive(envRef),
+    sandboxEnabled: sandboxSignInAvailable(envRef),
   };
 }
 
@@ -663,6 +665,7 @@ export function createDeskServer({
       connectAi: roleCan(role, "connect_ai"),
       commandCenter: roleCan(role, "command_center"),
       member: Boolean(session?.member_id),
+      memberId: session?.member_id || "",
       email: session?.member_email || "",
       identity: session?.identity || "",
       workspaces: session?.identity
@@ -682,14 +685,52 @@ export function createDeskServer({
   }
 
   /** Google or an email link proved this address. A teammate lands in the workspace they were invited to. */
-  function signInByEmail(req, res, { email, name, next }) {
+  function signInByEmail(req, res, { email, name, next, googleSubject = "" }) {
     const identity = normalizeEmail(email).normalized;
     const known = Boolean(deskRuntime.tenants.tenantIdForEmail(identity));
     const target = deskRuntime.team
-      ? deskRuntime.team.resolveSignIn({ email, name, next })
+      ? googleSubject
+        ? deskRuntime.googleAccounts.signIn({ subject: googleSubject, email, name, next })
+        : deskRuntime.team.resolveSignIn({ email, name, next })
       : { tenantId: resolveWorkspaceForEmail({ tenants: deskRuntime.tenants, env, email, name }).id };
     attachIdentitySession(res, target);
     if (!known && target.tenantId !== OWNER_TENANT_ID && deskRuntime.tenants.tenantIdForEmail(identity)) countReferredSignup(req, res);
+  }
+
+  /** The signed-in owner whose Google account is being linked or unlinked. */
+  function googleSeat(req) {
+    const session = deskRuntime.googleAccounts ? deskRuntime.tenantFromRequest(req) : null;
+    if (!session) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+    if (!roleCan(session.role, "manage")) throw mcpError("role_forbidden", "Only a workspace owner can change Google sign-in.", 403);
+    return { tenantId: session.id, memberId: session.member_id || "" };
+  }
+
+  function finishGoogleLink(req, asked, profile) {
+    const seat = googleSeat(req);
+    if (seat.tenantId !== asked.tenantId || seat.memberId !== asked.memberId) {
+      throw mcpError("invalid_state", "You switched workspaces before Google finished, so nothing was linked. Try again.", 409);
+    }
+    deskRuntime.googleAccounts.link({ ...seat, subject: profile.subject, email: profile.email });
+    auditGoogle(seat, "google_linked");
+  }
+
+  function auditGoogle({ tenantId, memberId }, action) {
+    const { store } = deskRuntime.engineFor(tenantId);
+    store.appendAudit({ id: store.newId("aud"), at: new Date().toISOString(), action, by: { role: "owner", ...(memberId ? { member_id: memberId } : {}) } });
+  }
+
+  function sendGoogleLinkError(req, res, error) {
+    const engine = requestEngine(req);
+    if (!engine) return sendSignInError(req, res, error, "/");
+    logUnexpected(error, req);
+    const { status, message } = shownError(error);
+    return sendText(res, status, workspaceView(engine, new URL("/?tab=settings", publicBase(env, port)), { access: viewer(req), error: status === 500 ? message : error.message }), "text/html; charset=utf-8");
+  }
+
+  function googleView(tenantId, access) {
+    const tenant = deskRuntime.googleAccounts && access.manage ? deskRuntime.tenants.getTenant(tenantId) : null;
+    if (!tenant || tenant.sandbox) return null;
+    return { available: googleLoginConfigured(env), email: deskRuntime.googleAccounts.linkFor({ tenantId, memberId: access.memberId })?.email || "" };
   }
 
   /** Called only when a new workspace was just made. */
@@ -1079,6 +1120,7 @@ export function createDeskServer({
       ...accountView(engine.tenantId),
       saved: url.searchParams.get("saved") === "1",
       team: teamView(engine, extra),
+      google: tab === "settings" ? googleView(engine.tenantId, extra.access) : null,
       teamDone: url.searchParams.get("done") || "",
       clientLinks: tab === "queue" ? clientLinkOverview(engine, extra.access) : null,
       memoryOf: (profile) => engine.store.brandMemory.view(profile),
@@ -1368,28 +1410,56 @@ export function createDeskServer({
 
       if (req.method === "GET" && url.pathname === "/auth/google/callback") {
         let intendedNext = "/";
+        let linking = false;
+        appendCookie(res, clearLoginNonceCookie(env));
         try {
-          const state = readLoginState(url.searchParams.get("state"), rootEngine.store.key);
-          const nonce = readLoginNonce(req);
-          if (state?.next) intendedNext = state.next;
-          if (!state || !nonce || nonce !== state.nonce) {
-            throw mcpError("invalid_state", "Google sign-in expired. Start again from the PostPath sign-in page.", 401);
-          }
+          const { state, secret } = finishLoginState(req, url.searchParams.get("state"), rootEngine.store.key);
+          intendedNext = state.next;
+          linking = Boolean(state.link);
           if (url.searchParams.get("error")) {
             throw mcpError("google_login_failed", "Google sign-in was cancelled.", 401);
           }
           const profile = await exchangeGoogleLogin({
             code: url.searchParams.get("code"),
+            secret,
             env,
             port,
             fetchImpl,
           });
-          signInByEmail(req, res, { email: profile.email, name: profile.name, next: signedInRedirect(state.next) });
+          if (linking) {
+            finishGoogleLink(req, state.link, profile);
+            seeOther(res, "/?tab=settings&done=google_linked");
+            return;
+          }
+          signInByEmail(req, res, { email: profile.email, name: profile.name, next: signedInRedirect(state.next), googleSubject: profile.subject });
           res.writeHead(302, { location: signedInRedirect(state.next), ...SECURITY_HEADERS });
           res.end();
         } catch (error) {
-          sendSignInError(req, res, error, intendedNext);
+          if (linking) sendGoogleLinkError(req, res, error);
+          else sendSignInError(req, res, error, intendedNext);
         }
+        return;
+      }
+
+      // A link rather than a form, because the page's form-action would block the redirect to Google.
+      if (req.method === "GET" && url.pathname === "/auth/google/link") {
+        try {
+          const link = googleSeat(req);
+          assertOwnerBrowserRequest(req, { env, port });
+          const started = startGoogleLogin({ env, port, key: rootEngine.store.key, next: "/", link });
+          res.writeHead(302, { location: started.location, "set-cookie": started.cookie, "cache-control": "no-store", ...SECURITY_HEADERS });
+          res.end();
+        } catch (error) {
+          sendGoogleLinkError(req, res, error);
+        }
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/google/unlink") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const seat = googleSeat(req);
+        if (deskRuntime.googleAccounts.unlink(seat)) auditGoogle(seat, "google_unlinked");
+        seeOther(res, "/?tab=settings&done=google_unlinked");
         return;
       }
 
@@ -1416,9 +1486,9 @@ export function createDeskServer({
             idempotencyKey: `magic:${issued.email}:${issued.exp}`,
           });
           if (mailTransportLive(env) && mailed.ok === false) {
-            throw mcpError("mail_failed", "The sign-in email could not be sent. Try Google, or try again later.", 503);
+            throw mcpError("mail_failed", "The sign-in email could not be sent. Try again in a few minutes.", 503);
           }
-          sendText(res, 200, magicLinkSentPage({ mailEnabled: mailTransportLive(env) }), "text/html; charset=utf-8");
+          sendText(res, 200, magicLinkSentPage({ mailEnabled: mailTransportLive(env), googleEnabled: googleLoginConfigured(env) }), "text/html; charset=utf-8");
         } catch (error) {
           sendSignInError(req, res, error, next);
         }
@@ -2418,6 +2488,9 @@ export function createDeskServer({
     assertPublicAuthReady(env);
     if (env.POSTPATH_LINKEDIN_CLIENT_ID && !linkedinConfigured(env)) {
       console.warn("[postpath] LinkedIn stays off: set POSTPATH_LINKEDIN_CLIENT_SECRET too, and make POSTPATH_LINKEDIN_REDIRECT_URI, if set, this server's own callback address.");
+    }
+    if (googleLoginReusesYouTubeClient(env)) {
+      console.warn("Google sign-in is off: POSTPATH_GOOGLE_LOGIN_CLIENT_ID is the YouTube client. Create a separate Google client for sign-in.");
     }
     const url = await listen();
     startDueLoop();

@@ -392,7 +392,7 @@ function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER
 <div class="pop right">
 ${userEmail ? `<div class="who">Signed in as <span class="account" title="Signed in as">${esc(userEmail)}</span></div><hr>` : ""}
 ${workspaceSwitch(access.workspaces)}
-${access.manage ? `${showSettings ? `<a href="/?tab=settings">${icon("settings")}Email alerts</a>` : ""}
+${access.manage ? `${showSettings ? `<a href="/?tab=settings">${icon("settings")}Settings</a>` : ""}
 ${showTeam ? `<a href="/?tab=team">${icon("team")}Team</a>` : ""}
 <a href="/?tab=billing">${icon("billing")}Billing</a>` : ""}
 <form method="post" action="/workspace/logout"><button class="signout" type="submit">${icon("signout")}Sign out</button></form>
@@ -1046,7 +1046,7 @@ const ALERT_ICONS = { problems: "alert", daily_recap: "recap", approvals: "queue
 
 function settingsNav(current) {
   const link = (id, label) => `<a href="/?tab=${id}"${current === id ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<nav class="seg settings-nav" aria-label="Settings">${link("settings", "Email alerts")}${link("team", "Team")}</nav>`;
+  return `<nav class="seg settings-nav" aria-label="Settings">${link("settings", "Sign-in and alerts")}${link("team", "Team")}</nav>`;
 }
 
 const TEAM_DONE = {
@@ -1118,6 +1118,19 @@ export function teamInvitePage({ token, invite }) {
 <form method="post" action="/team/join"><input type="hidden" name="token" value="${esc(token)}" /><button class="btn yes big block" type="submit" data-busy-label="Joining"><span data-label>Join workspace</span></button></form>`,
     { home: "https://postpath.dev/" },
   );
+}
+
+const GOOGLE_DONE = {
+  google_linked: "Google account linked. Next time, press Continue with Google.",
+  google_unlinked: "Google account unlinked. You can still sign in the other ways this workspace allows.",
+};
+
+function googlePanel(google) {
+  if (!google || (!google.available && !google.email)) return "";
+  const status = google.email
+    ? `<div class="who"><strong>Google account linked</strong><p class="note">${esc(google.email)} opens this workspace.</p></div><form method="post" action="/workspace/google/unlink" data-confirm="Unlink this Google account? Make sure you can still sign in with an email link or your PIN."><button class="btn no" type="submit" data-busy-label="Unlinking"><span data-label>Unlink</span></button></form>`
+    : `<div class="who"><strong>No Google account linked</strong><p class="note">Link one to open this workspace with Continue with Google. PostPath sees only your name, email, and Google account ID. This does not connect YouTube.</p></div><a class="btn google" href="/auth/google/link">${GOOGLE_G}Link Google account</a>`;
+  return `<section class="panel reveal google-link" id="google-sign-in" style="--i:5"><h2>Google sign-in</h2><div class="row">${status}</div></section>`;
 }
 
 function settingsPanel(notifications, saved, { team = false } = {}) {
@@ -1264,6 +1277,7 @@ export function workspacePage({
   pendingCount = (pendingItems || []).length,
   access = OWNER_ACCESS,
   team = null,
+  google = null,
   teamDone = "",
   teamDraft = null,
   clientLinks = null,
@@ -1325,7 +1339,7 @@ ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</s
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed });
   } else if (currentTab === "settings") {
-    body = settingsPanel(notifications, saved, { team: Boolean(team) });
+    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team) })}${googlePanel(google)}`;
   } else if (currentTab === "team") {
     body = teamPanel(team, { done: teamDone, draft: teamDraft, atTopPlan: planLabel(trial) === "Agency" });
   } else if (currentTab === "developer") {
@@ -1362,40 +1376,60 @@ ${manage ? addBrandDialog({ profiles, trial, subscribed, brandLimitHit }) : ""}`
   );
 }
 
+const pinSignInForm = (safeNext) => `<form method="post" action="/workspace/session">
+<input type="hidden" name="next" value="${esc(safeNext)}" />
+<div class="fields"><label>Workspace id <input name="tenant_id" placeholder="owner" autocomplete="off" /></label>
+<label>PIN <input type="password" name="pin" required autocomplete="off" /></label>
+<button class="btn no big block" type="submit">Open workspace</button></div>
+</form>`;
+
+const sandboxSignInForm = () => `<form method="post" action="/sandbox"><div class="fields">
+<label>Sandbox token <input type="password" name="sandbox_token" required autocomplete="off" /></label>
+<button class="btn no big block" type="submit">Open reviewer sandbox</button>
+</div></form>`;
+
+function emailSignIn({ safeNext, mailEnabled, googleEnabled }) {
+  if (!mailEnabled) {
+    return `<p class="note">Email sign-in is not available on this server yet. ${googleEnabled ? "Use Continue with Google, or contact" : "Contact"} support at evan@1ststep.ai.</p>`;
+  }
+  return `<form method="post" action="/auth/email">
+<input type="hidden" name="next" value="${esc(safeNext)}" />
+<div class="fields"><label>Email <input name="email" type="email" autocomplete="email" placeholder="you@company.com" required /></label>
+<button class="btn ${googleEnabled ? "no" : "yes"} big block" type="submit" data-busy-label="Sending">${icon("mail")}<span data-label>Email me a sign-in link</span></button></div>
+</form>
+<p class="note">We’ll email a one-time link. It works for 15 minutes, and there is no password to remember.</p>`;
+}
+
 export function workspaceSignInPage({
   next = "/workspace",
   error = "",
   allowPublicSignup = false,
   googleEnabled = false,
   mailEnabled = false,
+  sandboxEnabled = false,
 } = {}) {
   const safeNext = workspaceReturnPath(next);
   const google = googleEnabled
-    ? `<a class="btn google" href="/auth/google?next=${encodeURIComponent(safeNext)}">${GOOGLE_G}Continue with Google</a>`
-    : `<p class="note">Google sign-in is not configured on this server yet.</p>`;
-  const mailHelp = mailEnabled
-    ? `<p class="note">We’ll email a one-time sign-in link. It expires in 15 minutes.</p>`
-    : `<p class="note">Email sign-in is not available on this server yet. Use Continue with Google, or contact support at evan@1ststep.ai.</p>`;
-  const signup = allowPublicSignup
-    ? `<p class="note">New accounts are created automatically after you verify your email.</p>`
-    : `<p class="note">${SIGNUP_CLOSED_COPY}</p>`;
+    ? `<a class="btn google" href="/auth/google?next=${encodeURIComponent(safeNext)}">${GOOGLE_G}Continue with Google</a>
+<div class="divider">or use your email</div>`
+    : "";
+  const signup = allowPublicSignup ? "New here? Signing in creates your free workspace. No card needed." : SIGNUP_CLOSED_COPY;
   return htmlShell(
     "Sign in to PostPath",
     `<main class="auth"><div class="hero-card reveal"><div class="hero-in">
 <section class="auth-form">
+${brandLockup("https://postpath.dev/", { className: "auth-brand" })}
 <h1>Sign in to PostPath</h1>
-<p>Use the same Google account or email you will use in your AI app.</p>
+<p>Connect your AI assistant to Facebook, Instagram, and YouTube. Nothing posts without your tap.</p>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${google}
-<div class="divider">or use your email</div>
-<form method="post" action="/auth/email">
-<input type="hidden" name="next" value="${esc(safeNext)}" />
-<div class="fields"><label>Email <input name="email" type="email" autocomplete="email" placeholder="you@company.com" required /></label>
-<button class="btn no big block" type="submit" data-busy-label="Sending">${icon("mail")}<span data-label>Email me a sign-in link</span></button></div>
-</form>
-${mailHelp}
-${signup}
-<p class="note"><a href="/guide">Read the beginner guide</a></p>
+${emailSignIn({ safeNext, mailEnabled, googleEnabled })}
+<p class="note">${signup}</p>
+<details class="manual"><summary>${sandboxEnabled ? "Have a workspace PIN or sandbox token?" : "Have a workspace PIN?"}</summary>
+${pinSignInForm(safeNext)}
+${sandboxEnabled ? `<div class="divider">or</div>\n${sandboxSignInForm()}` : ""}
+</details>
+<p class="note auth-links"><a href="/guide">Beginner guide</a><a href="https://postpath.dev/privacy">Privacy</a><a href="https://postpath.dev/terms">Terms</a></p>
 </section>
 <section class="story">${brandLockup("https://postpath.dev/", { className: "large" })}
 <div><p class="line">Ask AI to write a post.<br>You tap Approve.</p>
@@ -1413,10 +1447,7 @@ export function sandboxSignInPage({ error = "" } = {}) {
     `<h1>Reviewer sandbox</h1>
 <p>This isolated workspace is only for Meta and Google reviewers.</p>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
-<form method="post" action="/sandbox"><div class="fields">
-<label>Sandbox token <input type="password" name="sandbox_token" required autocomplete="off" /></label>
-<button class="yes big" type="submit">Open reviewer sandbox</button>
-</div></form>`,
+${sandboxSignInForm()}`,
     { home: "https://postpath.dev/" },
   );
 }
@@ -1428,20 +1459,15 @@ export function legacyPinSignInPage({ next = "/workspace", error = "" } = {}) {
     `<h1>Legacy workspace sign-in</h1>
 <p>Use this only if you still have a workspace PIN from an earlier PostPath invite.</p>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
-<form method="post" action="/workspace/session">
-<input type="hidden" name="next" value="${esc(safeNext)}" />
-<div class="fields"><label>Workspace id <input name="tenant_id" placeholder="owner" /></label>
-<label>PIN <input type="password" name="pin" required /></label>
-<button class="yes big" type="submit">Open workspace</button></div>
-</form>`,
+${pinSignInForm(safeNext)}`,
     { home: "https://postpath.dev/" },
   );
 }
 
-export function magicLinkSentPage({ mailEnabled = false } = {}) {
+export function magicLinkSentPage({ mailEnabled = false, googleEnabled = false } = {}) {
   const detail = mailEnabled
     ? "If that email can sign in, a one-time link is on the way. It expires in 15 minutes."
-    : "Email delivery is not configured, so no message was sent. Use Continue with Google, or contact support at evan@1ststep.ai.";
+    : `Email delivery is not configured, so no message was sent. ${googleEnabled ? "Use Continue with Google, or contact" : "Contact"} support at evan@1ststep.ai.`;
   return htmlShell(
     "Check your email",
     `<h1>Check your email</h1><p>${esc(detail)}</p><p><a class="btn yes big block" href="/workspace">Back to sign in</a></p>`,

@@ -11,6 +11,7 @@ import {
   tenantCookieHeader,
 } from "./tenants.js";
 import { isHostedMode } from "./publicUrl.js";
+import { createGoogleAccounts } from "./googleAccounts.js";
 import { createTeamStore } from "./team.js";
 import { currentOwnerSession, ownerPinConfigured, ownerPinFingerprint, pinRequired, verifyOwnerPin } from "./ownerAuth.js";
 
@@ -53,6 +54,7 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
     });
   engines.set(OWNER_TENANT_ID, ownerEngine);
   const team = tenants.enabled ? createTeamStore({ tenants, key: ownerEngine.store.key, env, now }) : null;
+  const googleAccounts = team ? createGoogleAccounts({ tenants, team, now }) : null;
 
   function createTenantEngine(id) {
     if (!tenants.getTenant(id)) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
@@ -193,6 +195,7 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
     env,
     tenants,
     team,
+    googleAccounts,
     enabled: tenants.enabled,
     sandboxEnabled: sandboxEnabled(env),
     ownerEngine,
