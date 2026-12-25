@@ -604,7 +604,7 @@ test("P1-10 consent decision rejects a tenant mismatch", async () => {
 test("P2 stored XSS in account_label is escaped", () => {
   const html = approvalPage({
     post: { id: "p1", profile_id: "acme", platform: "facebook", caption: "Hi" },
-    connections: [{ platform: "facebook", account_label: "<script>alert(1)</script>" }],
+    item: { platform: "facebook", text: "Hi", account_label: "<script>alert(1)</script>" },
     pinRequired: false,
     token: "tok",
   });

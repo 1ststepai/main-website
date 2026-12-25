@@ -62,9 +62,11 @@ import {
   normalizeEmail,
   recordPinFailure,
 } from "../rateLimit.js";
-import { uploadTokenTenantId, verifyMediaQuery } from "../mediaAssets.js";
+import { assertPublicHttpsUrl, uploadTokenTenantId, verifyMediaQuery } from "../mediaAssets.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
+import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
+import { contentType } from "../postView.js";
 import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
 import {
   assertOwnerBrowserRequest,
@@ -89,6 +91,7 @@ const CONTENT_TYPES = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
 };
 
 function assertLocalHost(req, port, env) {
@@ -283,7 +286,7 @@ function outcomeCopy(outcome, post) {
     unchanged: "This post was already sent. Your Queue shows the result.",
   };
   const heading = outcome.state === "scheduled" ? "Approved and scheduled" : outcome.state === "sending" ? "Approved — sending now" : "Approved";
-  return { title: heading, heading, body: bodies[outcome.state] };
+  return { title: heading, heading, body: bodies[outcome.state], tone: outcome.state === "not_connected" ? "problem" : "success" };
 }
 
 /** Path for logging and error rendering. Never throws, even on a malformed request target. */
@@ -337,6 +340,43 @@ function mediaPreviews(engine, post) {
     }));
   }
   return /^https:\/\//i.test(String(post.media_url || "")) ? [{ url: post.media_url, type: "link" }] : [];
+}
+
+/** Everything the owner must see before approving, so a queue card and the review page show the same post. */
+function reviewItem(engine, post) {
+  const account = engine.store
+    .listConnections(post.profile_id)
+    .find((row) => row.platform === post.platform && (!row.status || row.status === "connected"));
+  const previews = mediaPreviews(engine, post);
+  const shown = previews[0]?.type;
+  return {
+    id: post.id,
+    profile_id: post.profile_id,
+    platform: post.platform,
+    headline: post.platform === "youtube" ? post.title || "" : "",
+    text: post.caption || post.description || (post.platform === "youtube" ? "" : post.title) || "",
+    content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
+    scheduled_at: post.scheduled_at,
+    privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
+    previews,
+    connected: Boolean(account),
+    account_label: account?.account_label || "",
+    publishing_on: engine.publishingEnabled(post.profile_id),
+    changed: Boolean(post.approval_removed),
+    sample_only: Boolean(post.sample_only),
+  };
+}
+
+function queueItems(engine) {
+  return engine.listPendingApprovals().items.map((item) => {
+    const post = item.kind === "post" ? engine.store.getPost(item.id) : null;
+    return post ? { ...item, ...reviewItem(engine, post) } : item;
+  });
+}
+
+function brandProfiles(engine) {
+  const connections = engine.store.listConnections();
+  return engine.store.listProfiles().map((profile) => ({ ...profile, logo_path: brandLogoPath(profile, connections) }));
 }
 
 function redirectSeeOther(res, location) {
@@ -398,7 +438,7 @@ function sendText(res, status, text, type = "text/plain; charset=utf-8") {
   res.end(text);
 }
 
-function serveStatic(urlPath, res) {
+function serveStatic(urlPath, res, { versioned = false } = {}) {
   const relative = urlPath === "/" ? "/index.html" : urlPath;
   if (relative.includes("..") || relative.includes("\0")) {
     sendText(res, 400, "Bad path");
@@ -411,7 +451,8 @@ function serveStatic(urlPath, res) {
   }
   const type = CONTENT_TYPES[extname(file)] || "application/octet-stream";
   const body = readFileSync(file);
-  res.writeHead(200, { "content-type": type, "cache-control": "no-store", ...SECURITY_HEADERS });
+  const cacheControl = versioned || relative.startsWith("/assets/fonts/") ? "public, max-age=31536000, immutable" : relative.startsWith("/assets/") ? "public, max-age=3600" : "no-store";
+  res.writeHead(200, { "content-type": type, "cache-control": cacheControl, ...SECURITY_HEADERS });
   res.end(body);
 }
 
@@ -637,9 +678,9 @@ export function createDeskServer({
     const tab = url.pathname === "/owner" ? "queue" : String(url.searchParams.get("tab") || extra.tab || "start");
     return workspacePage({
       tab,
-      profiles: snap.profiles,
+      profiles: brandProfiles(engine),
       connections: snap.connections,
-      pendingItems: engine.listPendingApprovals().items,
+      pendingItems: queueItems(engine),
       posts: engine.store.listPosts(),
       trial: snap.trial,
       mcpUrl: snap.mcp_url,
@@ -867,12 +908,9 @@ export function createDeskServer({
       }
 
       if (req.method === "GET" && (url.pathname === "/guide" || url.pathname === "/start")) {
-        sendText(
-          res,
-          200,
-          beginnerGuidePage({ signedIn: Boolean(deskRuntime.tenantFromRequest(req) || (!deskRuntime.enabled && !pinRequired(env))) }),
-          "text/html; charset=utf-8",
-        );
+        const signedIn = Boolean(deskRuntime.tenantFromRequest(req) || (!deskRuntime.enabled && !pinRequired(env)));
+        const scoped = signedIn ? requestEngine(req) : null;
+        sendText(res, 200, scoped ? workspaceView(scoped, url, { tab: "guide" }) : beginnerGuidePage({ signedIn }), "text/html; charset=utf-8");
         return;
       }
 
@@ -1054,6 +1092,27 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/workspace/brand/logo") {
+        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const profileId = String(body.profile_id || "").trim();
+        const logoUrl = String(body.logo_url || "").trim();
+        if (logoUrl) {
+          try {
+            if (logoUrl.length > 2000) throw new Error("too long");
+            assertPublicHttpsUrl(logoUrl);
+          } catch {
+            throw mcpError("invalid_logo", "Enter a public https link to a PNG, JPG, or WebP image.", 400);
+          }
+        }
+        scoped.store.setBrandLogo(profileId, logoUrl);
+        res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(profileId)}`, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/workspace/disconnect") {
         const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
         if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
@@ -1100,7 +1159,7 @@ export function createDeskServer({
         sendText(
           res,
           200,
-          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Save this PIN. It cannot be recovered.</p><p><a href="${deskRuntime.enabled || isHostedMode(env) ? "/workspace" : "/"}">Open desk</a></p>`),
+          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Save this PIN. It cannot be recovered.</p><p><a class="btn yes big block" href="${deskRuntime.enabled || isHostedMode(env) ? "/workspace" : "/"}">Open desk</a></p>`),
           "text/html; charset=utf-8",
         );
         return;
@@ -1128,7 +1187,7 @@ export function createDeskServer({
           200,
           htmlShell(
             "Reviewer sandbox",
-            `<h1>Isolated reviewer sandbox</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Sandbox PIN: <code>${esc(created.pin)}</code></p><p>This workspace cannot see owner brands, tokens, or the queue.</p><p><a href="${deskRuntime.enabled || isHostedMode(env) ? "/workspace" : "/"}">Open sandbox desk</a></p>`,
+            `<h1>Isolated reviewer sandbox</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Sandbox PIN: <code>${esc(created.pin)}</code></p><p>This workspace cannot see owner brands, tokens, or the queue.</p><p><a class="btn yes big block" href="${deskRuntime.enabled || isHostedMode(env) ? "/workspace" : "/"}">Open sandbox desk</a></p>`,
           ),
           "text/html; charset=utf-8",
         );
@@ -1218,8 +1277,8 @@ export function createDeskServer({
         await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
         if (body.mode === "auto_post") await engine.turnOnPublishing({ profile_id: body.profile_id });
         const ownerUrl = new URL(url);
-        ownerUrl.pathname = "/owner";
-        ownerUrl.search = "";
+        ownerUrl.pathname = "/";
+        ownerUrl.search = `?tab=socials&brand=${encodeURIComponent(body.profile_id || "")}`;
         sendText(res, 200, workspaceView(engine, ownerUrl, { ownerSignedIn: true }), "text/html; charset=utf-8");
         return;
       }
@@ -1245,6 +1304,7 @@ export function createDeskServer({
           messagePage({
             title: "Approve all",
             heading: `${result.approved.length} approved`,
+            tone: result.approved.length ? "success" : "problem",
             body: [
               skipped ? `${result.skipped.length} item(s) changed and were not approved.` : "Those drafts are approved.",
               outcomes.some((outcome) => outcome.state === "sending") ? "Posts without a later time are being sent now." : "",
@@ -1311,14 +1371,12 @@ export function createDeskServer({
           200,
           approvalPage({
             post,
-            connections: engine.store.listConnections(post.profile_id),
+            item: reviewItem(engine, post),
             pinRequired: pinRequired(env),
             token,
-            profiles: engine.store.listProfiles(),
+            profiles: brandProfiles(engine),
+            posts: engine.store.listPosts(),
             pendingItems: engine.listPendingApprovals().items,
-            privacyStatus: normalizePrivacyStatus(post.platform, post.privacy_status),
-            previews: mediaPreviews(engine, post),
-            publishingOn: engine.publishingEnabled(post.profile_id),
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -1467,6 +1525,7 @@ export function createDeskServer({
           200,
           messagePage({
             title: "Accounts connected",
+            tone: "success",
             heading: "Facebook, Instagram, or YouTube connected",
             body: linked.onboarding?.banner || "Your accounts are saved. Nothing will publish until you approve it.",
             actionHref: "/",
@@ -1641,13 +1700,26 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "GET" && url.pathname.startsWith("/brand-logo/")) {
+        const profile = engine.store.getProfile(decodeURIComponent(url.pathname.slice("/brand-logo/".length)));
+        if (!profile) {
+          sendText(res, 404, "Not found");
+          return;
+        }
+        const logo = await loadBrandLogo({ mediaDir: engine.store.homePaths.mediaDir, profile, connections: engine.store.listConnections(profile.id), fetchImpl });
+        const body = logo ? logo.bytes : Buffer.from(monogramSvg(profile));
+        res.writeHead(200, { "content-type": logo ? logo.mime : "image/svg+xml", "cache-control": logo ? "private, max-age=86400" : "no-store", "content-length": body.length, ...MEDIA_HEADERS });
+        res.end(body);
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/") {
-        sendText(res, 200, workspaceView(engine, url), "text/html; charset=utf-8");
+        sendText(res, 200, workspaceView(engine, url, ownerPageState(req, engine, env)), "text/html; charset=utf-8");
         return;
       }
 
       if (req.method === "GET" && extname(url.pathname)) {
-        serveStatic(url.pathname, res);
+        serveStatic(url.pathname, res, { versioned: url.searchParams.has("v") });
         return;
       }
 
@@ -1657,6 +1729,7 @@ export function createDeskServer({
           404,
           messagePage({
             title: "Page not found",
+            tone: "problem",
             heading: "That page is not here",
             body: "The link may be old or mistyped. Go back to PostPath to keep going.",
             actionHref: "/",
@@ -1686,6 +1759,7 @@ export function createDeskServer({
           messagePage({
             title: heading,
             heading,
+            tone: status === 401 ? "" : "problem",
             body: translated.message || error.message || "Try again from your workspace.",
             actionHref: status === 401 ? "/workspace" : "/",
             actionLabel: status === 401 ? "Sign in" : "Back to PostPath",

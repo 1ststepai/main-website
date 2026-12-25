@@ -13,10 +13,30 @@ export const NOTIFICATION_DEFAULTS = Object.freeze({
 });
 
 export const NOTIFICATION_PREFS = Object.freeze([
-  { key: "problems", label: "A post did not publish, or an account needs to be reconnected" },
-  { key: "daily_recap", label: "Daily recap — one summary email per day when there are drafts waiting, posts published, or problems" },
-  { key: "approvals", label: "Instant email whenever a draft is waiting for my approval" },
-  { key: "published", label: "Instant email whenever a post is published" },
+  {
+    key: "problems",
+    title: "Posting problems",
+    detail: "Email me when a post did not publish, or an account needs to be reconnected.",
+    recommended: true,
+  },
+  {
+    key: "daily_recap",
+    title: "Daily recap",
+    detail: "One summary email per day when there are drafts waiting, posts published, or problems.",
+    recommended: true,
+  },
+  {
+    key: "approvals",
+    title: "Drafts waiting for approval",
+    detail: "Email me right away whenever a draft is waiting for my approval.",
+    recommended: false,
+  },
+  {
+    key: "published",
+    title: "Published posts",
+    detail: "Email me right away whenever a post is published.",
+    recommended: false,
+  },
 ]);
 
 export const EMAIL_ALERTS_COPY =

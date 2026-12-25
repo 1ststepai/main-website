@@ -177,9 +177,10 @@ test("owner trust toggle stays owner-only and MCP cannot escalate", async () => 
     });
     const approvePath = new URL(created.approval_url).pathname;
     const page = await fetch(`http://127.0.0.1:48321${approvePath}`).then((res) => res.text());
-    assert.match(page, /Auto-post/);
-    assert.match(page, /Review/);
-    assert.ok(page.indexOf("Trust") < page.indexOf("Review this post"));
+    assert.match(page, /Review this post/);
+    assert.doesNotMatch(page, /owner\/trust|Auto-post/, "trust mode is set per brand in Socials, not while reviewing one post");
+    const socials = await fetch("http://127.0.0.1:48321/?tab=socials&brand=skillsprout").then((res) => res.text());
+    assert.match(socials, /action="\/owner\/trust"/);
 
     const raised = await fetch("http://127.0.0.1:48321/owner/trust", {
       method: "POST",
@@ -188,7 +189,7 @@ test("owner trust toggle stays owner-only and MCP cannot escalate", async () => 
     });
     assert.equal(raised.status, 200);
     const raisedHtml = await raised.text();
-    assert.match(raisedHtml, /Pending approvals/);
+    assert.match(raisedHtml, /name="mode" value="auto_post" aria-pressed="true"/);
     assert.match(raisedHtml, /Auto-post lets a connected assistant publish/);
     assert.doesNotMatch(raisedHtml, /postpath\.local/);
     assert.doesNotMatch(raisedHtml, /http:\/\/postpath/);

@@ -147,13 +147,13 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 }
 .brand-text { display: grid; line-height: 1.05; }
 .brand-text strong {
-  font-family: var(--display);
+  font-family: Inter, system-ui, sans-serif;
   font-size: 1.2rem;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: -0.03em;
 }
 .brand-text strong span {
-  background: linear-gradient(180deg, #FFFFFF 20%, #C4B5FD 100%);
+  background: linear-gradient(95deg, #22D3EE, #3B82F6 48%, #8B5CF6);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -1924,12 +1924,13 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 }
 .stage-brand img { width: 28px; height: 28px; object-fit: contain; }
 .stage-brand strong {
-  font-family: var(--display);
+  font-family: Inter, system-ui, sans-serif;
   font-size: 1rem;
   letter-spacing: -0.03em;
+  font-weight: 800;
 }
 .stage-brand strong span {
-  background: linear-gradient(180deg, #FFFFFF 20%, #C4B5FD 100%);
+  background: linear-gradient(95deg, #22D3EE, #3B82F6 48%, #8B5CF6);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
