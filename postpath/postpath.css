@@ -857,6 +857,18 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 }
 .footer-links { display: flex; flex-wrap: wrap; gap: 0.8rem; color: #CBD5E1; }
 .footer-links a:hover { color: #fff; }
+.footer-social { display: flex; gap: 0.25rem; margin-left: -0.6rem; }
+.footer-social a {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  color: var(--muted);
+  transition: color 0.16s ease;
+}
+.footer-social a:hover, .footer-social a:focus-visible { color: #fff; }
+.footer-social a:focus-visible { outline: 2px solid var(--electric-soft); outline-offset: -2px; }
 
 .docs-main { padding: 2rem 0 2.6rem; }
 .docs-main h1 {

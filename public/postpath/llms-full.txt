@@ -7,6 +7,8 @@ Docs: https://postpath.dev/docs
 Privacy: https://postpath.dev/privacy
 Data deletion: https://postpath.dev/data-deletion
 Terms: https://postpath.dev/terms
+Instagram: https://www.instagram.com/post.path/ (@post.path)
+Facebook Page: https://www.facebook.com/people/PostPath/61597651775266/
 
 PostPath is an AI social posting desk. The public homepage headline is: Ask AI to write a post. You tap Approve. The human journey is prompt, draft in inbox, one-click approve, then scheduled on Facebook, Instagram, and YouTube.
 
