@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { workspaceSignInPage } from "../src/pages.js";
 import { GOOGLE_LOGIN_SCOPES, exchangeGoogleLogin, googleLoginConfigured } from "../src/userAuth.js";
-import { cookieValue, finishMagicSignIn, googleLoginFetch, googleRoundTrip, googleTokenReply, sessionCookie } from "./helpers/selfServeDesk.js";
+import { cookieValue, createPinWorkspace, finishMagicSignIn, googleLoginFetch, googleRoundTrip, googleTokenReply, sessionCookie } from "./helpers/selfServeDesk.js";
 import { assertSignedOut, withTeamDesk } from "./helpers/teamDesk.js";
 
 const REDIRECT = "https://mcp.postpath.test/auth/google/callback";
@@ -23,7 +23,7 @@ async function withGoogle(port, fn, options = {}) {
     const enter = async (path = "/auth/google?next=/", cookie = "") => googleRoundTrip(desk.base, path, { cookie });
     const settings = async (cookie) => (await desk.open("/?tab=settings", cookie)).text();
     const pinWorkspace = async (email) => {
-      const made = await desk.post("/workspace/create", { name: "Pin Shop", pin: PIN, email });
+      const made = await createPinWorkspace(desk.base, { name: "Pin Shop", pin: PIN, email });
       assert.equal(made.status, 200);
       const tenant = desk.tenants.listTenants().find((row) => row.email === email && row.pin_hash);
       const signedIn = await desk.post("/workspace/session", { tenant_id: tenant.id, pin: PIN, next: "/" });

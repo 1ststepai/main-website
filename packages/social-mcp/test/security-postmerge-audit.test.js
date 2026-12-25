@@ -219,34 +219,11 @@ test("hosted public signup stays closed unless the env flag is set", async () =>
     assert.doesNotMatch(page.replace(/<details class="manual">[\s\S]*?<\/details>/, ""), /Workspace id|Sandbox token/);
     assert.match(page, /New signups are closed right now/);
     assert.doesNotMatch(page, /waitlist/i);
-    const closed = await fetch(`${base}/workspace/create`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "Nope", pin: "closed-pin", email: "closed@example.com" }),
-    });
-    assert.equal(closed.status, 403);
-    const payload = await closed.json();
-    assert.equal(payload.code, "public_signup_closed");
   });
 
   await withHostedDesk({ port: 49323, oauthPort: 49324, envExtra: { POSTPATH_ALLOW_PUBLIC_SIGNUP: "true" } }, async ({ base }) => {
     const page = await fetch(`${base}/workspace`).then((res) => res.text());
     assert.match(page, /Signing in creates your free workspace/);
-    const created = await fetch(`${base}/workspace/create`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "Open", pin: "opened-pin", email: "open@example.com" }),
-    });
-    assert.equal(created.status, 200);
-    const html = await created.text();
-    assert.match(html, /Workspace created/);
-    assert.match(html, /href="\/workspace"/);
-    const shortPin = await fetch(`${base}/workspace/create`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "Short", pin: "short", email: "short@example.com" }),
-    });
-    assert.equal(shortPin.status, 400);
   });
 });
 

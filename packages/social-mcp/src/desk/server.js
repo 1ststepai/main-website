@@ -42,9 +42,9 @@ import { memberMayRequest, roleCan, roleLabel } from "../team.js";
 import { createClientApprovalRoutes, isClientApprovalPath, withoutClientToken } from "./clientApproval.js";
 import { sendFile } from "./sendFile.js";
 import { createTeamRoutes } from "./teamRoutes.js";
+import { retirePinAccess } from "../provenEmail.js";
 import { OWNER_TENANT_ID, clearTenantCookieHeader, publicSignupAllowed, sandboxSignInAvailable } from "../tenants.js";
 import {
-  SIGNUP_CLOSED_COPY,
   clearLoginNonceCookie,
   createMagicLinkStore,
   exchangeGoogleLogin,
@@ -252,7 +252,7 @@ function appendCookie(res, cookie) {
   else res.setHeader("set-cookie", [existing, cookie]);
 }
 
-function attachIdentitySession(res, { tenantId, memberId = "", identity = "" }) {
+function attachSession(res, { tenantId, memberId = "", identity = "" }) {
   deskRuntimeRef.attachTenantCookie(res, tenantId, { memberId, identity });
   if (memberId) {
     // The owner cookie carries no role, so a teammate never holds one, not even left over from another workspace.
@@ -646,6 +646,19 @@ export function createDeskServer({
     ? createTeamRoutes({ runtime: deskRuntime, env, port, mailer, attachIdentitySession, readForm, sendText, securityHeaders: SECURITY_HEADERS, teamPage })
     : null;
 
+  /** Every Google or email sign-in, team join, and workspace switch ends here, so none of them can open a workspace whose old PIN still works. */
+  function attachIdentitySession(res, target) {
+    if (!target.memberId) {
+      const ended = retirePinAccess({ tenants: deskRuntime.tenants, mcpStore: deskRuntime.mcpStore(), clientLinks, ...target });
+      if (ended) {
+        closeGrantSessions(ended);
+        const { store } = deskRuntime.engineFor(target.tenantId);
+        store.appendAudit({ id: store.newId("aud"), at: new Date().toISOString(), action: "workspace_pin_retired", by: { role: "owner" } });
+      }
+    }
+    attachSession(res, target);
+  }
+
   function requestEngine(req) {
     if (!deskRuntime.enabled) return rootEngine;
     const tenant = deskRuntime.tenantFromRequest(req);
@@ -672,6 +685,16 @@ export function createDeskServer({
         ? deskRuntime.team.workspacesFor(session.identity).map((row) => ({ ...row, current: row.tenant_id === session.id }))
         : [],
     };
+  }
+
+  /** Whoever runs this server, not the owner of some workspace on it. */
+  function assertServerOwner(req) {
+    const session = deskRuntime.tenantFromRequest(req);
+    if (!session) throw mcpError("owner_auth_required", "Sign in with Google or an email link to get a workspace.", 401);
+    if (session.id !== OWNER_TENANT_ID || !session.pin_ok || !roleCan(session.role, "manage")) {
+      throw mcpError("forbidden", "Only the PostPath server owner can create a PIN workspace.", 403);
+    }
+    assertOwnerBrowserRequest(req, { env, port });
   }
 
   /** Kept with an approval or edit when someone other than the primary owner made it. */
@@ -1635,8 +1658,7 @@ export function createDeskServer({
 
       if (req.method === "POST" && url.pathname === "/workspace/create") {
         if (!deskRuntime.enabled) throw mcpError("tenants_disabled", "Workspaces are available in hosted mode.", 409);
-        if (!publicSignupAllowed(env)) throw mcpError("public_signup_closed", SIGNUP_CLOSED_COPY, 403);
-        assertIpLimit(req, "workspace-create", 3, 24 * 60 * 60 * 1000, env);
+        assertServerOwner(req);
         const body = await readForm(req);
         const email = normalizeEmail(body.email);
         const created = deskRuntime.tenants.createTenant({
@@ -1645,12 +1667,10 @@ export function createDeskServer({
           email: email.email,
           email_normalized: email.normalized,
         });
-        deskRuntime.attachTenantCookie(res, created.tenant.id);
-        countReferredSignup(req, res);
         sendText(
           res,
           200,
-          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Save this PIN. It cannot be recovered.</p><p><a class="btn yes big block" href="${deskRuntime.enabled || isHostedMode(env) ? "/workspace" : "/"}">Open desk</a></p>`),
+          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Give this id and the PIN to the workspace's owner. The PIN cannot be recovered. It stops working once they sign in with an email link.</p><p><a class="btn yes big block" href="/">Back to your desk</a></p>`),
           "text/html; charset=utf-8",
         );
         return;

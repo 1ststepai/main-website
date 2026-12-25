@@ -13,6 +13,7 @@ import { issueOwnerSession, readOwnerSession } from "../src/ownerAuth.js";
 import { createSocialMcpServer } from "../src/mcp/tools.js";
 import { resetRateLimits, normalizeEmail } from "../src/rateLimit.js";
 import { resetMcpSessions } from "../src/mcp/http.js";
+import { createPinWorkspace } from "./helpers/selfServeDesk.js";
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-audit-"));
@@ -175,11 +176,7 @@ test("hosted workspace create requires email and sandbox requires a token", asyn
   const desk = createDeskServer({ engine, env, port: 48701, runtime });
   try {
     await desk.start({ open: false });
-    const missingEmail = await fetch("http://127.0.0.1:48701/workspace/create", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "No Email", pin: "abcd-pin" }),
-    });
+    const missingEmail = await createPinWorkspace("http://127.0.0.1:48701", { name: "No Email", pin: "abcd-pin" }, { ownerPin: "owner-pin-audit" });
     assert.equal(missingEmail.status, 400);
     const sandbox = await fetch("http://127.0.0.1:48701/sandbox", { method: "POST" });
     assert.equal(sandbox.status, 503);

@@ -1,5 +1,15 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath stops public PIN workspaces and retires a PIN once the email is proven
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/lock-workspace-create-0cfe`. No merge and no public deploy.
+- **Decision:** (1) `POST /workspace/create` works only for the signed-in server owner, whatever `POSTPATH_ALLOW_PUBLIC_SIGNUP` says. The public signs up with Google or an email link. (2) When an email link proves a PIN workspace's address, or someone with that proven address switches to it, the PIN is removed along with its sessions, AI connections, teammates, invites, open client links, and Google accounts linked under another address. (3) Google alone still does not open a workspace that has a PIN. This closes open item (3) of the Google sign-in entry below.
+- **Rationale:** Anyone could make a workspace with someone else's email and keep access after the real owner signed in. Clearing only the PIN would have left the other ways back in.
+- **Affected systems:** `packages/social-mcp` desk routes, sign-in, MCP grants, team routes, and README. No data migration: older PIN workspaces are handled at their next verified sign-in.
+- **Open for Evan:** (1) A real PIN customer who signs in by email link must reconnect AI apps and invite teammates again, once. (2) Brands, posts, and social accounts stay, because PostPath cannot tell a real owner's from a stranger's. (3) If a real owner already signed in to such a workspace before this release, its PIN works until their next verified sign-in.
+- **Evidence:** `packages/social-mcp/test/pin-workspace-takeover.test.js`, with stubbed Google and Resend.
+- **Rollback:** Revert the PR commits. Retired PINs and removed access do not come back.
+
 ## 2026-12-25: PostPath signs people in through its own Google client and remembers their Google account
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-google-signin-8b02`. No merge and no public deploy.

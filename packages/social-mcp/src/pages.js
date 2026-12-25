@@ -1457,7 +1457,7 @@ export function legacyPinSignInPage({ next = "/workspace", error = "" } = {}) {
   return htmlShell(
     "Legacy workspace sign-in",
     `<h1>Legacy workspace sign-in</h1>
-<p>Use this only if you still have a workspace PIN from an earlier PostPath invite.</p>
+<p>Use this only if you still have a workspace PIN from an earlier PostPath invite. Once you sign in with an email link, the PIN stops working.</p>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${pinSignInForm(safeNext)}`,
     { home: "https://postpath.dev/" },
