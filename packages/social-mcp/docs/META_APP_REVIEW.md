@@ -11,11 +11,13 @@ Request only the permissions the current connector uses:
 | Permission | Why PostPath needs it |
 | --- | --- |
 | `pages_show_list` | List Pages the user manages during `connect_socials` |
-| `pages_read_engagement` | Read Page metadata needed to confirm the selected Page |
+| `pages_read_engagement` | Read Page metadata needed to confirm the selected Page, and reaction, comment, and share counts for posts PostPath published |
 | `pages_manage_posts` | Publish Page videos / Reels |
-| `instagram_basic` | Read the Instagram professional account linked to the Page |
+| `instagram_basic` | Read the Instagram professional account linked to the Page, and like and comment counts for posts PostPath published |
 | `instagram_content_publish` | Create and publish Instagram media containers |
 | `business_management` | Resolve Business assets when a Page is owned through Business Manager |
+
+Two more permissions would add views and reach to post results: `read_insights` for Facebook and `instagram_manage_insights` for Instagram. PostPath already reads those numbers when the permission is there, but does not ask for it. Adding either one means a new App Review and asking owners to reconnect.
 
 Do not request unused permissions. Threads uses a separate Threads OAuth app path (`threads_basic`, `threads_content_publish`).
 

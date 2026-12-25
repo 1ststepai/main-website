@@ -2,6 +2,8 @@
 
 import { DRAFT_FIELD_LIMITS, PLATFORM_TEXT_LIMITS } from "./publish/validate.js";
 
+export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
 const VIDEO_EXT = /\.(mp4|mov|m4v|webm)(?:$|[?#])/i;
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif)(?:$|[?#])/i;
 

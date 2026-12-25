@@ -1,11 +1,12 @@
-import { MAX_RULES, MIN_DECISIONS, REJECT_REASONS, RULE_MAX_CHARS, VOICE_MAX_CHARS, WEEKDAYS } from "./brandMemory.js";
+import { MAX_RULES, MIN_DECISIONS, REJECT_REASONS, RULE_MAX_CHARS, VOICE_MAX_CHARS } from "./brandMemory.js";
+import { WINDOW_DAYS } from "./analytics.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { POSTPATH_TIERS } from "./billing.js";
 import { GOOGLE_G, MARK_SVG, QUEUE_EMPTY_ART, brandTile, icon } from "./icons.js";
 import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, heldForPayment, networkName, plainReason } from "./notifications.js";
 import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
-import { contentType, isLater, textLimit, upcomingPosts } from "./postView.js";
+import { WEEKDAYS, contentType, isLater, textLimit, upcomingPosts } from "./postView.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 
 export function esc(value) {
@@ -255,6 +256,42 @@ function lineup({ posts = [], pendingItems, profileId, excludeId, limit = 3 }) {
   return `<div class="lineup">${heldNote}<p class="lineup-head">${icon("calendar")}<strong>${list.length} already scheduled</strong><span class="note">${types}</span></p>
 <ol>${list.slice(0, limit).map(lineupRow).join("")}</ol>
 ${rest.length ? `<details class="rest"><summary>Show ${rest.length} more</summary><ol>${rest.map(lineupRow).join("")}</ol></details>` : ""}</div>`;
+}
+
+export const NO_STATS_YET = "Stats populate after posts go live";
+const RESULT_FORMATS = { video: "Videos", image: "Photos", carousel: "Carousels", text: "Text posts" };
+const shortNumber = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+/** Only the counts a network really gave us. A missing one is left out, never shown as zero. */
+export function resultFigures({ views, likes, comments }) {
+  return [["view", views], ["like", likes], ["comment", comments]]
+    .filter(([, value]) => value !== null && value !== undefined)
+    .map(([word, value]) => ({ label: `${word}${value === 1 ? "" : "s"}`, value: shortNumber.format(value) }));
+}
+
+export const figureLine = (counts) => resultFigures(counts).map(({ label, value }) => `<b>${value}</b> ${label}`).join(" · ");
+
+function networkResult(row) {
+  const best = [row.best_format && RESULT_FORMATS[row.best_format], row.best_slot && slotTag(row.best_slot)].filter(Boolean);
+  return `<li><p class="results-net">${brandTile(row.platform, 26)}<strong>${esc(networkName(row.platform))}</strong><span class="note">${row.n} post${row.n === 1 ? "" : "s"}</span></p>
+<dl>${resultFigures(row).map(({ label, value }) => `<div><dd>${value}</dd><dt>${label}</dt></div>`).join("")}</dl>
+${best.length ? `<p class="note">Best so far: ${best.join(", ")}</p>` : ""}</li>`;
+}
+
+function topPost(row, post) {
+  const link = /^https:\/\//.test(post.published_url || "") ? post.published_url : "";
+  const text = esc(postSummary(post));
+  return `<li>${brandTile(row.platform, 26)}<div class="who"><strong>${link ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${text}</a>` : text}</strong><span class="text">${figureLine(row)}</span></div></li>`;
+}
+
+/** Real numbers from the networks. Each network keeps its own row, since a view is not the same thing on each. */
+function results(performance, posts, { top = true } = {}) {
+  if (!performance) return `<div class="lineup results"><p class="lineup-head">${icon("chart")}<span class="note">${NO_STATS_YET}</span></p></div>`;
+  const byId = new Map(posts.map((post) => [post.id, post]));
+  const winners = top ? performance.winners.filter((row) => byId.has(row.post_id)) : [];
+  return `<div class="lineup results"><p class="lineup-head">${icon("chart")}<strong>How posts are doing</strong><span class="note">Average per post, last ${WINDOW_DAYS} days</span></p>
+<ul class="results-nets">${performance.networks.map(networkResult).join("")}</ul>
+${winners.length ? `<p class="results-top">Top posts</p><ol>${winners.map((row) => topPost(row, byId.get(row.post_id))).join("")}</ol>` : ""}</div>`;
 }
 
 const TABS = {
@@ -792,11 +829,13 @@ ${learnedPanel(profile, memory)}</div></details>`;
 function brandCard(profile, { connections, posts, pendingItems, memoryOf, memoryDone }) {
   const live = liveNetworkState(brandScope(connections, profile));
   const accounts = live.connected ? `${live.connected} account${live.connected === 1 ? "" : "s"} connected` : "No accounts connected";
+  const memory = memoryOf?.(profile);
   return `<section class="panel brand-card reveal" style="--i:1">
 <div class="brand-row">${brandAvatar(profile, "xxl")}<div class="who"><h2>${esc(brandName(profile))}</h2><span class="note">${accounts}</span></div>${trustControl(profile)}</div>
 <p class="note">Review means every post needs your approval. Auto-post lets a connected assistant publish for that brand with its normal draft permission. Assistants cannot change this setting.</p>
 ${lineup({ posts, pendingItems, profileId: profile.id })}
-${brandMemory(profile, memoryOf?.(profile), { open: Object.hasOwn(MEMORY_DONE, memoryDone), done: Object.hasOwn(MEMORY_DONE, memoryDone) ? MEMORY_DONE[memoryDone] : "" })}
+${memory ? results(memory.performance, posts || []) : ""}
+${brandMemory(profile, memory, { open: Object.hasOwn(MEMORY_DONE, memoryDone), done: Object.hasOwn(MEMORY_DONE, memoryDone) ? MEMORY_DONE[memoryDone] : "" })}
 <details class="setup"><summary>${icon("image")}Brand logo</summary>
 <form method="post" action="/workspace/brand/logo"><input type="hidden" name="profile_id" value="${esc(profile.id)}" />
 <label>Link to a logo image (optional) <input name="logo_url" type="url" inputmode="url" maxlength="2000" pattern="https://.*" placeholder="https://yourbrand.com/logo.png" value="${esc(profile.logo_url || "")}" /></label>
@@ -811,10 +850,12 @@ function otherBrands(profiles, selected, { connections, posts, pendingItems, mem
   return `<section class="stack tight reveal" style="--i:3"><h2>Your other brands</h2><div class="grid">${rest
     .map((profile) => {
       const networks = ["facebook", "instagram", "youtube"].filter((platform) => networkState(brandScope(connections, profile), platform).state === "connected");
+      const memory = memoryOf?.(profile);
       return `<article class="panel item brand-card"><div class="brand-row">${brandAvatar(profile, "xl")}<div class="who"><h3>${esc(brandName(profile))}</h3><span class="nets">${networks.map((platform) => brandTile(platform, 20)).join("") || '<span class="note">No accounts connected</span>'}</span></div><a class="btn quiet" href="/?tab=socials&brand=${encodeURIComponent(profile.id)}">Manage</a></div>
 ${trustControl(profile)}
 ${lineup({ posts, pendingItems, profileId: profile.id, limit: 2 })}
-${brandMemory(profile, memoryOf?.(profile))}</article>`;
+${memory ? results(memory.performance, posts || [], { top: false }) : ""}
+${brandMemory(profile, memory)}</article>`;
     })
     .join("")}</div></section>`;
 }

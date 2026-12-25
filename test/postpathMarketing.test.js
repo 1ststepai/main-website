@@ -43,8 +43,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /data-demo-play/);
   assert.match(html, /data-demo-replay/);
   assert.match(html, /data-demo-fullscreen/);
-  assert.match(html, /38-second demo · sample brands inside PostPath/);
-  assert.match(html, /PostPath · 38-sec walkthrough/);
+  assert.match(html, /36-second demo · sample brands inside PostPath/);
+  assert.match(html, /PostPath · 36-sec walkthrough/);
   assert.match(html, /Draft in your AI/);
   assert.match(html, /Claude, Cursor, ChatGPT, Grok, or Gemini writes the post/);
   assert.match(html, /Approve every post/);
@@ -136,7 +136,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.ok(html.indexOf('id="story"') < html.indexOf('id="pricing"'), "Story must sit above pricing");
   assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="waitlist-section"'), "Pricing must sit above the signup CTA");
   assert.match(html, /© 2026 PostPath/);
-  assert.match(html, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels and upload user-approved videos\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
+  assert.match(html, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
   assert.doesNotMatch(html, /PostPath is a registered alternate name of Pancis Financial Consulting LLC\. Built by Evan Pancis/);
   assert.match(html, /Pancis Financial Consulting LLC/);
   assert.match(html, /Start free with 1 brand/);
@@ -353,7 +353,7 @@ test("PostPath product demo video and poster remain published as assets", async 
   assert.equal(await exists("public/assets/postpath/postpath-demo-poster.webp"), true);
   const mp4 = await readFile(new URL("public/assets/postpath/postpath-demo.mp4", root));
   const poster = await readFile(new URL("public/assets/postpath/postpath-demo-poster.webp", root));
-  assert.ok(mp4.length > 5_000_000, "demo MP4 should be the approved 38-second recording");
+  assert.ok(mp4.length > 5_000_000, "demo MP4 should be the approved 36-second recording");
   assert.equal(poster.subarray(0, 4).toString("ascii"), "RIFF");
   assert.equal(poster.subarray(8, 12).toString("ascii"), "WEBP");
 });
@@ -437,7 +437,7 @@ test("PostPath discovery files describe the hosted MCP server and live signup", 
   assert.equal(card.tools.includes("import_media"), false);
   assert.equal(card.tools.includes("stage_media"), false);
   assert.equal(card.tools.includes("create_draft"), true);
-  assert.equal(card.tools.length, 13);
+  assert.equal(card.tools.length, 14);
   assert.match(llms, /per-brand Auto-post/);
   assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
   assert.match(llms, /https:\/\/postpath\.dev\/terms/);
@@ -484,7 +484,7 @@ test("PostPath trial, pricing, and founding CTAs open hosted workspace checkout"
     assert.doesNotMatch(html, /mailto:evan@1ststep\.ai\?subject=PostPath%20Founding%20Spot/);
   }
   assert.match(home, /© 2026 PostPath/);
-  assert.match(home, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels and upload user-approved videos/);
+  assert.match(home, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos/);
   assert.match(await source("postpath/about/index.html"), /href="https:\/\/mcp\.postpath\.dev\/workspace"/);
 });
 

@@ -13,7 +13,7 @@ export function postpathInstructions(env = process.env) {
     : "Approving, publishing, scheduling, disconnecting, deleting, and changing trust mode need the human owner on the PostPath approval page. No owner PIN is configured, so do not ask the user for an owner PIN.";
   return `PostPath keeps social account logins in the local vault and stores drafts until they are approved.
 
-Default MCP tools (13): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions. Advanced and legacy tools appear only when the server is started with POSTPATH_MCP_TOOLS=full.
+Default MCP tools (14): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions, refresh_metrics. Advanced and legacy tools appear only when the server is started with POSTPATH_MCP_TOOLS=full.
 
 ${BRAND_GUIDANCE}
 
@@ -21,7 +21,7 @@ If the workspace has no brand yet, call upsert_profile to create or rename a bra
 
 Call status for a live recap: recent_activity lists drafts waiting for approval and posts published in the last 24 hours, and alerts lists failed posts or accounts that need to be reconnected. When status shows command_center.entitled is true, call command_center_brief for one ranked list of what needs attention across every brand, each brand's content mix, and upcoming posts. If it returns upgrade_required, share its billing_url once and carry on with status and list_posts.
 
-Read \`brand_brief\` from \`list_accounts\` or \`get_posting_permissions\` before calling \`create_draft\`; follow \`owner_rules\` first, then \`observed\` patterns.
+Read \`brand_brief\` from \`list_accounts\` or \`get_posting_permissions\` before calling \`create_draft\`; follow \`owner_rules\` first, then \`observed\` patterns. \`performance\` holds average results and the best posts on each network. Compare results within one network only. refresh_metrics reads current numbers when the user asks how posts are doing.
 
 To suggest when a post should go out, pass scheduled_at to create_draft with a UTC offset, in the user's time zone. The owner approves the time together with the post. Nothing is scheduled before that approval.
 

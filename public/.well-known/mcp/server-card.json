@@ -48,10 +48,10 @@
     "schedule_post",
     "publish_post",
     "list_posts",
-    "get_posting_permissions"
+    "get_posting_permissions",
+    "refresh_metrics"
   ],
   "roadmap": [
-    "MCP-native analytics",
     "Unified comment and DM inbox",
     "Keyword-triggered comment-to-DM flows"
   ]

@@ -16,7 +16,7 @@ async function readJson(response) {
   }
 }
 
-async function ensureAccess({ secrets, oauth, fetchImpl, now = Date.now() }) {
+export async function ensureAccess({ secrets, oauth, fetchImpl, now = Date.now() }) {
   if (secrets.access_token && secrets.expires_at && Date.parse(secrets.expires_at) > now + 60_000) {
     return secrets;
   }

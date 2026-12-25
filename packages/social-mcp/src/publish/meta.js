@@ -2,7 +2,7 @@ import { mcpError } from "../errors.js";
 import { hasMedia } from "./validate.js";
 import { authFailureError, isMetaAuthFailure } from "../accountHealth.js";
 
-const META_GRAPH = "https://graph.facebook.com/v22.0";
+export const META_GRAPH = "https://graph.facebook.com/v22.0";
 
 async function readJson(response) {
   const text = typeof response.text === "function" ? await response.text() : "";
