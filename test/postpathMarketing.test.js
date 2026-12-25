@@ -639,3 +639,12 @@ test("every PostPath host rewrite is matched by the middleware", async () => {
   const { POSTPATH_HOST_REWRITES, config } = await import("../middleware.js");
   for (const path of Object.keys(POSTPATH_HOST_REWRITES)) assert.ok(config.matcher.includes(path), path);
 });
+
+test("IndexNow key file is published at the postpath.dev root", async () => {
+  const key = "2121caed6d5d15e9991f4c2f16278325";
+  assert.equal(await source(`public/postpath/${key}.txt`), key);
+  const { rewrites } = JSON.parse(await source("vercel.json"));
+  for (const host of ["postpath.dev", "www.postpath.dev"]) {
+    assert.ok(rewrites.some((row) => row.source === "/:path*" && row.has?.[0]?.value === host && row.destination === "/postpath/:path*"), host);
+  }
+});
