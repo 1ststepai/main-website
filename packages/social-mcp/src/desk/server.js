@@ -72,6 +72,8 @@ import {
 import { createFoundingSpots, foundingSaleEmail, isFoundingCheckout } from "../foundingSpots.js";
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
 import { commandCenterBody, commandCenterPreview, commandCenterState } from "../commandCenterPage.js";
+import { buildCalendarModel } from "../calendar.js";
+import { calendarBody } from "../calendarPage.js";
 import { readPortfolio } from "../portfolio.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
 import { PROOF_PATH, createPublicProof } from "../publicProof.js";
@@ -1057,8 +1059,39 @@ export function createDeskServer({
     const asked = String(url.searchParams.get("tab") || extra.tab || "");
     const home = access.commandCenter && commandCenterIsHome(engine) ? "command-center" : access.manage ? "start" : "queue";
     if (access.manage) return asked || home;
-    const allowed = { queue: true, guide: true, ai: access.connectAi, "command-center": access.commandCenter && engine.commandCenterEntitled() };
+    const allowed = { queue: true, calendar: true, guide: true, ai: access.connectAi, "command-center": access.commandCenter && engine.commandCenterEntitled() };
     return allowed[asked] ? asked : home;
+  }
+
+  /** SQLite-only: posts, Brand Memory, and stored post metrics. Opening Calendar never calls a network. */
+  function calendarView(engine, url, extra) {
+    const profiles = brandProfiles(engine);
+    const posts = engine.store.listPosts();
+    const model = buildCalendarModel({
+      profiles,
+      posts,
+      params: url.searchParams,
+      now: engine.now(),
+      performanceOf: (profileId) => engine.store.postMetrics.summary(profileId),
+      memoryOf: (profileId) => {
+        const profile = engine.store.getProfile(profileId);
+        return profile ? engine.store.brandMemory.view(profile) : null;
+      },
+    });
+    const snap = snapshot(engine);
+    return workspacePage({
+      tab: "calendar",
+      profiles,
+      connections: snap.connections,
+      pendingItems: queueItems(engine),
+      posts,
+      trial: snap.trial,
+      selectedBrandId: model.state.brandId,
+      calendar: { body: calendarBody({ model, profiles, access: extra.access }) },
+      commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
+      ...accountView(engine.tenantId),
+      ...extra,
+    });
   }
 
   /** Built from the cached brief and one set of grouped queries. Opening it never calls a network. */
@@ -1144,6 +1177,7 @@ export function createDeskServer({
     const tab = workspaceTab(engine, url, extra);
     const entitled = engine.commandCenterEntitled();
     if (tab === "command-center" && entitled) return commandCenterView(engine, url, extra);
+    if (tab === "calendar") return calendarView(engine, url, extra);
     const snap = snapshot(engine);
     return workspacePage({
       tab,

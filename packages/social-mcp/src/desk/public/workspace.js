@@ -338,6 +338,30 @@ document.querySelectorAll("[data-zone]").forEach((el) => {
   if (zone) el.textContent = `Times are in your time zone (${zone.replaceAll("_", " ")})`;
 });
 
+/** Calendar filters keep every choice in the address. Changing a select reloads with the new query. */
+document.querySelectorAll("select[data-auto-submit]").forEach((select) => {
+  select.addEventListener("change", () => select.form?.requestSubmit());
+});
+
+/**
+ * The server places posts on UTC days. Move each chip into the viewer's local calendar day when the grid has that cell.
+ */
+document.querySelectorAll("[data-cal-grid]").forEach((grid) => {
+  const bodies = new Map([...grid.querySelectorAll(".cal-day")].map((day) => [day.dataset.day, day.querySelector(".cal-day-body")]));
+  const two = (n) => String(n).padStart(2, "0");
+  const localDay = (at) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  grid.querySelectorAll(".cal-post[data-utc]").forEach((post) => {
+    const at = new Date(post.dataset.utc);
+    if (Number.isNaN(at.getTime())) return;
+    const key = localDay(at);
+    const body = bodies.get(key);
+    if (!body || post.parentElement === body) return;
+    const nudge = body.querySelector(".cal-nudge");
+    if (nudge) body.insertBefore(post, nudge);
+    else body.append(post);
+  });
+});
+
 /** Approve links last 30 minutes. A page left open asks for new ones, so its buttons keep working. */
 const approveForms = [...document.querySelectorAll('form[action^="/approve/"]')];
 const RENEW_AFTER_MS = 10 * 60_000;

@@ -326,6 +326,7 @@ const TABS = {
   socials: ["/?tab=socials", "Socials", "socials"],
   ai: ["/?tab=ai", "Connect AI", "ai"],
   queue: ["/owner", "Approval Queue", "queue"],
+  calendar: ["/?tab=calendar", "Calendar", "calendar"],
   billing: ["/?tab=billing", "Billing", "billing"],
   settings: ["/?tab=settings", "Settings", "tune"],
   guide: ["/guide", "Guide", "guide"],
@@ -336,7 +337,7 @@ function withBrand(href, brandId) {
 }
 
 function navTabs(access, { showSettings, commandCenter }) {
-  if (!access.manage) return [access.commandCenter && commandCenter && "command-center", "queue", access.connectAi && "ai", "guide"].filter(Boolean);
+  if (!access.manage) return [access.commandCenter && commandCenter && "command-center", "queue", "calendar", access.connectAi && "ai", "guide"].filter(Boolean);
   // It leads the menu for people who have it. For everyone else it follows the everyday tabs.
   const order = Object.keys(TABS).filter((id) => id !== "command-center" && (id !== "settings" || showSettings));
   order.splice(commandCenter ? 0 : order.indexOf("queue") + 1, 0, "command-center");
@@ -1315,6 +1316,7 @@ export function workspacePage({
   brandLimitHit = false,
   ownerSignedIn = false,
   commandCenter = null,
+  calendar = null,
   memoryOf = null,
   memoryDone = "",
   pendingCount = (pendingItems || []).length,
@@ -1332,7 +1334,7 @@ export function workspacePage({
 } = {}) {
   const wanted = TAB_ALIASES[tab] || (tab === "team" && !team ? "settings" : tab);
   const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" ? wanted : "start";
-  const acrossBrands = currentTab === "command-center" && Boolean(commandCenter?.entitled);
+  const acrossBrands = (currentTab === "command-center" && Boolean(commandCenter?.entitled)) || currentTab === "calendar";
   const picked = selectedBrand(profiles, selectedBrandId);
   const brand = acrossBrands && picked?.id !== selectedBrandId ? null : picked;
   const brandCount = (profiles || []).length;
@@ -1363,6 +1365,8 @@ export function workspacePage({
   let body = "";
   if (currentTab === "command-center") {
     body = commandCenter?.body || "";
+  } else if (currentTab === "calendar") {
+    body = calendar?.body || "";
   } else if (currentTab === "socials") {
     body = `<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
 ${done === "brand" ? savedNote("Brand deleted.") : ""}
