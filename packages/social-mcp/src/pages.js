@@ -1618,12 +1618,14 @@ export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = 
       const platform = account.platform || (account.channel_id ? "youtube" : "facebook");
       const accountKey = account.account_id || account.page_id || account.channel_id || "";
       const rowKey = `${account.name} ${platform} ${accountKey}`;
-      // connect.js reads the first option as the suggested brand.
+      const connectedTo = account.connected_profile_id;
+      const connectedName = (profiles || []).find((row) => row.id === connectedTo)?.name || connectedTo;
       const options = [choices.find((row) => row.id === suggested) || { id: suggested }, ...choices.filter((row) => row.id !== suggested)]
         .map((row, position) => `<option value="${esc(row.id)}"${position === 0 ? " selected" : ""}>${esc(row.name || row.id)}</option>`)
         .join("");
       return `<tr data-account-row="${esc(rowKey)}">
-<td><span class="acct">${brandTile(platform, 34)}${esc(account.name)}</span>
+<td><span class="acct">${brandTile(platform, 34)}${esc(account.name)}</span>${connectedTo ? `
+<span class="pill on">Already connected to ${esc(connectedName)}</span>` : ""}
 <input type="hidden" name="platform_${index}" value="${esc(platform)}" />
 <input type="hidden" name="instagram_id_${index}" value="${esc(account.instagram_id || "")}" />
 ${platform === "facebook" ? `<input type="hidden" name="facebook_${index}" value="1" />` : ""}
@@ -1631,7 +1633,7 @@ ${platform === "instagram" ? `<input type="hidden" name="instagram_${index}" val
 ${idField}</td>
 <td>${esc(networkName(platform) || platform)}</td>
 <td><select name="profile_id_${index}" aria-label="Brand for ${esc(account.name)}">${options}</select></td>
-<td><input type="checkbox" name="pick_${index}" value="1" checked aria-label="Include ${esc(account.name)}" /></td>
+<td><input type="checkbox" name="pick_${index}" value="1"${connectedTo ? "" : " checked"} aria-label="Include ${esc(account.name)}" /></td>
 </tr>`;
     })
     .join("");
@@ -1642,7 +1644,7 @@ ${idField}</td>
 <form method="post" action="/connect/${esc(discovery.id)}/link"${(profiles || []).length > 1 ? ` data-confirm="${esc("Check that each account is matched to the right brand before saving.")}"` : ""}>
 <div class="table-wrap"><table>
 <thead><tr><th>Account</th><th>Platform</th><th>Brand</th><th>Include</th></tr></thead>
-<tbody>${rows || `<tr><td colspan="4">No accounts were found.</td></tr>`}</tbody>
+<tbody data-connect-id="${esc(discovery.id)}"${discovery.status === "linked" ? " data-saved" : ""}>${rows || `<tr><td colspan="4">No accounts were found.</td></tr>`}</tbody>
 </table></div>
 <div class="fields">${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <div class="actions"><button class="yes" type="submit">Save accounts</button>

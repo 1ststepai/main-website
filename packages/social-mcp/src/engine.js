@@ -72,6 +72,7 @@ import {
   contentMediaHash,
   deliveryUncertainCopy,
   discoveredAccountRows,
+  matchConnectedAccounts,
   holdCopy,
   isAmbiguousPublishFailure,
   nextValidSlot,
@@ -2164,7 +2165,7 @@ export function createEngine({
       const discovery = store.getDiscovery(id);
       if (!discovery) return null;
       const { secrets_enc, secrets_tmp, ...rest } = discovery;
-      return rest;
+      return { ...rest, accounts: matchConnectedAccounts(rest.accounts, store.listConnections()) };
     },
     approvalFields,
     statuses: POST_STATUSES,
