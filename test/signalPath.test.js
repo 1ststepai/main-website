@@ -11,8 +11,8 @@ test("the homepage states the offer in HTML and leaves the signal-path figure un
   const html = await source("index.html");
   const hero = html.slice(html.indexOf('<section class="hero'), html.indexOf("</section>"));
   assert.match(hero, /id="hero-title"/);
-  assert.match(hero, /Take the manual work off your plate\./);
-  assert.match(hero, /Free Bottleneck Call/);
+  assert.match(hero, /Two ways to start\. Pick the one that fits\./);
+  assert.match(hero, /Book a Business &amp; Bottleneck Audit/);
   assert.doesNotMatch(html, /id="signal-path"|Deploy Our OS/i);
   assert.doesNotMatch(html, /<h4>Capture<\/h4>|Illustrative example, not a client's data/);
   const js = await source("src/home-v3.js");

@@ -249,6 +249,14 @@
 - **Affected systems:** `postpath/index.html`, `postpath/developers/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `vercel.json`, `vite.config.js`, `public/postpath/llms.txt`, `public/postpath/llms-full.txt`, `public/postpath/sitemap.xml`, `test/postpathMarketing.test.js`.
 - **Rollback:** Revert this branch. Production stays on the previous PostPath landing until a later approved deploy.
 
+## 2026-12-24: Homepage becomes a two-path journey
+
+- **Owner / status:** Requested homepage conversion rewrite for `www.1ststep.ai`. Local implementation only. No merge and no public deploy.
+- **Decision:** Replace the long portfolio tour with a two-path first screen: business owners book through the existing `/book/` calendar, and learners go to `/course/`. Put the Universal Relocations story immediately below the hero using only facts already on the homepage. Collapse services into Audit, Build, and Automate lanes. Remove DaySetGo and Lyons Life from the homepage. Keep privacy, terms, FAQ, course, booking, and the Facebook URL, which returned 200 rather than 400. Add the existing `partners.1ststep.ai` footer link. Leave SEO title, description, canonical, OG tags, and JSON-LD unchanged.
+- **Rationale:** The previous homepage asked visitors to scroll through seven projects and six services before the next step was obvious.
+- **Affected systems:** `index.html`, `src/home-v3.css`, `src/home-v3.js`, homepage tests.
+- **Rollback:** Revert this branch. Production stays on the current homepage until a later approved deploy.
+
 ## 2026-12-23: PostPath landing uses plain-English copy for business owners
 
 - **Owner / status:** Evan asked for a focused clarity rewrite after visitor feedback that the page did not explain what PostPath does, then asked to drop the landing page to a 5th-grade reading level. No merge and no public deploy.
