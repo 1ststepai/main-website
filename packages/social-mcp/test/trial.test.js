@@ -86,12 +86,12 @@ test("Meta user ID cannot stack a second trial workspace", () => {
     tenants.bindOAuthIdentity({ tenantId: a.tenant.id, provider: "meta", accountId: "meta-user-1" });
     assert.throws(
       () => tenants.bindOAuthIdentity({ tenantId: b.tenant.id, provider: "meta", accountId: "meta-user-1" }),
-      /already used a PostPath trial/,
+      /connected to another PostPath workspace/,
     );
     tenants.bindOAuthIdentity({ tenantId: a.tenant.id, provider: "google", accountId: "google-1" });
     assert.throws(
       () => tenants.bindOAuthIdentity({ tenantId: b.tenant.id, provider: "google", accountId: "google-1" }),
-      /already used a PostPath trial/,
+      /connected to another PostPath workspace/,
     );
   } finally {
     rmSync(home, { recursive: true, force: true });

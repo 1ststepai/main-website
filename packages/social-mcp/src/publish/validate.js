@@ -26,6 +26,8 @@ export const DRAFT_FIELD_LIMITS = {
   media_url: 2000,
 };
 
+export const YOUTUBE_TITLE_COPY = "Add a title for this YouTube video first.";
+
 const HTTPS_URL = /^https:\/\//i;
 const KNOWN = new Set(PLATFORMS);
 
@@ -124,6 +126,7 @@ export function validateDraftForPublish(post) {
 
     case "youtube":
       requireMediaPath(post, errors, "YouTube");
+      if (!hasNonEmpty(post.title)) push(errors, YOUTUBE_TITLE_COPY);
       warnIfOver(
         warnings,
         "YouTube description",

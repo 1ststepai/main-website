@@ -428,7 +428,7 @@ test("P1-4 connect_accounts Meta exchange binds OAuth identity", async () => {
     const callbackB = new URL("https://mcp.postpath.test/oauth/callback");
     callbackB.searchParams.set("code", "code-b");
     callbackB.searchParams.set("state", stateB);
-    await assert.rejects(() => engineB.oauth.finishCallback(callbackB), /already used a PostPath trial/);
+    await assert.rejects(() => engineB.oauth.finishCallback(callbackB), /connected to another PostPath workspace/);
   } finally {
     await runtime.stop();
     rmSync(home, { recursive: true, force: true });

@@ -1417,8 +1417,7 @@ export function createDeskServer({
         if (!profileId || !["facebook", "instagram", "youtube"].includes(platform)) {
           throw mcpError("invalid_request", "Choose a brand and a connected account to disconnect.", 400);
         }
-        scoped.store.deleteConnection(profileId, platform);
-        if (platform === "facebook") scoped.store.deleteConnection(profileId, "instagram");
+        await scoped.disconnectAccount({ profile_id: profileId, platform });
         res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(profileId)}`, ...SECURITY_HEADERS });
         res.end();
         return;

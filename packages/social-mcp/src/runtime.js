@@ -36,6 +36,7 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
       getCommandCenterPolicy: () => tenants.getTenant(id),
       getTrialState: () => tenants.publicTenant(tenants.getTenant(id)),
       bindOAuthIdentity: (fields) => tenants.bindOAuthIdentity(fields),
+      releaseOAuthIdentities: (fields) => tenants.releaseOAuthIdentities(fields),
     };
   }
 
