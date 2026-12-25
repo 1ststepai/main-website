@@ -792,7 +792,18 @@ details.manual { margin-top: 26px; }
 .cal-day.is-out { opacity: 0.48; }
 .cal-day.is-today { border-color: rgba(34, 211, 238, 0.45); box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.18); }
 .cal-day-head { display: flex; justify-content: flex-end; }
-.cal-day-head .num { color: var(--muted); font-size: 0.8rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.cal-day-head .num {
+  display: block;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
 .cal-day.is-today .num { color: var(--cyan); }
 .cal-day-body { display: grid; gap: 6px; align-content: start; flex: 1; }
 .cal-post {
@@ -831,8 +842,8 @@ details.manual { margin-top: 26px; }
 .cal-nudge-head { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--text); font-size: 0.78rem; }
 .cal-nudge-head .icon { width: 14px; height: 14px; color: var(--cyan); }
 .cal-nudge .note { margin: 0; font-size: 0.72rem; }
-.cal-nudge-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.cal-nudge-actions .btn { min-height: 32px; padding: 0 10px; font-size: 0.78rem; }
+.cal-nudge-actions { display: grid; gap: 6px; margin-top: 4px; }
+.cal-nudge-actions .btn { width: 100%; min-height: 32px; padding: 0 8px; font-size: 0.74rem; justify-content: center; }
 .cal-mobile { display: none; }
 .cal-agenda .cal-post { grid-template-columns: none; }
 .cal-week .cal-day { min-height: 160px; }

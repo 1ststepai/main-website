@@ -50,6 +50,11 @@ function statusPill(status) {
   return `<span class="pill ${tone}">${label}</span>`;
 }
 
+function withReturn(href, returnTo) {
+  const sep = href.includes("?") ? "&" : "?";
+  return `${href}${sep}return=${encodeURIComponent(returnTo)}`;
+}
+
 function draftPrompt({ day, brand, hour, platform }) {
   const when = hour == null ? day : `${day} around ${String(hour).padStart(2, "0")}:00 UTC`;
   const net = platform ? ` on ${networkName(platform)}` : "";
@@ -63,7 +68,7 @@ function postChip(row, { profiles, colors, returnTo }) {
   const time = `<time datetime="${esc(row.iso)}" data-utc="${esc(row.iso)}" data-local-time>${esc(
     new Date(row.at).toLocaleString("en-US", { timeZone: "UTC", hour: "numeric", minute: "2-digit" }),
   )} UTC</time>`;
-  const href = row.external ? row.href : `${row.href}${row.href.includes("?") ? "&" : "?"}return=${encodeURIComponent(returnTo)}`;
+  const href = row.external ? row.href : withReturn(row.href, returnTo);
   const attrs = row.external ? ' target="_blank" rel="noopener noreferrer"' : "";
   return `<a class="cal-post bc-${color}" href="${esc(href)}"${attrs} data-day="${esc(row.day)}" data-utc="${esc(row.iso)}">
 <span class="cal-bar" aria-hidden="true"></span>
@@ -76,18 +81,23 @@ function postChip(row, { profiles, colors, returnTo }) {
 function nudgeChip(hint, dayKey, index) {
   const id = `cal-nudge-${dayKey}-${index}`;
   const prompt = draftPrompt({ day: dayKey, brand: hint.brand, hour: hint.hour, platform: hint.platform });
-  const title = hint.kind === "best" ? "Best window" : "Open slot";
-  const detail =
-    hint.kind === "best"
-      ? `${esc(hint.brand)}${hint.platform ? ` · ${esc(networkName(hint.platform))}` : ""} · <span data-utc-slot="${Number(hint.weekday)}-${Number(hint.hour)}">${esc(hint.label)}</span>`
-      : `${esc(hint.brand)} · nothing scheduled for over 3 days`;
+  const best = hint.kind === "best";
+  const title = best ? "Best window" : "Open slot";
+  const detail = best ? bestWindowDetail(hint) : `${esc(hint.brand)} · nothing scheduled for over 3 days`;
+  const action = best ? "Schedule in slot" : "Draft for this day";
   return `<div class="cal-nudge ${hint.kind}" data-day="${esc(dayKey)}">
-<p class="cal-nudge-head">${icon(hint.kind === "best" ? "clock" : "calendar")}<strong>${title}</strong></p>
+<p class="cal-nudge-head">${icon(best ? "clock" : "calendar")}<strong>${title}</strong></p>
 <p class="note">${detail}</p>
 <p class="sr-only" id="${id}">${esc(prompt)}</p>
-<div class="cal-nudge-actions">${copyButton(id, hint.kind === "best" ? "Schedule in slot" : "Draft for this day", "quiet")}
+<div class="cal-nudge-actions">${copyButton(id, action, "quiet")}
 <a class="btn quiet" href="/?tab=ai">Open Connect AI</a></div>
 </div>`;
+}
+
+function bestWindowDetail(hint) {
+  const network = hint.platform ? ` · ${esc(networkName(hint.platform))}` : "";
+  const slot = `${Number(hint.weekday)}-${Number(hint.hour)}`;
+  return `${esc(hint.brand)}${network} · <span data-utc-slot="${slot}">${esc(hint.label)}</span>`;
 }
 
 function dayCell(day, { postsByDay, nudges, profiles, colors, returnTo, today }) {
@@ -101,7 +111,7 @@ function dayCell(day, { postsByDay, nudges, profiles, colors, returnTo, today })
 </section>`;
 }
 
-function filters({ state, brands, manage }) {
+function filters({ state, brands }) {
   const viewLinks = [
     { href: hrefOf(state, { view: "month" }), text: "Month", on: state.view === "month" },
     { href: hrefOf(state, { view: "week" }), text: "Week", on: state.view === "week" },
@@ -124,7 +134,6 @@ ${state.view === "week" ? `<input type="hidden" name="week" value="${esc(state.w
 <select name="brand" aria-label="Filter by brand" data-auto-submit>${brandOptions}</select></label>
 <label class="cal-filter">Platform
 <select name="platform" aria-label="Filter by platform" data-auto-submit>${platformOptions}</select></label>
-${manage ? "" : ""}
 <noscript><button class="btn quiet" type="submit">Apply</button></noscript>
 </form>
 </div>`;
@@ -139,10 +148,8 @@ function navTitle(state) {
     const start = new Date(Date.UTC(y, m - 1, d));
     const end = new Date(Date.UTC(y, m - 1, d + 6));
     const left = `${MONTHS_SHORT[start.getUTCMonth()]} ${start.getUTCDate()}`;
-    const right =
-      start.getUTCMonth() === end.getUTCMonth()
-        ? `${end.getUTCDate()}, ${end.getUTCFullYear()}`
-        : `${MONTHS_SHORT[end.getUTCMonth()]} ${end.getUTCDate()}, ${end.getUTCFullYear()}`;
+    let right = `${MONTHS_SHORT[end.getUTCMonth()]} ${end.getUTCDate()}, ${end.getUTCFullYear()}`;
+    if (start.getUTCMonth() === end.getUTCMonth()) right = `${end.getUTCDate()}, ${end.getUTCFullYear()}`;
     return `${left} – ${right}`;
   }
   return `${MONTHS_LONG[state.month.month - 1]} ${state.month.year}`;
@@ -166,11 +173,22 @@ function periodNav(state, now = Date.now()) {
   };
 }
 
+function learnedNoteCopy(bestTimes) {
+  if (!bestTimes.length) {
+    return `<p class="note">No learned best-time windows yet. They appear after enough Facebook or Instagram posts have real measured results, or from Brand Memory approval times. YouTube never gets a derived score.</p>`;
+  }
+  const fromResults = bestTimes.some((row) => row.source === "performance");
+  const fromMemory = bestTimes.some((row) => row.source === "memory");
+  let source = "approval times";
+  if (fromResults && fromMemory) source = "post results and Brand Memory";
+  else if (fromResults) source = "post results";
+  return `<p class="note">Best windows use stored ${source}. YouTube never gets a derived best-time score.</p>`;
+}
+
 function emptyState({ brands, manage, items }) {
   if (!brands.length) {
-    return `<div class="panel all-clear"><div><h3>Create a brand to plan posts</h3><p class="note">Your calendar fills in once you have brands and drafts.</p></div>${
-      manage ? `<a class="btn yes" href="/?tab=start">Create a brand</a>` : ""
-    }</div>`;
+    const create = manage ? `<a class="btn yes" href="/?tab=start">Create a brand</a>` : "";
+    return `<div class="panel all-clear"><div><h3>Create a brand to plan posts</h3><p class="note">Your calendar fills in once you have brands and drafts.</p></div>${create}</div>`;
   }
   if (!items.length) {
     return `<div class="panel all-clear"><div><h3>Nothing on the calendar yet</h3><p class="note">Scheduled posts, drafts waiting for approval, and recent publishes show up here. Best windows appear after enough posts have real stats — never invented scores.</p></div>
@@ -205,17 +223,13 @@ export function calendarBody({ model, profiles = [], access = { manage: true } }
   const title = navTitle(state);
   const weekdays = state.view === "week" ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const context = { postsByDay, nudges, profiles: profileMap, colors, returnTo, today };
-  const learnedNote = bestTimes.length
-    ? `<p class="note">Best windows use stored ${bestTimes.some((row) => row.source === "performance") ? "post results" : "approval times"}${
-        bestTimes.some((row) => row.source === "memory") && bestTimes.some((row) => row.source === "performance") ? " and Brand Memory" : ""
-      }. YouTube never gets a derived best-time score.</p>`
-    : `<p class="note">No learned best-time windows yet. They appear after enough Facebook or Instagram posts have real measured results, or from Brand Memory approval times. YouTube never gets a derived score.</p>`;
+  const learnedNote = learnedNoteCopy(bestTimes);
   const mobileBody = items.length
     ? agendaList({ items, profiles: profileMap, colors, returnTo })
     : `<div class="panel all-clear"><div><h3>No posts in this ${esc(state.view)}</h3><p class="note">Switch brands or platforms, or draft the next post from Connect AI.</p></div></div>`;
 
   return `<header class="page-head cal-head reveal"><div><h1>Calendar</h1><p>Scheduled, pending, and recently published posts across your brands. <span data-zone>Times convert to your time zone</span>.</p></div>
-${filters({ state, brands, manage: access.manage })}</header>
+${filters({ state, brands })}</header>
 <div class="cal-nav reveal" style="--i:1">
 <a class="btn quiet" href="${esc(nav.prev)}" aria-label="Previous">${icon("back")}</a>
 <h2>${esc(title)}</h2>

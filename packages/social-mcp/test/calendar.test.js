@@ -172,6 +172,7 @@ test("open-slot nudges need a real gap and best windows need stored data", () =>
   });
   assert.equal(nudges.get("2026-12-25")?.[0]?.kind, "best");
   assert.ok(nudges.get("2026-12-26")?.some((row) => row.kind === "open"));
+  assert.equal([...nudges.values()].flat().filter((row) => row.kind === "open").length, 1);
   const quiet = openSlotNudges({
     days,
     postsByDay: new Map(),

@@ -357,7 +357,7 @@ document.querySelectorAll("[data-cal-grid]").forEach((grid) => {
     const body = bodies.get(key);
     if (!body || post.parentElement === body) return;
     const nudge = body.querySelector(".cal-nudge");
-    if (nudge) body.insertBefore(post, nudge);
+    if (nudge) nudge.before(post);
     else body.append(post);
   });
 });

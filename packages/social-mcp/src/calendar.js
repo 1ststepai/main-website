@@ -25,23 +25,22 @@ export function utcDayKey(ms) {
   return `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}`;
 }
 
+function currentUtcMonth(now) {
+  const at = new Date(now);
+  return { year: at.getUTCFullYear(), month: at.getUTCMonth() + 1 };
+}
+
 export function parseMonth(value, now = Date.now()) {
-  const match = String(value || "").match(MONTH_RE);
-  if (!match) {
-    const at = new Date(now);
-    return { year: at.getUTCFullYear(), month: at.getUTCMonth() + 1 };
-  }
+  const match = MONTH_RE.exec(String(value || ""));
+  if (!match) return currentUtcMonth(now);
   const year = Number(match[1]);
   const month = Number(match[2]);
-  if (month < 1 || month > 12 || year < 1970 || year > 2100) {
-    const at = new Date(now);
-    return { year: at.getUTCFullYear(), month: at.getUTCMonth() + 1 };
-  }
+  if (month < 1 || month > 12 || year < 1970 || year > 2100) return currentUtcMonth(now);
   return { year, month };
 }
 
 export function parseWeekStart(value, now = Date.now()) {
-  const match = String(value || "").match(DAY_RE);
+  const match = DAY_RE.exec(String(value || ""));
   const at = match ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : Date.UTC(...utcParts(now));
   if (!Number.isFinite(at)) return utcDayKey(now);
   // Week view starts on Monday (ISO), matching the desk's Monday-first week strip.
@@ -183,17 +182,22 @@ export function collectCalendarPosts({ posts = [], brandId = "", platform = "all
         day: utcDayKey(at),
         iso: new Date(at).toISOString(),
         needs_approval: awaitsApproval(post),
-        href:
-          awaitsApproval(post) || post.status === "draft"
-            ? `/owner/review/${encodeURIComponent(post.id)}`
-            : post.status === "published" && /^https:\/\//i.test(post.published_url || "")
-              ? post.published_url
-              : `/owner#post-${encodeURIComponent(post.id)}`,
-        external: post.status === "published" && /^https:\/\//i.test(post.published_url || ""),
+        href: postHref(post),
+        external: isPublishedUrl(post),
       };
     })
     .filter(Boolean)
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+}
+
+function isPublishedUrl(post) {
+  return post.status === "published" && /^https:\/\//i.test(post.published_url || "");
+}
+
+function postHref(post) {
+  if (awaitsApproval(post) || post.status === "draft") return `/owner/review/${encodeURIComponent(post.id)}`;
+  if (isPublishedUrl(post)) return post.published_url;
+  return `/owner#post-${encodeURIComponent(post.id)}`;
 }
 
 export function bucketPostsByDay(posts) {
@@ -212,43 +216,41 @@ export function bucketPostsByDay(posts) {
 export function learnedBestTimes({ brands = [], performanceOf = () => null, memoryOf = () => null } = {}) {
   const windows = [];
   for (const brand of brands) {
-    const performance = performanceOf(brand.id);
-    for (const network of performance?.networks || []) {
-      if (!BEST_TIME_PLATFORMS.includes(network.platform)) continue;
-      const slot = network.best_slot;
-      if (!slot || slot.weekday == null || slot.hour == null) continue;
-      windows.push({
-        profile_id: brand.id,
-        brand: brand.name || brand.id,
-        platform: network.platform,
-        weekday: slot.weekday,
-        hour: slot.hour,
-        source: "performance",
-        label: `${WEEKDAYS[slot.weekday]} ${String(slot.hour).padStart(2, "0")}:00 UTC`,
-      });
-    }
-    const memory = memoryOf(brand.id);
-    for (const row of memory?.observed || []) {
-      if (!BEST_TIME_PLATFORMS.includes(row.platform) || (row.n || 0) < MIN_DECISIONS) continue;
-      for (const slot of row.slots || []) {
-        if (slot.weekday == null || slot.hour == null) continue;
-        const duplicate = windows.some(
-          (window) => window.profile_id === brand.id && window.platform === row.platform && window.weekday === slot.weekday && window.hour === slot.hour,
-        );
-        if (duplicate) continue;
-        windows.push({
-          profile_id: brand.id,
-          brand: brand.name || brand.id,
-          platform: row.platform,
-          weekday: slot.weekday,
-          hour: slot.hour,
-          source: "memory",
-          label: `${WEEKDAYS[slot.weekday]} ${String(slot.hour).padStart(2, "0")}:00 UTC`,
-        });
-      }
-    }
+    addPerformanceWindows(windows, brand, performanceOf(brand.id));
+    addMemoryWindows(windows, brand, memoryOf(brand.id));
   }
   return windows;
+}
+
+function addWindow(windows, brand, platform, slot, source) {
+  if (slot?.weekday == null || slot?.hour == null) return;
+  const duplicate = windows.some(
+    (window) => window.profile_id === brand.id && window.platform === platform && window.weekday === slot.weekday && window.hour === slot.hour,
+  );
+  if (duplicate) return;
+  windows.push({
+    profile_id: brand.id,
+    brand: brand.name || brand.id,
+    platform,
+    weekday: slot.weekday,
+    hour: slot.hour,
+    source,
+    label: `${WEEKDAYS[slot.weekday]} ${String(slot.hour).padStart(2, "0")}:00 UTC`,
+  });
+}
+
+function addPerformanceWindows(windows, brand, performance) {
+  for (const network of performance?.networks || []) {
+    if (!BEST_TIME_PLATFORMS.includes(network.platform)) continue;
+    addWindow(windows, brand, network.platform, network.best_slot, "performance");
+  }
+}
+
+function addMemoryWindows(windows, brand, memory) {
+  for (const row of memory?.observed || []) {
+    if (!BEST_TIME_PLATFORMS.includes(row.platform) || (row.n || 0) < MIN_DECISIONS) continue;
+    for (const slot of row.slots || []) addWindow(windows, brand, row.platform, slot, "memory");
+  }
 }
 
 /**
@@ -268,65 +270,79 @@ export function openSlotNudges({
   const scoped = brandId ? brands.filter((brand) => brand.id === brandId) : brands;
   if (!scoped.length) return new Map();
 
-  const scheduledDays = new Set();
-  for (const [day, rows] of postsByDay) {
-    if (rows.some((row) => row.status === "scheduled" || row.status === "pending" || row.status === "published")) scheduledDays.add(day);
-  }
-
-  // Last scheduled day at or before today, per brand (across the posts we already collected).
-  const lastByBrand = new Map(scoped.map((brand) => [brand.id, null]));
-  for (const rows of postsByDay.values()) {
-    for (const row of rows) {
-      if (!lastByBrand.has(row.profile_id)) continue;
-      if (!["scheduled", "published", "pending"].includes(row.status)) continue;
-      if (row.day > today) continue;
-      const prev = lastByBrand.get(row.profile_id);
-      if (!prev || row.day > prev) lastByBrand.set(row.profile_id, row.day);
-    }
-  }
+  const occupiedDays = daysWithPosts(postsByDay);
+  const lastByBrand = lastActivityByBrand(postsByDay, scoped, today);
+  const opened = new Set();
 
   const nudges = new Map();
   for (const day of days) {
-    if (day.key < today) continue;
-    if (scheduledDays.has(day.key)) continue;
-    const weekday = day.weekday;
-    const hints = [];
-
-    for (const brand of scoped) {
-      const windows = bestTimes.filter((window) => window.profile_id === brand.id && window.weekday === weekday);
-      for (const window of windows) {
-        hints.push({
-          kind: "best",
-          profile_id: brand.id,
-          brand: brand.name || brand.id,
-          platform: window.platform,
-          weekday: window.weekday,
-          hour: window.hour,
-          label: window.label,
-          source: window.source,
-        });
-      }
-      const last = lastByBrand.get(brand.id);
-      // Open slot only after real activity: a brand with nothing ever scheduled stays quiet, not flooded with nudges.
-      if (last && !windows.length) {
-        const gap = Math.floor((day.ms - Date.parse(`${last}T00:00:00.000Z`)) / 86_400_000);
-        if (gap > gapDays) {
-          hints.push({
-            kind: "open",
-            profile_id: brand.id,
-            brand: brand.name || brand.id,
-            platform: "",
-            hour: null,
-            label: "Open slot",
-            source: "gap",
-          });
-        }
-      }
-    }
-
+    if (day.key < today || occupiedDays.has(day.key)) continue;
+    const hints = hintsForDay(day, scoped, bestTimes, lastByBrand, gapDays, opened);
     if (hints.length) nudges.set(day.key, hints);
   }
   return nudges;
+}
+
+function daysWithPosts(postsByDay) {
+  const occupied = new Set();
+  for (const [day, rows] of postsByDay) {
+    if (rows.some((row) => row.status === "scheduled" || row.status === "pending" || row.status === "published")) occupied.add(day);
+  }
+  return occupied;
+}
+
+function lastActivityByBrand(postsByDay, brands, today) {
+  const lastByBrand = new Map(brands.map((brand) => [brand.id, null]));
+  for (const rows of postsByDay.values()) {
+    for (const row of rows) rememberActivity(lastByBrand, row, today);
+  }
+  return lastByBrand;
+}
+
+function rememberActivity(lastByBrand, row, today) {
+  if (!lastByBrand.has(row.profile_id)) return;
+  if (!["scheduled", "published", "pending"].includes(row.status)) return;
+  if (row.day > today) return;
+  const prev = lastByBrand.get(row.profile_id);
+  if (!prev || row.day > prev) lastByBrand.set(row.profile_id, row.day);
+}
+
+function hintsForDay(day, brands, bestTimes, lastByBrand, gapDays, opened) {
+  const hints = [];
+  for (const brand of brands) {
+    const windows = bestTimes.filter((window) => window.profile_id === brand.id && window.weekday === day.weekday);
+    for (const window of windows) {
+      hints.push({
+        kind: "best",
+        profile_id: brand.id,
+        brand: brand.name || brand.id,
+        platform: window.platform,
+        weekday: window.weekday,
+        hour: window.hour,
+        label: window.label,
+        source: window.source,
+      });
+    }
+    const last = lastByBrand.get(brand.id);
+    // One open-slot nudge per brand: the first empty day after a real gap, not every later empty day.
+    if (last && !windows.length && !opened.has(brand.id)) {
+      const gap = Math.floor((day.ms - Date.parse(`${last}T00:00:00.000Z`)) / 86_400_000);
+      if (gap > gapDays) {
+        opened.add(brand.id);
+        hints.push({
+          kind: "open",
+          profile_id: brand.id,
+          brand: brand.name || brand.id,
+          platform: "",
+          weekday: day.weekday,
+          hour: null,
+          label: "Open slot",
+          source: "gap",
+        });
+      }
+    }
+  }
+  return hints;
 }
 
 /** Visible range bounds for collecting posts (month grid or week). */
