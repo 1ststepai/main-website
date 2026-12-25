@@ -180,6 +180,8 @@ export function safeOwnerReturnPath(value) {
     path.startsWith("/?tab=") ||
     path === "/reconnect/meta" ||
     path === "/reconnect/youtube" ||
+    path === "/reconnect/linkedin" ||
+    path.startsWith("/reconnect/linkedin?") ||
     path.startsWith("/connect/") ||
     path.startsWith("/approve/") ||
     path.startsWith("/owner") ||

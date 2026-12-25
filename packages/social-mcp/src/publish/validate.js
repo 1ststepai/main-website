@@ -24,7 +24,13 @@ export const DRAFT_FIELD_LIMITS = {
   description: 5000,
   caption: 2200,
   media_url: 2000,
+  link_url: 2000,
 };
+
+/** The longest caption a draft can hold. Only LinkedIn takes more than the shared limit. */
+export function captionLimit(platform) {
+  return platform === "linkedin" ? PLATFORM_TEXT_LIMITS.linkedin : DRAFT_FIELD_LIMITS.caption;
+}
 
 export const YOUTUBE_TITLE_COPY = "Add a title for this YouTube video first.";
 
@@ -76,6 +82,16 @@ function requireText(post, errors, platformLabel) {
   }
 }
 
+/** What a LinkedIn personal-profile post cannot carry. Checked when a draft is written and again before it is sent. */
+export function linkedInAttachmentError(post) {
+  if (!hasMedia(post)) return "";
+  if (post.link_url) return "A LinkedIn post can have an image or a link preview, not both. Remove one of them.";
+  if (post.media?.length > 1) return "LinkedIn posts from PostPath can have one image. Remove the others.";
+  const type = String(post.media_content_type || "").toLowerCase();
+  if (type && !["image/jpeg", "image/jpg", "image/png", "image/gif"].includes(type)) return "LinkedIn posts from PostPath accept one JPG, PNG, or GIF image.";
+  return "";
+}
+
 /**
  * Pure pre-publish validation for a PostPath draft/post object.
  * Does not call live APIs and does not mutate the post.
@@ -104,7 +120,7 @@ export function validateDraftForPublish(post) {
   // Draft-field ceilings (engine createDraft slices these).
   warnIfOver(warnings, "title", String(post.title || ""), DRAFT_FIELD_LIMITS.title);
   warnIfOver(warnings, "description", String(post.description || ""), DRAFT_FIELD_LIMITS.description);
-  warnIfOver(warnings, "caption", String(post.caption || ""), DRAFT_FIELD_LIMITS.caption);
+  warnIfOver(warnings, "caption", String(post.caption || ""), captionLimit(platform));
   if (post.media_url != null) {
     warnIfOver(warnings, "media_url", String(post.media_url), DRAFT_FIELD_LIMITS.media_url);
   }
@@ -171,6 +187,7 @@ export function validateDraftForPublish(post) {
 
     case "linkedin":
       requireText(post, errors, "LinkedIn");
+      push(errors, linkedInAttachmentError(post));
       warnIfOver(warnings, "LinkedIn caption", primaryText(post), PLATFORM_TEXT_LIMITS.linkedin);
       break;
 

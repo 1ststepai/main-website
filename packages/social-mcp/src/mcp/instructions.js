@@ -1,4 +1,5 @@
 import { ownerApprovalHint, pinRequired } from "../ownerAuth.js";
+import { linkedinConfigured } from "../livePlatforms.js";
 
 /** People know their brand by name. Ids are for tools, so the assistant looks them up and never asks. */
 export const BRAND_GUIDANCE = `Finding the brand is your job, not the user's:
@@ -6,6 +7,10 @@ export const BRAND_GUIDANCE = `Finding the brand is your job, not the user's:
 - Never ask the user for a profile_id, brand ID, or slug, and never make them search for their brand. Read profile_id from the tool result and pass it yourself.
 - If the workspace has only 1 brand, use it automatically. Do not ask which brand.
 - If the workspace has multiple brands, match the brand by its plain-English name from the list PostPath returns. Ask the user to pick only when they did not mention a brand and it is genuinely ambiguous, and offer the plain brand names, never ids.`;
+
+const LINKEDIN_GUIDANCE = `
+
+LinkedIn works for personal profiles only, not Company Pages. Call connect_socials with network "linkedin" and the brand's profile_id; that sign-in belongs to that one brand. LinkedIn posts are Public and can be text only, text with one JPG, PNG, or GIF image, or text with a link_url preview. Video and multiple images are not supported.`;
 
 export function postpathInstructions(env = process.env) {
   const pinLine = pinRequired(env)
@@ -29,7 +34,7 @@ What you can and cannot do: you can read, draft, attach media, and return approv
 
 connect_socials returns a clickable connect_url. The owner finishes Meta or Google sign-in on that page and maps discovered Pages, Instagram accounts, or YouTube channels to brands. If a browser cannot be opened, show that URL; never claim a browser opened unless browser_opened is true.
 
-Upload media with upload_media: ask for a signed upload link or import a public https URL. Do not paste file bytes. If list_accounts shows needs_reconnect, give the owner the reconnect_url. Facebook and Instagram drafts are Public. YouTube drafts start Private.
+Upload media with upload_media: ask for a signed upload link or import a public https URL. Do not paste file bytes. If list_accounts shows needs_reconnect, give the owner the reconnect_url. Facebook and Instagram drafts are Public. YouTube drafts start Private.${linkedinConfigured(env) ? LINKEDIN_GUIDANCE : ""}
 
 Every brand starts on Review. Only the owner can switch a brand between Review and Auto-post on the authenticated owner page. A 1-click approval link is bound to the draft content hash; any later edit voids the approval.`;
 }

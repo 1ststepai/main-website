@@ -49,6 +49,13 @@ export const EVERYDAY_PROMPTS = [
 export const LIVE_NETWORKS_NOTE = "Facebook, Instagram, and YouTube are live today.";
 export const ROADMAP_NOTE = "More platforms (LinkedIn, X, TikTok, Pinterest, and more) are coming soon.";
 
+/** Names LinkedIn only on a server where it can be connected. */
+function networksNote(linkedin) {
+  return linkedin
+    ? "Connect Facebook, Instagram, YouTube, and LinkedIn personal profiles. LinkedIn Company Pages, X, TikTok, Pinterest, and more are not available yet."
+    : `${LIVE_NETWORKS_NOTE} ${ROADMAP_NOTE}`;
+}
+
 const readPublic = (name) => readFileSync(new URL(`./desk/public/${name}`, import.meta.url));
 const ASSET_VERSION = createHash("sha256").update(readPublic("assets/workspace.css")).update(readPublic("workspace.js")).digest("hex").slice(0, 10);
 
@@ -136,11 +143,13 @@ function liveNetworkState(connections) {
   const facebook = networkState(connections, "facebook");
   const instagram = networkState(connections, "instagram");
   const youtube = networkState(connections, "youtube");
-  const all = [facebook, instagram, youtube];
+  const linkedin = networkState(connections, "linkedin");
+  const all = [facebook, instagram, youtube, linkedin];
   return {
     facebook,
     instagram,
     youtube,
+    linkedin,
     metaConnected: facebook.state === "connected" || instagram.state === "connected",
     youtubeConnected: youtube.state === "connected",
     any: all.some((row) => row.state === "connected"),
@@ -171,7 +180,7 @@ ${copyButton(id, "Copy prompt", "no")}
 </article>`;
 }
 
-function guideBlocks({ networksNote = true } = {}) {
+function guideBlocks({ networks = networksNote(false) } = {}) {
   return `<section class="panel" id="guide">
 <h2>Beginner guide</h2>
 <p class="note">Three short steps. You do not need any technical setup.</p>
@@ -187,7 +196,7 @@ ${promptCard("starter-prompt", "Starter Setup Prompt", STARTER_SETUP_PROMPT)}
 <div class="prompts">
 ${EVERYDAY_PROMPTS.map((row) => promptCard(`prompt-${row.id}`, row.label, row.text)).join("")}
 </div>
-${networksNote ? `<p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>` : ""}
+${networks ? `<p class="note">${esc(networks)}</p>` : ""}
 <p class="note">Your connected AI sees post status live. By default, PostPath only emails you if something fails and sends one daily recap on active days.</p>
 </section>`;
 }
@@ -235,7 +244,7 @@ export function brandOnNetwork(profile, platform, size = "xl") {
   return `<span class="pair">${brandAvatar(profile, size)}${brandTile(platform, 22)}</span>`;
 }
 
-const TYPE_ICONS = { video: "video", short: "short", photo: "image", carousel: "layers", text: "text", media: "image" };
+const TYPE_ICONS = { video: "video", short: "short", photo: "image", carousel: "layers", text: "text", media: "image", link: "link" };
 
 export function typePill(type, extra = "") {
   return `<span class="pill type type-${type.id}">${icon(TYPE_ICONS[type.id] || "text")}${esc(type.label)}${extra}</span>`;
@@ -502,17 +511,17 @@ function accountRow({ platform, state, label }, empty) {
   return `<li>${brandTile(platform, 40)}<div class="who"><strong>${esc(networkName(platform))}</strong><span>${esc(label || empty)}</span></div>${STATE_PILLS[state]}</li>`;
 }
 
-function socialCards(connections, { setupBlocked = false, brand = null, brandCount = 1 } = {}) {
+function socialCards(connections, { setupBlocked = false, brand = null, brandCount = 1, linkedin = false } = {}) {
   const state = liveNetworkState(brandScope(connections, brand));
   const name = brandName(brand);
   const brandQuery = brand?.id ? `&brand=${encodeURIComponent(brand.id)}` : "";
   const verb = (rows) => (rows.some((row) => row.state !== "none") ? "Reconnect" : "Connect");
-  const card = ({ provider, platform, title, about, rows, connected }) => `<article class="connect-card item">
+  const card = ({ provider, platform, title, about, rows, connected, action = "", canConnect = true, canDisconnect = connected }) => `<article class="connect-card item">
 <h2>${esc(title)}</h2>
 <p class="note">${esc(about)}</p>
 <ul class="accounts grow">${rows}</ul>
-<div class="actions"><a class="btn ${connected ? "no" : "yes"}" href="/connect/start?provider=${provider}${brandQuery}"${connectConfirmAttrs({ brandCount, brand, platform: title })}>${verb(platform)}<span class="sr-only"> ${esc(title)} for ${esc(name)}</span></a>
-${connected && brand ? disconnectForm({ brand, platform: provider === "meta" ? "facebook" : "youtube", label: title }) : ""}</div>
+<div class="actions">${canConnect ? `<a class="btn ${connected ? "no" : "yes"}" href="/connect/start?provider=${provider}${brandQuery}"${connectConfirmAttrs({ brandCount, brand, platform: title })}>${action ? `${verb(platform)} ${esc(action)}<span class="sr-only"> for ${esc(name)}</span>` : `${verb(platform)}<span class="sr-only"> ${esc(title)} for ${esc(name)}</span>`}</a>` : ""}
+${canDisconnect && brand ? disconnectForm({ brand, platform: provider === "meta" ? "facebook" : provider, label: title }) : ""}</div>
 </article>`;
   return `<div class="grid">
 ${card({
@@ -531,9 +540,22 @@ ${card({
   rows: accountRow(state.youtube, "No channel connected yet"),
   connected: state.youtubeConnected,
 })}
+${linkedin || state.linkedin.state !== "none" ? card({
+  provider: "linkedin",
+  platform: [state.linkedin],
+  title: "LinkedIn",
+  action: "LinkedIn (Personal Profile)",
+  about: linkedin
+    ? `Connect one person's LinkedIn profile for ${name}. Posts are public and go out under that person's name. Company Pages are not supported.`
+    : "LinkedIn is turned off on this PostPath server, so posts to it will not go out. You can still disconnect this profile.",
+  rows: accountRow(state.linkedin, "No profile connected yet"),
+  connected: state.linkedin.state === "connected",
+  canConnect: linkedin,
+  canDisconnect: state.linkedin.state !== "none",
+}) : ""}
 </div>
 ${setupBlocked ? `<p class="error">PostPath isn't finished setting up connections yet. Try again later.</p>` : ""}
-<p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>`;
+<p class="note">${esc(networksNote(linkedin))}</p>`;
 }
 
 /** Names in a step are written **like this**, as they appear on screen. */
@@ -639,18 +661,23 @@ function wordsEditor(item, { draft = null, invalid = "" } = {}) {
 ${esc(text)}</textarea></div></div></details>`;
 }
 
-/** The post laid out the way its network shows it: YouTube and Instagram lead with media, Facebook with text. */
+function linkCard(link) {
+  if (!link) return "";
+  return `<div class="frame plain">${icon("link")}<strong>${esc(link.title)}</strong><a href="${esc(link.url)}" rel="noopener noreferrer" target="_blank">${esc(link.url)}</a></div>`;
+}
+
+/** The post laid out the way its network shows it: YouTube and Instagram lead with media, Facebook and LinkedIn with text. */
 export function postPreview(item, profile, editing = null) {
   const brand = brandName(profile);
   const network = networkName(item.platform) || item.platform || "Post";
   const account = item.account_label && item.account_label !== brand ? ` · ${item.account_label}` : "";
   const type = item.content_type || contentType(item);
-  const media = mediaFrame(item.previews);
+  const media = `${mediaFrame(item.previews)}${linkCard(item.link)}`;
   const text = item.text ?? item.title ?? "";
   const editor = editing ? wordsEditor(item, editing) : "";
   const words = `${item.headline ? `<p class="headline" data-live="title">${esc(item.headline)}</p>` : ""}${text || editor ? `<p class="caption${media ? "" : " only"}" data-live="text"${text ? "" : " hidden"}>${esc(text)}</p>` : ""}${editor}`;
   return `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brand)}</strong><span>${esc(network)}${esc(account)}</span></div>${typePill(type)}</div>
-${item.platform === "facebook" ? `${words}${media}` : `${media}${words}`}`;
+${["facebook", "linkedin"].includes(item.platform) ? `${words}${media}` : `${media}${words}`}`;
 }
 
 const NOW_COPY = "Publishes right after you tap Approve";
@@ -955,7 +982,7 @@ function otherBrands(profiles, selected, { connections, posts, pendingItems, mem
   if (!rest.length) return "";
   return `<section class="stack tight reveal" style="--i:3"><h2>Your other brands</h2><div class="grid">${rest
     .map((profile) => {
-      const networks = ["facebook", "instagram", "youtube"].filter((platform) => networkState(brandScope(connections, profile), platform).state === "connected");
+      const networks = ["facebook", "instagram", "youtube", "linkedin"].filter((platform) => networkState(brandScope(connections, profile), platform).state === "connected");
       const memory = memoryOf?.(profile);
       return `<article class="panel item brand-card"><div class="brand-row">${brandAvatar(profile, "xl")}<div class="who"><h3>${esc(brandName(profile))}</h3><span class="nets">${networks.map((platform) => brandTile(platform, 20)).join("") || '<span class="note">No accounts connected</span>'}</span></div><a class="btn quiet" href="/?tab=socials&brand=${encodeURIComponent(profile.id)}">Manage</a></div>
 ${trustControl(profile)}
@@ -1242,6 +1269,7 @@ export function workspacePage({
   clientLinks = null,
   connectedApps = null,
   done = "",
+  linkedin = false,
 } = {}) {
   const wanted = TAB_ALIASES[tab] || (tab === "team" && !team ? "settings" : tab);
   const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" ? wanted : "start";
@@ -1280,7 +1308,7 @@ export function workspacePage({
     body = `<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
 ${done === "brand" ? savedNote("Brand deleted.") : ""}
 ${brand ? brandCard(brand, { connections, posts, pendingItems, memoryOf, memoryDone }) : ""}
-<section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
+<section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount, linkedin }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
 ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`;
   } else if (currentTab === "ai") {
     body = aiPanel(mcpUrl, { apps: connectedApps, done, manage: access.manage });
@@ -1304,14 +1332,14 @@ ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</s
     body = developerPanel({ mcpUrl, tenantId, profiles });
   } else if (currentTab === "guide") {
     body = `<header class="page-head reveal"><div><h1>How to use PostPath</h1><p>Ask AI to write a post. You tap Approve. Facebook, Instagram, and YouTube are live today.</p></div><a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></header>
-${guideBlocks()}`;
+${guideBlocks({ networks: networksNote(linkedin) })}`;
   } else {
     body = `${spotlight
       ? `${progressBar({ socialsDone, aiDone, approveDone, active })}
 ${spotlight}`
       : `<header class="page-head reveal"><div><h1>You're all set</h1><p>Your accounts and your AI are connected. New drafts wait for you in the Approval Queue.</p></div><a class="btn yes" href="/owner">Open Approval Queue${icon("arrow")}</a></header>`}
-${profiles.length ? `<section class="stack reveal" style="--i:2"><div class="section-head"><h2>Accounts for ${esc(brandName(brand))}</h2>${addBrandButton()}</div>${socialCards(connections, { setupBlocked, brand, brandCount })}</section>` : ""}
-${guideBlocks({ networksNote: !profiles.length })}`;
+${profiles.length ? `<section class="stack reveal" style="--i:2"><div class="section-head"><h2>Accounts for ${esc(brandName(brand))}</h2>${addBrandButton()}</div>${socialCards(connections, { setupBlocked, brand, brandCount, linkedin })}</section>` : ""}
+${guideBlocks({ networks: profiles.length ? "" : networksNote(linkedin) })}`;
   }
 
   const showSettings = Boolean(userEmail || notifications || team);
@@ -1617,7 +1645,7 @@ ${clientLinkSection(clientLinks, post, name)}</div></main>`,
   );
 }
 
-export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false, setupMessage = "" }) {
+export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false, setupMessage = "", linkedin = false }) {
   if (setupMessage) {
     return messagePage({
       title: "Connect socials",
@@ -1628,13 +1656,18 @@ export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = 
     });
   }
   const accounts = discovery?.accounts || [];
-  const choices = [{ id: "unassigned", name: "Unassigned" }, ...(profiles || [])];
+  const everyBrand = [{ id: "unassigned", name: "Unassigned" }, ...(profiles || [])];
   const rows = accounts
     .map((account, index) => {
+      // A LinkedIn login belongs to the brand it was started for. The server refuses any other.
+      const only = account.platform === "linkedin" ? account.connected_profile_id || discovery.profile_id : "";
+      const choices = only ? everyBrand.filter((row) => row.id === "unassigned" || row.id === only) : everyBrand;
       const suggested = account.suggested_profile_id || "unassigned";
       const idField = account.channel_id
         ? `<input type="hidden" name="channel_id_${index}" value="${esc(account.channel_id)}" />`
-        : `<input type="hidden" name="page_id_${index}" value="${esc(account.page_id || "")}" />`;
+        : account.person_urn
+          ? `<input type="hidden" name="person_urn_${index}" value="${esc(account.person_urn)}" />`
+          : `<input type="hidden" name="page_id_${index}" value="${esc(account.page_id || "")}" />`;
       const platform = account.platform || (account.channel_id ? "youtube" : "facebook");
       const accountKey = account.account_id || account.page_id || account.channel_id || "";
       const rowKey = `${account.name} ${platform} ${accountKey}`;
@@ -1658,6 +1691,7 @@ ${idField}</td>
     })
     .join("");
   const unresolved = discovery?.unresolved ? `<p>Some accounts changed. Review the new or missing accounts below.</p>` : "";
+  const linkedinStart = `<a class="btn yes" href="/connect/${esc(discovery?.id)}/start?provider=linkedin">Connect LinkedIn (Personal Profile)</a>`;
   const start =
     discovery?.status === "discovered" || discovery?.status === "linked"
       ? `${unresolved}<section class="panel"><label>Search accounts <input id="account-filter" type="search" /></label>
@@ -1670,10 +1704,13 @@ ${idField}</td>
 <div class="actions"><button class="yes" type="submit">Save accounts</button>
 <button class="no" type="button" id="accept-matches">Accept all matches</button></div></div></form></section>
 <script src="/connect.js"></script>`
-      : `<section class="panel"><p>Connect Facebook, Instagram, or YouTube. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
+      : discovery?.network === "linkedin"
+        ? `<section class="panel"><p>${linkedin ? "Sign in to LinkedIn as the person who should post for this brand. Company Pages are not supported." : "LinkedIn is not set up on this PostPath server yet."}</p>
+${linkedin ? `<div class="actions">${linkedinStart}</div>` : ""}</section>`
+        : `<section class="panel"><p>Connect Facebook, Instagram, or YouTube. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
 <div class="actions"><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Facebook &amp; Instagram</a>
-<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></div></section>
-<p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>`;
+<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a>${linkedin ? `\n${linkedinStart}` : ""}</div></section>
+<p class="note">${esc(networksNote(linkedin))}</p>`;
   return htmlShell(
     "Connect socials",
     `<main class="wrap"><div class="simple-top">${brandLockup("/")}<a class="btn no" href="/">Back to workspace</a></div><div class="stack"><header class="page-head"><div><h1>Connect your socials</h1><p>Match each account to the brand that should post to it.</p></div></header>${start}</div></main>`,
