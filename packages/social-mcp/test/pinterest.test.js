@@ -157,7 +157,7 @@ test("Pinterest needs both credentials, a callback on this server, and an addres
 
 test("the owner connects a Pinterest account to one brand and picks its default board", async () => {
   await withDesk(48821, async ({ engine, get, begin, callback, post, pinterest, signIn }) => {
-    assert.match(await (await get("/?tab=socials&brand=acme")).text(), /provider=pinterest&(amp;)?brand=acme/);
+    assert.match(await (await get("/?tab=socials&brand=acme")).text(), /provider=pinterest&(amp;)?brand=acme"[^>]*>Connect Pinterest</);
     const { authorize, nonce } = await begin("acme");
     assert.equal(`${authorize.origin}${authorize.pathname}`, "https://www.pinterest.com/oauth/");
     assert.equal(authorize.searchParams.get("scope"), "user_accounts:read,boards:read,pins:read,pins:write");

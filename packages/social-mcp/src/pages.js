@@ -580,6 +580,7 @@ ${pinterest || state.pinterest.state !== "none" ? card({
   provider: "pinterest",
   platform: [state.pinterest],
   title: "Pinterest",
+  action: "Pinterest",
   about: pinterest
     ? `Connect one Pinterest account for ${name}. Pins go to the board you choose.`
     : "Pinterest is turned off on this PostPath server, so Pins will not go out. You can still disconnect this account.",
