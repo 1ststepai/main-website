@@ -228,7 +228,13 @@ function lineupRow(post) {
 }
 
 /** What is already going out for a brand: how many, which types, and exactly when. */
-function lineup(list, { limit = 3 } = {}) {
+function lineup({ posts = [], pendingItems, profileId, excludeId, limit = 3 }) {
+  const list = upcomingPosts({ posts, pendingItems, profileId, excludeId });
+  const held = posts.filter((post) => post.profile_id === profileId && post.status === "on_hold" && !post.sample_only).length;
+  const heldNote = held
+    ? `<p class="held">${icon("alert")}${held} scheduled post${held === 1 ? " is" : "s are"} on hold. Reconnect the account in Socials to send ${held === 1 ? "it" : "them"}.</p>`
+    : "";
+  if (!list.length && held) return `<div class="lineup">${heldNote}</div>`;
   if (!list.length) return `<div class="lineup"><p class="lineup-head">${icon("calendar")}<strong>Nothing scheduled yet</strong></p></div>`;
   const counts = new Map();
   for (const post of list) {
@@ -237,7 +243,7 @@ function lineup(list, { limit = 3 } = {}) {
   }
   const types = [...counts].map(([label, count]) => `${count} × ${esc(label)}`).join(", ");
   const rest = list.slice(limit);
-  return `<div class="lineup"><p class="lineup-head">${icon("calendar")}<strong>${list.length} already scheduled</strong><span class="note">${types}</span></p>
+  return `<div class="lineup">${heldNote}<p class="lineup-head">${icon("calendar")}<strong>${list.length} already scheduled</strong><span class="note">${types}</span></p>
 <ol>${list.slice(0, limit).map(lineupRow).join("")}</ol>
 ${rest.length ? `<details class="rest"><summary>Show ${rest.length} more</summary><ol>${rest.map(lineupRow).join("")}</ol></details>` : ""}</div>`;
 }
@@ -510,6 +516,7 @@ ${item.platform === "facebook" ? `${words}${media}` : `${media}${words}`}`;
 }
 
 function scheduleRow(item) {
+  if (item.sample_only) return `<p class="when">${icon("shield")}<span>Practice post. Approving still won't publish.</span></p>`;
   return `<p class="when">${icon(isLater(item.scheduled_at) ? "calendar" : "send")}<span>${isLater(item.scheduled_at) ? `Scheduled: ${whenTag(item.scheduled_at)}` : "Publishes right after you tap Approve"}</span></p>`;
 }
 
@@ -518,7 +525,6 @@ function reviewFacts(item, profile) {
   const brand = brandName(profile);
   const network = networkName(item.platform) || item.platform;
   const facts = [
-    item.sample_only ? `<li>${icon("shield")}Practice post. Approving still won't publish.</li>` : "",
     item.connected === false && !item.sample_only ? `<li class="warn">${icon("alert")}${esc(network)} is not connected for ${esc(brand)}</li>` : "",
     item.publishing_on === false && !item.sample_only ? `<li class="warn">${icon("alert")}Publishing is currently off for ${esc(brand)}. Approving turns it on.</li>` : "",
     item.platform === "youtube" ? `<li>${icon("eye")}YouTube visibility: ${esc(item.privacy_status || "private")}</li>` : "",
@@ -592,12 +598,15 @@ ${content}
 function scheduledOverview({ profiles, posts, pendingItems }) {
   const waiting = new Set((pendingItems || []).map((item) => item.profile_id));
   const rows = (profiles || [])
-    .map((profile) => ({ profile, list: upcomingPosts({ posts, pendingItems, profileId: profile.id }) }))
-    .filter(({ profile, list }) => list.length || waiting.has(profile.id));
-  if (!rows.some(({ list }) => list.length)) return "";
+    .map((profile) => ({
+      profile,
+      lined: upcomingPosts({ posts, pendingItems, profileId: profile.id }).length || (posts || []).some((post) => post.profile_id === profile.id && post.status === "on_hold"),
+    }))
+    .filter(({ profile, lined }) => lined || waiting.has(profile.id));
+  if (!rows.some(({ lined }) => lined)) return "";
   return `<section class="stack tight reveal" style="--i:1"><h2>Already scheduled</h2>
 <div class="lineups${rows.length === 1 ? " single" : ""}">${rows
-    .map(({ profile, list }) => `<article class="lineup-card item"><div class="lineup-brand">${brandAvatar(profile, "lg")}<h3>${esc(brandName(profile))}</h3></div>${lineup(list, { limit: 2 })}</article>`)
+    .map(({ profile }) => `<article class="lineup-card item"><div class="lineup-brand">${brandAvatar(profile, "lg")}<h3>${esc(brandName(profile))}</h3></div>${lineup({ posts, pendingItems, profileId: profile.id, limit: 2 })}</article>`)
     .join("")}</div></section>`;
 }
 
@@ -618,7 +627,7 @@ function brandCard(profile, { connections, posts, pendingItems }) {
   return `<section class="panel brand-card reveal" style="--i:1">
 <div class="brand-row">${brandAvatar(profile, "xxl")}<div class="who"><h2>${esc(brandName(profile))}</h2><span class="note">${accounts}</span></div>${trustControl(profile)}</div>
 <p class="note">Review means every post needs your approval. Auto-post lets a connected assistant publish for that brand with its normal draft permission. Assistants cannot change this setting.</p>
-${lineup(upcomingPosts({ posts, pendingItems, profileId: profile.id }))}
+${lineup({ posts, pendingItems, profileId: profile.id })}
 <details class="setup"><summary>${icon("image")}Brand logo</summary>
 <form method="post" action="/workspace/brand/logo"><input type="hidden" name="profile_id" value="${esc(profile.id)}" />
 <label>Link to a logo image (optional) <input name="logo_url" type="url" inputmode="url" maxlength="2000" pattern="https://.*" placeholder="https://yourbrand.com/logo.png" value="${esc(profile.logo_url || "")}" /></label>
@@ -635,7 +644,7 @@ function otherBrands(profiles, selected, { connections, posts, pendingItems }) {
       const networks = ["facebook", "instagram", "youtube"].filter((platform) => networkState(brandScope(connections, profile), platform).state === "connected");
       return `<article class="panel item brand-card"><div class="brand-row">${brandAvatar(profile, "xl")}<div class="who"><h3>${esc(brandName(profile))}</h3><span class="nets">${networks.map((platform) => brandTile(platform, 20)).join("") || '<span class="note">No accounts connected</span>'}</span></div><a class="btn quiet" href="/?tab=socials&brand=${encodeURIComponent(profile.id)}">Manage</a></div>
 ${trustControl(profile)}
-${lineup(upcomingPosts({ posts, pendingItems, profileId: profile.id }), { limit: 2 })}</article>`;
+${lineup({ posts, pendingItems, profileId: profile.id, limit: 2 })}</article>`;
     })
     .join("")}</div></section>`;
 }
@@ -745,7 +754,7 @@ function historyRow(post, { profile, connected }) {
     action = retry("Publish now");
   }
   const label = `${esc(status)}${when ? ` ${whenTag(when)}` : ""}`;
-  return `<li>${brandOnNetwork(profile, post.platform, "lg")}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}</div>${action ? `<div class="act">${action}</div>` : ""}</li>`;
+  return `<li>${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}</div>${action ? `<div class="act">${action}</div>` : ""}</li>`;
 }
 
 function postHistory({ posts, pendingItems, profiles, connections }) {
@@ -1060,7 +1069,7 @@ ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <button class="no big" name="decision" value="reject">Reject</button>
 </div></form>
 <p class="note">${ownerSignedIn ? "You are signed in as the PostPath owner. " : ""}Need changes? Ask your AI to edit the draft. Any edit asks for a new approval.</p>
-<div class="lineup-side"><h2>Coming up for ${esc(name)}</h2>${lineup(upcomingPosts({ posts, pendingItems, profileId: post.profile_id, excludeId: post.id }))}</div>
+<div class="lineup-side"><h2>Coming up for ${esc(name)}</h2>${lineup({ posts, pendingItems, profileId: post.profile_id, excludeId: post.id })}</div>
 </section>
 </div></div></main>`,
     { wide: true },

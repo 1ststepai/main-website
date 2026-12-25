@@ -89,6 +89,15 @@ test("queue cards show the brand logo, content type, exact time, and what is alr
   assert.match(html, /1 already scheduled<\/strong><span class="note">1 × Text post/);
 });
 
+test("posts on hold are called out instead of reading as nothing scheduled", () => {
+  const posts = [{ id: "p1", profile_id: "acme", platform: "facebook", status: "on_hold", caption: "Hi", scheduled_at: later(5) }];
+  for (const tab of ["queue", "socials"]) {
+    const html = workspace(tab, { posts });
+    assert.match(html, /1 scheduled post is on hold\. Reconnect the account in Socials to send it\./);
+    assert.doesNotMatch(html, /Nothing scheduled yet/);
+  }
+});
+
 test("the review page is about one post and says each thing once", () => {
   const html = approvalPage({
     post: { id: "p1", profile_id: "acme", platform: "instagram" },
@@ -101,7 +110,7 @@ test("the review page is about one post and says each thing once", () => {
   assert.equal(count("Back to Queue"), 1);
   assert.equal(count("@acmecoffee"), 1);
   assert.equal(count("Practice post"), 1);
-  assert.equal(count("Publishes right after you tap Approve"), 1);
+  assert.equal(count("Publishes right after you tap Approve"), 0, "a practice post never claims it will publish");
   assert.doesNotMatch(html, /Harbor Fitness|\/owner\/trust|Auto-post/);
 });
 
