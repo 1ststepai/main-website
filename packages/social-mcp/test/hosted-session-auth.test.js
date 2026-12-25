@@ -261,16 +261,14 @@ test("POST /connect/:id/link with a valid PIN sets postpath_owner and later acti
     assert.equal(approved.status, 200);
     engine.assertApprovedForAssistant(engine.store.getPost(created.post.id));
 
-    const bearerBlocked = await fetch(`${base}${approvePath}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        origin,
-        authorization: "Bearer pp_at_fake",
-      },
-      body: new URLSearchParams({ decision: "approve" }),
-    });
-    assert.equal(bearerBlocked.status, 403);
+    const withBearer = (headers) =>
+      fetch(`${base}${approvePath}`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin, authorization: "Bearer pp_at_fake", ...headers },
+        body: new URLSearchParams({ decision: "approve" }),
+      });
+    assert.equal((await withBearer({})).status, 401);
+    assert.equal((await withBearer({ cookie: `${workspace}; ${cookie}` })).status, 403);
   });
 });
 
