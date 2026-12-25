@@ -752,6 +752,8 @@ export function createDeskServer({
       selectedBrandId: String(url.searchParams.get("brand") || extra.selectedBrandId || ""),
       ...accountView(engine.tenantId),
       saved: url.searchParams.get("saved") === "1",
+      memoryOf: (profile) => engine.store.brandMemory.view(profile),
+      memoryDone: url.searchParams.get("memory") || "",
       ...extra,
     });
   }
@@ -1360,6 +1362,18 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/workspace/brand/memory") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        await engine.updateBrandMemory(body);
+        const query = new URLSearchParams({ tab: "socials", brand: body.profile_id, memory: body.action });
+        res.writeHead(303, { location: `/?${query}#brand-memory`, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/owner/approve-all") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
@@ -1483,7 +1497,7 @@ export function createDeskServer({
         if (engine.approvalFields(post).content_hash !== payload.content_hash) {
           throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
         }
-        await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at });
+        await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at, reason: body.reason });
         const outcome = body.decision === "approve" ? await sendApproved(engine, engine.store.getPost(post.id)) : { state: "rejected" };
         const returnTo = commandCenterReturn(url.searchParams.get("return"));
         if (returnTo) {

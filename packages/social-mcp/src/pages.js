@@ -1,3 +1,4 @@
+import { MAX_RULES, MIN_DECISIONS, REJECT_REASONS, RULE_MAX_CHARS, VOICE_MAX_CHARS, WEEKDAYS } from "./brandMemory.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { POSTPATH_TIERS } from "./billing.js";
@@ -633,13 +634,100 @@ function trustControl(profile) {
 </form>`;
 }
 
-function brandCard(profile, { connections, posts, pendingItems }) {
+const MEMORY_DONE = {
+  save_voice: "Voice note saved.",
+  add_rule: "Rule added. Your AI reads it before the next draft.",
+  remove_rule: "Rule removed.",
+  pin: "Pinned. Your AI reads it before the next draft.",
+  dismiss: "Dismissed. It stays hidden unless you reset learning.",
+  pause: "Learning is paused.",
+  resume: "Learning is back on.",
+  reset: "Learned patterns were cleared.",
+};
+
+const MEDIA_LABELS = { video: "Mostly videos", image: "Mostly photos", carousel: "Mostly carousels", text: "Mostly text posts" };
+
+/** Kept in UTC so it means the same thing everywhere. workspace.js shows it in the viewer's own time zone. */
+function slotTag({ weekday, hour }) {
+  return `<span data-utc-slot="${weekday}-${hour}">${WEEKDAYS[weekday]} ${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"} UTC</span>`;
+}
+
+function memoryForm(profile, action, content, attrs = "") {
+  return `<form method="post" action="/workspace/brand/memory"${attrs}><input type="hidden" name="profile_id" value="${esc(profile.id)}" /><input type="hidden" name="action" value="${action}" />${content}</form>`;
+}
+
+function observedRow(row) {
+  const facts = [
+    `About ${row.chars_p50} characters`,
+    row.hashtags_p50 ? `${row.hashtags_p50} hashtag${row.hashtags_p50 === 1 ? "" : "s"}` : "No hashtags",
+    row.media ? MEDIA_LABELS[row.media] : "",
+    row.emoji_rate ? `Emoji in ${Math.round(row.emoji_rate * 100)}%` : "No emoji",
+  ].filter(Boolean);
+  return `<li>${brandTile(row.platform, 26)}<div class="who"><strong>${esc(networkName(row.platform))} <span class="note">${row.n} approved</span></strong><span class="note">${facts.join(" · ")}</span>${row.top_hashtags.length ? `<span class="note">${esc(row.top_hashtags.join(" "))}</span>` : ""}${row.slots.length ? `<span class="note">Often ${row.slots.map(slotTag).join(", ")}</span>` : ""}</div></li>`;
+}
+
+function learnedPanel(profile, memory) {
+  const name = brandName(profile);
+  const seen = memory.observed.filter((row) => row.n >= MIN_DECISIONS);
+  const most = Math.max(0, ...memory.observed.map((row) => row.n));
+  const full = memory.rules.length >= MAX_RULES;
+  const suggestions = memory.suggestions
+    .map((rule) => {
+      const ruleId = `<input type="hidden" name="rule_id" value="${esc(rule.id)}" />`;
+      const about = `<span class="sr-only">: ${esc(rule.text)}</span>`;
+      const from = rule.kind === "avoid" ? "rejections with a reason" : "approved posts";
+      return `<li class="suggestion"><div class="who"><strong>${esc(rule.text)}</strong><span class="note">Seen in ${rule.agree} of ${rule.total} ${from}</span></div><div class="actions">${memoryForm(profile, "pin", `${ruleId}<button class="no" type="submit"${full ? " disabled" : ""}>Pin${about}</button>`)}${memoryForm(profile, "dismiss", `${ruleId}<button class="quiet" type="submit">Dismiss${about}</button>`)}</div></li>`;
+    })
+    .join("");
+  const auto = profile.trust_mode === "full_auto_post";
+  return `<div class="memory-col"><h3>Learned from your decisions</h3>
+${auto ? `<p class="note">Auto-post is on, so new posts for this brand are not used for learning.</p>` : ""}
+${suggestions ? `<ul class="memory-list">${suggestions}</ul>` : ""}
+${seen.length ? `<ul class="memory-list">${seen.map(observedRow).join("")}</ul>` : `<p class="note">Patterns appear after ${MIN_DECISIONS} approved posts on one network.${most ? ` You have ${most} so far.` : ""}</p>`}
+<p class="note">PostPath counts length, hashtags, emoji, media type, and time. It does not copy your captions.</p>
+<div class="actions">${memory.paused ? memoryForm(profile, "resume", `<button class="no" type="submit">Resume learning</button>`) : memoryForm(profile, "pause", `<button class="no" type="submit">Pause learning</button>`)}${memoryForm(
+    profile,
+    "reset",
+    `<button class="quiet danger" type="submit">Reset</button>`,
+    ` data-confirm="${esc(`Clear everything PostPath learned for ${name}, including pinned suggestions? Your voice note and your own rules stay.`)}"`,
+  )}</div></div>`;
+}
+
+/** What the brand sounds like, the owner's rules, and patterns from their decisions. Only this page can change any of it. */
+function brandMemory(profile, memory, { open = false, done = "" } = {}) {
+  if (!memory) return "";
+  const rules = memory.rules
+    .map((rule) => {
+      const tag = rule.source === "learned" ? `<span class="pill info">Pinned</span>` : `<span class="pill ${rule.kind === "do" ? "on" : "bad"}">${rule.kind === "do" ? "Do" : "Don't"}</span>`;
+      return `<li>${tag}<span class="who">${esc(rule.text)}</span>${memoryForm(profile, "remove_rule", `<input type="hidden" name="rule_id" value="${esc(rule.id)}" /><button class="icon-btn" type="submit" aria-label="Remove rule: ${esc(rule.text)}">${icon("close")}</button>`)}</li>`;
+    })
+    .join("");
+  const waiting = memory.suggestions.length;
+  const state = memory.paused ? `<span class="pill warn">Paused</span>` : waiting ? `<span class="pill info">${waiting} suggestion${waiting === 1 ? "" : "s"}</span>` : "";
+  return `<details class="setup memory"${open ? ' id="brand-memory" open' : ""}><summary>${icon("ai")}Brand Memory${state}</summary>
+${done ? `<p class="ok" role="status">${icon("check")}${done}</p>` : ""}
+<p class="note">Your AI reads this before it drafts for ${esc(brandName(profile))}. Only you can change it.</p>
+<div class="memory-grid"><div class="memory-col">
+${memoryForm(profile, "save_voice", `<label>Voice note <textarea name="voice" maxlength="${VOICE_MAX_CHARS}" rows="3" placeholder="Warm, local, and short.">${esc(memory.voice)}</textarea></label><button class="no" type="submit">Save voice note</button>`, ' class="memory-form"')}
+<div class="section-head"><h3>Rules</h3><span class="note">${memory.rules.length} of ${MAX_RULES}</span></div>
+${rules ? `<ul class="memory-list">${rules}</ul>` : ""}
+${
+  memory.rules.length < MAX_RULES
+    ? memoryForm(profile, "add_rule", `<label class="kind"><span class="sr-only">Rule type</span><select name="kind"><option value="do">Do</option><option value="dont">Don't</option></select></label><label class="grow"><span class="sr-only">New rule</span><input name="text" type="text" required maxlength="${RULE_MAX_CHARS}" autocomplete="off" placeholder="Mention free parking" /></label><button class="no" type="submit">Add</button>`, ' class="rule-form"')
+    : `<p class="note">Remove a rule to add or pin another.</p>`
+}
+</div>
+${learnedPanel(profile, memory)}</div></details>`;
+}
+
+function brandCard(profile, { connections, posts, pendingItems, memoryOf, memoryDone }) {
   const live = liveNetworkState(brandScope(connections, profile));
   const accounts = live.connected ? `${live.connected} account${live.connected === 1 ? "" : "s"} connected` : "No accounts connected";
   return `<section class="panel brand-card reveal" style="--i:1">
 <div class="brand-row">${brandAvatar(profile, "xxl")}<div class="who"><h2>${esc(brandName(profile))}</h2><span class="note">${accounts}</span></div>${trustControl(profile)}</div>
 <p class="note">Review means every post needs your approval. Auto-post lets a connected assistant publish for that brand with its normal draft permission. Assistants cannot change this setting.</p>
 ${lineup({ posts, pendingItems, profileId: profile.id })}
+${brandMemory(profile, memoryOf?.(profile), { open: Object.hasOwn(MEMORY_DONE, memoryDone), done: Object.hasOwn(MEMORY_DONE, memoryDone) ? MEMORY_DONE[memoryDone] : "" })}
 <details class="setup"><summary>${icon("image")}Brand logo</summary>
 <form method="post" action="/workspace/brand/logo"><input type="hidden" name="profile_id" value="${esc(profile.id)}" />
 <label>Link to a logo image (optional) <input name="logo_url" type="url" inputmode="url" maxlength="2000" pattern="https://.*" placeholder="https://yourbrand.com/logo.png" value="${esc(profile.logo_url || "")}" /></label>
@@ -648,7 +736,7 @@ ${lineup({ posts, pendingItems, profileId: profile.id })}
 </section>`;
 }
 
-function otherBrands(profiles, selected, { connections, posts, pendingItems }) {
+function otherBrands(profiles, selected, { connections, posts, pendingItems, memoryOf }) {
   const rest = (profiles || []).filter((profile) => profile.id !== selected?.id);
   if (!rest.length) return "";
   return `<section class="stack tight reveal" style="--i:3"><h2>Your other brands</h2><div class="grid">${rest
@@ -656,7 +744,8 @@ function otherBrands(profiles, selected, { connections, posts, pendingItems }) {
       const networks = ["facebook", "instagram", "youtube"].filter((platform) => networkState(brandScope(connections, profile), platform).state === "connected");
       return `<article class="panel item brand-card"><div class="brand-row">${brandAvatar(profile, "xl")}<div class="who"><h3>${esc(brandName(profile))}</h3><span class="nets">${networks.map((platform) => brandTile(platform, 20)).join("") || '<span class="note">No accounts connected</span>'}</span></div><a class="btn quiet" href="/?tab=socials&brand=${encodeURIComponent(profile.id)}">Manage</a></div>
 ${trustControl(profile)}
-${lineup({ posts, pendingItems, profileId: profile.id, limit: 2 })}</article>`;
+${lineup({ posts, pendingItems, profileId: profile.id, limit: 2 })}
+${brandMemory(profile, memoryOf?.(profile))}</article>`;
     })
     .join("")}</div></section>`;
 }
@@ -820,6 +909,8 @@ export function workspacePage({
   brandLimitHit = false,
   ownerSignedIn = false,
   commandCenter = null,
+  memoryOf = null,
+  memoryDone = "",
   pendingCount = (pendingItems || []).length,
 } = {}) {
   const wanted = TAB_ALIASES[tab] || tab;
@@ -857,9 +948,9 @@ export function workspacePage({
     body = commandCenter?.body || "";
   } else if (currentTab === "socials") {
     body = `<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
-${brand ? brandCard(brand, { connections, posts, pendingItems }) : ""}
+${brand ? brandCard(brand, { connections, posts, pendingItems, memoryOf, memoryDone }) : ""}
 <section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
-${otherBrands(profiles, brand, { connections, posts, pendingItems })}`;
+${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`;
   } else if (currentTab === "ai") {
     body = aiPanel(mcpUrl);
   } else if (currentTab === "queue") {
@@ -1051,6 +1142,13 @@ function approvalRemovedCard(post) {
   return `<section class="panel changed"><h2>This draft changed after you approved it</h2><p>${esc(post.approval_diff_summary || "A field changed after approval.")}</p>${diffs}<form method="post" action="/posts/${esc(post.id)}/restore"><button class="no" type="submit">Restore approved version</button></form></section>`;
 }
 
+/** Radio buttons, so Reject works the same with or without one. workspace.js lets a second tap clear the choice. */
+function rejectReasons() {
+  return `<fieldset class="chips"><legend>Why reject? <span>Optional</span></legend>${Object.entries(REJECT_REASONS)
+    .map(([value, label]) => `<label class="chip"><input type="radio" name="reason" value="${value}" />${label}</label>`)
+    .join("")}</fieldset>`;
+}
+
 export function approvalPage({
   post,
   item,
@@ -1085,7 +1183,8 @@ ${reviewFacts(item, profile)}
 <form method="post" action="/approve/${encodeURIComponent(token)}${returnTo ? `?return=${encodeURIComponent(returnTo)}` : ""}"><div class="fields">
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <button class="glow big" name="decision" value="approve" data-busy-label="${item.sample_only ? "Approving" : later ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>${action}</span></button>
-<button class="no big" name="decision" value="reject">Reject</button>
+<div class="reject"><button class="no big" name="decision" value="reject">Reject</button>
+${item.sample_only ? "" : rejectReasons()}</div>
 </div></form>
 <p class="note">${ownerSignedIn ? "You are signed in as the PostPath owner. " : ""}Need changes? Ask your AI to edit the draft. Any edit asks for a new approval.</p>
 <div class="lineup-side"><h2>Coming up for ${esc(name)}</h2>${lineup({ posts, pendingItems, profileId: post.profile_id, excludeId: post.id })}</div>

@@ -2,6 +2,7 @@ import { PLATFORMS } from "./home.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
+import { REJECT_REASONS } from "./brandMemory.js";
 import { createStore, normalizeProfileId } from "./store.js";
 import { createOAuthRuntime } from "./oauth/server.js";
 import {
@@ -294,7 +295,9 @@ export function createEngine({
     if (profileId) requireProfile(profileId);
     return {
       tenant_id: tenantId,
-      profiles: store.listProfiles(),
+      profiles: store
+        .listProfiles()
+        .map((profile) => (profileId && profile.id !== profileId ? profile : { ...profile, brand_brief: store.brandMemory.brief(profile) })),
       connections: store.listConnections(profileId).map(decorateConnection),
     };
   }
@@ -449,9 +452,11 @@ export function createEngine({
       platform,
     });
     const coerced = privacyWasCoerced(platform, input.privacy_status);
+    const hints = post.sample_only ? [] : store.brandMemory.draftHints(post);
     return {
       post,
       ...approvalFields(post),
+      ...(hints.length ? { brand_hints: hints } : {}),
       ...(proposedAt ? { schedule_note: `Proposed for ${proposedAt}. Nothing is scheduled until the owner approves it.` } : {}),
       visibility: platform === "youtube" ? post.privacy_status : "public",
       ...(platform === "youtube" && post.privacy_status === "private"
@@ -642,7 +647,17 @@ export function createEngine({
     throw error;
   }
 
-  async function ownerDecide({ post_id, decision, scheduled_at }) {
+  /** Only a person's choice teaches: practice posts and Auto-post brands are left out. Learning never blocks a decision. */
+  function teachBrandMemory(post, teach) {
+    if (post.sample_only || profileTrust(store.getProfile(post.profile_id)).mode === "full_auto_post") return;
+    try {
+      teach(store.brandMemory);
+    } catch (error) {
+      console.error("[postpath] brand memory was not updated", error?.message);
+    }
+  }
+
+  async function ownerDecide({ post_id, decision, scheduled_at, reason }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     // An old approval link must never put a sent post back in line to be sent again.
@@ -668,13 +683,16 @@ export function createEngine({
         }
       : null;
     // Cleared before hashing: a bound time is part of the hash, and the rejected draft must keep matching it.
+    const proposedAt = post.scheduled_at;
     if (decision === "reject") post.scheduled_at = null;
     const hash = draftContentHash(post);
     if (decision === "reject") {
-      post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString() };
+      const why = Object.hasOwn(REJECT_REASONS, String(reason)) ? reason : null;
+      post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString(), ...(why ? { reason: why } : {}) };
       post.status = "draft";
       post.updated_at = post.approval.at;
       store.savePost(post);
+      teachBrandMemory(post, (memory) => memory.recordDecision(post, { decision: "rejected", reason: why, scheduledAt: proposedAt }));
       return { post, ...approvalFields(post) };
     }
     if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
@@ -706,6 +724,7 @@ export function createEngine({
       profile_id: post.profile_id,
       post_id: post.id,
     });
+    teachBrandMemory(post, (memory) => memory.recordDecision(post, { decision: "approved" }));
     return { post, ...approvalFields(post) };
   }
 
@@ -716,6 +735,30 @@ export function createEngine({
     if (next !== mapped) throw mcpError("invalid_trust_mode", "Unknown trust mode.");
     const profile = store.setTrustMode(profile_id, next);
     return { profile, trust: profileTrust(profile) };
+  }
+
+  /** Owner page only. No MCP tool reaches this, so an assistant can read Brand Memory but never change it. */
+  async function updateBrandMemory({ profile_id, action, voice, kind, text, rule_id }) {
+    const profile = requireWritableProfile(profile_id);
+    const memory = store.brandMemory;
+    const actions = {
+      save_voice: () => store.upsertProfile({ id: profile.id, voice: String(voice ?? "") }),
+      add_rule: () => memory.addOwnerRule(profile.id, { kind, text }),
+      remove_rule: () => memory.removeRule(profile.id, rule_id),
+      pin: () => memory.pin(profile.id, rule_id),
+      dismiss: () => memory.dismiss(profile.id, rule_id),
+      pause: () => memory.setPaused(profile.id, true),
+      resume: () => memory.setPaused(profile.id, false),
+      reset: () => memory.reset(profile.id),
+    };
+    if (!Object.hasOwn(actions, String(action))) throw mcpError("invalid_request", "Unknown Brand Memory action.", 400);
+    actions[action]();
+    store.appendAudit({
+      id: store.newId("aud"),
+      at: new Date(now()).toISOString(),
+      action: `brand_memory_${action}`,
+      profile_id: profile.id,
+    });
   }
 
   function wasSent(post) {
@@ -838,6 +881,7 @@ export function createEngine({
           assistant_publish_allowed: auto,
           required_mcp_scope: "drafts:write",
           queue_approve_required: false,
+          brand_brief: store.brandMemory.brief(profile),
         };
       }),
     };
@@ -1054,6 +1098,7 @@ export function createEngine({
       post_id: post.id,
       detail: result.note || post.published_url || post.platform_post_id,
     });
+    teachBrandMemory(post, (memory) => memory.recordPublished(post));
     return { post, result, warnings };
   }
 
@@ -1728,6 +1773,7 @@ export function createEngine({
     getPostStatus,
     requestApproval,
     ownerDecide,
+    updateBrandMemory,
     setTrustMode,
     listPendingApprovals,
     queueAccountAction,

@@ -171,6 +171,27 @@ document.querySelectorAll("time[data-local-time]").forEach((el) => {
   el.textContent = `${day} · ${time}`;
 });
 
+document.querySelectorAll("[data-utc-slot]").forEach((el) => {
+  const [weekday, hour] = el.dataset.utcSlot.split("-").map(Number);
+  const at = new Date();
+  at.setUTCDate(at.getUTCDate() + ((weekday - at.getUTCDay() + 7) % 7));
+  at.setUTCHours(hour, 0, 0, 0);
+  el.textContent = `${at.toLocaleDateString("en-US", { weekday: "short" })} ${at.toLocaleTimeString("en-US", { hour: "numeric" })}`;
+});
+
+const chips = [...document.querySelectorAll(".chip input")];
+let picked = null;
+chips.forEach((chip) => {
+  chip.addEventListener("click", () => {
+    if (picked === chip) chip.checked = false;
+    picked = chip.checked ? chip : null;
+  });
+  // Enter in a form presses its first button, which on the review page is Approve.
+  chip.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") event.preventDefault();
+  });
+});
+
 /** The server groups the agenda by UTC day. An evening post can fall on another day for the viewer. */
 document.querySelectorAll("[data-agenda]").forEach((list) => {
   list.querySelectorAll(".day").forEach((head) => head.remove());

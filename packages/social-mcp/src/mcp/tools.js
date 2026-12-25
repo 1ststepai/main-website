@@ -5,6 +5,7 @@ import { createEngine } from "../engine.js";
 import { formatToolError, formatToolResult, mcpError } from "../errors.js";
 import { paths, PLATFORMS } from "../home.js";
 import { loadOAuthEnvFile } from "../envFile.js";
+import { countToolError } from "./friction.js";
 import { postpathInstructionsForPinState } from "./instructions.js";
 import { PUBLISH_SCOPES, assertTokenScope } from "./scopes.js";
 
@@ -32,12 +33,13 @@ export const DEFAULT_MCP_TOOLS = [
   "get_posting_permissions",
 ];
 
-function tool(handler, { auth, scope } = {}) {
+function tool(handler, { auth, scope, onError } = {}) {
   return async (args) => {
     try {
       if (scope) assertTokenScope(auth, scope);
       return formatToolResult(await handler(args));
     } catch (error) {
+      onError?.(error?.code);
       return formatToolError(error);
     }
   };
@@ -56,6 +58,22 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     { instructions: postpathInstructionsForPinState(env) },
   );
 
+  const countError = (name, code) =>
+    countToolError(eng.store, { client: server.server.getClientVersion()?.name, tool: name, code, now: eng.now });
+
+  // The SDK rejects bad arguments before any handler runs, and those are the mistakes most worth counting.
+  const validate = server.validateToolInput;
+  if (typeof validate === "function") {
+    server.validateToolInput = async function countedValidation(entry, args, name) {
+      try {
+        return await validate.call(this, entry, args, name);
+      } catch (error) {
+        countError(name, "invalid_input");
+        throw error;
+      }
+    };
+  }
+
   function add(name, description, schema, hints, handler, scope) {
     if (mode !== "full" && !DEFAULT_MCP_TOOLS.includes(name)) return;
     server.registerTool(
@@ -71,7 +89,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
           openWorldHint: Boolean(hints.openWorldHint),
         },
       },
-      tool(handler, { auth, scope }),
+      tool(handler, { auth, scope, onError: (code) => countError(name, code) }),
     );
   }
 
@@ -99,7 +117,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "get_posting_permissions",
-    "Show pin_required, owner hint, and each brand trust mode.",
+    "Show pin_required, owner hint, each brand trust mode, and brand_brief: the brand's voice, the owner's rules, and patterns from posts the owner approved. Read-only.",
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.getPostingPermissions(args.profile_id),
@@ -114,13 +132,13 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       name: z.string().min(1).max(120).optional(),
     },
     HINTS.write,
-    async (args) => eng.upsertProfile(args),
+    async ({ id, name }) => eng.upsertProfile({ id, name }),
     "drafts:write",
   );
 
   add(
     "list_accounts",
-    "List brands and connected accounts. If a login expired, status is needs_reconnect and reconnect_url is a clickable sign-in link. Omit profile_id to list every brand.",
+    "List brands and connected accounts. If a login expired, status is needs_reconnect and reconnect_url is a clickable sign-in link. Each brand carries a read-only brand_brief with its voice, the owner's rules, and patterns from approved posts. Omit profile_id to list every brand.",
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.listAccounts(args.profile_id),
@@ -246,7 +264,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "create_draft",
-    "Create a draft. Facebook and Instagram are always Public. Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft.",
+    "Create a draft. Facebook and Instagram are always Public. Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.",
     draftFields,
     HINTS.write,
     async (args) => eng.createDraft(args),
