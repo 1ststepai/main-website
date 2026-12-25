@@ -12,7 +12,7 @@ import {
 } from "./tenants.js";
 import { isHostedMode } from "./publicUrl.js";
 import { createTeamStore } from "./team.js";
-import { ownerPinConfigured, ownerPinFingerprint, verifyOwnerPin } from "./ownerAuth.js";
+import { currentOwnerSession, ownerPinConfigured, ownerPinFingerprint, pinRequired, verifyOwnerPin } from "./ownerAuth.js";
 
 const MAX_ENGINES = 50;
 
@@ -136,7 +136,11 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
   }
 
   function tenantFromRequest(req) {
-    if (!tenants.enabled) return { id: OWNER_TENANT_ID, pin_ok: true, role: "owner" };
+    if (!tenants.enabled) {
+      // One workspace, so there is no workspace session. With a PIN set, the PIN session is the sign-in.
+      const signedIn = !pinRequired(env) || currentOwnerSession(req, ownerEngine.store.key, env, { tenantId: OWNER_TENANT_ID, pinFp: pinFingerprint(OWNER_TENANT_ID) });
+      return signedIn ? { id: OWNER_TENANT_ID, pin_ok: true, role: "owner" } : null;
+    }
     const session = readTenantSession(readTenantCookie(req), ownerEngine.store.key);
     if (!session?.tenant_id) return null;
     const tenant = tenants.getTenant(session.tenant_id);

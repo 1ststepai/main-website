@@ -10,7 +10,7 @@ import { ORIGIN, PNG, withTeamDesk } from "./helpers/teamDesk.js";
 
 const DAY = 86_400_000;
 
-test("one address can only be sent a few sign-in links an hour, however it is written", async () => {
+test("one person can only ask for a few sign-in links an hour, and cannot use up someone else's", async () => {
   resetRateLimits();
   for (const email of ["sam@gmail.com", "SAM@gmail.com", "s.a.m@gmail.com", "sam+x@gmail.com", "sam@googlemail.com"]) assertEmailLimit(email, "magic-link", 5, 1000);
   assert.throws(() => assertEmailLimit("sam@gmail.com", "magic-link", 5, 1000), { code: "rate_limited" });
@@ -19,11 +19,13 @@ test("one address can only be sent a few sign-in links an hour, however it is wr
 
   await withTeamDesk(49871, async ({ base, mail }) => {
     const ask = (ip) => fetch(`${base}/auth/email`, { method: "POST", headers: { "x-forwarded-for": ip }, body: new URLSearchParams({ email: "target@example.com" }) });
-    for (let n = 1; n <= 5; n += 1) assert.equal((await ask(`203.0.113.${n}`)).status, 200);
-    const blocked = await ask("203.0.113.99");
-    assert.equal(blocked.status, 429, "a new address does not get around it");
+    for (let n = 1; n <= 5; n += 1) assert.equal((await ask("203.0.113.1")).status, 200);
+    const blocked = await ask("203.0.113.1");
+    assert.equal(blocked.status, 429);
     assert.match(await blocked.text(), /Too many requests/);
-    assert.equal(mail.length, 5);
+    for (let n = 2; n <= 26; n += 1) assert.equal((await ask(`203.0.113.${n}`)).status, 200, "the person themselves can still sign in");
+    assert.equal((await ask("203.0.113.99")).status, 429, "many computers together still cannot flood an inbox");
+    assert.equal(mail.length, 30);
   }, { envExtra: { POSTPATH_TRUST_PROXY: "true" } });
 });
 

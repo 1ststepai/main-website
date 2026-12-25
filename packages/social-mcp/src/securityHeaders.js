@@ -23,7 +23,8 @@ export const SECURITY_HEADERS = {
 };
 
 /**
- * For the page that connects an AI app. Its form returns to that app, which may redirect again to hosts PostPath
- * cannot know, so form-action is left out here. The return address is checked against the app's registration.
+ * For forms whose redirects leave PostPath, so form-action is left out. Connecting an AI app returns to that app,
+ * at an address checked against its registration, and may go on to hosts PostPath cannot know. Finishing an emailed
+ * sign-in can go straight on to Facebook or Google to connect an account.
  */
 export const CONSENT_HEADERS = { ...SECURITY_HEADERS, "content-security-policy": PAGE_CSP.join("; ") };

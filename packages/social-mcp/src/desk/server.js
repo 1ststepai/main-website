@@ -37,7 +37,7 @@ import {
 import { SETUP_INCOMPLETE_COPY, connectionsSetupState, publicErrorPayload } from "../p0/index.js";
 import { clientVersion, createClientLinkStore } from "../clientLinks.js";
 import { createRuntime } from "../runtime.js";
-import { SECURITY_HEADERS } from "../securityHeaders.js";
+import { CONSENT_HEADERS, SECURITY_HEADERS } from "../securityHeaders.js";
 import { memberMayRequest, roleCan, roleLabel } from "../team.js";
 import { createClientApprovalRoutes, isClientApprovalPath, withoutClientToken } from "./clientApproval.js";
 import { sendFile } from "./sendFile.js";
@@ -80,6 +80,7 @@ import {
   assertPinNotLocked,
   assertPlanRateLimit,
   assertWorkspaceLimit,
+  clientIp,
   clearPinFailures,
   normalizeEmail,
   recordPinFailure,
@@ -764,6 +765,14 @@ export function createDeskServer({
     return undefined;
   }
 
+  /** The workspace a settings form changes. Without workspaces, the owner's PIN session is what counts as signed in. */
+  function signedInEngine(req, body) {
+    if (!deskRuntime.enabled) ownerActionSession(req, rootEngine, body);
+    const engine = requestEngine(req);
+    if (!engine) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+    return engine;
+  }
+
   function ownerActionSession(req, engine, body) {
     const opts = ownerSessionOpts(req, engine, env);
     const existing = currentOwnerSession(req, engine.store.key, env, opts);
@@ -1263,7 +1272,7 @@ export function createDeskServer({
 
       if (req.method === "GET" && url.pathname === "/workspace") {
         const intended = planIntentFromUrl(url) || url.searchParams.get("next") || "/";
-        if (deskRuntime.tenantFromRequest(req)) {
+        if (!deskRuntime.enabled || deskRuntime.tenantFromRequest(req)) {
           res.writeHead(302, { location: signedInRedirect(intended), ...SECURITY_HEADERS });
           res.end();
           return;
@@ -1355,7 +1364,9 @@ export function createDeskServer({
         }));
         try {
           assertIpLimit(req, "magic-link", 5, 15 * 60 * 1000, env);
-          assertEmailLimit(body.email, "magic-link", 5, 60 * 60 * 1000);
+          // The higher limit stops inbox flooding. A low one for the address alone would let anyone lock its owner out.
+          assertEmailLimit(body.email, `magic-link:${clientIp(req, env)}`, 5, 60 * 60 * 1000);
+          assertEmailLimit(body.email, "magic-link", 30, 60 * 60 * 1000);
           const issued = magicLinks.issue({ email: body.email, next });
           const link = `${publicBase(env, port)}/auth/email/callback?token=${encodeURIComponent(issued.token)}`;
           const template = magicLinkEmail({ url: link, email: issued.email });
@@ -1380,7 +1391,7 @@ export function createDeskServer({
         try {
           if (req.method === "GET") {
             const token = url.searchParams.get("token");
-            sendText(res, 200, magicLinkConfirmPage({ token, email: magicLinks.peek(token).email }), "text/html; charset=utf-8", { "x-robots-tag": "noindex, nofollow" });
+            sendText(res, 200, magicLinkConfirmPage({ token, email: magicLinks.peek(token).email }), "text/html; charset=utf-8", { ...CONSENT_HEADERS, "x-robots-tag": "noindex, nofollow" });
             return;
           }
           assertOwnerBrowserRequest(req, { env, port });
@@ -1416,10 +1427,9 @@ export function createDeskServer({
       }
 
       if (req.method === "POST" && url.pathname === "/workspace/brand") {
-        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
-        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
         const name = String(body.name || "").trim();
         if (!name) throw mcpError("invalid_profile", "Enter a brand or business name.", 400);
         const voice = String(body.voice || "").trim();
@@ -1448,10 +1458,9 @@ export function createDeskServer({
       }
 
       if (req.method === "POST" && url.pathname === "/workspace/brand/logo") {
-        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
-        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
         const profileId = String(body.profile_id || "").trim();
         const logoUrl = String(body.logo_url || "").trim();
         if (logoUrl) {
@@ -1469,10 +1478,9 @@ export function createDeskServer({
       }
 
       if (req.method === "POST" && url.pathname === "/workspace/disconnect") {
-        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
-        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
         const profileId = String(body.profile_id || "").trim();
         const platform = String(body.platform || "").trim();
         if (!profileId || !["facebook", "instagram", "youtube"].includes(platform)) {
@@ -1485,10 +1493,9 @@ export function createDeskServer({
       }
 
       if (req.method === "POST" && url.pathname === "/workspace/brand/delete") {
-        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
-        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
         const { profile } = await scoped.deleteProfile({ profile_id: String(body.profile_id || "") });
         revokeClientLinks(scoped, (link) => link.profile_id === profile.id);
         seeOther(res, "/?tab=socials&done=brand");
@@ -1496,10 +1503,9 @@ export function createDeskServer({
       }
 
       if (req.method === "POST" && url.pathname === "/workspace/ai/disconnect") {
-        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
-        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
         const app = disconnectApp(deskRuntime.mcpStore(), { tenantId: scoped.tenantId || OWNER_TENANT_ID, appId: String(body.app_id || "") });
         if (app) closeGrantSessions(app.grant_ids);
         seeOther(res, "/?tab=ai&done=ai#connected-apps");
@@ -2280,7 +2286,7 @@ export function createDeskServer({
           res.end();
           return;
         }
-        res.writeHead(200, { "content-type": image.mime, "cache-control": "private, max-age=86400", "content-length": image.bytes.length, ...MEDIA_HEADERS });
+        res.writeHead(200, { "content-type": image.mime, "cache-control": "private, max-age=300", "content-length": image.bytes.length, ...MEDIA_HEADERS });
         res.end(image.bytes);
         return;
       }

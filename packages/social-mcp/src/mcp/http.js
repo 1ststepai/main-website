@@ -152,6 +152,12 @@ function metadata(base) {
   };
 }
 
+/** Null when nobody is signed in, and then the consent page asks for the PIN. */
+function signedInWorkspace(req, ctx) {
+  if (ctx.runtime) return ctx.runtime.tenantFromRequest(req);
+  return pinRequired(ctx.env) ? null : { id: "owner" };
+}
+
 async function handleAuthorize(req, res, ctx) {
   const url = new URL(req.url, ctx.base);
   const clientId = url.searchParams.get("client_id") || "";
@@ -175,7 +181,7 @@ async function handleAuthorize(req, res, ctx) {
     return oauthError(res, 400, "invalid_request", "redirect_uri is not allowed for this client.", req);
   }
   if (resource !== ctx.resource) return oauthError(res, 400, "invalid_target", "resource must be this PostPath MCP endpoint.", req);
-  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  const tenant = signedInWorkspace(req, ctx);
   if (ctx.runtime?.enabled && !tenant) {
     sendHtml(
       res,
@@ -224,7 +230,7 @@ async function handleDecision(req, res, ctx) {
     return oauthError(res, error.statusCode || 403, error.code || "forbidden", error.message, req);
   }
   const body = formOrJson(await readBody(req), req.headers["content-type"]);
-  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  const tenant = signedInWorkspace(req, ctx);
   if (ctx.runtime?.enabled && !tenant) {
     return oauthError(res, 401, "owner_auth", "Sign in to your PostPath workspace first.", req);
   }

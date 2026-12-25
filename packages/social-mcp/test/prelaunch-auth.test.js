@@ -161,6 +161,7 @@ test("email magic link is single-use, expires, and signs the user in", async () 
       assert.match(html, /lee@example\.com/);
       assert.match(html, /<form method="post" action="\/auth\/email\/callback">/);
       assert.match(html, />Continue</);
+      assert.doesNotMatch(opened.headers.get("content-security-policy"), /form-action/, "Continue may lead on to Facebook or Google");
     }
     const elsewhere = await fetch(`${base}/auth/email/callback`, { method: "POST", headers: { origin: "https://evil.example" }, body: new URLSearchParams({ token }), redirect: "manual" });
     assert.equal(elsewhere.status, 403, "another site cannot sign a visitor in");
