@@ -73,6 +73,35 @@ test("PostPath public docs and llms.txt match the live 14-tool default MCP surfa
   assert.equal(card.name, "dev.postpath/postpath");
 });
 
+test("PostPath links its official Instagram and Facebook Page in footers, schema, and LLM notes", async () => {
+  const instagram = "https://www.instagram.com/post.path/";
+  const facebook = "https://www.facebook.com/people/PostPath/61597651775266/";
+  for (const path of [
+    "postpath/index.html",
+    "postpath/guide/index.html",
+    "postpath/docs/index.html",
+    "src/partials/postpath-site-footer.html",
+    "src/partials/postpath-legal-footer.html",
+  ]) {
+    const html = await source(path);
+    const footer = html.slice(html.indexOf('<footer class="footer wrap">'));
+    for (const [href, label] of [[instagram, "PostPath on Instagram"], [facebook, "PostPath on Facebook"]]) {
+      assert.ok(footer.includes(`<a href="${href}" target="_blank" rel="noopener noreferrer" aria-label="${label}">`), `${path}: ${label}`);
+    }
+  }
+  const home = await source("postpath/index.html");
+  const graph = JSON.parse(home.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
+  assert.deepEqual(graph.find((item) => item["@type"] === "Organization").sameAs, [
+    "https://www.facebook.com/profile.php?id=61597651775266",
+    instagram,
+    facebook,
+  ]);
+  for (const path of ["public/postpath/llms.txt", "public/postpath/llms-full.txt"]) {
+    const notes = await source(path);
+    assert.ok(notes.includes(instagram) && notes.includes(facebook), path);
+  }
+});
+
 test("PostPath homepage keeps the 2026 copyright and Google OAuth footer disclosure", async () => {
   const html = await source("postpath/index.html");
   assert.match(html, /© 2026 PostPath/);

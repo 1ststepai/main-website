@@ -187,20 +187,16 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     return db.connections[connectionKey(profileId, platform)] || null;
   }
 
+  /** A Page and its Instagram account name each other in their records, so only the account's own id says who holds it. */
   function assertUniqueSocialAccount(record) {
-    const ids = [
-      record.page_id ? ["page_id", record.page_id] : null,
-      record.instagram_id ? ["instagram_id", record.instagram_id] : null,
-      record.channel_id ? ["channel_id", record.channel_id] : null,
-    ].filter(Boolean);
-    for (const row of Object.values(db.connections)) {
-      if (row.profile_id === record.profile_id && row.platform === record.platform) continue;
-      for (const [field, value] of ids) {
-        if (value && row[field] && String(row[field]) === String(value) && row.profile_id !== record.profile_id) {
-          throw mcpError("account_already_linked", `That ${field.replace("_id", "")} is already linked to another brand.`, 409);
-        }
-      }
-    }
+    const accountId = socialAccountId(record);
+    if (!accountId) return;
+    const holder = Object.values(db.connections).find(
+      (row) => row.platform === record.platform && row.profile_id !== record.profile_id && socialAccountId(row) === accountId,
+    );
+    if (!holder) return;
+    const kind = { facebook: "Facebook Page", instagram: "Instagram account", youtube: "YouTube channel" }[record.platform];
+    throw mcpError("account_already_linked", `That ${kind} is already linked to another brand.`, 409);
   }
 
   function saveConnection(record, secrets) {
@@ -657,6 +653,11 @@ function incrementCounter(sqlite, scope, name, period) {
 function readCounter(sqlite, scope, name, period) {
   const row = sqlite.prepare("SELECT value FROM counters WHERE scope = ? AND name = ? AND period = ?").get(scope, name, period);
   return Number(row?.value || 0);
+}
+
+/** The id of the account a connection or discovered row stands for, not of the Page or Instagram account tied to it. */
+export function socialAccountId(row) {
+  return String({ facebook: row.page_id, instagram: row.instagram_id, youtube: row.channel_id }[row.platform] || "");
 }
 
 function assertReplacementAllowed(existing, next, nowMs) {

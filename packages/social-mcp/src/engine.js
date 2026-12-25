@@ -72,6 +72,7 @@ import {
   contentMediaHash,
   deliveryUncertainCopy,
   discoveredAccountRows,
+  matchConnectedAccounts,
   holdCopy,
   isAmbiguousPublishFailure,
   nextValidSlot,
@@ -1241,6 +1242,7 @@ export function createEngine({
     }
     post.platform_post_id = result.platform_post_id || null;
     post.published_url = result.published_url || null;
+    if (result.privacy_status) post.published_privacy_status = result.privacy_status;
     post.status = result.handoff ? "handed_off" : "published";
     delete post.publish_retry;
     post.error = null;
@@ -2164,7 +2166,7 @@ export function createEngine({
       const discovery = store.getDiscovery(id);
       if (!discovery) return null;
       const { secrets_enc, secrets_tmp, ...rest } = discovery;
-      return rest;
+      return { ...rest, accounts: matchConnectedAccounts(rest.accounts, store.listConnections()) };
     },
     approvalFields,
     statuses: POST_STATUSES,

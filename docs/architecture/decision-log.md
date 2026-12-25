@@ -8,6 +8,16 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-25: PostPath shows a card after client approvals and publishes its own live check and post ledger
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-proof-loops-8e7f`. No merge and no public deploy.
+- **Decision:** (1) After a client approves, the page may show one card linking to `postpath.dev` with `utm_source=client_approve&utm_medium=product_loop`, at most once per browser every 30 days. (2) Agency owners can hide PostPath branding on client pages; the plan is checked on every page. (3) Two monthly totals, `client_approval_cta_shown` and `client_approval_signup_ref`, measure the loop with no personal data. (4) `GET /public/proof` returns PostPath's own published posts and the result of a real server self-check. (5) `postpath.dev/proof` and the homepage show a ledger only from 3 complete posts, and say "Verified live" only after a passed check.
+- **Rationale:** Social proof has to be real. Below the threshold the site says so instead of showing a small table. The requested tool names `list_channels` and `brand_brief` do not exist, so the check uses `list_accounts` and `get_posting_permissions`, which do those jobs.
+- **Affected systems:** `packages/social-mcp` client pages, Team settings, sign-in, client link table (one new column), and a new public route; `postpath/` home, proof, and privacy pages; `vercel.json` routes and `connect-src`; `middleware.js`; `vite.config.js`; `llms.txt`; sitemap. Published posts, prices, OAuth scopes, and MCP tools are unchanged.
+- **Open for Evan:** (1) Review the new "The card after an approval" item in `/privacy`, which covers the stored date and a referral cookie of up to 30 days. It should be live before the app is deployed. (2) The self-check covers PostPath's server, not each AI app; `/proof` says this next to the "Verified live" wording.
+- **Evidence:** `packages/social-mcp/test/client-approval-loop.test.js`, `public-proof.test.js`, and `test/postpathProof.test.js`, with stubbed Google and Meta, and a local browser run at 1440, 1280, 768, and 390 px. No live post was sent.
+- **Rollback:** Revert the PR commits. The previous version ignores the new column, tenant field, and totals.
+
 ## 2026-12-25: PostPath stops at 10 Founding Spots, retries busy networks, and drops the old waitlist
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-final-hardening-9a8f`. No merge and no public deploy.

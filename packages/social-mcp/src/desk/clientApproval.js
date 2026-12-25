@@ -11,11 +11,12 @@ import { logSafe, mcpError } from "../errors.js";
 import { contentType, isLater, postedText } from "../postView.js";
 import { isHostedMode, publicBase } from "../publicUrl.js";
 import { assertIpLimit } from "../rateLimit.js";
-import { clientLinksIncluded } from "../trial.js";
+import { CTA_SHOWN, countGrowth } from "../growth.js";
+import { clientBrandingHidden, clientLinksIncluded } from "../trial.js";
 import { sendFile } from "./sendFile.js";
 
 const PREFIX = "/client-approve";
-const ROUTE = /^\/client-approve\/([A-Za-z0-9_-]{59})(?:\/(logo|media\/(\d{1,2})))?$/;
+const ROUTE = /^\/client-approve\/([A-Za-z0-9_-]{59})(?:\/(logo|shown|media\/(\d{1,2})))?$/;
 const MINUTE = 60_000;
 
 export function isClientApprovalPath(pathname) {
@@ -56,12 +57,16 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
     const profile = engine.store.getProfile(link.profile_id);
     let state = links.status(link, post);
     if (state === "open" && (!clientLinksIncluded(tenant.plan) || !profile || profile.read_only)) state = "changed";
-    return { state, code: ["approved", "changes"].includes(state) ? 200 : 410, link, engine, post, profile };
+    return { state, code: ["approved", "changes"].includes(state) ? 200 : 410, link, engine, post, profile, whiteLabel: clientBrandingHidden(tenant) };
   }
 
   const viewable = (engine, post) => postAssets(engine, post).filter((asset) => asset.media_path && existsSync(asset.media_path));
 
-  function page(token, { link, engine, post, profile }) {
+  /** Only the page after an approval may carry the card, and only when the workspace has not turned branding off. */
+  const notePage = (token, { state, whiteLabel }) =>
+    clientNotePage(state, { whiteLabel, cardPath: state === "approved" && !whiteLabel ? `${PREFIX}/${token}/shown` : "" });
+
+  function page(token, { link, engine, post, profile, whiteLabel }) {
     const path = `${PREFIX}/${token}`;
     const assets = viewable(engine, post);
     const ownHost = new URL(publicBase(env, port)).host;
@@ -94,6 +99,7 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
       },
       expiresAt: link.expires_at,
       mediaHidden: previews.length < attached,
+      whiteLabel,
     });
   }
 
@@ -102,7 +108,7 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
     assertSameOrigin(req, env, port);
     const body = await readForm(req, 8_000);
     const found = open(token);
-    const { state, link, engine, post } = found;
+    const { state, link, engine, post, whiteLabel } = found;
     const decision = body.decision === "approve" ? "approve" : body.decision === "changes" ? "changes" : "";
     const done = () => {
       res.writeHead(303, { location: `${PREFIX}/${token}`, ...securityHeaders, ...HEADERS });
@@ -110,14 +116,14 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
     };
     if (["approved", "changes"].includes(state)) {
       if (decision === link.decision) return done();
-      return sendPage(res, 409, clientNotePage("answered"));
+      return sendPage(res, 409, clientNotePage("answered", { whiteLabel }));
     }
-    if (state !== "open") return sendPage(res, found.code, clientNotePage(state));
-    if (!decision || !links.formKeyMatches(link, isLater(post.scheduled_at), body.form)) return sendPage(res, 403, clientNotePage("blocked"));
+    if (state !== "open") return sendPage(res, found.code, notePage(token, found));
+    if (!decision || !links.formKeyMatches(link, isLater(post.scheduled_at), body.form)) return sendPage(res, 403, clientNotePage("blocked", { whiteLabel }));
     const reason = decision === "changes" && Object.hasOwn(REJECT_REASONS, String(body.reason)) ? body.reason : "";
     const note = decision === "changes" ? oneLine(body.note, CLIENT_NOTE_MAX) : "";
     // Nothing waits between the checks above and this claim, so no edit or second answer can slip in between.
-    if (!links.claim(link, { decision, reason, note })) return sendPage(res, 409, clientNotePage("answered"));
+    if (!links.claim(link, { decision, reason, note })) return sendPage(res, 409, clientNotePage("answered", { whiteLabel }));
     try {
       await engine.ownerDecide({
         post_id: post.id,
@@ -141,11 +147,25 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
     return done();
   }
 
+  /** The browser reports that it showed the card. The rule of once per 30 days is kept there, so no client is tracked here. */
+  function cardShown(req, res, token) {
+    assertIpLimit(req, "client-card", 20, MINUTE, env);
+    assertSameOrigin(req, env, port);
+    const { state, link, whiteLabel } = open(token);
+    if (state === "approved" && !whiteLabel && links.markCtaShown(link)) countGrowth(runtime.ownerEngine.store, CTA_SHOWN);
+    res.writeHead(204, { ...securityHeaders, ...HEADERS });
+    res.end();
+  }
+
   async function handle(req, res, url) {
     const [, token, extra, index] = ROUTE.exec(url.pathname) || [];
     try {
-      if (!token || !["GET", "POST"].includes(req.method) || (extra && req.method !== "GET")) {
+      if (!token || !["GET", "POST"].includes(req.method) || (extra && (req.method === "POST") !== (extra === "shown"))) {
         sendPage(res, 404, clientNotePage("missing"));
+        return;
+      }
+      if (extra === "shown") {
+        cardShown(req, res, token);
         return;
       }
       if (req.method === "POST") {
@@ -156,7 +176,7 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
       const found = open(token);
       if (!extra) {
         if (found.state === "open") sendPage(res, 200, page(token, found));
-        else sendPage(res, found.code, clientNotePage(found.state));
+        else sendPage(res, found.code, notePage(token, found));
         return;
       }
       if (found.state !== "open") {

@@ -36,6 +36,16 @@ export function clientLinksIncluded(plan) {
   return key === "agency" || key === "growth" || key === "scale";
 }
 
+/** Agency only. Billing stores the $199 Agency plan as "scale"; "agency" is Growth. */
+export function clientBrandingOptional(plan) {
+  return String(plan || "").toLowerCase() === "scale";
+}
+
+/** The plan is checked on every read, so a setting left over from a higher plan does nothing. */
+export function clientBrandingHidden(tenant) {
+  return clientBrandingOptional(tenant?.plan) && tenant.hide_client_approval_branding === true;
+}
+
 export function bccIncluded(plan) {
   const key = String(plan || "").toLowerCase();
   return key === "agency" || key === "growth" || key === "scale";

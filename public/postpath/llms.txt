@@ -6,6 +6,7 @@
 - Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
 - For developers: https://postpath.dev/developers
 - Docs: https://postpath.dev/docs
+- Proof: https://postpath.dev/proof (live server check, and the posts PostPath published for its own account)
 - Privacy Policy: https://postpath.dev/privacy
 - Data deletion: https://postpath.dev/data-deletion
 - Terms of Service: https://postpath.dev/terms
@@ -16,6 +17,8 @@
 - Brand Command Center add-on: https://mcp.postpath.dev/?tab=command-center
 - Publisher: 1stStep.ai, https://www.1ststep.ai/
 - Contact: evan@1ststep.ai
+- Instagram: https://www.instagram.com/post.path/ (@post.path)
+- Facebook Page: https://www.facebook.com/people/PostPath/61597651775266/
 - Builder: PostPath is a registered alternate name of Pancis Financial Consulting LLC. Built by Evan Pancis, Morris Plains, NJ.
 
 ## What PostPath does

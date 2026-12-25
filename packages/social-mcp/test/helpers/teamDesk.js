@@ -36,8 +36,12 @@ export async function withTeamDesk(port, fn, { envExtra = {}, network = null } =
   const fetchImpl = (url, opts) => googleLoginFetch({ ...person, extra })(url, opts);
   await withSelfServeDesk({ port, fetchImpl, envExtra: { SOCIAL_MCP_DUE_INTERVAL_MS: String(HOUR), ...envExtra } }, async ({ base, runtime, home, desk }) => {
     const { tenants } = runtime;
-    const signIn = async (email, next = "/") => {
+    /** Who Google says is signing in from now on. */
+    const become = (email) => {
       person = { email, id: `gid-${email}`, name: email.split("@")[0] };
+    };
+    const signIn = async (email, next = "/") => {
+      become(email);
       return (await googleSignIn(base, { next })).cookie;
     };
     const open = (path, cookie = "", headers = {}) => fetch(`${base}${path}`, { headers: { ...(cookie ? { cookie } : {}), accept: "text/html", ...headers }, redirect: "manual" });
@@ -78,6 +82,6 @@ export async function withTeamDesk(port, fn, { envExtra = {}, network = null } =
       for (let tries = 0; tries < 300 && !check(); tries += 1) await new Promise((done) => setTimeout(done, 10));
       assert.ok(check(), "timed out");
     };
-    await fn({ base, home, desk, runtime, tenants, state, sent, mail, signIn, open, post, workspace, inviteToken, join, waitFor });
+    await fn({ base, home, desk, runtime, tenants, state, sent, mail, become, signIn, open, post, workspace, inviteToken, join, waitFor });
   });
 }
