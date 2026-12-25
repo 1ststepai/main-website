@@ -82,7 +82,7 @@
       <p class="eyebrow">Developer docs</p>
       <h1>Connect PostPath in any AI client</h1>
       <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft while you approve. Drafts wait in your approval inbox by default. Auto-post is optional per brand after the owner opts in. Facebook, Instagram, and YouTube are live. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.</p>
-      <p>The default hosted MCP surface is 13 tools. Create or rename a brand with <code>upsert_profile</code>. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>. There is no MCP analytics tool.</p>
+      <p>The default hosted MCP surface is 14 tools. Create or rename a brand with <code>upsert_profile</code>. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>. <code>refresh_metrics</code> reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them.</p>
       <div class="mcp-url">
         <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
         <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
@@ -117,7 +117,7 @@
     <section class="agent-view" id="agent-view" hidden>
       <p class="eyebrow">Agent spec</p>
       <h2>PostPath machine-readable setup</h2>
-      <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Default surface: 13 tools, including <code>upsert_profile</code> and <code>upload_media</code>. Advanced tools: <code>POSTPATH_MCP_TOOLS=full</code>.</p>
+      <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Default surface: 14 tools, including <code>upsert_profile</code> and <code>upload_media</code>. Advanced tools: <code>POSTPATH_MCP_TOOLS=full</code>.</p>
       <ul class="checks">
         <li><a href="https://postpath.dev/llms.txt">https://postpath.dev/llms.txt</a> · preview <a href="/postpath/llms.txt">/postpath/llms.txt</a></li>
         <li><a href="https://postpath.dev/llms-full.txt">https://postpath.dev/llms-full.txt</a> · preview <a href="/postpath/llms-full.txt">/postpath/llms-full.txt</a></li>

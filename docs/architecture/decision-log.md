@@ -1,5 +1,15 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath reads how published posts did and shows it to owners and their AI apps
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-post-metrics-0c36`. No merge and no public deploy.
+- **Decision:** `src/analytics.js` reads Facebook, Instagram, and YouTube counts for posts PostPath published and stores them in `post_metrics`, a separate table in each workspace's file. Averages, the best format and time, and up to 3 best posts appear in `brand_brief`, `command_center_brief`, the Command Center, and brand cards. `refresh_metrics` joins the default MCP surface, which is now 14 tools. A background refresh starts after publish cycles and is never waited on. OAuth scopes are unchanged, so Facebook and Instagram views stay blank until `read_insights` and `instagram_manage_insights` are approved.
+- **Rationale:** Brand Memory knew what an owner approves, not what works. Only counts and allowlisted words are stored, so a stranger's comment can never reach an AI session. YouTube's developer policies forbid combining its counts with other networks and scoring videos, so networks stay separate and YouTube gets no learned format or time. Meta retired `impressions` and `plays`, so the current `post_media_view` and `views` metrics are used.
+- **Affected systems:** `packages/social-mcp` store, engine, desk loop, Brand Memory, Command Center, pages, MCP tools and instructions; PostPath docs, `llms.txt` files, and the MCP server card; the YouTube sentence in the `postpath/` footer and `postpath/privacy/`. Publishing, approvals, prices, and OAuth are unchanged.
+- **Open for Evan:** (1) Approve the new footer sentence and the Post results section in `/privacy`. They should be live before the app that reads the counts, and the Google verification answers should describe the same use. (2) Decide whether to ask Meta for the two insight permissions, which needs App Review and owners reconnecting.
+- **Evidence:** `packages/social-mcp/test/post-metrics.test.js`, with stubbed Meta and YouTube, and a local browser run at desktop and phone widths. No live account was read.
+- **Rollback:** Set `SOCIAL_MCP_METRICS_INTERVAL_MS=0` to stop the background refresh, or revert the PR commits. The previous version ignores the two new tables.
+
 ## 2026-12-25: PostPath owners edit the caption and time on the review page
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-inline-review-edit-1c19`. No merge and no public deploy.

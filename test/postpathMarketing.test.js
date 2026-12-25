@@ -136,7 +136,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.ok(html.indexOf('id="story"') < html.indexOf('id="pricing"'), "Story must sit above pricing");
   assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="waitlist-section"'), "Pricing must sit above the signup CTA");
   assert.match(html, /© 2026 PostPath/);
-  assert.match(html, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels and upload user-approved videos\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
+  assert.match(html, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
   assert.doesNotMatch(html, /PostPath is a registered alternate name of Pancis Financial Consulting LLC\. Built by Evan Pancis/);
   assert.match(html, /Pancis Financial Consulting LLC/);
   assert.match(html, /Start free with 1 brand/);
@@ -437,7 +437,7 @@ test("PostPath discovery files describe the hosted MCP server and live signup", 
   assert.equal(card.tools.includes("import_media"), false);
   assert.equal(card.tools.includes("stage_media"), false);
   assert.equal(card.tools.includes("create_draft"), true);
-  assert.equal(card.tools.length, 13);
+  assert.equal(card.tools.length, 14);
   assert.match(llms, /per-brand Auto-post/);
   assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
   assert.match(llms, /https:\/\/postpath\.dev\/terms/);
@@ -484,7 +484,7 @@ test("PostPath trial, pricing, and founding CTAs open hosted workspace checkout"
     assert.doesNotMatch(html, /mailto:evan@1ststep\.ai\?subject=PostPath%20Founding%20Spot/);
   }
   assert.match(home, /© 2026 PostPath/);
-  assert.match(home, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels and upload user-approved videos/);
+  assert.match(home, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos/);
   assert.match(await source("postpath/about/index.html"), /href="https:\/\/mcp\.postpath\.dev\/workspace"/);
 });
 
