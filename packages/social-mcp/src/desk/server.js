@@ -72,7 +72,8 @@ import { createFoundingSpots, foundingSaleEmail, isFoundingCheckout } from "../f
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
 import { commandCenterBody, commandCenterPreview } from "../commandCenterPage.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
-import { bccIncluded, clientLinksIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
+import { SIGNUP_REF, clearRefCookie, countGrowth, hasClientRef, refCookieFor } from "../growth.js";
+import { bccIncluded, clientBrandingHidden, clientBrandingOptional, clientLinksIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
 import {
   assertEmailLimit,
@@ -673,11 +674,21 @@ export function createDeskServer({
   }
 
   /** Google or an email link proved this address. A teammate lands in the workspace they were invited to. */
-  function signInByEmail(res, { email, name, next }) {
+  function signInByEmail(req, res, { email, name, next }) {
+    const identity = normalizeEmail(email).normalized;
+    const known = Boolean(deskRuntime.tenants.tenantIdForEmail(identity));
     const target = deskRuntime.team
       ? deskRuntime.team.resolveSignIn({ email, name, next })
       : { tenantId: resolveWorkspaceForEmail({ tenants: deskRuntime.tenants, env, email, name }).id };
     attachIdentitySession(res, target);
+    if (!known && target.tenantId !== OWNER_TENANT_ID && deskRuntime.tenants.tenantIdForEmail(identity)) countReferredSignup(req, res);
+  }
+
+  /** Called only when a new workspace was just made. */
+  function countReferredSignup(req, res) {
+    if (!hasClientRef(req)) return;
+    countGrowth(rootEngine.store, SIGNUP_REF);
+    appendCookie(res, clearRefCookie(env));
   }
 
   /** A link's row as a page needs it. The token is never here: it was only shown once. */
@@ -1030,8 +1041,12 @@ export function createDeskServer({
   }
 
   function teamView(engine, extra) {
-    if (!deskRuntime.team || !extra.access.manage || deskRuntime.tenants.getTenant(engine.tenantId)?.sandbox) return null;
-    return deskRuntime.team.view(engine.tenantId);
+    const tenant = deskRuntime.team && extra.access.manage ? deskRuntime.tenants.getTenant(engine.tenantId) : null;
+    if (!tenant || tenant.sandbox) return null;
+    return {
+      ...deskRuntime.team.view(engine.tenantId),
+      client_branding: clientLinksIncluded(tenant.plan) ? { available: clientBrandingOptional(tenant.plan), hidden: clientBrandingHidden(tenant) } : null,
+    };
   }
 
   function workspaceView(engine, url, extra = {}) {
@@ -1277,6 +1292,8 @@ export function createDeskServer({
           res.end();
           return;
         }
+        const ref = refCookieFor(url, env);
+        if (ref) appendCookie(res, ref);
         sendText(
           res,
           200,
@@ -1346,7 +1363,7 @@ export function createDeskServer({
             port,
             fetchImpl,
           });
-          signInByEmail(res, { email: profile.email, name: profile.name, next: signedInRedirect(state.next) });
+          signInByEmail(req, res, { email: profile.email, name: profile.name, next: signedInRedirect(state.next) });
           res.writeHead(302, { location: signedInRedirect(state.next), ...SECURITY_HEADERS });
           res.end();
         } catch (error) {
@@ -1397,7 +1414,7 @@ export function createDeskServer({
           assertOwnerBrowserRequest(req, { env, port });
           const consumed = magicLinks.consume((await readForm(req)).token);
           const next = signedInRedirect(consumed.next);
-          signInByEmail(res, { email: consumed.email, name: consumed.email.split("@")[0], next });
+          signInByEmail(req, res, { email: consumed.email, name: consumed.email.split("@")[0], next });
           res.writeHead(303, { location: next, "cache-control": "no-store", ...SECURITY_HEADERS });
           res.end();
         } catch (error) {
@@ -1538,6 +1555,7 @@ export function createDeskServer({
           email_normalized: email.normalized,
         });
         deskRuntime.attachTenantCookie(res, created.tenant.id);
+        countReferredSignup(req, res);
         sendText(
           res,
           200,

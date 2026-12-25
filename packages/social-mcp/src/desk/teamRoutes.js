@@ -7,6 +7,7 @@ import { messagePage, teamInvitePage } from "../pages.js";
 import { publicBase } from "../publicUrl.js";
 import { assertIpLimit, assertWorkspaceLimit } from "../rateLimit.js";
 import { inviteEmail, roleCan } from "../team.js";
+import { clientBrandingOptional } from "../trial.js";
 import { mailTransportLive } from "../userAuth.js";
 
 const HTML = "text/html; charset=utf-8";
@@ -68,6 +69,15 @@ export function createTeamRoutes({ runtime, env, port, mailer, attachIdentitySes
       revokeMemberGrants(runtime.mcpStore(), member.id);
       audit(session, "team_member_removed", { member_id: member.id });
       return "removed";
+    },
+    "/team/client-branding": (_req, session, body) => {
+      if (!clientBrandingOptional(runtime.tenants.getTenant(session.id)?.plan)) {
+        throw mcpError("plan_required", "Hiding PostPath branding on client pages is part of the Agency plan.", 403);
+      }
+      const hide = body.hide === "1";
+      runtime.tenants.updateTenant(session.id, { hide_client_approval_branding: hide });
+      audit(session, "client_branding_changed", { detail: hide ? "hidden" : "shown" });
+      return "branding";
     },
   };
 

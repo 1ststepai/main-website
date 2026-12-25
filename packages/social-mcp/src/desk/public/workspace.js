@@ -389,3 +389,21 @@ if (nav) {
   window.addEventListener("resize", markOverflow);
   markOverflow();
 }
+
+const DAY_MS = 24 * 60 * 60_000;
+const CARD_KEY = "postpath:client-card:v1";
+
+/** At most once per browser every 30 days. Without storage that cannot be promised, so the card stays hidden. */
+function showClientCard(card) {
+  try {
+    const seen = Number(localStorage.getItem(CARD_KEY));
+    if (seen && Date.now() - seen < 30 * DAY_MS) return;
+    localStorage.setItem(CARD_KEY, String(Date.now()));
+  } catch {
+    return;
+  }
+  card.hidden = false;
+  fetch(card.dataset.clientCard, { method: "POST", keepalive: true }).catch(() => {});
+}
+
+document.querySelectorAll("[data-client-card]").forEach(showClientCard);
