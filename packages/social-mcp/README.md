@@ -31,6 +31,8 @@ That opens the **PostPath** desk in an app window.
 
    `http://127.0.0.1:47831/oauth/callback`
 
+   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`
+
 3. Enter a brand name → **Connect accounts** (browser chain for configured providers)
 4. Bluesky: use the Bluesky form (handle + app password)
 5. Click **Enable in Cursor** → restart Cursor
@@ -58,6 +60,8 @@ npx postpath app
 2. Register this redirect on every OAuth console:
 
    `http://127.0.0.1:47831/oauth/callback`
+
+   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`
 
 3. Enter a brand name → **Connect accounts**
 4. Bluesky: handle + app password form
@@ -89,7 +93,7 @@ Writes `PostPath-macOS.zip` and `PostPath-Windows.zip` under `public/downloads/p
 | Instagram | Meta OAuth | https `media_url` |
 | Facebook | Meta OAuth | text and/or https `media_url` |
 | TikTok | Login Kit | `media_path` → creator inbox |
-| LinkedIn | LinkedIn OAuth | text (`caption` / `description`) |
+| LinkedIn (personal profiles) | LinkedIn OAuth, once configured | text, text + one image, or text + `link_url` |
 | X | X OAuth (PKCE) | text tweet |
 | Threads | Threads OAuth (Meta app) | text and/or https `media_url` |
 | Pinterest | Pinterest OAuth | https `media_url` pin |
@@ -258,11 +262,27 @@ SELECT name, value FROM counters WHERE scope = 'mcp_error' AND period = strftime
 - Media paths must stay under `~/.social-mcp/media`
 - Do not commit the vault
 
+## LinkedIn personal profiles
+
+Off until the server has its own LinkedIn app. Without these settings, LinkedIn is not offered in the desk or in MCP.
+
+| Setting | Value |
+| --- | --- |
+| `POSTPATH_LINKEDIN_CLIENT_ID` | Client ID from the LinkedIn app's Auth tab |
+| `POSTPATH_LINKEDIN_CLIENT_SECRET` | Primary client secret from the same tab |
+| `POSTPATH_LINKEDIN_REDIRECT_URI` | Optional. Default: `<public base URL>/connect/linkedin/callback`. It must be on this server and end in `/connect/linkedin/callback` or `/oauth/callback`; anything else keeps LinkedIn off |
+| `POSTPATH_LINKEDIN_API_VERSION` | Optional `YYYYMM`. LinkedIn retires old versions, so this can be moved without a release |
+
+- Enable **Share on LinkedIn** and **Sign In with LinkedIn using OpenID Connect** on the app. PostPath asks only for `openid profile email w_member_social`.
+- One sign-in connects one person to the one brand it was started from.
+- Posts are Public and go out as that person. Up to 3,000 characters, with one JPG, PNG, or GIF image, or one link preview. Company Pages, video, multiple images, and stats are not supported.
+- Logins last about 60 days. LinkedIn gives refresh tokens only to approved partners, so most people reconnect when it ends. PostPath uses a refresh token when there is one.
+
 ## Pre-publish validation
 
 `src/publish/validate.js` → `validateDraftForPublish(post)` runs inside `publish_post` / `publish_due` before network calls.
 
-Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn/Threads/Bluesky/Google Business text caps, YouTube/TikTok `media_path`, Instagram/Pinterest https `media_url`, Facebook text or https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
+Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn 3,000 and Threads/Bluesky/Google Business text caps, LinkedIn single image or link, YouTube/TikTok `media_path`, Instagram/Pinterest https `media_url`, Facebook text or https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
 
 ## Tests
 
