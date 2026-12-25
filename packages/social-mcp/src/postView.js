@@ -1,5 +1,7 @@
 /** Presentation facts about a post, shared by the queue, brand cards, and the review page. */
 
+import { DRAFT_FIELD_LIMITS, PLATFORM_TEXT_LIMITS } from "./publish/validate.js";
+
 const VIDEO_EXT = /\.(mp4|mov|m4v|webm)(?:$|[?#])/i;
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif)(?:$|[?#])/i;
 
@@ -26,6 +28,18 @@ export function contentType(post) {
   if (kind === "video") return { id: "video", label: "Video / Reel" };
   if (kind === "photo") return { id: "photo", label: "Photo" };
   return { id: "media", label: "Photo or video" };
+}
+
+/** The words the network receives, which is what the owner approves. */
+export function postedText(post) {
+  const text = post.platform === "youtube" ? post.description || post.caption : post.caption || post.description || post.title;
+  return String(text || "");
+}
+
+/** The most text a post can hold: what its network accepts, or what the draft field that carries it can store. */
+export function textLimit(platform) {
+  const field = platform === "youtube" ? DRAFT_FIELD_LIMITS.description : DRAFT_FIELD_LIMITS.caption;
+  return Math.min(PLATFORM_TEXT_LIMITS[platform] ?? field, field);
 }
 
 export function isLater(value, now = Date.now()) {

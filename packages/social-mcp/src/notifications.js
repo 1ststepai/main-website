@@ -184,9 +184,10 @@ export function workspaceActivitySummary(engine, { now = () => Date.now() } = {}
 
 function approvalEvents(engine, { since, cutoff }) {
   return pendingDrafts(engine)
-    .filter(({ post }) => {
+    .filter(({ item, post }) => {
       const at = String(post.updated_at || "");
-      return at >= since && at <= cutoff;
+      // The owner just wrote this version, so there is nothing to tell them.
+      return at >= since && at <= cutoff && post.owner_saved_hash !== item.content_hash;
     })
     .map(({ item, post }) => ({ key: `approval:${post.id}:${item.content_hash}`, lines: [headline(engine, post)] }));
 }

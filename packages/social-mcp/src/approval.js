@@ -41,7 +41,8 @@ export function signApprovalToken(fields, key) {
   return `${body}.${sig}`;
 }
 
-export function verifyApprovalToken(token, key) {
+/** allowExpired only lets the review page keep what the owner typed. An expired link never approves or saves anything. */
+export function verifyApprovalToken(token, key, { allowExpired = false } = {}) {
   const [body, sig, extra] = String(token || "").split(".");
   if (!body || !sig || extra) throw mcpError("invalid_approval", "This approval link is not valid.", 400);
   const expected = createHmac("sha256", key).update(`approve:${body}`).digest("base64url");
@@ -56,6 +57,7 @@ export function verifyApprovalToken(token, key) {
     throw mcpError("invalid_approval", "This approval link is not valid.", 400);
   }
   if (Number(payload.exp) < Date.now()) {
+    if (allowExpired) return { ...payload, expired: true };
     throw mcpError("approval_expired", "This approval link expired. Ask the assistant for a new one.", 410);
   }
   return payload;
