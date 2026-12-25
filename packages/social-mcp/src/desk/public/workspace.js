@@ -407,3 +407,27 @@ function showClientCard(card) {
 }
 
 document.querySelectorAll("[data-client-card]").forEach(showClientCard);
+
+function checkedAgo(value) {
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 60_000));
+  return minutes < 1 ? "Checked just now" : minutes < 60 ? `Checked ${minutes}m ago` : `Checked ${Math.floor(minutes / 60)}h ago`;
+}
+
+async function showMcpStatus(strip) {
+  try {
+    const response = await fetch("/public/proof", { credentials: "omit" });
+    if (!response.ok) return;
+    const { mcpStatus } = await response.json();
+    if (!mcpStatus.healthy) return;
+    const show = () => {
+      strip.dataset.state = "live";
+      strip.querySelector("[data-mcp-state]").textContent = `— Verified live · ${checkedAgo(mcpStatus.lastCheckedAt)}`;
+    };
+    show();
+    setInterval(show, 60_000);
+  } catch {
+    // The strip keeps its plain wording, which is true whether or not the check can be read.
+  }
+}
+
+document.querySelectorAll("[data-mcp-strip]").forEach(showMcpStatus);

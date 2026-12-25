@@ -927,6 +927,10 @@ td .acct + .pill { margin-top: 9px; white-space: normal; }
 .client-card p { margin: 0 0 6px; }
 .client-card a { color: #93c5fd; font-weight: 600; }
 
+.mcp-strip { display: flex; align-items: baseline; gap: 10px; margin: 0; color: var(--muted); font-size: 0.875rem; }
+.mcp-strip strong { color: var(--body); font-weight: 600; }
+.mcp-strip .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.mcp-strip[data-state="live"] .dot { background: var(--ok); box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.14); }
 .pop button .note { margin-left: auto; font-size: 0.78rem; font-weight: 400; }
 .pop button[aria-current] { color: var(--text); opacity: 1; }
 .pop button[aria-current] .icon { color: var(--cyan); }

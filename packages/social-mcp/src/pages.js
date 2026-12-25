@@ -192,6 +192,11 @@ ${networksNote ? `<p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)
 </section>`;
 }
 
+/** Claims nothing until workspace.js reads the live check, so a visitor without scripts sees only which apps work. */
+function mcpStrip() {
+  return `<p class="mcp-strip" data-mcp-strip><span class="dot" aria-hidden="true"></span><span><strong>Claude · ChatGPT · Grok · Gemini · Cursor</strong> <span data-mcp-state>— One PostPath link works in all five</span></span></p>`;
+}
+
 export function beginnerGuidePage({ signedIn = false } = {}) {
   return htmlShell(
     "PostPath beginner guide",
@@ -203,6 +208,7 @@ ${brandLockup(signedIn ? "/" : "https://postpath.dev/", { className: "large" })}
 <div class="actions"><a class="btn glow" href="${signedIn ? "/" : "https://mcp.postpath.dev/workspace"}">${signedIn ? "Back to workspace" : "Sign in to PostPath"}${icon("arrow")}</a>
 <a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></div></div>
 </div></div></section>
+${mcpStrip()}
 ${guideBlocks()}
 </main>`,
     { wide: true },
@@ -1366,6 +1372,7 @@ ${signup}
 <section class="story">${brandLockup("https://postpath.dev/", { className: "large" })}
 <div><p class="line">Ask AI to write a post.<br>You tap Approve.</p>
 <ol><li><span class="num" aria-hidden="true">1</span>Sign in to your workspace</li><li><span class="num" aria-hidden="true">2</span>Connect Facebook, Instagram, or YouTube</li><li><span class="num" aria-hidden="true">3</span>Copy one prompt into your AI and approve the draft</li></ol></div>
+${mcpStrip()}
 </section>
 </div></div></main>`,
     { wide: true },

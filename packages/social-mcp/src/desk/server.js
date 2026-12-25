@@ -72,6 +72,7 @@ import { createFoundingSpots, foundingSaleEmail, isFoundingCheckout } from "../f
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
 import { commandCenterBody, commandCenterPreview } from "../commandCenterPage.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
+import { PROOF_PATH, createPublicProof } from "../publicProof.js";
 import { SIGNUP_REF, clearRefCookie, countGrowth, hasClientRef, refCookieFor } from "../growth.js";
 import { bccIncluded, clientBrandingHidden, clientBrandingOptional, clientLinksIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
@@ -617,6 +618,7 @@ export function createDeskServer({
   const magicLinks = createMagicLinkStore({ home: homePaths.root, key: rootEngine.store.key });
   const foundingSpots = createFoundingSpots({ tenants: deskRuntime.tenants });
   const clientLinks = deskRuntime.enabled ? createClientLinkStore({ home: homePaths.root, key: rootEngine.store.key }) : null;
+  const publicProof = createPublicProof({ engine: rootEngine, env, port });
   const clientRoutes = clientLinks
     ? createClientApprovalRoutes({
         links: clientLinks,
@@ -1138,6 +1140,18 @@ export function createDeskServer({
             "",
           ].join("\n"),
         );
+        return;
+      }
+
+      // Before anything that reads a session: everyone gets the same public answer.
+      if (url.pathname === PROOF_PATH && ["GET", "OPTIONS"].includes(req.method)) {
+        const headers = publicProof.corsHeaders(req);
+        if (req.method === "GET") {
+          sendJson(res, 200, await publicProof.read(), { ...headers, "cache-control": "public, max-age=60" });
+          return;
+        }
+        res.writeHead(204, { ...SECURITY_HEADERS, ...headers });
+        res.end();
         return;
       }
 
