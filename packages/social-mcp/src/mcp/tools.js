@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { buildCommandCenterBrief, commandCenterUpgrade } from "../commandCenter.js";
 import { createEngine } from "../engine.js";
 import { formatToolError, formatToolResult, mcpError } from "../errors.js";
 import { paths, PLATFORMS } from "../home.js";
@@ -17,6 +18,7 @@ const HINTS = {
 
 export const DEFAULT_MCP_TOOLS = [
   "status",
+  "command_center_brief",
   "upsert_profile",
   "list_accounts",
   "connect_socials",
@@ -73,7 +75,27 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     );
   }
 
-  add("status", "Show brands, connections, live post activity, alerts, and the PostPath address.", {}, HINTS.read, async () => eng.publicStatus(), "posts:read");
+  add(
+    "status",
+    "Show brands, voice notes, connected channels, live post activity, alerts, and the PostPath address. Read this yourself before drafting: never ask the user for a profile_id, brand ID, or slug. With one brand, use it. With several, match the brand name the user said, and ask them to pick a brand name only if it is unclear.",
+    {},
+    HINTS.read,
+    async () => eng.publicStatus(),
+    "posts:read",
+  );
+
+  add(
+    "command_center_brief",
+    "One read-only brief across every brand: what needs attention first, each brand's voice notes, channels, and content mix, and the posts coming up. Use it to plan work when status says command_center.entitled is true. Read brand ids from the result and never ask the user for a profile_id, brand ID, or slug; with one brand, use it, and with several, match the brand name the user said. Times are UTC, so convert them to the user's time zone.",
+    {
+      profile_id: z.string().min(2).max(120).optional().describe("Limit the brief to one brand. Accepts the brand's plain name or the id from status. Omit it for every brand."),
+      days: z.number().int().min(1).max(30).default(7).describe("How many days ahead to list upcoming posts."),
+    },
+    HINTS.read,
+    async (args) =>
+      eng.commandCenterEntitled() ? { entitled: true, ...buildCommandCenterBrief(eng, { profile_id: args.profile_id, days: args.days }) } : commandCenterUpgrade(eng),
+    "posts:read",
+  );
 
   add(
     "get_posting_permissions",
@@ -214,12 +236,17 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     media_url: z.string().url().optional(),
     media_content_type: z.string().optional(),
     media: z.array(z.string().min(4).max(80)).max(10).optional(),
+    scheduled_at: z
+      .string()
+      .max(40)
+      .optional()
+      .describe("Proposed publish time as an ISO time with a UTC offset. The owner approves the time together with the post, and nothing is scheduled before that."),
     idempotency_key: z.string().min(4).max(120).optional(),
   };
 
   add(
     "create_draft",
-    "Create a draft. Facebook and Instagram are always Public. Retrying the same brand and content returns the existing draft.",
+    "Create a draft. Facebook and Instagram are always Public. Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft.",
     draftFields,
     HINTS.write,
     async (args) => eng.createDraft(args),
@@ -228,7 +255,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "update_draft",
-    "Update a draft. Any edit removes a previous approval.",
+    "Update a draft, including its proposed scheduled_at. Any edit removes a previous approval.",
     {
       post_id: z.string().min(8),
       title: z.string().max(100).optional(),
@@ -240,6 +267,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       media_url: z.string().url().optional(),
       media_content_type: z.string().optional(),
       media: z.array(z.string().min(4).max(80)).max(10).optional(),
+      scheduled_at: z.string().max(40).optional().describe("New proposed publish time as an ISO time with a UTC offset."),
     },
     HINTS.write,
     async (args) => eng.updateDraft(args),

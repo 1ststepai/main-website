@@ -1,16 +1,27 @@
 import { ownerApprovalHint, pinRequired } from "../ownerAuth.js";
 
+/** People know their brand by name. Ids are for tools, so the assistant looks them up and never asks. */
+export const BRAND_GUIDANCE = `Finding the brand is your job, not the user's:
+- Before you draft or answer a question about a brand, read the workspace's brands, voice notes, and connected channels from status, or from command_center_brief when it is available. Do this on your own.
+- Never ask the user for a profile_id, brand ID, or slug, and never make them search for their brand. Read profile_id from the tool result and pass it yourself.
+- If the workspace has only 1 brand, use it automatically. Do not ask which brand.
+- If the workspace has multiple brands, match the brand by its plain-English name from the list PostPath returns. Ask the user to pick only when they did not mention a brand and it is genuinely ambiguous, and offer the plain brand names, never ids.`;
+
 export function postpathInstructions(env = process.env) {
   const pinLine = pinRequired(env)
     ? "Approving, publishing, scheduling, disconnecting, deleting, and changing trust mode need the human owner on the PostPath approval page, signed in to PostPath (older workspaces may also ask for an owner PIN there). Never ask the user to type a PIN or password into this chat."
     : "Approving, publishing, scheduling, disconnecting, deleting, and changing trust mode need the human owner on the PostPath approval page. No owner PIN is configured, so do not ask the user for an owner PIN.";
   return `PostPath keeps social account logins in the local vault and stores drafts until they are approved.
 
-Default MCP tools (12): status, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions. Advanced and legacy tools appear only when the server is started with POSTPATH_MCP_TOOLS=full.
+Default MCP tools (13): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions. Advanced and legacy tools appear only when the server is started with POSTPATH_MCP_TOOLS=full.
+
+${BRAND_GUIDANCE}
 
 If the workspace has no brand yet, call upsert_profile to create or rename a brand workspace before drafting. upsert_profile returns compact JSON. If a tool fails, follow next_action in the error JSON.
 
-Call status for a live recap: recent_activity lists drafts waiting for approval and posts published in the last 24 hours, and alerts lists failed posts or accounts that need to be reconnected.
+Call status for a live recap: recent_activity lists drafts waiting for approval and posts published in the last 24 hours, and alerts lists failed posts or accounts that need to be reconnected. When status shows command_center.entitled is true, call command_center_brief for one ranked list of what needs attention across every brand, each brand's content mix, and upcoming posts. If it returns upgrade_required, share its billing_url once and carry on with status and list_posts.
+
+To suggest when a post should go out, pass scheduled_at to create_draft with a UTC offset, in the user's time zone. The owner approves the time together with the post. Nothing is scheduled before that approval.
 
 What you can and cannot do: you can read, draft, attach media, and return approval or connect links. ${pinLine} You cannot approve for the owner, raise trust mode, or bypass owner confirmation. If a brand is in Auto-post, publish_post can send with a standard drafts:write token. If a brand is in Review, a publish call is refused until the owner approves; tell the user to open the approval_url from the tool result. Call get_posting_permissions to see pin_required, each brand's trust mode, and whether a draft is approved.
 
