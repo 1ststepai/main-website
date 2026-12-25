@@ -706,7 +706,7 @@ test("PostPath pages say LinkedIn is coming soon until it is tested live, and li
   for (const file of pages) {
     const text = await source(file);
     assert.match(text.replace(/<[^>]+>/g, ""), /LinkedIn[^.]*coming soon/, file);
-    assert.doesNotMatch(text, /YouTube, (?:and|or) (?:a )?LinkedIn|LinkedIn posts (?:go|are)|LinkedIn[^.<]*work now|January 2027/, file);
+    assert.doesNotMatch(text, /YouTube, (?:and|or) (?:a )?LinkedIn|LinkedIn posts (?:go|are)|LinkedIn[^.<]*work now|four networks|January 2027/, file);
     for (const [sentence] of text.matchAll(/[^.<>]*\b(?:TikTok|Threads|Pinterest)\b[^.<>]*/g)) assert.match(sentence, /not available yet/, `${file}: ${sentence}`);
   }
 });
