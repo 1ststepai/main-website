@@ -4,8 +4,8 @@ import { buildCommandCenterBrief, commandCenterUpgrade } from "../commandCenter.
 import { createEngine } from "../engine.js";
 import { formatToolError, formatToolResult, mcpError } from "../errors.js";
 import { paths } from "../home.js";
-import { linkedinConfigured, livePlatforms } from "../livePlatforms.js";
-import { DRAFT_FIELD_LIMITS, captionLimit } from "../publish/validate.js";
+import { linkedinConfigured, livePlatforms, pinterestConfigured } from "../livePlatforms.js";
+import { DRAFT_FIELD_LIMITS, captionLimit, descriptionLimit } from "../publish/validate.js";
 import { loadOAuthEnvFile } from "../envFile.js";
 import { countToolError } from "./friction.js";
 import { postpathInstructionsForPinState } from "./instructions.js";
@@ -51,6 +51,12 @@ function tool(handler, { auth, name, scope, onError, roots } = {}) {
   };
 }
 
+/** "A and B", or "A, B, and C". */
+function inWords(names) {
+  const list = names.filter(Boolean);
+  return list.length < 3 ? list.join(" and ") : `${list.slice(0, -1).join(", ")}, and ${list.at(-1)}`;
+}
+
 export function mcpToolMode(env = process.env) {
   return String(env.POSTPATH_MCP_TOOLS || "").trim().toLowerCase() === "full" ? "full" : "default";
 }
@@ -60,6 +66,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   const eng = engine || createEngine({ env });
   const mode = mcpToolMode(env);
   const linkedin = linkedinConfigured(env);
+  const pinterest = pinterestConfigured(env);
   const server = new McpServer(
     { name: "postpath", version: "0.1.0" },
     { instructions: postpathInstructionsForPinState(env) },
@@ -146,7 +153,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "list_accounts",
-    "List brands and connected accounts. If a login expired, status is needs_reconnect and reconnect_url is a clickable sign-in link. Each brand carries a read-only brand_brief with its voice, the owner's rules, and patterns from approved posts. Omit profile_id to list every brand.",
+    `List brands and connected accounts. If a login expired, status is needs_reconnect and reconnect_url is a clickable sign-in link. Each brand carries a read-only brand_brief with its voice, the owner's rules, and patterns from approved posts. Omit profile_id to list every brand.${pinterest ? " With a profile_id, a Pinterest account also lists its boards and default board_id." : ""}`,
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.listAccounts(args.profile_id),
@@ -155,7 +162,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "check_account_health",
-    `Check Meta${linkedin ? ", YouTube, and LinkedIn" : " and YouTube"} logins. Expired logins become needs_reconnect.`,
+    `Check ${inWords(["Meta", "YouTube", linkedin && "LinkedIn", pinterest && "Pinterest"])} logins. Expired logins become needs_reconnect.`,
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.checkAccountHealth(args),
@@ -167,7 +174,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "Return a clickable connect_url. The owner signs in once and maps every discovered account.",
     {
       profile_id: z.string().min(2).max(64).optional(),
-      network: z.enum(linkedin ? ["meta", "youtube", "linkedin"] : ["meta", "youtube"]).optional(),
+      network: z.enum(["meta", "youtube", ...(linkedin ? ["linkedin"] : []), ...(pinterest ? ["pinterest"] : [])]).optional(),
     },
     HINTS.connect,
     async (args) => eng.connectSocials(args),
@@ -252,10 +259,19 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   // LinkedIn allows longer text than the others, so the schema takes its limit and this holds the rest to theirs.
   const captionMax = captionLimit(linkedin ? "linkedin" : "");
-  function assertCaptionFits(caption, platform) {
-    const limit = captionLimit(platform);
-    if (caption && caption.length > limit) throw mcpError("invalid_input", `Captions on this network can be up to ${limit} characters.`);
+  function assertWordsFit({ caption, description }, platform) {
+    for (const [name, text, limit] of [["Captions", caption, captionLimit(platform)], ["Descriptions", description, descriptionLimit(platform)]]) {
+      if (text && text.length > limit) throw mcpError("invalid_input", `${name} on this network can be up to ${limit} characters.`);
+    }
   }
+  const pinFields = pinterest
+    ? {
+        link: z.string().max(DRAFT_FIELD_LIMITS.link_url).optional().describe("Pinterest only: the web address the Pin opens. Send an empty string to remove it."),
+        board_id: z.string().max(40).optional().describe("Pinterest only: a board id from this brand's boards in list_accounts. Leave it out to use the brand's default board."),
+        alt_text: z.string().max(DRAFT_FIELD_LIMITS.alt_text).optional().describe("Pinterest only: describes the image for people who cannot see it. Send an empty string to remove it."),
+      }
+    : {};
+  const draftInput = ({ link, ...args }) => (link === undefined ? args : { ...args, link_url: link });
   const linkField = linkedin
     ? {
         link_url: z
@@ -285,16 +301,17 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       .describe("Proposed publish time as an ISO time with a UTC offset. The owner approves the time together with the post, and nothing is scheduled before that."),
     idempotency_key: z.string().min(4).max(120).optional(),
     ...linkField,
+    ...pinFields,
   };
 
   add(
     "create_draft",
-    `Create a draft. Facebook${linkedin ? ", Instagram, and LinkedIn" : " and Instagram"} are always Public. Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
+    `Create a draft. ${inWords(["Facebook", "Instagram", linkedin && "LinkedIn", pinterest && "Pinterest"])} are always Public. Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
     draftFields,
     HINTS.write,
     async (args) => {
-      assertCaptionFits(args.caption, args.platform);
-      return eng.createDraft(args);
+      assertWordsFit(args, args.platform);
+      return eng.createDraft(draftInput(args));
     },
     "drafts:write",
   );
@@ -315,11 +332,12 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       media: z.array(z.string().min(4).max(80)).max(10).optional(),
       scheduled_at: z.string().max(40).optional().describe("New proposed publish time as an ISO time with a UTC offset."),
       ...linkField,
+      ...pinFields,
     },
     HINTS.write,
     async (args) => {
-      assertCaptionFits(args.caption, eng.store.getPost(args.post_id)?.platform);
-      return eng.updateDraft(args);
+      assertWordsFit(args, eng.store.getPost(args.post_id)?.platform);
+      return eng.updateDraft(draftInput(args));
     },
     "drafts:write",
   );

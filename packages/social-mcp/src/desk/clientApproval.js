@@ -8,7 +8,7 @@ import { brandLogoUrl, loadBrandLogo, monogramSvg } from "../brandLogo.js";
 import { CLIENT_NOTE_MAX, oneLine } from "../clientLinks.js";
 import { clientApprovalPage, clientNotePage } from "../clientPage.js";
 import { logSafe, mcpError } from "../errors.js";
-import { contentType, isLater, postLink, postedText } from "../postView.js";
+import { contentType, hasTitle, isLater, pinDetails, postLink, postedText } from "../postView.js";
 import { isHostedMode, publicBase } from "../publicUrl.js";
 import { assertIpLimit } from "../rateLimit.js";
 import { CTA_SHOWN, countGrowth } from "../growth.js";
@@ -91,12 +91,13 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
       brandName: profile.name || "this brand",
       item: {
         platform: post.platform,
-        headline: post.platform === "youtube" ? post.title || "" : "",
+        headline: hasTitle(post.platform) ? post.title || "" : "",
         text: postedText(post),
         content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
         scheduled_at: post.scheduled_at,
         previews,
         link: postLink(post),
+        pin: pinDetails(post),
       },
       expiresAt: link.expires_at,
       mediaHidden: previews.length < attached,

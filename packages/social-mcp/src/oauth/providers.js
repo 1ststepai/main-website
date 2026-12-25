@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mcpError } from "../errors.js";
 import { CONNECT_ORDER, PLATFORMS } from "../platforms.js";
-import { linkedinRedirectUri } from "../publicUrl.js";
+import { linkedinRedirectUri, pinterestRedirectUri } from "../publicUrl.js";
 import { linkedInSecrets } from "../publish/linkedin.js";
+import { pinterestSecrets, requestPinterestToken } from "../publish/pinterest.js";
 
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
@@ -14,7 +15,7 @@ const LINKEDIN_TOKEN = "https://www.linkedin.com/oauth/v2/accessToken";
 const X_AUTH = "https://twitter.com/i/oauth2/authorize";
 const X_TOKEN = "https://api.twitter.com/2/oauth2/token";
 const PINTEREST_AUTH = "https://www.pinterest.com/oauth/";
-const PINTEREST_TOKEN = "https://api.pinterest.com/v5/oauth/token";
+const PINTEREST_API = "https://api.pinterest.com/v5";
 const REDDIT_AUTH = "https://www.reddit.com/api/v1/authorize";
 const REDDIT_TOKEN = "https://www.reddit.com/api/v1/access_token";
 const SNAP_AUTH = "https://accounts.snapchat.com/login/oauth2/authorize";
@@ -52,7 +53,7 @@ export const LINKEDIN_SCOPES = ["openid", "profile", "email", "w_member_social"]
 /** LinkedIn keeps each monthly version for at least a year. */
 export const LINKEDIN_API_VERSION = "202611";
 export const X_SCOPES = ["tweet.read", "tweet.write", "users.read", "offline.access"];
-export const PINTEREST_SCOPES = ["boards:read", "pins:read", "pins:write", "user_accounts:read"];
+export const PINTEREST_SCOPES = ["user_accounts:read", "boards:read", "pins:read", "pins:write"];
 export const REDDIT_SCOPES = ["identity", "submit", "read"];
 export const SNAP_SCOPES = ["snapchat-marketing-api"];
 
@@ -60,6 +61,22 @@ function requireEnv(env, name, label) {
   const value = String(env[name] || "").trim();
   if (!value) throw mcpError("oauth_not_configured", `${label} is not configured (${name}).`, 503);
   return value;
+}
+
+/**
+ * Production, or Pinterest's sandbox while the app has only Trial access. The app secret and every login go to this
+ * address, so one outside pinterest.com gives "" and Pinterest counts as not configured.
+ */
+function pinterestApiBase(value) {
+  const wanted = String(value || "").trim().replace(/\/+$/, "") || PINTEREST_API;
+  let url;
+  try {
+    url = new URL(wanted);
+  } catch {
+    return "";
+  }
+  const trusted = url.protocol === "https:" && url.hostname.endsWith(".pinterest.com") && !url.port && !url.username && !url.password && !url.search && !url.hash;
+  return trusted ? url.href : "";
 }
 
 export function oauthConfig(env, redirectUri) {
@@ -93,9 +110,10 @@ export function oauthConfig(env, redirectUri) {
       redirectUri,
     },
     pinterest: {
-      clientId: String(source.PINTEREST_APP_ID || "").trim(),
-      clientSecret: String(source.PINTEREST_APP_SECRET || "").trim(),
-      redirectUri,
+      clientId: String(source.POSTPATH_PINTEREST_CLIENT_ID || "").trim(),
+      clientSecret: String(source.POSTPATH_PINTEREST_CLIENT_SECRET || "").trim(),
+      redirectUri: pinterestRedirectUri(source, redirectUri),
+      apiBase: pinterestApiBase(source.POSTPATH_PINTEREST_API_BASE),
     },
     reddit: {
       clientId: String(source.REDDIT_CLIENT_ID || "").trim(),
@@ -118,7 +136,7 @@ const PROVIDER_CHECKS = {
   tiktok: (c) => c.tiktok.clientKey && c.tiktok.clientSecret,
   linkedin: (c) => c.linkedin.clientId && c.linkedin.clientSecret && c.linkedin.redirectUri,
   x: (c) => c.x.clientId && c.x.clientSecret,
-  pinterest: (c) => c.pinterest.clientId && c.pinterest.clientSecret,
+  pinterest: (c) => c.pinterest.clientId && c.pinterest.clientSecret && c.pinterest.redirectUri && c.pinterest.apiBase,
   reddit: (c) => c.reddit.clientId && c.reddit.clientSecret,
   snapchat: (c) => c.snapchat.clientId && c.snapchat.clientSecret,
 };
@@ -543,37 +561,79 @@ async function exchangeXCode(code, config, fetchImpl, codeVerifier) {
   };
 }
 
-async function exchangePinterestCode(code, config, fetchImpl) {
-  const basic = Buffer.from(`${config.pinterest.clientId}:${config.pinterest.clientSecret}`).toString("base64");
-  const response = await fetchImpl(PINTEREST_TOKEN, {
-    method: "POST",
-    headers: {
-      "content-type": "application/x-www-form-urlencoded",
-      authorization: `Basic ${basic}`,
-    },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: config.pinterest.redirectUri,
-    }),
-  });
-  const payload = await readJson(response);
+export async function exchangePinterestToken(code, config, fetchImpl = fetch) {
+  const { response, payload } = await requestPinterestToken(
+    { grant_type: "authorization_code", code, redirect_uri: config.pinterest.redirectUri },
+    config.pinterest,
+    fetchImpl,
+  );
   if (!response.ok || !payload.access_token) {
     throw mcpError("oauth_failed", "Pinterest did not return an access token.", 502);
   }
-  const me = await fetchImpl("https://api.pinterest.com/v5/user_account", {
-    headers: { authorization: `Bearer ${payload.access_token}` },
-  });
-  const profile = await readJson(me);
+  return payload;
+}
+
+const PINTEREST_BOARD_PAGES = 20;
+
+/**
+ * Every board the account can pin to. The sandbox can answer with an empty page and a bookmark, so only a missing
+ * bookmark ends the list.
+ */
+export async function listPinterestBoards(accessToken, config, fetchImpl = fetch) {
+  const boards = new Map();
+  let bookmark = "";
+  for (let page = 0; page < PINTEREST_BOARD_PAGES; page += 1) {
+    const query = new URLSearchParams({ page_size: "250", ...(bookmark ? { bookmark } : {}) });
+    const response = await fetchImpl(`${config.pinterest.apiBase}/boards?${query}`, { headers: { authorization: `Bearer ${accessToken}` } });
+    const payload = await readJson(response);
+    if (response.status === 401) throw mcpError("pinterest_auth_failed", "Pinterest needs to be connected again.", 502);
+    if (!response.ok) throw mcpError("oauth_failed", "Pinterest boards could not be listed. Try again in a few minutes.", 502);
+    for (const board of Array.isArray(payload.items) ? payload.items : []) {
+      const id = String(board?.id || "");
+      if (/^\d{1,40}$/.test(id)) boards.set(id, { id, name: String(board.name || id).slice(0, 180) });
+    }
+    const next = String(payload.bookmark || "");
+    if (!next || next === bookmark) break;
+    bookmark = next;
+  }
+  return [...boards.values()];
+}
+
+/** The account behind a login, with the boards it can pin to. */
+export async function fetchPinterestAccount(accessToken, config, fetchImpl = fetch) {
+  const response = await fetchImpl(`${config.pinterest.apiBase}/user_account`, { headers: { authorization: `Bearer ${accessToken}` } });
+  const profile = await readJson(response);
+  const id = String(profile.id || "");
+  if (!response.ok || !/^\d{1,40}$/.test(id)) {
+    throw mcpError("oauth_failed", "The Pinterest account could not be read.", 502);
+  }
+  const boards = await listPinterestBoards(accessToken, config, fetchImpl);
+  return {
+    pinterest_user_id: id,
+    account_label: String(profile.username ? `@${profile.username}` : profile.business_name || "Pinterest account").slice(0, 120),
+    avatar: /^https:\/\//i.test(profile.profile_image || "") ? String(profile.profile_image).slice(0, 1000) : "",
+    boards,
+  };
+}
+
+/** The board new Pins go to: the one chosen before while the account still has it. An account with one board needs no choice. */
+export function defaultBoard(boards, boardId = "") {
+  const board = boards.find((row) => row.id === String(boardId || "")) || (boards.length === 1 ? boards[0] : null);
+  return { board_id: board?.id || null, board_name: board?.name || null };
+}
+
+/** Signing in again to the same Pinterest account keeps the board the owner chose. */
+export function keptBoard(account, connection) {
+  if (!account.pinterest_user_id || connection?.pinterest_user_id !== account.pinterest_user_id) return {};
+  return defaultBoard(account.boards, connection.board_id);
+}
+
+async function exchangePinterestCode(code, config, fetchImpl) {
+  const payload = await exchangePinterestToken(code, config, fetchImpl);
+  const account = await fetchPinterestAccount(payload.access_token, config, fetchImpl);
   return {
     platforms: {
-      pinterest: {
-        record: {
-          platform: "pinterest",
-          account_label: String(profile.username || profile.business_name || "Pinterest").slice(0, 120),
-        },
-        secrets: tokenBundle(payload.access_token, payload.refresh_token, payload.expires_in, payload.scope),
-      },
+      pinterest: { record: { platform: "pinterest", ...account, ...defaultBoard(account.boards) }, secrets: pinterestSecrets(payload) },
     },
   };
 }

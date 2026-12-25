@@ -19,6 +19,9 @@ export const PLATFORMS = [
 /** Networks that can publish today, so the only ones a draft can be written for. */
 export const LIVE_PLATFORMS = ["facebook", "instagram", "youtube"];
 
+/** Networks where one login is one account for one brand, with the field that identifies the account. A Meta or Google login covers many. */
+export const ONE_BRAND_LOGINS = { linkedin: "person_urn", pinterest: "pinterest_user_id" };
+
 /** Browser OAuth providers run in connect chain order. */
 export const CONNECT_ORDER = [
   "youtube",

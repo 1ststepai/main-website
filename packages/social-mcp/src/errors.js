@@ -14,7 +14,7 @@ export function nextActionFor(error) {
   if (error?.next_action) return error.next_action;
   const code = String(error?.code || "");
   if (code === "setup_incomplete") return "Wait until PostPath finishes connection setup, then try again.";
-  if (code === "needs_reconnect" || code === "meta_auth_failed" || code === "youtube_auth_failed" || code === "linkedin_auth_failed") {
+  if (code === "needs_reconnect" || code === "meta_auth_failed" || code === "youtube_auth_failed" || code === "linkedin_auth_failed" || code === "pinterest_auth_failed") {
     return "Open the reconnect_url from list_accounts and ask the owner to sign in again.";
   }
   if (code === "approval_required") return "Send the owner the approval_url and wait. Do not approve it yourself.";
@@ -26,7 +26,9 @@ export function nextActionFor(error) {
   if (code === "publishing_off") return "Ask the owner to approve the draft and turn on publishing.";
   if (code === "delivery_uncertain") return "Use Check on the platform before any retry.";
   if (code === "invalid_media" || code === "payload_too_large") return "Call upload_media with a file size or a public https link. Do not paste the file as base64.";
-  if (code === "invalid_link") return "Fix link_url, or send an empty link_url to remove it. Outside LinkedIn, put the link in the caption.";
+  if (code === "invalid_link") return "Fix the link, or send an empty one to remove it. On a network that takes no link, put it in the caption.";
+  if (code === "invalid_board") return "Use a board id from this brand's boards in list_accounts, or leave board_id out to use its default board.";
+  if (code === "board_required") return "Ask the owner to pick a board under Socials, or set board_id with update_draft.";
   if (code === "not_found") return "Call list_posts to find the correct post id.";
   if (code === "plan_past_due") return "Ask the owner to update their payment in PostPath Billing. The approved post is kept.";
   if (code === "not_connected") return "Call connect_socials and share the connect_url with the owner.";

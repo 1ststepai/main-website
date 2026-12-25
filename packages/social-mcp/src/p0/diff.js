@@ -7,6 +7,8 @@ const FIELDS = [
   ["description", "description"],
   ["media_url", "link"],
   ["link_url", "link preview"],
+  ["board_name", "board"],
+  ["alt_text", "alt text"],
   ["media_path", "media"],
   ["media", "media"],
   ["platform", "account"],

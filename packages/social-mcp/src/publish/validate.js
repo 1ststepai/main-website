@@ -10,7 +10,7 @@ export const PLATFORM_TEXT_LIMITS = {
   /** createDraft caption ceiling; Meta publish also slices caption to this. */
   instagram: 2200,
   facebook: 2200,
-  /** Pinterest pin description slice in publish/pinterest.js */
+  /** Pinterest's own limit for a Pin description */
   pinterest: 800,
   /** Reddit self-post body slice */
   reddit: 40000,
@@ -25,11 +25,18 @@ export const DRAFT_FIELD_LIMITS = {
   caption: 2200,
   media_url: 2000,
   link_url: 2000,
+  /** Pinterest only */
+  alt_text: 500,
 };
 
-/** The longest caption a draft can hold. Only LinkedIn takes more than the shared limit. */
+/** The longest caption a draft can hold. LinkedIn takes more than the shared limit, and Pinterest less. */
 export function captionLimit(platform) {
-  return platform === "linkedin" ? PLATFORM_TEXT_LIMITS.linkedin : DRAFT_FIELD_LIMITS.caption;
+  return ["linkedin", "pinterest"].includes(platform) ? PLATFORM_TEXT_LIMITS[platform] : DRAFT_FIELD_LIMITS.caption;
+}
+
+/** A Pin shows one description, so a draft holds no more of it than Pinterest will show. */
+export function descriptionLimit(platform) {
+  return platform === "pinterest" ? PLATFORM_TEXT_LIMITS.pinterest : DRAFT_FIELD_LIMITS.description;
 }
 
 export const YOUTUBE_TITLE_COPY = "Add a title for this YouTube video first.";
@@ -89,6 +96,17 @@ export function linkedInAttachmentError(post) {
   if (post.media?.length > 1) return "LinkedIn posts from PostPath can have one image. Remove the others.";
   const type = String(post.media_content_type || "").toLowerCase();
   if (type && !["image/jpeg", "image/jpg", "image/png", "image/gif"].includes(type)) return "LinkedIn posts from PostPath accept one JPG, PNG, or GIF image.";
+  return "";
+}
+
+/** What a Pin cannot carry. Checked when a draft is written and again before it is sent. */
+export function pinterestAttachmentError(post) {
+  if (!hasMedia(post)) return "";
+  if (post.media?.length > 1) return "Pins from PostPath can have one image. Remove the others.";
+  const type = String(post.media_content_type || "").toLowerCase();
+  if (type && !type.startsWith("image/")) return "Pins from PostPath need an image. Video is not supported yet.";
+  const uploaded = post.media?.length || !post.media_url;
+  if (type && uploaded && !["image/jpeg", "image/jpg", "image/png"].includes(type)) return "Pinterest accepts uploaded JPG or PNG images. Attach one of those.";
   return "";
 }
 
@@ -171,7 +189,10 @@ export function validateDraftForPublish(post) {
       break;
 
     case "pinterest":
-      requireHttpsMediaUrl(post, errors, "Pinterest");
+      if (!post.media?.length && !HTTPS_URL.test(String(post.media_url || "").trim()) && (post.media_url || !hasNonEmpty(post.media_path))) {
+        push(errors, "Pins need an image: an uploaded JPG or PNG, or a public https media_url.");
+      }
+      push(errors, pinterestAttachmentError(post));
       warnIfOver(
         warnings,
         "Pinterest description",

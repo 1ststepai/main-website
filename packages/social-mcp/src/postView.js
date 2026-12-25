@@ -17,6 +17,11 @@ function mediaKind(post) {
   return "media";
 }
 
+/** Networks that show a title of their own above a description. */
+export function hasTitle(platform) {
+  return platform === "youtube" || platform === "pinterest";
+}
+
 export function contentType(post) {
   const declared = String(post.type || "").toLowerCase();
   const count = Array.isArray(post.media) ? post.media.length : 0;
@@ -25,7 +30,7 @@ export function contentType(post) {
     return declared === "short" || /#shorts?\b/i.test(words) ? { id: "short", label: "YouTube Short" } : { id: "video", label: "YouTube video" };
   }
   if (count > 1 || declared === "carousel") return { id: "carousel", label: "Carousel" };
-  if (post.link_url) return { id: "link", label: "Link post" };
+  if (post.link_url && post.platform !== "pinterest") return { id: "link", label: "Link post" };
   if (!count && !post.media_url && !post.media_path) return { id: "text", label: "Text post" };
   const kind = mediaKind(post);
   if (kind === "video") return { id: "video", label: "Video / Reel" };
@@ -35,19 +40,26 @@ export function contentType(post) {
 
 /** The words the network receives, which is what the owner approves. */
 export function postedText(post) {
-  const text = post.platform === "youtube" ? post.description || post.caption : post.caption || post.description || post.title;
+  const text = hasTitle(post.platform) ? post.description || post.caption : post.caption || post.description || post.title;
   return String(text || "");
 }
 
 /** The link card a post carries, with the same title its network is sent. */
 export function postLink(post) {
   if (!post.link_url) return null;
-  return { url: post.link_url, title: String(post.title || "").trim() || new URL(post.link_url).hostname.replace(/^www\./, "") };
+  const site = new URL(post.link_url).hostname.replace(/^www\./, "");
+  if (post.platform === "pinterest") return { url: post.link_url, title: `Opens ${site}` };
+  return { url: post.link_url, title: String(post.title || "").trim() || site };
+}
+
+/** What a Pin carries besides its image, words, and link. */
+export function pinDetails(post) {
+  return post.platform === "pinterest" && !post.sample_only ? { board: post.board_name || "", alt_text: post.alt_text || "" } : null;
 }
 
 /** The most text a post can hold: what its network accepts, or what the draft field that carries it can store. */
 export function textLimit(platform) {
-  const field = platform === "youtube" ? DRAFT_FIELD_LIMITS.description : captionLimit(platform);
+  const field = hasTitle(platform) ? DRAFT_FIELD_LIMITS.description : captionLimit(platform);
   return Math.min(PLATFORM_TEXT_LIMITS[platform] ?? field, field);
 }
 
