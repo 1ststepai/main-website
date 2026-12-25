@@ -1636,8 +1636,7 @@ export function createEngine({
       const tempPath = join(mediaRoot, `import-${store.newId("tmp")}.part`);
       try {
         const downloaded = await downloadHttpsMediaToFile(url, tempPath, fetchImpl, lookupImpl ? { lookupImpl } : {});
-        const filename = safeMediaName(downloaded.filename || "import.bin");
-        const finalName = `${Date.now()}-${filename}`;
+        const finalName = storedMediaName(downloaded.filename || "import.bin");
         const finalPath = join(mediaRoot, finalName);
         renameSync(downloaded.path, finalPath);
         const asset = {
@@ -1832,28 +1831,50 @@ export function createEngine({
     return unresolved;
   }
 
+  /** The accounts to claim: only ones this sign-in really manages, and only if they are going to a brand. */
+  function accountsToClaim(network, signIn, chosen) {
+    const assigned = chosen.filter((link) => link.profile_id && link.profile_id !== "unassigned");
+    if (network === "youtube") {
+      const channels = (signIn.channels || []).filter((channel) => assigned.some((link) => link.channel_id === channel.channel_id));
+      return channels.map((channel) => ({ platform: "youtube", channel_id: channel.channel_id }));
+    }
+    return (signIn.pages || []).flatMap((page) => {
+      const links = assigned.filter((link) => link.page_id === page.id);
+      const instagram = links.some((link) => link.instagram || link.platform === "instagram");
+      return links.length ? [{ platform: "facebook", page_id: page.id, instagram_id: instagram ? page.instagram_id : "" }] : [];
+    });
+  }
+
+  function claimAccounts(network, signIn, rows) {
+    if (typeof bindOAuthIdentity !== "function" || !rows.length) return;
+    const login = network === "meta" ? ["meta", signIn.meta_user_id] : ["google", signIn.google_account_id];
+    const accounts = rows.flatMap((row) => [["page", row.page_id], ["instagram", row.instagram_id], ["youtube_channel", row.channel_id]]);
+    for (const [provider, accountId] of [login, ...accounts]) if (accountId) bindOAuthIdentity({ tenantId, provider, accountId });
+  }
+
   async function linkDiscoveredAccounts({ discovery_id, links }) {
     const discovery = store.getDiscovery(discovery_id);
     if (!discovery?.secrets_enc) throw mcpError("not_found", "No discovered accounts to link.", 404);
     const secretsTmp = decryptJson(discovery.secrets_enc, "discovery", store.key);
     assertOneAccountOneBrand(links);
-    if (typeof bindOAuthIdentity === "function") {
-      if (discovery.network === "meta" && secretsTmp.meta_user_id) {
-        bindOAuthIdentity({ tenantId, provider: "meta", accountId: secretsTmp.meta_user_id });
-      }
-      if (discovery.network === "youtube" && secretsTmp.google_account_id) {
-        bindOAuthIdentity({ tenantId, provider: "google", accountId: secretsTmp.google_account_id });
-      }
-    }
     const chosen = Array.isArray(links) ? links : [];
     if (!chosen.length) throw mcpError("invalid_request", "Select at least one account to link.");
-    if (typeof bindOAuthIdentity === "function") {
-      for (const link of chosen) {
-        if (link.page_id) bindOAuthIdentity({ tenantId, provider: "page", accountId: link.page_id });
-        if (link.instagram_id) bindOAuthIdentity({ tenantId, provider: "instagram", accountId: link.instagram_id });
-        if (link.channel_id) bindOAuthIdentity({ tenantId, provider: "youtube_channel", accountId: link.channel_id });
-      }
+    const claims = accountsToClaim(discovery.network, secretsTmp, chosen);
+    try {
+      claimAccounts(discovery.network, secretsTmp, claims);
+      saveLinkedAccounts(discovery, secretsTmp, chosen);
+    } catch (error) {
+      releaseUnusedIdentities(claims);
+      throw error;
     }
+    discovery.status = "linked";
+    delete discovery.secrets_enc;
+    store.saveDiscovery(discovery);
+    const onboarding = await completeMappingOnboarding();
+    return { discovery_id, connections: store.listConnections(), profiles: store.listProfiles(), onboarding };
+  }
+
+  function saveLinkedAccounts(discovery, secretsTmp, chosen) {
     if (discovery.network === "meta") {
       const pages = secretsTmp.pages || [];
       for (const link of chosen) {

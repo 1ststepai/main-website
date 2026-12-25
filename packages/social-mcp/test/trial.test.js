@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -215,4 +215,36 @@ test("checkout draft stays dry-run and webhooks convert the tenant", () => {
   assert.equal(converted.trial_conversion_status, "converted");
   const failed = applyStripeEvent({ type: "invoice.payment_failed", data: { object: {} } }, converted);
   assert.equal(failed.subscription_status, "past_due");
+});
+
+test("connecting claims only accounts the sign-in manages and the person assigned, and a failed connect claims nothing", async () => {
+  const home = tempHome();
+  const runtime = createRuntime({ home, env: hostedEnv(home) });
+  try {
+    const workspace = async (name) => {
+      const { tenant } = runtime.tenants.createTenant({ name, pin: "trial-pin", email: `${name}@example.com`, email_normalized: `${name}@example.com` });
+      const engine = runtime.engineFor(tenant.id);
+      await engine.upsertProfile({ id: "one", name: "One" });
+      const connect = (pages, links) => {
+        const id = engine.store.newId("disc");
+        const signIn = { user_token: "u", meta_user_id: `meta-${name}`, pages: pages.map((page) => ({ id: page, name: page, access_token: "p", instagram_id: `ig-${page}` })) };
+        engine.store.saveDiscovery({ id, profile_id: "one", network: "meta", status: "discovered", created_at: new Date().toISOString(), secrets_enc: encryptJson(signIn, "discovery", engine.store.key) });
+        return engine.linkDiscoveredAccounts({ discovery_id: id, links });
+      };
+      return { connect, id: tenant.id };
+    };
+    const [a, b] = [await workspace("ana"), await workspace("ben")];
+    const claims = (id) => Object.entries(JSON.parse(readFileSync(join(home, "tenants.json"), "utf8")).identities).filter(([, owner]) => owner === id).map(([identity]) => identity).sort();
+
+    await a.connect(["mine", "spare"], [{ page_id: "mine", profile_id: "one", facebook: true }, { page_id: "spare", profile_id: "unassigned" }, { page_id: "not-mine", profile_id: "one" }]);
+    assert.deepEqual(claims(a.id), ["meta:meta-ana", "page:mine"]);
+
+    await assert.rejects(b.connect(["free", "mine"], [{ page_id: "free", profile_id: "one", facebook: true, instagram: true }, { page_id: "mine", profile_id: "two" }]), { code: "trial_identity_reuse" });
+    assert.deepEqual(claims(b.id), []);
+    await b.connect(["free", "not-mine"], [{ page_id: "free", profile_id: "one", facebook: true, instagram: true }]);
+    assert.deepEqual(claims(b.id), ["instagram:ig-free", "meta:meta-ben", "page:free"]);
+  } finally {
+    await runtime.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
 });
