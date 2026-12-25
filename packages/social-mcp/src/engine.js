@@ -32,6 +32,7 @@ import {
   withMediaImportSlot,
   safeMediaName,
   signUploadToken,
+  storedMediaName,
   signedMediaUrl,
   validateCarousel,
   writeAssetFile,
@@ -1942,11 +1943,6 @@ export function createEngine({
         );
       }
     }
-    discovery.status = "linked";
-    delete discovery.secrets_enc;
-    store.saveDiscovery(discovery);
-    const onboarding = await completeMappingOnboarding();
-    return { discovery_id, connections: store.listConnections(), profiles: store.listProfiles(), onboarding };
   }
 
   async function completeMappingOnboarding() {

@@ -38,11 +38,12 @@ async function download({ dir, prefix, file, url, fetchImpl, maxBytes, keep }) {
   return { bytes, mime };
 }
 
-/** Returns { bytes, mime }, or null when the link is not a usable image. */
-export async function loadRemoteImage({ dir, ownerId, url, fetchImpl, maxBytes, keep = Infinity, now = Date.now }) {
+/** Returns { bytes, mime }, or null when the link is not a usable image. A copy older than `maxAgeMs` is fetched again. */
+export async function loadRemoteImage({ dir, ownerId, url, fetchImpl, maxBytes, keep = Infinity, maxAgeMs = Infinity, now = Date.now }) {
   const prefix = `${digest(ownerId)}-`;
   const file = join(dir, `${prefix}${digest(url)}`);
-  if (existsSync(file)) {
+  const saved = statSync(file, { throwIfNoEntry: false });
+  if (saved && now() - saved.mtimeMs < maxAgeMs) {
     const bytes = readFileSync(file);
     return { bytes, mime: sniffMediaMime(bytes) };
   }

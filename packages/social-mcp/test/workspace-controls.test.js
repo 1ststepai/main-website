@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { AI_GUIDES, cursorInstallLink } from "../src/aiGuides.js";
@@ -138,13 +138,17 @@ test("a linked image shows as a thumbnail from PostPath, and falls back to its l
     assert.deepEqual(Buffer.from(await image.arrayBuffer()), Buffer.from(PNG, "base64"));
     await open(src, cookie);
     assert.equal(asked.filter((href) => href.includes("pic.png")).length, 1, "it is fetched once");
+    const folder = join(engine.store.homePaths.mediaDir, "post-thumbnails");
+    const hourAgo = Date.now() / 1000 - 3600;
+    utimesSync(join(folder, readdirSync(folder)[0]), hourAgo, hourAgo);
+    await open(src, cookie);
+    assert.equal(asked.filter((href) => href.includes("pic.png")).length, 2, "an old copy is fetched again, since the link may show something new");
     assert.equal((await open("/media/preview/post_missing", cookie)).status, 204);
     assert.equal((await open("/media/preview/post_clip", cookie)).status, 204);
     assert.equal((await open("/media/preview/post_none", cookie)).status, 404);
     assert.equal((await open(src, other.cookie)).status, 404, "another workspace cannot see it");
     assert.notEqual((await open(src)).headers.get("content-type"), "image/png", "nor can someone signed out");
 
-    const folder = join(engine.store.homePaths.mediaDir, "post-thumbnails");
     assert.equal(readdirSync(folder).length, 1);
     await engine.deletePost({ post_id: "post_pic" });
     assert.ok(!existsSync(folder) || readdirSync(folder).length === 0, "its thumbnail goes with it");

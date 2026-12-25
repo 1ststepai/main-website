@@ -36,10 +36,12 @@ function emptyDb() {
   };
 }
 
-/** The uploads a post uses, whether it lists them or only links to one. */
+/** The uploads a post uses, whether it lists them, only links to one, or could restore them from its approved version. */
 export function postAssetIds(post) {
-  const linked = /\/media\/assets\/([^/?#]+)/.exec(String(post?.media_url || ""))?.[1];
-  return [...(Array.isArray(post?.media) ? post.media : []), ...(linked ? [linked] : [])];
+  return [post, post?.approved_snapshot].flatMap((version) => {
+    const linked = /\/media\/assets\/([^/?#]+)/.exec(String(version?.media_url || ""))?.[1];
+    return [...(Array.isArray(version?.media) ? version.media : []), ...(linked ? [linked] : [])];
+  });
 }
 
 function connectionKey(profileId, platform) {
@@ -382,10 +384,12 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   /** Drops uploads that only deleted posts used. Returns the files for the caller to remove. */
   function dropUnusedAssets(assetIds) {
     reload();
-    const used = new Set(Object.values(db.posts).flatMap(postAssetIds));
+    const posts = Object.values(db.posts);
+    const used = new Set(posts.flatMap(postAssetIds));
+    const usedFiles = new Set(posts.flatMap((post) => [post.media_path, post.approved_snapshot?.media_path]).filter(Boolean));
     const files = [];
     for (const id of new Set(assetIds)) {
-      if (used.has(id) || !db.assets[id]) continue;
+      if (used.has(id) || !db.assets[id] || usedFiles.has(db.assets[id].media_path)) continue;
       if (db.assets[id].media_path) files.push(db.assets[id].media_path);
       delete db.assets[id];
     }

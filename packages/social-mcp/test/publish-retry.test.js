@@ -268,4 +268,26 @@ test("deleting a post or a brand removes what was stored for it and nothing else
   });
 });
 
+test("uploads with one name in the same millisecond stay separate files", async () => {
+  await withPage(busy, async ({ engine }) => {
+    const assets = await Promise.all(Array.from({ length: 20 }, () => engine.stageMedia({ filename: "logo.png", mime: "image/png", bytes_base64: PNG })));
+    assert.equal(new Set(assets.map(({ asset }) => engine.store.getAsset(asset.id).media_path)).size, 20);
+  });
+});
+
+test("deleting a post keeps an image another post could restore or only points to", async () => {
+  await withPage(busy, async ({ engine, due, read }) => {
+    const stage = async () => (await engine.stageMedia({ filename: "a.png", mime: "image/png", bytes_base64: PNG })).asset;
+    for (const link of [(asset) => ({ approved_snapshot: { media: [asset.id] } }), (asset) => ({ media_path: engine.store.getAsset(asset.id).media_path })]) {
+      const asset = await stage();
+      const file = engine.store.getAsset(asset.id).media_path;
+      const [gone, kept] = [await due("Gone", { media: [asset.id] }), await due("Kept")];
+      engine.store.savePost({ ...read(kept), ...link(asset) });
+      await engine.deletePost({ post_id: gone });
+      assert.equal(existsSync(file), true);
+      await engine.deletePost({ post_id: kept });
+    }
+  });
+});
+
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";

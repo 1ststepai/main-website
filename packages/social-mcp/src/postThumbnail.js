@@ -5,6 +5,8 @@ import { digest, dropRemoteImages, loadRemoteImage } from "./remoteImage.js";
 
 const MAX_THUMBNAIL_BYTES = 8 * 1024 * 1024;
 const KEEP_PER_WORKSPACE = 60;
+/** The network fetches the link when the post goes out, so the picture being approved has to be a recent one. */
+const MAX_AGE_MS = 5 * 60_000;
 
 const folder = (mediaDir) => join(mediaDir, "post-thumbnails");
 
@@ -21,7 +23,7 @@ export function postThumbnailPath(post) {
 
 export function loadPostThumbnail({ mediaDir, post, fetchImpl }) {
   const url = remoteUrl(post);
-  return url ? loadRemoteImage({ dir: folder(mediaDir), ownerId: post.id, url, fetchImpl, maxBytes: MAX_THUMBNAIL_BYTES, keep: KEEP_PER_WORKSPACE }) : null;
+  return url ? loadRemoteImage({ dir: folder(mediaDir), ownerId: post.id, url, fetchImpl, maxBytes: MAX_THUMBNAIL_BYTES, keep: KEEP_PER_WORKSPACE, maxAgeMs: MAX_AGE_MS }) : null;
 }
 
 export function dropPostThumbnail(mediaDir, postId) {
