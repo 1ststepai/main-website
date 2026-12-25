@@ -40,7 +40,7 @@ export const LIVE_NETWORKS_NOTE = "Facebook, Instagram, and YouTube are live tod
 export const ROADMAP_NOTE = "More platforms (LinkedIn, X, TikTok, Pinterest, and more) are coming soon.";
 
 const readPublic = (name) => readFileSync(new URL(`./desk/public/${name}`, import.meta.url));
-const ASSET_VERSION = createHash("sha256").update(readPublic("workspace.css")).update(readPublic("workspace.js")).digest("hex").slice(0, 10);
+const ASSET_VERSION = createHash("sha256").update(readPublic("assets/workspace.css")).update(readPublic("workspace.js")).digest("hex").slice(0, 10);
 
 const MARK_IMG = '<img src="/assets/postpath-mark.svg" width="34" height="34" alt="" />';
 
@@ -50,7 +50,7 @@ function brandLockup(href = "https://postpath.dev/", { className = "", mark = MA
 
 export function htmlShell(title, body, { wide = false, home = "/" } = {}) {
   const main = wide ? body : `<main class="card reveal">${brandLockup(home)}${body}</main>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#060913"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#060913"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script></body></html>`;
 }
 
 /** The OAuth callback runs under a sandboxed CSP that blocks every external file, so it carries its own styles. */
