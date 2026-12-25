@@ -381,7 +381,7 @@ test("PostPath logo assets exist", async () => {
   assert.equal(await exists("public/assets/postpath/firststep-youtube.png"), true);
   assert.equal(await exists("public/assets/postpath/skillsprout-mark.png"), true);
   assert.equal(await exists("public/assets/postpath/swingtradepros-logo.png"), true);
-  for (const page of ["", "about/", "pricing/", "guide/", "docs/", "developers/", "privacy/", "terms/", "data-deletion/"]) {
+  for (const page of ["", "about/", "pricing/", "guide/", "proof/", "docs/", "developers/", "privacy/", "terms/", "data-deletion/"]) {
     const html = await source(`postpath/${page}index.html`);
     assert.match(html, /rel="icon" href="\/assets\/postpath\/postpath-favicon\.svg"/, page);
     assert.match(html, /rel="apple-touch-icon" href="\/assets\/postpath\/postpath-touch-180\.png"/, page);

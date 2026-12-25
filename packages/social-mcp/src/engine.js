@@ -1242,6 +1242,7 @@ export function createEngine({
     }
     post.platform_post_id = result.platform_post_id || null;
     post.published_url = result.published_url || null;
+    if (result.privacy_status) post.published_privacy_status = result.privacy_status;
     post.status = result.handoff ? "handed_off" : "published";
     delete post.publish_retry;
     post.error = null;

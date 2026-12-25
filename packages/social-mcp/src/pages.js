@@ -58,8 +58,8 @@ export function brandLockup(href = "https://postpath.dev/", { className = "", ma
   return `<a class="brand${className ? ` ${className}` : ""}" href="${esc(href)}">${mark}<span class="brand-copy"><span class="wordmark">Post<span>Path</span></span><em>by 1stStep.ai</em></span></a>`;
 }
 
-export function htmlShell(title, body, { wide = false, home = "/" } = {}) {
-  const main = wide ? body : `<main class="card reveal">${brandLockup(home)}${body}</main>`;
+export function htmlShell(title, body, { wide = false, home = "/", branded = true } = {}) {
+  const main = wide ? body : `<main class="card reveal">${branded ? brandLockup(home) : ""}${body}</main>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#060913"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script></body></html>`;
 }
 
@@ -192,6 +192,11 @@ ${networksNote ? `<p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)
 </section>`;
 }
 
+/** Claims nothing until workspace.js reads the live check, so a visitor without scripts sees only which apps work. */
+function mcpStrip() {
+  return `<p class="mcp-strip" data-mcp-strip><span class="dot" aria-hidden="true"></span><span><strong>Claude · ChatGPT · Grok · Gemini · Cursor</strong> <span data-mcp-state>— One PostPath link works in all five</span></span></p>`;
+}
+
 export function beginnerGuidePage({ signedIn = false } = {}) {
   return htmlShell(
     "PostPath beginner guide",
@@ -203,6 +208,7 @@ ${brandLockup(signedIn ? "/" : "https://postpath.dev/", { className: "large" })}
 <div class="actions"><a class="btn glow" href="${signedIn ? "/" : "https://mcp.postpath.dev/workspace"}">${signedIn ? "Back to workspace" : "Sign in to PostPath"}${icon("arrow")}</a>
 <a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></div></div>
 </div></div></section>
+${mcpStrip()}
 ${guideBlocks()}
 </main>`,
     { wide: true },
@@ -1021,6 +1027,7 @@ const TEAM_DONE = {
   canceled: "Invite canceled. Its link no longer works.",
   role: "Role changed. It applies right away.",
   removed: "Removed. They can no longer open this workspace.",
+  branding: "Saved. Client approval pages use this setting right away.",
 };
 
 function roleOptions(selected) {
@@ -1041,6 +1048,17 @@ function inviteRow(invite) {
 <div class="act"><form method="post" action="/team/invite/cancel" data-confirm="${esc(`Cancel the invite for ${invite.email}? The link in their email stops working.`)}"><input type="hidden" name="invite_id" value="${esc(invite.id)}" /><button class="btn quiet danger" type="submit">Cancel invite<span class="sr-only"> for ${email}</span></button></form></div></li>`;
 }
 
+function clientBrandingPanel({ available, hidden }) {
+  const intro = "After a client approves a post, they see a small card about PostPath, at most once every 30 days in one browser. Nothing is ever added to the post itself.";
+  return `<section class="panel reveal" style="--i:4" id="client-branding"><h2>Client approval pages</h2><p class="note">${intro}</p>
+${
+  available
+    ? `<form method="post" action="/team/client-branding"><label class="alert-row item"><span class="copy"><span class="title">Hide PostPath branding</span><span class="sub">Removes the card and the PostPath logo from client pages. The web address and the privacy notice still name PostPath.</span></span><input type="checkbox" role="switch" name="hide" value="1"${hidden ? " checked" : ""} /></label>
+<div class="save-bar"><button class="btn yes" type="submit" data-busy-label="Saving"><span data-label>Save</span></button></div></form>`
+    : `<p>Agency workspaces can turn this branding off. <a href="/?tab=billing">See plans</a></p>`
+}</section>`;
+}
+
 function teamPanel(team, { done = "", draft = null, atTopPlan = false } = {}) {
   const { used, limit } = team.seats;
   const seats = Number.isFinite(limit) ? `${used} of ${limit} seat${limit === 1 ? "" : "s"} used` : `${used} seat${used === 1 ? "" : "s"} used, unlimited on your plan`;
@@ -1059,7 +1077,8 @@ ${
     : `<form method="post" action="/team/invite"><div class="fields"><label>Work email <input name="email" type="email" required maxlength="254" autocomplete="off" placeholder="sam@company.com" value="${esc(draft?.email || "")}" /></label>
 <fieldset class="choices"><legend>Role</legend>${TEAM_ROLES.map((role) => `<label class="choice"><input type="radio" name="role" value="${role}" required${role === (TEAM_ROLES.includes(draft?.role) ? draft.role : "editor") ? " checked" : ""} /><span><strong>${ROLE_COPY[role].label}</strong><span class="note">${esc(ROLE_COPY[role].detail)}</span></span></label>`).join("")}</fieldset>
 <div><button class="btn yes" type="submit" data-busy-label="Sending">${icon("mail")}<span data-label>Send invite</span></button></div></div></form>`
-}</section>`;
+}</section>
+${team.client_branding ? clientBrandingPanel(team.client_branding) : ""}`;
 }
 
 /** Shown before joining. Opening the link never uses it up, because mail scanners open links too. */
@@ -1353,6 +1372,7 @@ ${signup}
 <section class="story">${brandLockup("https://postpath.dev/", { className: "large" })}
 <div><p class="line">Ask AI to write a post.<br>You tap Approve.</p>
 <ol><li><span class="num" aria-hidden="true">1</span>Sign in to your workspace</li><li><span class="num" aria-hidden="true">2</span>Connect Facebook, Instagram, or YouTube</li><li><span class="num" aria-hidden="true">3</span>Copy one prompt into your AI and approve the draft</li></ol></div>
+${mcpStrip()}
 </section>
 </div></div></main>`,
     { wide: true },

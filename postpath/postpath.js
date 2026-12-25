@@ -1,3 +1,5 @@
+import { loadProof, withClientRef } from "./proof.js";
+
 const menuBtn = document.querySelector(".menu-btn");
 const menu = document.getElementById("site-menu");
 const humanView = document.getElementById("human-view");
@@ -38,6 +40,9 @@ document.querySelectorAll("[data-pricing-link]").forEach((link) => {
 });
 document.querySelectorAll("[data-guide-link]").forEach((link) => {
   link.setAttribute("href", postpathHost ? "/guide" : "/postpath/guide/");
+});
+document.querySelectorAll("[data-proof-link]").forEach((link) => {
+  link.setAttribute("href", postpathHost ? "/proof" : "/postpath/proof/");
 });
 document.querySelectorAll("[data-home-link]").forEach((link) => {
   const hash = link.dataset.homeHash || "";
@@ -302,3 +307,8 @@ sandbox?.querySelectorAll("[data-sandbox-jump]").forEach((button) => {
 });
 
 if (sandbox) setSandboxStep("prompt");
+
+document.querySelectorAll('a[href^="https://mcp.postpath.dev/workspace"]').forEach((link) => {
+  link.setAttribute("href", withClientRef(link.href, analytics().getAttribution()));
+});
+void loadProof();

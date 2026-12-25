@@ -61,8 +61,12 @@ export function createClientLinkStore({ home, key, now = () => Date.now() }) {
     decision TEXT,
     decided_at INTEGER,
     reason TEXT NOT NULL DEFAULT '',
-    note TEXT NOT NULL DEFAULT ''
+    note TEXT NOT NULL DEFAULT '',
+    cta_shown_at INTEGER
   )`);
+  if (!db.prepare("PRAGMA table_info(client_links)").all().some((column) => column.name === "cta_shown_at")) {
+    db.exec("ALTER TABLE client_links ADD COLUMN cta_shown_at INTEGER");
+  }
   db.exec("CREATE INDEX IF NOT EXISTS client_links_post ON client_links(tenant_id, post_id)");
   db.exec("CREATE INDEX IF NOT EXISTS client_links_expiry ON client_links(expires_at)");
   const purge = () => db.prepare("DELETE FROM client_links WHERE expires_at < ?").run(now() - KEEP_MS);
@@ -132,6 +136,11 @@ export function createClientLinkStore({ home, key, now = () => Date.now() }) {
     db.prepare("UPDATE client_links SET decision = NULL, decided_at = NULL, reason = '', note = '' WHERE id = ?").run(link.id);
   }
 
+  /** True once per approved link, so repeating the request cannot raise the total. */
+  function markCtaShown(link) {
+    return db.prepare("UPDATE client_links SET cta_shown_at = ? WHERE id = ? AND decision = 'approve' AND cta_shown_at IS NULL").run(now(), link.id).changes === 1;
+  }
+
   /** Works only on a link that is still undecided: revoking cannot take back an answer. */
   function revoke({ tenantId, id }) {
     const row = byId.get(String(id || ""));
@@ -152,5 +161,5 @@ export function createClientLinkStore({ home, key, now = () => Date.now() }) {
     return db.prepare("SELECT * FROM client_links WHERE tenant_id = ? AND decided_at > ? ORDER BY decided_at DESC, rowid DESC LIMIT ?").all(tenantId, now() - days * DAY_MS, limit);
   }
 
-  return { create, find, status, formKey, formKeyMatches, claim, release, revoke, forPost, openLinks, replies, purge, close: () => db.close() };
+  return { create, find, status, formKey, formKeyMatches, claim, release, markCtaShown, revoke, forPost, openLinks, replies, purge, close: () => db.close() };
 }

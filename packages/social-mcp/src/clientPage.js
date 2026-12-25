@@ -6,6 +6,7 @@ import { brandLockup, esc, htmlShell, postPreview, rejectReasons, whenTag } from
 import { isLater } from "./postView.js";
 
 const HOME = "https://postpath.dev/";
+const CARD_LINK = "https://postpath.dev/?utm_source=client_approve&utm_medium=product_loop";
 const PRIVACY = `<p class="note client-foot">PostPath shares this one post with you and saves your answer for the team that sent it. <a href="https://postpath.dev/privacy/" target="_blank" rel="noopener noreferrer">Privacy</a></p>`;
 
 const NOTES = {
@@ -21,24 +22,29 @@ const NOTES = {
   error: ["Something went wrong", "Your answer was not saved. Wait a minute, then open the link again.", "problem"],
 };
 
-export function clientNotePage(kind) {
+/** Stays hidden until workspace.js confirms this browser has not seen it in the last 30 days. */
+function approvedCard(shownPath) {
+  return `<aside class="client-card" data-client-card="${esc(shownPath)}" aria-label="About PostPath" hidden><p>Approved in 1 tap via PostPath. Nothing posts without your OK.</p><a href="${esc(CARD_LINK)}" target="_blank" rel="noopener">Run your own brand this way →</a></aside>`;
+}
+
+export function clientNotePage(kind, { whiteLabel = false, cardPath = "" } = {}) {
   const [heading, body, tone] = NOTES[kind] || NOTES.error;
   return htmlShell(
-    `${heading} · PostPath`,
+    whiteLabel ? heading : `${heading} · PostPath`,
     `<div class="${tone === "success" ? "mark-ok" : "mark-stop"}">${icon(tone === "success" ? "check" : "alert")}</div><h1>${esc(heading)}</h1>
-<p>${esc(body)}</p>`,
-    { home: HOME },
+<p>${esc(body)}</p>${cardPath ? approvedCard(cardPath) : ""}`,
+    { home: HOME, branded: !whiteLabel },
   );
 }
 
-export function clientApprovalPage({ path, formKey, clientName, brandName, item, expiresAt, mediaHidden = false }) {
+export function clientApprovalPage({ path, formKey, clientName, brandName, item, expiresAt, mediaHidden = false, whiteLabel = false }) {
   const later = isLater(item.scheduled_at);
   const network = networkName(item.platform);
   const hidden = `<input type="hidden" name="form" value="${esc(formKey)}" />`;
   return htmlShell(
-    `Review a post for ${brandName} · PostPath`,
-    `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup(HOME)}</div></div></header>
-<main class="wrap narrow"><div class="stack">
+    `Review a post for ${brandName}${whiteLabel ? "" : " · PostPath"}`,
+    `${whiteLabel ? "" : `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup(HOME)}</div></div></header>
+`}<main class="wrap narrow"><div class="stack">
 <header class="page-head reveal"><div><h1>${clientName ? `${esc(clientName)}, please` : "Please"} review this post</h1><p>This is a draft for <strong>${esc(brandName)}</strong> on ${esc(network)}. It will not go out unless it is approved.</p></div></header>
 <div class="review">
 <article class="queue-card item reveal" style="--i:1">${postPreview(item, { name: brandName, logo_path: `${path}/logo` })}${mediaHidden ? `<div class="frame plain">${icon("image")}<span>This post has an image or video that cannot be shown here. Ask the team to send it to you before you approve.</span></div>` : ""}</article>
