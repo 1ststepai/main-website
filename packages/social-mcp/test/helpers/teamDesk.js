@@ -14,7 +14,7 @@ export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk
 export const soon = (hours) => new Date(Math.floor((Date.now() + hours * HOUR) / 60_000) * 60_000).toISOString();
 
 /** One hosted desk several people can use, with a record of what was posted and what was emailed. */
-export async function withTeamDesk(port, fn, { envExtra = {}, network = null } = {}) {
+export async function withTeamDesk(port, fn, { envExtra = {}, network = null, google = null } = {}) {
   const sent = [];
   const mail = [];
   const state = { mailStatus: 200 };
@@ -33,7 +33,8 @@ export async function withTeamDesk(port, fn, { envExtra = {}, network = null } =
     if (network) return network(href, opts);
     throw new Error("unexpected fetch");
   };
-  const fetchImpl = (url, opts) => googleLoginFetch({ ...person, extra })(url, opts);
+  const fetchImpl = (url, opts) =>
+    google && String(url).includes("oauth2.googleapis.com/token") ? google(url, opts) : googleLoginFetch({ ...person, extra })(url, opts);
   await withSelfServeDesk({ port, fetchImpl, envExtra: { SOCIAL_MCP_DUE_INTERVAL_MS: String(HOUR), ...envExtra } }, async ({ base, runtime, home, desk }) => {
     const { tenants } = runtime;
     /** Who Google says is signing in from now on. */
