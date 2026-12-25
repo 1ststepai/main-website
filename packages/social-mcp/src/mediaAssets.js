@@ -525,6 +525,7 @@ function incomingToFetchResponse(response) {
 
 function assertPublicRemote(socket, pinnedAddress) {
   const remote = String(socket?.remoteAddress || "");
+  if (!remote) throw mcpError("media_fetch_failed", "Could not download that media URL.", 502);
   if (blockedAddress(remote)) {
     throw mcpError("invalid_media", "Media URLs must not target private hosts.");
   }
@@ -537,12 +538,14 @@ function assertPublicRemote(socket, pinnedAddress) {
   }
 }
 
-export function pinnedHttpsRequest(url, { pinnedAddress, timeoutMs = 30_000 } = {}) {
+export function pinnedHttpsRequest(url, { pinnedAddress, timeoutMs = 30_000, connectTimeoutMs = timeoutMs } = {}) {
   const target = url instanceof URL ? url : new URL(String(url));
   const hostname = target.hostname.replace(/^\[|\]$/g, "");
   return new Promise((resolve, reject) => {
     const req = httpsRequest(
       {
+        // Node's shared agent reuses sockets by host name, so a pooled one can lead to a different address.
+        agent: false,
         protocol: "https:",
         hostname,
         servername: isIP(hostname) ? undefined : hostname,
@@ -567,8 +570,12 @@ export function pinnedHttpsRequest(url, { pinnedAddress, timeoutMs = 30_000 } = 
         resolve(incomingToFetchResponse(response));
       },
     );
+    const timedOut = () => req.destroy(mcpError("media_fetch_failed", "Could not download that media URL.", 502));
+    const connectTimer = setTimeout(timedOut, connectTimeoutMs);
+    req.on("close", () => clearTimeout(connectTimer));
     req.on("socket", (socket) => {
       const check = () => {
+        clearTimeout(connectTimer);
         try {
           assertPublicRemote(socket, pinnedAddress);
         } catch (error) {
@@ -578,9 +585,7 @@ export function pinnedHttpsRequest(url, { pinnedAddress, timeoutMs = 30_000 } = 
       if (socket.connecting) socket.once("secureConnect", check);
       else check();
     });
-    req.setTimeout(timeoutMs, () => {
-      req.destroy(mcpError("media_fetch_failed", "Could not download that media URL.", 502));
-    });
+    req.setTimeout(timeoutMs, timedOut);
     req.on("error", reject);
     req.end();
   });
@@ -590,21 +595,37 @@ function customFetch(fetchImpl) {
   return typeof fetchImpl === "function" && fetchImpl !== globalThis.fetch;
 }
 
+const CONNECT_TIMEOUT_MS = 5000;
+
+/** Tries each address the host resolved to, since one may be unreachable from here (IPv6 often is). */
 async function fetchPinnedHop(current, fetchImpl, lookupImpl, { timeoutMs, requestImpl } = {}) {
   const addresses = await assertPublicResolvedHost(current.hostname, lookupImpl);
-  const pinnedAddress = addresses[0];
-  if (typeof requestImpl === "function") {
-    return requestImpl(current, {
-      pinnedAddress,
-      addresses,
-      servername: current.hostname.replace(/^\[|\]$/g, ""),
-      lookup: pinnedLookup(pinnedAddress),
-    });
-  }
-  if (customFetch(fetchImpl)) {
+  if (typeof requestImpl !== "function" && customFetch(fetchImpl)) {
     return fetchImpl(current, { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
   }
-  return pinnedHttpsRequest(current, { pinnedAddress, timeoutMs });
+  const deadline = Date.now() + timeoutMs;
+  let failure;
+  for (const [index, pinnedAddress] of addresses.entries()) {
+    const left = deadline - Date.now();
+    if (failure && left <= 0) break;
+    try {
+      if (typeof requestImpl === "function") {
+        return await requestImpl(current, {
+          pinnedAddress,
+          addresses,
+          servername: current.hostname.replace(/^\[|\]$/g, ""),
+          lookup: pinnedLookup(pinnedAddress),
+        });
+      }
+      const isLast = index === addresses.length - 1;
+      return await pinnedHttpsRequest(current, { pinnedAddress, timeoutMs, connectTimeoutMs: isLast ? left : Math.min(left, CONNECT_TIMEOUT_MS) });
+    } catch (error) {
+      // A socket that reached a private address is an attack or a broken network, never a reason to keep trying.
+      if (error?.code === "invalid_media") throw error;
+      failure = error;
+    }
+  }
+  throw failure;
 }
 
 async function fetchPublicMedia(url, fetchImpl, lookupImpl, requestImpl) {
