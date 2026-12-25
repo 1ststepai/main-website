@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { mcpError } from "./errors.js";
 import { isLoopbackHost } from "./publicUrl.js";
 
@@ -22,9 +23,16 @@ function loopbackAddress(value) {
   return host === "127.0.0.1" || host === "::1" || isLoopbackHost(host);
 }
 
+/** A proxy in another container reaches PostPath from a private address, not from this machine's own. */
+function privateAddress(value) {
+  if (/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(value)) return isIP(value) === 4;
+  return isIP(value) === 6 && /^f[cd]/i.test(value);
+}
+
+/** Forwarded addresses count only when the operator says there is a proxy and the caller could be it. */
 export function trustedProxy(req, env = process.env) {
   const remote = socketIp(req);
-  if (!loopbackAddress(remote)) return false;
+  if (!loopbackAddress(remote) && !privateAddress(remote)) return false;
   const flag = String(env.POSTPATH_TRUST_PROXY || "").trim().toLowerCase();
   return flag === "1" || flag === "true" || flag === "on";
 }
@@ -71,6 +79,11 @@ function hit(key, limit, windowMs, now = Date.now()) {
 
 export function assertIpLimit(req, name, limit, windowMs, env = process.env) {
   hit(`${name}:${clientIp(req, env)}`, limit, windowMs);
+}
+
+/** For mail to one address, however many computers ask for it. */
+export function assertEmailLimit(email, name, limit, windowMs) {
+  hit(`${name}:email:${normalizeEmail(email).normalized}`, limit, windowMs);
 }
 
 /** For work one workspace pays for however many addresses it comes from, such as sending invite emails. */

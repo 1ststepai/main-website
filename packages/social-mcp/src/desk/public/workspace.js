@@ -338,6 +338,54 @@ document.querySelectorAll("[data-zone]").forEach((el) => {
   if (zone) el.textContent = `Times are in your time zone (${zone.replaceAll("_", " ")})`;
 });
 
+/** Approve links last 30 minutes. A page left open asks for new ones, so its buttons keep working. */
+const approveForms = [...document.querySelectorAll('form[action^="/approve/"]')];
+const RENEW_AFTER_MS = 10 * 60_000;
+let renewedAt = Date.now();
+
+async function renewApproval(form) {
+  const action = new URL(form.getAttribute("action"), location.href);
+  const token = decodeURIComponent(action.pathname.slice("/approve/".length));
+  const response = await fetch(`/owner/approve-link?token=${encodeURIComponent(token)}`, { headers: { accept: "application/json" } });
+  // A changed draft keeps its old link, which the server refuses. It has to be read again before it is approved.
+  if (!response.ok) return;
+  const { path } = await response.json();
+  if (!form.dataset.sent) form.setAttribute("action", path + action.search);
+}
+
+function renewApprovals() {
+  if (document.hidden || Date.now() - renewedAt < RENEW_AFTER_MS) return;
+  renewedAt = Date.now();
+  approveForms.forEach((form) => renewApproval(form).catch(() => {}));
+}
+
+if (approveForms.length) {
+  setInterval(renewApprovals, 30_000);
+  document.addEventListener("visibilitychange", renewApprovals);
+}
+
+document.querySelectorAll("img[data-remote-image]").forEach((image) => {
+  const useLink = () => {
+    image.closest(".frame").classList.add("plain");
+    image.remove();
+  };
+  if (image.complete && !image.naturalWidth) useLink();
+  else image.addEventListener("error", useLink);
+});
+
 const nav = document.querySelector(".nav");
 const currentTab = nav?.querySelector('[aria-current="page"]');
 if (currentTab) nav.scrollLeft = currentTab.offsetLeft - (nav.clientWidth - currentTab.offsetWidth) / 2;
+
+/** Fades the side of the tab bar that has more tabs to scroll to. */
+function markOverflow() {
+  const end = nav.scrollWidth - nav.clientWidth;
+  nav.toggleAttribute("data-more-left", nav.scrollLeft > 4);
+  nav.toggleAttribute("data-more-right", nav.scrollLeft < end - 4);
+}
+
+if (nav) {
+  nav.addEventListener("scroll", markOverflow, { passive: true });
+  window.addEventListener("resize", markOverflow);
+  markOverflow();
+}

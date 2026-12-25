@@ -14,7 +14,7 @@ export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk
 export const soon = (hours) => new Date(Math.floor((Date.now() + hours * HOUR) / 60_000) * 60_000).toISOString();
 
 /** One hosted desk several people can use, with a record of what was posted and what was emailed. */
-export async function withTeamDesk(port, fn, { envExtra = {} } = {}) {
+export async function withTeamDesk(port, fn, { envExtra = {}, network = null } = {}) {
   const sent = [];
   const mail = [];
   const state = { mailStatus: 200 };
@@ -30,10 +30,11 @@ export async function withTeamDesk(port, fn, { envExtra = {} } = {}) {
     }
     if (href.includes("/me?")) return json({ id: "page1" });
     if (href.includes("graph.facebook.com")) return json({ permalink_url: "https://www.facebook.com/p/1" });
+    if (network) return network(href, opts);
     throw new Error("unexpected fetch");
   };
   const fetchImpl = (url, opts) => googleLoginFetch({ ...person, extra })(url, opts);
-  await withSelfServeDesk({ port, fetchImpl, envExtra: { SOCIAL_MCP_DUE_INTERVAL_MS: String(HOUR), ...envExtra } }, async ({ base, runtime, home }) => {
+  await withSelfServeDesk({ port, fetchImpl, envExtra: { SOCIAL_MCP_DUE_INTERVAL_MS: String(HOUR), ...envExtra } }, async ({ base, runtime, home, desk }) => {
     const { tenants } = runtime;
     const signIn = async (email, next = "/") => {
       person = { email, id: `gid-${email}`, name: email.split("@")[0] };
@@ -77,6 +78,6 @@ export async function withTeamDesk(port, fn, { envExtra = {} } = {}) {
       for (let tries = 0; tries < 300 && !check(); tries += 1) await new Promise((done) => setTimeout(done, 10));
       assert.ok(check(), "timed out");
     };
-    await fn({ base, home, runtime, tenants, state, sent, mail, signIn, open, post, workspace, inviteToken, join, waitFor });
+    await fn({ base, home, desk, runtime, tenants, state, sent, mail, signIn, open, post, workspace, inviteToken, join, waitFor });
   });
 }

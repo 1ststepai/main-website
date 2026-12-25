@@ -298,7 +298,7 @@ test("the voice note can be edited and the brief stays small", async () => {
 
     await engine.updateBrandMemory({ profile_id: "acme", action: "save_voice", voice: "" });
     for (const rule of view(engine).rules) await engine.updateBrandMemory({ profile_id: "acme", action: "remove_rule", rule_id: rule.id });
-    for (const platform of ["facebook", "instagram", "youtube"]) await decide(engine, 5, { platform, scheduled_at: TUESDAY_2PM });
+    for (const platform of ["facebook", "instagram", "youtube"]) await decide(engine, 5, { platform, title: "Clip", scheduled_at: TUESDAY_2PM });
     const wide = await brief(engine);
     assert.ok(Object.keys(wide.observed).length >= 3);
     assert.ok(Buffer.byteLength(JSON.stringify(wide)) <= 600);

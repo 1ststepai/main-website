@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { normalizeEmail } from "../src/rateLimit.js";
-import { withSelfServeDesk } from "./helpers/selfServeDesk.js";
+import { finishMagicSignIn, withSelfServeDesk } from "./helpers/selfServeDesk.js";
 
 const SPOOF = "bill@example.com@ <attacker@evil.com>";
 
@@ -51,7 +51,7 @@ test("a spoofed sign-in address never reaches the mailer, and a plain one is mai
     assert.equal(mailed.length, 1);
     assert.deepEqual([mailed[0].to].flat(), ["bill@example.com"]);
     const link = new URL(mailed[0].text.match(/https:\/\/\S+/)[0]);
-    const landed = await fetch(`${base}${link.pathname}${link.search}`, { redirect: "manual" });
+    const landed = await finishMagicSignIn(base, link.searchParams.get("token"));
     assert.match(String(landed.headers.get("set-cookie")), /postpath_tenant=/);
     assert.equal(runtime.tenants.tenantIdForEmail("bill@example.com"), bill.id);
   });

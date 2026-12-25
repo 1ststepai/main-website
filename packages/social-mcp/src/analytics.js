@@ -12,6 +12,7 @@ import { isMetaAuthFailure, isYouTubeAuthFailure, metaErrorFields } from "./acco
 import { destinationMatches } from "./approval.js";
 import { WEEKDAYS, contentType } from "./postView.js";
 import { META_GRAPH } from "./publish/meta.js";
+import { isMetaRateCode } from "./publish/providerError.js";
 import { ensureAccess } from "./publish/youtube.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -42,7 +43,6 @@ const MAX_WINNERS = 3;
 
 const COUNTS = ["views", "reach", "likes", "comments", "shares", "saves"];
 const FORMATS = { video: "video", short: "short", photo: "image", carousel: "carousel", text: "text" };
-const META_RATE_CODES = new Set([4, 17, 32, 341, 613]);
 const YOUTUBE_RATE_REASONS = new Set(["quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"]);
 
 export const METRIC_NOTES = Object.freeze({
@@ -207,6 +207,14 @@ export function createPostMetrics({ sqlite, now = () => Date.now() }) {
     }
   }
 
+  function forgetPost(postId) {
+    sqlite.prepare("DELETE FROM post_metrics WHERE post_id = ?").run(postId);
+  }
+
+  function forgetBrand(profileId) {
+    for (const table of ["post_metrics", "post_metrics_networks"]) sqlite.prepare(`DELETE FROM ${table} WHERE profile_id = ?`).run(profileId);
+  }
+
   function prune() {
     sqlite.prepare("DELETE FROM post_metrics WHERE COALESCE(measured_at, attempted_at) < ?").run(now() - KEEP_MS);
   }
@@ -228,12 +236,12 @@ export function createPostMetrics({ sqlite, now = () => Date.now() }) {
     };
   }
 
-  return { save, touch, find, network, saveNetwork, clear, prune, summary };
+  return { save, touch, find, network, saveNetwork, clear, forgetPost, forgetBrand, prune, summary };
 }
 
 function metaProblem({ status, payload }) {
   const { code, subcode } = metaErrorFields(payload);
-  if (status === 429 || META_RATE_CODES.has(code) || (code >= 80000 && code < 80020)) return "rate_limited";
+  if (status === 429 || isMetaRateCode(code)) return "rate_limited";
   if (code === 3 || code === 10 || (code >= 200 && code < 300)) return "missing_permission";
   if (isMetaAuthFailure({ payload, status })) return "needs_reconnect";
   if (code === 100) return subcode === 33 ? "gone" : "unsupported";

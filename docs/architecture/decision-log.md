@@ -1,5 +1,15 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath stops at 10 Founding Spots, retries busy networks, and drops the old waitlist
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-final-hardening-9a8f`. No merge and no public deploy.
+- **Decision:** (1) SQLite is the only store that is written; `db.json` is read once when an older install has no SQLite file. (2) A scheduled post that meets a 429 or 5xx error is tried again after 2, 10, and 30 minutes, then fails. Networks are not contacted when nothing is due. (3) Founding Spots stop at 10. A spot is held while its Stripe page is open, and `POSTPATH_OWNER_EMAIL` is told about each sale. (4) Emailed sign-in links open a page with a Continue button, and only that button signs in. (5) Owners can delete posts and brands and disconnect AI apps. (6) Setup steps for each AI app live in `packages/social-mcp/src/aiGuides.js`, which fills both the workspace and the public guide. (7) The unused PostPath waitlist form, `/api/postpath-waitlist`, and its library are removed. Saved signups and the Supabase tables stay. (8) Any limit or server error on Instagram's last publishing step counts as "may be live", so it is never sent again on its own. (9) A Page is claimed only when the sign-in manages it and it was given to a brand. (10) With `POSTPATH_MULTI_TENANT=0` and a PIN set, changes and new AI connections need the PIN.
+- **Rationale:** Mail scanners were able to use up one-time links. Rewriting the whole JSON file on every change slowed hosted workspaces. The public pages listed ten "Open" chips that nothing kept true, so they now state the limit instead.
+- **Affected systems:** `packages/social-mcp` store, engine, billing, sign-in, rate limits, desk routes and pages, emails, and MCP wording; `postpath/` pages and styles; `vite.config.js`; `llms.txt` files. Prices, OAuth scopes, and MCP tools are unchanged.
+- **Open for Evan:** (1) Set `POSTPATH_OWNER_EMAIL` and, behind the proxy, `POSTPATH_TRUST_PROXY=true` on the host before release. (2) An account that signs itself out is now noticed when a post is due, not within 30 seconds. (3) Earlier sales count only if they are marked on a workspace, so check Stripe for any others.
+- **Evidence:** `packages/social-mcp/test/founding-spot.test.js`, `desk-hardening.test.js`, `workspace-controls.test.js`, `publish-retry.test.js`, `owner-pin-hosted.test.js`, and `test/postpathMarketing.test.js`, with stubbed Stripe, Google, Resend, and Meta, and a local browser run at 1280 and 390 px. No live payment, email, or post was sent.
+- **Rollback:** Revert the PR commits. The previous version reads the same SQLite file and ignores the new fields.
+
 ## 2026-12-25: PostPath gets team roles, enforced seats, and client approval links without a login
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-client-approval-team-seats-e918`. No merge and no public deploy.

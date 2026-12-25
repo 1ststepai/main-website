@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -125,6 +125,32 @@ test("sqlite store migrates db.json and keeps brand data", async () => {
   assert.equal(store.getProfile("acme").name, "Acme");
   store.incrementCounter("owner", "publishes", "2026-01-01");
   assert.equal(store.readCounter("owner", "publishes", "2026-01-01"), 1);
+
+  const file = join(home, "db.json");
+  store.upsertProfile({ id: "acme", name: "Acme Renamed" });
+  assert.equal(existsSync(file), false, "SQLite is the only copy that is written");
+  assert.equal(existsSync(`${file}.migrated`), true, "the imported file is kept, out of the way");
+
+  writeFileSync(file, JSON.stringify({ version: 1, profiles: { old: { id: "old", name: "Old" } } }));
+  const reopened = createStore({ home });
+  assert.deepEqual(reopened.listProfiles().map((row) => row.name), ["Acme Renamed"], "an old file never replaces SQLite");
+  reopened.close();
+  store.close();
+  rmSync(home, { recursive: true, force: true });
+});
+
+test("another process never sees the vault half saved", async () => {
+  const home = tempHome();
+  const store = createStore({ home });
+  store.upsertProfile({ id: "acme", name: "Acme" });
+  store.savePost({ id: "p1", profile_id: "acme", platform: "facebook", status: "draft", updated_at: "2026-01-01T00:00:00.000Z" });
+  assert.throws(() => store.savePost({ id: "p2", profile_id: "acme", status: {} }), "SQLite cannot store an object");
+  const other = createStore({ home });
+  assert.deepEqual(other.listPosts({ status: "draft" }).map((row) => row.id), ["p1"], "a failed save leaves the last good one");
+  assert.equal(other.getPost("p2"), null);
+  other.close();
+  store.close();
+  rmSync(home, { recursive: true, force: true });
 });
 
 test("disposable emails cannot create workspaces and Meta identity cannot stack trials", () => {

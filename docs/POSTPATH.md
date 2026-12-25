@@ -33,7 +33,7 @@ Use the same CNAME target as `www.1ststep.ai` (currently `0366bb615042ced3.verce
 
 ## Conversion
 
-Early access posts to `/api/postpath-waitlist`. Signups persist in the existing Vercel KV / Upstash Redis REST store under `postpath:waitlist:` when `KV_REST_API_URL` + `KV_REST_API_TOKEN`, `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or a prefixed pair of those names is set. `POSTPATH_SUPABASE_URL` and `POSTPATH_SUPABASE_SERVICE_ROLE_KEY` remain a fallback when no KV/Upstash pair is configured.
+Every call to action opens the hosted workspace at `https://mcp.postpath.dev/workspace`, where people sign up and pay. The old early access form and its `/api/postpath-waitlist` endpoint are gone. Signups it collected stay where they were stored: Vercel KV / Upstash Redis under `postpath:waitlist:`, or the `waitlist_leads` table in Supabase.
 
 ## Related
 

@@ -39,12 +39,13 @@ export function roleLabel(role) {
  */
 const MEMBER_ROUTES = [
   ["GET", /^\/(?:workspace|guide|start|owner|owner\/session|robots\.txt|sandbox|legacy|workspace\/pin|workspace\.js|favicon\.ico|favicon\.svg|apple-touch-icon\.png|\.well-known\/.*)?$/, "view"],
-  ["GET", /^\/(?:assets|brand-logo|media\/assets|auth)\/.+$/, "view"],
+  ["GET", /^\/(?:assets|brand-logo|media\/assets|media\/preview|auth)\/.+$/, "view"],
   ["GET", /^\/(?:approve|owner\/review)\/[^/]+$/, "view"],
+  ["GET", /^\/owner\/approve-link$/, "view"],
   ["POST", /^\/approve\/[^/]+$/, "edit"],
   ["POST", /^\/owner\/approve-all$/, "approve"],
   ["POST", /^\/posts\/[^/]+\/restore$/, "approve"],
-  ["POST", /^\/(?:workspace\/switch|workspace\/logout|owner\/logout|workspace\/session|workspace\/create|sandbox|auth\/email)$/, "view"],
+  ["POST", /^\/(?:workspace\/switch|workspace\/logout|owner\/logout|workspace\/session|workspace\/create|sandbox|auth\/email|auth\/email\/callback)$/, "view"],
   ["GET", /^\/team\/join$/, "view"],
   ["POST", /^\/team\/join$/, "view"],
   ["GET", /^\/oauth\/authorize$/, "connect_ai"],

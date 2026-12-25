@@ -3,7 +3,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { createWriteStream, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { request as httpsRequest } from "node:https";
 import { basename, join } from "node:path";
-import { Readable } from "node:stream";
+import { Readable, pipeline as pipeStream } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { isIP } from "node:net";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
@@ -43,6 +43,11 @@ function safeEqual(left, right) {
   const b = Buffer.from(String(right));
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
+}
+
+/** Unique even when two files with one name arrive in the same millisecond, so neither replaces the other. */
+export function storedMediaName(filename) {
+  return `${Date.now()}-${randomBytes(4).toString("hex")}-${safeMediaName(filename)}`;
 }
 
 export function safeMediaName(name) {
@@ -319,7 +324,7 @@ export async function assertPublicResolvedHost(hostname, lookupImpl = dnsLookup)
 
 export function writeAssetFile(mediaDir, filename, bytes) {
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
-  const name = `${Date.now()}-${safeMediaName(filename)}`;
+  const name = storedMediaName(filename);
   const path = join(mediaDir, name);
   writeFileSync(path, bytes, { mode: 0o600 });
   return { path, name, size: bytes.length };
@@ -495,10 +500,11 @@ function pinnedLookup(pinnedAddress) {
 
 function decodeBodyStream(response) {
   const encoding = String(response.headers["content-encoding"] || "").trim().toLowerCase();
-  if (encoding === "gzip") return response.pipe(createGunzip());
-  if (encoding === "deflate") return response.pipe(createInflate());
-  if (encoding === "br") return response.pipe(createBrotliDecompress());
-  return response;
+  const decoder = { gzip: createGunzip, deflate: createInflate, br: createBrotliDecompress }[encoding]?.();
+  if (!decoder) return response;
+  // Unlike pipe(), this ends the decoder with an error when the response breaks off, so readers never wait forever.
+  pipeStream(response, decoder, () => {});
+  return decoder;
 }
 
 function incomingToFetchResponse(response) {
@@ -678,7 +684,7 @@ export async function fetchHardenedHttps(url, fetchImpl = fetch, { lookupImpl = 
 
 export async function writeUploadStream(mediaDir, filename, req, expectedSize) {
   mkdirSync(mediaDir, { recursive: true, mode: 0o700 });
-  const name = `${Date.now()}-${safeMediaName(filename)}`;
+  const name = storedMediaName(filename);
   const path = join(mediaDir, name);
   const out = createWriteStream(path, { mode: 0o600 });
   let size = 0;

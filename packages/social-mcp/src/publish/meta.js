@@ -1,6 +1,7 @@
 import { mcpError } from "../errors.js";
 import { hasMedia } from "./validate.js";
 import { authFailureError, isMetaAuthFailure } from "../accountHealth.js";
+import { providerError } from "./providerError.js";
 
 export const META_GRAPH = "https://graph.facebook.com/v22.0";
 
@@ -14,11 +15,12 @@ async function readJson(response) {
   }
 }
 
-function throwMetaFailure(response, payload, fallbackCode, fallbackMessage) {
+/** Instagram's last step is "unsure": media_publish can answer with an error for a post that did go live. */
+function throwMetaFailure(response, payload, fallbackCode, fallbackMessage, creates) {
   if (isMetaAuthFailure({ payload, status: response?.status })) {
     throw authFailureError("facebook", payload, payload?.error?.message || fallbackMessage);
   }
-  throw mcpError(fallbackCode, payload?.error?.message || fallbackMessage, 502);
+  throw providerError(fallbackCode, payload?.error?.message || fallbackMessage, { response, payload, creates });
 }
 
 function mediaPath(post) {
@@ -85,7 +87,9 @@ async function waitForInstagramContainer(containerId, token, fetchImpl, { timeou
     }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
-  throw mcpError("instagram_publish_failed", "Instagram container did not finish processing in time.", 504);
+  const slow = mcpError("instagram_publish_failed", "Instagram container did not finish processing.", 502);
+  slow.retryable = true;
+  throw slow;
 }
 
 async function publishFacebookText({ post, connection, secrets, fetchImpl }) {
@@ -100,7 +104,7 @@ async function publishFacebookText({ post, connection, secrets, fetchImpl }) {
   });
   const created = await readJson(response);
   if (!response.ok || !created.id) {
-    throwMetaFailure(response, created, "facebook_publish_failed", "Facebook text post failed.");
+    throwMetaFailure(response, created, "facebook_publish_failed", "Facebook text post failed.", "post");
   }
   return { platform_post_id: String(created.id), published_url: `https://www.facebook.com/${created.id}` };
 }
@@ -172,7 +176,7 @@ export async function publishMetaReel({
     });
     const published = await readJson(publish);
     if (!publish.ok || !published.id) {
-      throwMetaFailure(publish, published, "instagram_publish_failed", "Instagram carousel publish failed.");
+      throwMetaFailure(publish, published, "instagram_publish_failed", "Instagram carousel publish failed.", "unsure");
     }
     return { platform_post_id: String(published.id), published_url: await instagramPermalink(published.id, token, fetchImpl) };
   }
@@ -219,7 +223,7 @@ export async function publishMetaReel({
     });
     const published = await readJson(publish);
     if (!publish.ok || !published.id) {
-      throwMetaFailure(publish, published, "instagram_publish_failed", "Instagram publish failed.");
+      throwMetaFailure(publish, published, "instagram_publish_failed", "Instagram publish failed.", "unsure");
     }
     return {
       platform_post_id: String(published.id),
@@ -238,7 +242,7 @@ export async function publishMetaReel({
     });
     const uploaded = await readJson(photo);
     if (!photo.ok || !uploaded.id) {
-      throwMetaFailure(photo, uploaded, "facebook_publish_failed", "Facebook photo publish failed.");
+      throwMetaFailure(photo, uploaded, "facebook_publish_failed", "Facebook photo publish failed.", "post");
     }
     const id = String(uploaded.post_id || uploaded.id);
     return {
@@ -270,7 +274,7 @@ export async function publishMetaReel({
   if (!video.ok || !payload.id) {
     const startPayload = await readJson(create);
     const reason = payload?.error ? payload : startPayload;
-    throwMetaFailure(video.ok ? create : video, reason, "facebook_publish_failed", "Facebook video publish failed.");
+    throwMetaFailure(video.ok ? create : video, reason, "facebook_publish_failed", "Facebook video publish failed.", "post");
   }
   return {
     platform_post_id: String(payload.id),

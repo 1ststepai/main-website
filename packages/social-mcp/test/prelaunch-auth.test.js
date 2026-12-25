@@ -12,6 +12,7 @@ import { resetMcpSessions } from "../src/mcp/http.js";
 import { authorizationUrl, oauthConfig } from "../src/oauth/providers.js";
 import { createMagicLinkStore, MAGIC_TTL_MS } from "../src/userAuth.js";
 import { workspaceSignInPage } from "../src/pages.js";
+import { finishMagicSignIn } from "./helpers/selfServeDesk.js";
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-prelaunch-auth-"));
@@ -152,10 +153,24 @@ test("email magic link is single-use, expires, and signs the user in", async () 
     assert.match(await sent.text(), /Check your email/);
     const token = /token=([^&\s]+)/.exec(mailed)?.[1];
     assert.ok(token);
-    const callback = await fetch(`${base}/auth/email/callback?token=${token}`, { redirect: "manual" });
-    assert.equal(callback.status, 302);
+    for (const visitor of ["mail scanner", "mail scanner again", "the person"]) {
+      const opened = await fetch(`${base}/auth/email/callback?token=${token}`, { redirect: "manual" });
+      assert.equal(opened.status, 200, visitor);
+      assert.equal(opened.headers.get("set-cookie"), null, visitor);
+      const html = await opened.text();
+      assert.match(html, /lee@example\.com/);
+      assert.match(html, /<form method="post" action="\/auth\/email\/callback">/);
+      assert.match(html, />Continue</);
+      assert.doesNotMatch(opened.headers.get("content-security-policy"), /form-action/, "Continue may lead on to Facebook or Google");
+    }
+    const elsewhere = await fetch(`${base}/auth/email/callback`, { method: "POST", headers: { origin: "https://evil.example" }, body: new URLSearchParams({ token }), redirect: "manual" });
+    assert.equal(elsewhere.status, 403, "another site cannot sign a visitor in");
+    assert.equal(elsewhere.headers.get("set-cookie"), null);
+    const callback = await finishMagicSignIn(base, token);
+    assert.equal(callback.status, 303);
     const tenant = cookieValue(callback, "postpath_tenant");
     assert.ok(tenant);
+    assert.equal((await finishMagicSignIn(base, token)).status, 401, "a used link does not work twice");
     const reused = await fetch(`${base}/auth/email/callback?token=${token}`);
     assert.equal(reused.status, 401);
     assert.match(await reused.text(), /already used|not valid|expired/i);
@@ -225,7 +240,7 @@ test("unified human and MCP OAuth uses the same signed-in session", async () => 
       body: new URLSearchParams({ email: "mcp@example.com", next: "/" }),
     });
     const token = /token=([^&\s]+)/.exec(mailed)?.[1];
-    const login = await fetch(`${base}/auth/email/callback?token=${token}`, { redirect: "manual" });
+    const login = await finishMagicSignIn(base, token);
     const cookie = `${cookieValue(login, "postpath_tenant")}; ${cookieValue(login, "postpath_owner")}`;
 
     const client = await fetch(`${base}/oauth/register`, {

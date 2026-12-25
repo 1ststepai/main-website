@@ -5,7 +5,7 @@ import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
 import { REFRESH_HOURS, refreshPostMetrics } from "./analytics.js";
 import { REJECT_REASONS } from "./brandMemory.js";
-import { createStore, normalizeProfileId } from "./store.js";
+import { createStore, normalizeProfileId, postAssetIds } from "./store.js";
 import { createOAuthRuntime } from "./oauth/server.js";
 import {
   exchangeGoogleUserToken,
@@ -32,6 +32,7 @@ import {
   withMediaImportSlot,
   safeMediaName,
   signUploadToken,
+  storedMediaName,
   signedMediaUrl,
   validateCarousel,
   writeAssetFile,
@@ -41,6 +42,7 @@ import { join } from "node:path";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { publishTikTokInboxFromFile } from "./publish/tiktok.js";
 import { publishMetaReel } from "./publish/meta.js";
+import { isRetryablePublishFailure } from "./publish/providerError.js";
 import { publishLinkedInText } from "./publish/linkedin.js";
 import { publishXPost } from "./publish/x.js";
 import { publishThreadsPost } from "./publish/threads.js";
@@ -49,8 +51,10 @@ import { connectBlueskyAccount, publishBlueskyPost } from "./publish/bluesky.js"
 import { publishGoogleBusinessPost } from "./publish/google_business.js";
 import { publishRedditPost } from "./publish/reddit.js";
 import { publishSnapchatScaffold, publishWhatsAppScaffold } from "./publish/restricted.js";
-import { DRAFT_FIELD_LIMITS, validateDraftForPublish } from "./publish/validate.js";
+import { DRAFT_FIELD_LIMITS, YOUTUBE_TITLE_COPY, validateDraftForPublish } from "./publish/validate.js";
 import { postedText, textLimit } from "./postView.js";
+import { dropBrandLogo } from "./brandLogo.js";
+import { dropPostThumbnail } from "./postThumbnail.js";
 import { assertProfileAllowed, getLicenseState } from "./license.js";
 import { classifyAuthFailure, probeMetaToken, probeYouTubeToken } from "./accountHealth.js";
 import { workspaceActivitySummary } from "./notifications.js";
@@ -82,6 +86,9 @@ import {
 
 /** Longer than any send takes: a large YouTube upload is the slowest. */
 const STALE_PUBLISHING_MS = 15 * 60 * 1000;
+
+/** Waits before each new try when a network is busy or briefly down. After the last one the post is marked failed. */
+const PUBLISH_RETRY_MS = [2, 10, 30].map((minutes) => minutes * 60 * 1000);
 
 const POST_STATUSES = ["draft", "scheduled", "publishing", "published", "handed_off", "failed", "on_hold", "delivery_uncertain"];
 
@@ -115,6 +122,7 @@ export function createEngine({
   getBillingPolicy,
   getCommandCenterPolicy,
   bindOAuthIdentity,
+  releaseOAuthIdentities,
   getTrialState,
   publishGuard,
 } = {}) {
@@ -320,8 +328,8 @@ export function createEngine({
     return marked;
   }
 
-  async function checkAccountHealth({ profile_id } = {}) {
-    const connections = store.listConnections(profile_id);
+  async function checkAccountHealth({ profile_id, platform } = {}) {
+    const connections = store.listConnections(profile_id).filter((row) => !platform || row.platform === platform);
     const results = [];
     for (const connection of connections) {
       const secrets = store.readSecrets(connection.profile_id, connection.platform);
@@ -468,6 +476,7 @@ export function createEngine({
       post,
       ...approvalFields(post),
       ...(hints.length ? { brand_hints: hints } : {}),
+      ...(lacksTitle(post) && !post.sample_only ? { title_note: "YouTube videos need a title. Add one with update_draft before the owner reviews this." } : {}),
       ...(proposedAt ? { schedule_note: `Proposed for ${proposedAt}. Nothing is scheduled until the owner approves it.` } : {}),
       visibility: platform === "youtube" ? post.privacy_status : "public",
       ...(platform === "youtube" && post.privacy_status === "private"
@@ -786,6 +795,7 @@ export function createEngine({
       store.savePost(post);
       return { post, ...approvalFields(post), practice: true, publishes: false };
     }
+    if (decision === "approve" && lacksTitle(post)) throw mcpError("title_required", YOUTUBE_TITLE_COPY, 400);
     const connection = store.getConnection(post.profile_id, post.platform);
     post.destination = connection
       ? {
@@ -848,7 +858,7 @@ export function createEngine({
     const requested = String(mode || "").trim();
     const mapped = requested === "auto_post" || requested === "auto-post" ? "full_auto_post" : requested;
     const next = normalizeTrustMode(mapped);
-    if (next !== mapped) throw mcpError("invalid_trust_mode", "Unknown trust mode.");
+    if (next !== mapped) throw mcpError("invalid_trust_mode", "Choose Review or Auto-post.");
     const profile = store.setTrustMode(profile_id, next);
     return { profile, trust: profileTrust(profile) };
   }
@@ -875,6 +885,10 @@ export function createEngine({
       action: `brand_memory_${action}`,
       profile_id: profile.id,
     });
+  }
+
+  function lacksTitle(post) {
+    return post.platform === "youtube" && !String(post.title || "").trim();
   }
 
   function wasSent(post) {
@@ -1092,12 +1106,16 @@ export function createEngine({
     throw mcpError("unsupported_platform", "Platform is not supported yet.");
   }
 
-  async function assertHealthyForPublish(post) {
+  async function probeQuietly(target) {
     try {
-      await checkAccountHealth({ profile_id: post.profile_id });
+      await checkAccountHealth(target);
     } catch {
       // Publish still classifies provider auth failures from the live call.
     }
+  }
+
+  async function assertHealthyForPublish(post, probed) {
+    if (!probed) await probeQuietly({ profile_id: post.profile_id, platform: post.platform });
     const live = store.getConnection(post.profile_id, post.platform);
     if (live?.status && live.status !== "connected") {
       const error = mcpError("needs_reconnect", `${reconnectActionCopy(post.platform)} before publishing.`, 409);
@@ -1113,20 +1131,34 @@ export function createEngine({
   }
 
   async function publishPost({ post_id, force = false }) {
+    return sendPost({ post_id, force });
+  }
+
+  /** `scheduled` is set only by the due loop, which has already checked the account and may try again later. */
+  async function sendPost({ post_id, force, scheduled = false }) {
     if (inFlight.has(post_id)) {
       throw mcpError("publish_in_progress", "This post is already being sent. Check again in a moment.", 409);
     }
     inFlight.add(post_id);
     sending.add(post_id);
     try {
-      return await publishOnce({ post_id, force });
+      return await publishOnce({ post_id, force, scheduled });
     } finally {
       inFlight.delete(post_id);
       sending.delete(post_id);
     }
   }
 
-  async function publishOnce({ post_id, force }) {
+  function countPublish() {
+    const day = new Date(now()).toISOString().slice(0, 10);
+    const used = store.readCounter(tenantId, "publishes", day);
+    const plan = typeof getBillingPolicy === "function" ? getBillingPolicy()?.plan : "scale";
+    const cap = { free: 5, trial: 75, pro: 75, agency: 375, scale: 1250 }[plan] || 5;
+    if (used >= cap) throw mcpError("rate_limited", "Daily publish limit reached for this workspace.", 429);
+    store.incrementCounter(tenantId, "publishes", day);
+  }
+
+  async function publishOnce({ post_id, force, scheduled }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     if (post.status === "published") {
@@ -1145,12 +1177,8 @@ export function createEngine({
     if (post.approval?.status === "rejected") {
       throw mcpError("approval_rejected", "This post was rejected and cannot be published.", 409);
     }
-    const day = new Date(now()).toISOString().slice(0, 10);
-    const used = store.readCounter(tenantId, "publishes", day);
-    const plan = typeof getBillingPolicy === "function" ? getBillingPolicy()?.plan : "scale";
-    const cap = { free: 5, trial: 75, pro: 75, agency: 375, scale: 1250 }[plan] || 5;
-    if (used >= cap) throw mcpError("rate_limited", "Daily publish limit reached for this workspace.", 429);
-    store.incrementCounter(tenantId, "publishes", day);
+    // A second try at the same post is not a second post.
+    if (!scheduled || !currentRetry(post)) countPublish();
 
     const publishView = {
       ...post,
@@ -1165,7 +1193,11 @@ export function createEngine({
       throw error;
     }
 
-    await assertHealthyForPublish(post);
+    await assertHealthyForPublish(post, scheduled);
+    const current = store.getPost(post_id);
+    if (!current || current.status !== post.status || current.approval?.status !== post.approval?.status || draftContentHash(current) !== draftContentHash(post)) {
+      throw mcpError("post_changed", "This post changed while it was being checked. Look at it again, then publish.", 409);
+    }
 
     const connection = store.getConnection(post.profile_id, post.platform);
     if (!connection) throw mcpError("not_connected", `${post.platform} is not connected for this profile.`, 409);
@@ -1190,11 +1222,12 @@ export function createEngine({
       const result = await dispatchPublish(publishView, connection, secrets, config);
       return finishPublishResult(post, result, validation.warnings);
     } catch (error) {
-      throw recordPublishFailure(post, error);
+      throw recordPublishFailure(post, error, { scheduled });
     }
   }
 
   function markDeliveryUncertain(post) {
+    delete post.publish_retry;
     post.status = "delivery_uncertain";
     post.error = { code: "delivery_uncertain", message: deliveryUncertainCopy(post.platform) };
     post.updated_at = new Date(now()).toISOString();
@@ -1209,6 +1242,7 @@ export function createEngine({
     post.platform_post_id = result.platform_post_id || null;
     post.published_url = result.published_url || null;
     post.status = result.handoff ? "handed_off" : "published";
+    delete post.publish_retry;
     post.error = null;
     post.published_at = new Date(now()).toISOString();
     post.updated_at = post.published_at;
@@ -1225,7 +1259,31 @@ export function createEngine({
     return { post, result, warnings };
   }
 
-  function recordPublishFailure(post, error) {
+  /** Tries made for exactly this content and time. An edit or a new time starts over. */
+  function currentRetry(post) {
+    const retry = post.publish_retry;
+    return retry && retry.scheduled_at === post.scheduled_at && retry.content_hash === draftContentHash(post) ? retry : null;
+  }
+
+  /** Puts the post back in line for a later try. Its scheduled time stays, because the approval covers it. */
+  function retryLater(post, message) {
+    const attempts = (currentRetry(post)?.attempts || 0) + 1;
+    if (attempts > PUBLISH_RETRY_MS.length) return false;
+    post.publish_retry = {
+      attempts,
+      next_at: new Date(now() + PUBLISH_RETRY_MS[attempts - 1]).toISOString(),
+      message,
+      scheduled_at: post.scheduled_at,
+      content_hash: draftContentHash(post),
+    };
+    post.status = "scheduled";
+    post.error = null;
+    post.updated_at = new Date(now()).toISOString();
+    store.savePost(post);
+    return true;
+  }
+
+  function recordPublishFailure(post, error, { scheduled = false } = {}) {
     if (isAmbiguousPublishFailure(error, null)) {
       markDeliveryUncertain(post);
       const uncertain = mcpError("delivery_uncertain", deliveryUncertainCopy(post.platform), 409);
@@ -1233,6 +1291,11 @@ export function createEngine({
       return uncertain;
     }
     const translated = translateProviderError(error, { platform: post.platform });
+    if (scheduled && isRetryablePublishFailure(error) && retryLater(post, translated.message)) {
+      error.retry_at = post.publish_retry.next_at;
+      return error;
+    }
+    delete post.publish_retry;
     post.status = "failed";
     post.error = { code: error.code || "publish_failed", message: translated.message };
     post.updated_at = new Date(now()).toISOString();
@@ -1291,22 +1354,38 @@ export function createEngine({
 
   async function publishDue({ profile_id, limit = 5 } = {}) {
     recoverStalePublishing();
-    await checkAccountHealth({ profile_id });
-    const due = store
-      .listPosts({ profileId: profile_id, status: "scheduled" })
-      .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= now())
-      .slice(0, Math.max(1, Math.min(20, Number(limit) || 5)));
+    const isDue = (post) =>
+      post?.status === "scheduled" && post.scheduled_at && Date.parse(post.scheduled_at) <= now() && !(Date.parse(currentRetry(post)?.next_at) > now());
+    const readDue = () =>
+      store
+        .listPosts({ profileId: profile_id, status: "scheduled" })
+        .filter(isDue)
+        .slice(0, Math.max(1, Math.min(20, Number(limit) || 5)));
+    let due = readDue();
+    if (!due.length) return { count: 0, results: [] };
     if (publishingPaused()) {
       const results = due.map((post) => holdForPayment(post));
       return { count: results.length, results, paused: "plan_past_due" };
     }
+    const accounts = new Map(due.map((post) => [`${post.profile_id}:${post.platform}`, post]));
+    for (const { profile_id: brand, platform } of accounts.values()) await probeQuietly({ profile_id: brand, platform });
+    // A signed-out account just put its posts on hold, so they are not due any more.
+    const probed = due.map((post) => post.id);
+    due = readDue().filter((post) => probed.includes(post.id));
     const results = [];
-    for (const post of due) {
+    for (const { id } of due) {
+      // Sending the posts before this one takes time, and it may have been edited, moved, or canceled meanwhile.
+      const post = store.getPost(id);
+      if (!isDue(post)) continue;
       try {
         assertPublishEntitlements(post);
-        results.push(await publishPost({ post_id: post.id, force: true }));
+        results.push(await sendPost({ post_id: post.id, force: true, scheduled: true }));
       } catch (error) {
-        if (error.code === "publish_in_progress") continue;
+        if (error.code === "publish_in_progress" || error.code === "post_changed") continue;
+        if (error.retry_at) {
+          results.push({ post_id: post.id, retry_at: error.retry_at });
+          continue;
+        }
         const current = store.getPost(post.id);
         if (current && current.status === "scheduled") {
           current.status = "failed";
@@ -1347,6 +1426,84 @@ export function createEngine({
       brands: profiles.map((profile) => ({ profile_id: profile.id, name: profile.name, performance: store.brandMemory.brief(profile).performance || null })),
       note: `Each post is read at most once every ${REFRESH_HOURS} hours, a limited number per call. If waiting is above 0, call this again later.`,
     };
+  }
+
+  /** Lets another workspace connect accounts this one no longer uses. */
+  function releaseUnusedIdentities(removed) {
+    if (typeof releaseOAuthIdentities !== "function") return;
+    const left = store.listConnections();
+    const idsOf = (rows) =>
+      rows.flatMap((row) => [
+        row.page_id && `page:${row.page_id}`,
+        row.instagram_id && `instagram:${row.instagram_id}`,
+        row.channel_id && `youtube_channel:${row.channel_id}`,
+      ].filter(Boolean));
+    const used = new Set(idsOf(left));
+    const providers = new Set(removed.map((row) => providerForPlatform(row.platform)));
+    for (const row of left) providers.delete(providerForPlatform(row.platform));
+    releaseOAuthIdentities({
+      tenantId,
+      identities: idsOf(removed).filter((id) => !used.has(id)),
+      // The login itself is let go only with the last account that came from it.
+      providers: [...providers].map((provider) => (provider === "youtube" ? "google" : provider)),
+    });
+  }
+
+  /** Instagram is reached through its Facebook Page, so it goes with the Page. */
+  async function disconnectAccount({ profile_id, platform }) {
+    const gone = platform === "facebook" ? ["facebook", "instagram"] : [platform];
+    const removed = store.listConnections(profile_id).filter((row) => gone.includes(row.platform));
+    for (const row of removed) store.deleteConnection(row.profile_id, row.platform);
+    releaseUnusedIdentities(removed);
+    return { removed };
+  }
+
+  function removeMediaOf(posts) {
+    for (const file of store.dropUnusedAssets(posts.flatMap(postAssetIds))) unlinkQuietly(file);
+    for (const post of posts) dropPostThumbnail(store.homePaths.mediaDir, post.id);
+  }
+
+  function assertNotSending(post) {
+    if (post.status === "publishing" || inFlight.has(post.id)) {
+      throw mcpError("publish_in_progress", "This post is being sent right now. Try again in a minute.", 409);
+    }
+  }
+
+  /** Owner page only, like deleteProfile. Neither touches what is already live on the networks. */
+  async function deletePost({ post_id, by = null }) {
+    const post = store.getPost(post_id);
+    if (!post) throw mcpError("not_found", "That post was already deleted.", 404);
+    assertNotSending(post);
+    store.deletePost(post.id);
+    removeMediaOf([post]);
+    store.appendAudit({
+      id: store.newId("aud"),
+      at: new Date(now()).toISOString(),
+      action: "post_deleted",
+      profile_id: post.profile_id,
+      post_id: post.id,
+      ...(by ? { by } : {}),
+    });
+    return { post };
+  }
+
+  async function deleteProfile({ profile_id }) {
+    const profile = requireProfile(profile_id);
+    const posts = store.listPosts({ profileId: profile.id });
+    posts.forEach(assertNotSending);
+    const connections = store.listConnections(profile.id);
+    store.deleteProfile(profile.id);
+    removeMediaOf(posts);
+    dropBrandLogo(store.homePaths.mediaDir, profile.id);
+    releaseUnusedIdentities(connections);
+    store.appendAudit({
+      id: store.newId("aud"),
+      at: new Date(now()).toISOString(),
+      action: "profile_deleted",
+      profile_id: profile.id,
+      detail: `${posts.length} posts`,
+    });
+    return { profile, posts, connections };
   }
 
   function refreshAssetPublicUrl(asset) {
@@ -1480,8 +1637,7 @@ export function createEngine({
       const tempPath = join(mediaRoot, `import-${store.newId("tmp")}.part`);
       try {
         const downloaded = await downloadHttpsMediaToFile(url, tempPath, fetchImpl, lookupImpl ? { lookupImpl } : {});
-        const filename = safeMediaName(downloaded.filename || "import.bin");
-        const finalName = `${Date.now()}-${filename}`;
+        const finalName = storedMediaName(downloaded.filename || "import.bin");
         const finalPath = join(mediaRoot, finalName);
         renameSync(downloaded.path, finalPath);
         const asset = {
@@ -1676,28 +1832,50 @@ export function createEngine({
     return unresolved;
   }
 
+  /** The accounts to claim: only ones this sign-in really manages, and only if they are going to a brand. */
+  function accountsToClaim(network, signIn, chosen) {
+    const assigned = chosen.filter((link) => link.profile_id && link.profile_id !== "unassigned");
+    if (network === "youtube") {
+      const channels = (signIn.channels || []).filter((channel) => assigned.some((link) => link.channel_id === channel.channel_id));
+      return channels.map((channel) => ({ platform: "youtube", channel_id: channel.channel_id }));
+    }
+    return (signIn.pages || []).flatMap((page) => {
+      const links = assigned.filter((link) => link.page_id === page.id);
+      const instagram = links.some((link) => link.instagram || link.platform === "instagram");
+      return links.length ? [{ platform: "facebook", page_id: page.id, instagram_id: instagram ? page.instagram_id : "" }] : [];
+    });
+  }
+
+  function claimAccounts(network, signIn, rows) {
+    if (typeof bindOAuthIdentity !== "function" || !rows.length) return;
+    const login = network === "meta" ? ["meta", signIn.meta_user_id] : ["google", signIn.google_account_id];
+    const accounts = rows.flatMap((row) => [["page", row.page_id], ["instagram", row.instagram_id], ["youtube_channel", row.channel_id]]);
+    for (const [provider, accountId] of [login, ...accounts]) if (accountId) bindOAuthIdentity({ tenantId, provider, accountId });
+  }
+
   async function linkDiscoveredAccounts({ discovery_id, links }) {
     const discovery = store.getDiscovery(discovery_id);
     if (!discovery?.secrets_enc) throw mcpError("not_found", "No discovered accounts to link.", 404);
     const secretsTmp = decryptJson(discovery.secrets_enc, "discovery", store.key);
     assertOneAccountOneBrand(links);
-    if (typeof bindOAuthIdentity === "function") {
-      if (discovery.network === "meta" && secretsTmp.meta_user_id) {
-        bindOAuthIdentity({ tenantId, provider: "meta", accountId: secretsTmp.meta_user_id });
-      }
-      if (discovery.network === "youtube" && secretsTmp.google_account_id) {
-        bindOAuthIdentity({ tenantId, provider: "google", accountId: secretsTmp.google_account_id });
-      }
-    }
     const chosen = Array.isArray(links) ? links : [];
     if (!chosen.length) throw mcpError("invalid_request", "Select at least one account to link.");
-    if (typeof bindOAuthIdentity === "function") {
-      for (const link of chosen) {
-        if (link.page_id) bindOAuthIdentity({ tenantId, provider: "page", accountId: link.page_id });
-        if (link.instagram_id) bindOAuthIdentity({ tenantId, provider: "instagram", accountId: link.instagram_id });
-        if (link.channel_id) bindOAuthIdentity({ tenantId, provider: "youtube_channel", accountId: link.channel_id });
-      }
+    const claims = accountsToClaim(discovery.network, secretsTmp, chosen);
+    try {
+      claimAccounts(discovery.network, secretsTmp, claims);
+      saveLinkedAccounts(discovery, secretsTmp, chosen);
+    } catch (error) {
+      releaseUnusedIdentities(claims);
+      throw error;
     }
+    discovery.status = "linked";
+    delete discovery.secrets_enc;
+    store.saveDiscovery(discovery);
+    const onboarding = await completeMappingOnboarding();
+    return { discovery_id, connections: store.listConnections(), profiles: store.listProfiles(), onboarding };
+  }
+
+  function saveLinkedAccounts(discovery, secretsTmp, chosen) {
     if (discovery.network === "meta") {
       const pages = secretsTmp.pages || [];
       for (const link of chosen) {
@@ -1765,11 +1943,6 @@ export function createEngine({
         );
       }
     }
-    discovery.status = "linked";
-    delete discovery.secrets_enc;
-    store.saveDiscovery(discovery);
-    const onboarding = await completeMappingOnboarding();
-    return { discovery_id, connections: store.listConnections(), profiles: store.listProfiles(), onboarding };
   }
 
   async function completeMappingOnboarding() {
@@ -1964,6 +2137,9 @@ export function createEngine({
     listAutolists,
     publishPost,
     publishDue,
+    disconnectAccount,
+    deletePost,
+    deleteProfile,
     refreshMetrics,
     refreshMetricsReport,
     stageMedia,

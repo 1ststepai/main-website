@@ -35,6 +35,7 @@ const PATHS = {
   mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 7.5 5.7 7.5-5.7"/>',
   team: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.4-3.4 2.6-5.2 5.5-5.2s5.1 1.8 5.5 5.2M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.4 14.2c1.8.7 2.9 2.4 3.1 4.8"/>',
   link: '<path d="M10 14a3.8 3.8 0 0 0 5.4 0l3-3A3.8 3.8 0 0 0 13 5.6l-1 1M14 10a3.8 3.8 0 0 0-5.4 0l-3 3a3.8 3.8 0 0 0 5.4 5.4l1-1"/>',
+  trash: '<path d="M5 7h14M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7M7 7l.8 11.2A2 2 0 0 0 9.8 20h4.4a2 2 0 0 0 2-1.8L17 7M10.3 11v5M13.7 11v5"/>',
   close: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
   tune: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>',
 };
@@ -44,7 +45,7 @@ export function icon(name, className = "") {
   return `<svg class="icon${className ? ` ${className}` : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name] || ""}</svg>`;
 }
 
-const BRAND_TILES = new Set(["facebook", "instagram", "youtube", "claude", "cursor", "grok", "chatgpt"]);
+const BRAND_TILES = new Set(["facebook", "instagram", "youtube", "claude", "cursor", "grok", "chatgpt", "gemini"]);
 
 export function brandTile(name, size = 36) {
   if (!BRAND_TILES.has(name)) return `<span class="tile tile-generic">${icon("send")}</span>`;

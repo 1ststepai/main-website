@@ -26,9 +26,10 @@ import {
 } from "../ownerAuth.js";
 import { consentPage, messagePage, workspaceSignInPage } from "../pages.js";
 import { roleCan } from "../team.js";
+import { CONSENT_HEADERS, SECURITY_HEADERS } from "../securityHeaders.js";
 import { publicSignupAllowed } from "../tenants.js";
 import { googleLoginConfigured, mailTransportLive } from "../userAuth.js";
-import { assertPinNotLocked, clearPinFailures, recordPinFailure } from "../rateLimit.js";
+import { assertIpLimit, assertPinNotLocked, assertPlanRateLimit, clearPinFailures, recordPinFailure } from "../rateLimit.js";
 
 const sessions = new Map();
 const SESSION_IDLE_MS = 30 * 60 * 1000;
@@ -49,13 +50,6 @@ function pruneSessions(now = Date.now()) {
   }
 }
 
-const SECURITY_HEADERS = {
-  "x-frame-options": "DENY",
-  "x-content-type-options": "nosniff",
-  // same-origin keeps Referer/Origin on PostPath form POSTs; no-referrer made Chrome send Origin: null.
-  "referrer-policy": "same-origin",
-};
-
 function sendJson(res, status, payload, extra = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -68,12 +62,12 @@ function sendJson(res, status, payload, extra = {}) {
   res.end(body);
 }
 
-function sendHtml(res, status, html) {
+function sendHtml(res, status, html, headers = SECURITY_HEADERS) {
   res.writeHead(status, {
     "content-type": "text/html; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(html),
-    ...SECURITY_HEADERS,
+    ...headers,
   });
   res.end(html);
 }
@@ -158,6 +152,12 @@ function metadata(base) {
   };
 }
 
+/** Null when nobody is signed in, and then the consent page asks for the PIN. */
+function signedInWorkspace(req, ctx) {
+  if (ctx.runtime) return ctx.runtime.tenantFromRequest(req);
+  return pinRequired(ctx.env) ? null : { id: "owner" };
+}
+
 async function handleAuthorize(req, res, ctx) {
   const url = new URL(req.url, ctx.base);
   const clientId = url.searchParams.get("client_id") || "";
@@ -181,7 +181,7 @@ async function handleAuthorize(req, res, ctx) {
     return oauthError(res, 400, "invalid_request", "redirect_uri is not allowed for this client.", req);
   }
   if (resource !== ctx.resource) return oauthError(res, 400, "invalid_target", "resource must be this PostPath MCP endpoint.", req);
-  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  const tenant = signedInWorkspace(req, ctx);
   if (ctx.runtime?.enabled && !tenant) {
     sendHtml(
       res,
@@ -214,6 +214,7 @@ async function handleAuthorize(req, res, ctx) {
       pinRequired: pinRequired(ctx.env) && !tenant,
       sessionAuthenticated: Boolean(tenant),
     }),
+    CONSENT_HEADERS,
   );
 }
 
@@ -229,7 +230,7 @@ async function handleDecision(req, res, ctx) {
     return oauthError(res, error.statusCode || 403, error.code || "forbidden", error.message, req);
   }
   const body = formOrJson(await readBody(req), req.headers["content-type"]);
-  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  const tenant = signedInWorkspace(req, ctx);
   if (ctx.runtime?.enabled && !tenant) {
     return oauthError(res, 401, "owner_auth", "Sign in to your PostPath workspace first.", req);
   }
@@ -404,8 +405,7 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
   }
   if (url.pathname === "/oauth/register" && req.method === "POST") {
     try {
-      const { assertIpLimit } = await import("../rateLimit.js");
-      assertIpLimit(req, "oauth-register", 10, 60 * 60 * 1000);
+      assertIpLimit(req, "oauth-register", 10, 60 * 60 * 1000, env);
       const body = JSON.parse(await readBody(req));
       sendJson(res, 201, registerClient(store, body));
     } catch (error) {
@@ -422,14 +422,12 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
     return true;
   }
   if (url.pathname === "/oauth/token" && req.method === "POST") {
-    const { assertIpLimit } = await import("../rateLimit.js");
-    assertIpLimit(req, "oauth-token", 30, 60 * 1000);
+    assertIpLimit(req, "oauth-token", 30, 60 * 1000, env);
     await handleToken(req, res, ctx);
     return true;
   }
   if (url.pathname === "/mcp") {
     try {
-      const { assertPlanRateLimit } = await import("../rateLimit.js");
       const auth = authenticateRequest(req, ctx);
       const tenantId = auth?.tenantId || ctx.runtime?.tenantFromRequest(req)?.id || "";
       const plan = tenantId && ctx.runtime?.enabled ? ctx.runtime.tenants.getTenant(tenantId)?.plan : "free";
@@ -456,6 +454,15 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
     return true;
   }
   return false;
+}
+
+/** An open session would otherwise keep working until it went idle. */
+export function closeGrantSessions(grantIds) {
+  for (const [sid, session] of sessions) {
+    if (!grantIds.includes(session.grantId)) continue;
+    sessions.delete(sid);
+    session.transport.close?.();
+  }
 }
 
 export function resetMcpSessions() {

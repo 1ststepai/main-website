@@ -1,7 +1,9 @@
 import { createReadStream, statSync } from "node:fs";
 import { mcpError } from "../errors.js";
 import { authFailureError, isYouTubeAuthFailure } from "../accountHealth.js";
+import { providerError } from "./providerError.js";
 import { resolveSafeMediaPath } from "../mediaPath.js";
+import { YOUTUBE_TITLE_COPY } from "./validate.js";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const CHUNK = 2 * 1024 * 1024;
@@ -50,6 +52,8 @@ export async function publishYouTubeFromFile({
   fetchImpl = fetch,
   onSecrets,
 }) {
+  const title = String(post.title || "").trim().slice(0, 100);
+  if (!title) throw mcpError("title_required", YOUTUBE_TITLE_COPY, 400);
   const filePath = resolveSafeMediaPath(post.media_path, mediaRoot);
   const fresh = await ensureAccess({ secrets, oauth, fetchImpl });
   if (onSecrets && fresh !== secrets) await onSecrets(fresh);
@@ -58,7 +62,7 @@ export async function publishYouTubeFromFile({
 
   const metadata = {
     snippet: {
-      title: String(post.title || "Untitled").slice(0, 100),
+      title,
       description: String(post.description || post.caption || "").slice(0, 5000),
       tags: Array.isArray(post.tags) ? post.tags.slice(0, 30) : [],
       categoryId: "22",
@@ -88,7 +92,7 @@ export async function publishYouTubeFromFile({
     if (isYouTubeAuthFailure({ payload, status: init.status })) {
       throw authFailureError("youtube", payload, payload?.error?.message || "YouTube needs to be connected again.");
     }
-    throw mcpError("youtube_upload_failed", payload?.error?.message || "YouTube did not start the upload.", 502);
+    throw providerError("youtube_upload_failed", payload?.error?.message || "YouTube did not start the upload.", { response: init, payload });
   }
 
   let offset = 0;
@@ -118,7 +122,12 @@ export async function publishYouTubeFromFile({
       if (isYouTubeAuthFailure({ payload: finalPayload, status: response.status })) {
         throw authFailureError("youtube", finalPayload, finalPayload?.error?.message || "YouTube needs to be connected again.");
       }
-      throw mcpError("youtube_upload_failed", finalPayload?.error?.message || "YouTube upload failed.", 502);
+      // The last part finishes the video, so a server error there can still leave it on the channel.
+      throw providerError("youtube_upload_failed", finalPayload?.error?.message || "YouTube upload failed.", {
+        response,
+        payload: finalPayload,
+        creates: end === stat.size - 1 ? "unsure" : "nothing",
+      });
     }
     break;
   }
