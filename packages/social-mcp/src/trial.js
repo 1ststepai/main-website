@@ -20,13 +20,14 @@ export function bccIncluded(plan) {
   return key === "agency" || key === "growth" || key === "scale";
 }
 
-export function startTrialFields(nowMs = Date.now()) {
+export function startTrialFields(nowMs = Date.now(), tenant = null) {
   const started = new Date(nowMs).toISOString();
   const ends = new Date(nowMs + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString();
   return {
     plan: "trial",
     max_brands: 3,
-    bcc_enabled: false,
+    // Command Center can be bought before the trial starts, and starting it must not take that away.
+    bcc_enabled: Boolean(tenant?.bcc_subscription_id || tenant?.bcc_enabled),
     trial_started_at: started,
     trial_ends_at: ends,
     trial_conversion_status: "active",

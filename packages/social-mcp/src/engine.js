@@ -1,4 +1,5 @@
-import { PLATFORMS } from "./home.js";
+import { realpathSync } from "node:fs";
+import { LIVE_PLATFORMS } from "./home.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
@@ -52,9 +53,11 @@ import { assertProfileAllowed, getLicenseState } from "./license.js";
 import { classifyAuthFailure, probeMetaToken, probeYouTubeToken } from "./accountHealth.js";
 import { workspaceActivitySummary } from "./notifications.js";
 import { assertBrandLimit, canUseCommandCenter } from "./billing.js";
+import { publishingPausedForPayment } from "./pastDue.js";
 import { buildCommandCenterBrief } from "./commandCenter.js";
 import {
   APPROVAL_REMOVED_STATUS,
+  PAYMENT_HOLD_COPY,
   SAFE_MODE_BANNER,
   assertHostedCallbackOrLocal,
   approvalRemovedState,
@@ -72,7 +75,11 @@ import {
   resolveIdempotency,
   translateProviderError,
   unresolvedReconnectRows,
+  wasRejected,
 } from "./p0/index.js";
+
+/** Longer than any send takes: a large YouTube upload is the slowest. */
+const STALE_PUBLISHING_MS = 15 * 60 * 1000;
 
 const POST_STATUSES = ["draft", "scheduled", "publishing", "published", "handed_off", "failed", "on_hold", "delivery_uncertain"];
 
@@ -176,7 +183,7 @@ export function createEngine({
       public_base_url: baseUrl(),
       mcp_url: `${baseUrl()}/mcp`,
       pin_required: pinRequired(env),
-      platforms: PLATFORMS,
+      platforms: LIVE_PLATFORMS,
       trial: typeof getTrialState === "function" ? getTrialState() : null,
       notices: store.listNotices(),
       onboarding: deskOnboarding(),
@@ -387,7 +394,9 @@ export function createEngine({
     const proposedAt = proposedTime(input.scheduled_at);
     const profile = requireWritableProfile(input.profile_id);
     const platform = String(input.platform || "");
-    if (!PLATFORMS.includes(platform)) throw mcpError("invalid_platform", `Platform must be one of: ${PLATFORMS.join(", ")}`);
+    if (!LIVE_PLATFORMS.includes(platform)) {
+      throw mcpError("invalid_platform", `PostPath can draft for ${LIVE_PLATFORMS.join(", ")} today. More networks are coming.`);
+    }
     const stamp = new Date(now()).toISOString();
     const post = {
       id: store.newId("post"),
@@ -429,7 +438,7 @@ export function createEngine({
       return { post: idem.post, ...approvalFields(idem.post), deduped: true };
     }
     const duplicate = store.listPosts({ profileId: profile.id }).find((row) => {
-      if (row.sample_only || row.platform !== platform) return false;
+      if (row.sample_only || row.platform !== platform || wasRejected(row)) return false;
       return row.content_hash === post.content_hash && row.media_hash === post.media_hash && ["draft", "scheduled", "published", "on_hold"].includes(row.status);
     });
     if (duplicate && !input.sample_only) {
@@ -1017,6 +1026,9 @@ export function createEngine({
       return { post, already_published: true, warnings: [] };
     }
     if (post.sample_only) throw mcpError("sample_only", "This is a Practice post. It stays on this desk and cannot be scheduled or published.", 409);
+    if (publishingPaused()) {
+      throw mcpError("plan_past_due", `${PAYMENT_HOLD_COPY} Update it at ${baseUrl()}/?tab=billing.`, 402);
+    }
     const onboarding = store.getOnboarding();
     if (onboarding.mapping_saved_at && !onboarding.publishing_enabled?.[post.profile_id]) {
       throw mcpError("publishing_off", "Publishing is still off for this brand. Approve the draft, then turn on publishing when you are ready.", 409);
@@ -1075,12 +1087,16 @@ export function createEngine({
     }
   }
 
+  function markDeliveryUncertain(post) {
+    post.status = "delivery_uncertain";
+    post.error = { code: "delivery_uncertain", message: deliveryUncertainCopy(post.platform) };
+    post.updated_at = new Date(now()).toISOString();
+    store.savePost(post);
+  }
+
   function finishPublishResult(post, result, warnings) {
     if (!result?.platform_post_id && !result?.published_url && !result?.handoff) {
-      post.status = "delivery_uncertain";
-      post.error = { code: "delivery_uncertain", message: deliveryUncertainCopy(post.platform) };
-      post.updated_at = new Date(now()).toISOString();
-      store.savePost(post);
+      markDeliveryUncertain(post);
       return { post, result, warnings, delivery_uncertain: true };
     }
     post.platform_post_id = result.platform_post_id || null;
@@ -1104,10 +1120,7 @@ export function createEngine({
 
   function recordPublishFailure(post, error) {
     if (isAmbiguousPublishFailure(error, null)) {
-      post.status = "delivery_uncertain";
-      post.error = { code: "delivery_uncertain", message: deliveryUncertainCopy(post.platform) };
-      post.updated_at = new Date(now()).toISOString();
-      store.savePost(post);
+      markDeliveryUncertain(post);
       const uncertain = mcpError("delivery_uncertain", deliveryUncertainCopy(post.platform), 409);
       uncertain.next_action = `Use Check on ${post.platform} before any retry.`;
       return uncertain;
@@ -1123,11 +1136,21 @@ export function createEngine({
     return error;
   }
 
+  function publishingPaused() {
+    return typeof getBillingPolicy === "function" && publishingPausedForPayment(getBillingPolicy(), now());
+  }
+
+  /** On hold, not failed: nothing is wrong with the post, and it should not go out late without the owner. */
+  function holdForPayment(post) {
+    post.status = "on_hold";
+    post.hold_reason = PAYMENT_HOLD_COPY;
+    post.error = { code: "plan_past_due", message: PAYMENT_HOLD_COPY };
+    post.updated_at = new Date(now()).toISOString();
+    store.savePost(post);
+    return { post_id: post.id, error: post.error };
+  }
+
   function assertPublishEntitlements(post) {
-    const policy = typeof getBillingPolicy === "function" ? getBillingPolicy() : null;
-    if (policy?.subscription_status === "past_due") {
-      throw mcpError("plan_past_due", "Publishing is paused while the subscription is past due.", 402);
-    }
     if (post.approval?.status === "rejected") {
       throw mcpError("approval_rejected", "This post was rejected and cannot be published.", 409);
     }
@@ -1153,12 +1176,31 @@ export function createEngine({
     }
   }
 
+  /**
+   * A post left at "publishing" by a crash or restart may or may not have gone out, so it is never sent again
+   * on its own. Recent ones are left alone because another process on this vault could still be sending them.
+   */
+  function recoverStalePublishing() {
+    const recovered = [];
+    for (const post of store.listPosts({ status: "publishing" })) {
+      if (inFlight.has(post.id) || now() - Date.parse(post.updated_at) < STALE_PUBLISHING_MS) continue;
+      markDeliveryUncertain(post);
+      recovered.push(post.id);
+    }
+    return recovered;
+  }
+
   async function publishDue({ profile_id, limit = 5 } = {}) {
+    recoverStalePublishing();
     await checkAccountHealth({ profile_id });
     const due = store
       .listPosts({ profileId: profile_id, status: "scheduled" })
       .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= now())
       .slice(0, Math.max(1, Math.min(20, Number(limit) || 5)));
+    if (publishingPaused()) {
+      const results = due.map((post) => holdForPayment(post));
+      return { count: results.length, results, paused: "plan_past_due" };
+    }
     const results = [];
     for (const post of due) {
       try {
@@ -1614,7 +1656,7 @@ export function createEngine({
     });
     if (!store.getOnboarding().practice_created) {
       for (const profile of store.listProfiles()) {
-        const connection = store.listConnections(profile.id)[0];
+        const connection = store.listConnections(profile.id).find((row) => LIVE_PLATFORMS.includes(row.platform));
         if (!connection) continue;
         await createDraft({
           profile_id: profile.id,
@@ -1668,6 +1710,7 @@ export function createEngine({
       post.scheduled_at = next;
       post.status = "scheduled";
       post.hold_reason = null;
+      post.error = null;
       if (!unchanged) post.approval = null;
       post.updated_at = new Date(now()).toISOString();
       store.savePost(post);
@@ -1751,13 +1794,18 @@ export function createEngine({
     };
   }
 
+  recoverStalePublishing();
+
   const self = {
     store,
+    // Media paths are stored resolved, so a vault behind a symlink has two spellings.
+    vaultRoots: [...new Set([store.homePaths.root, realpathSync(store.homePaths.root)])],
     oauth,
     tenantId,
     now,
     baseUrl,
     commandCenterEntitled,
+    publishingPaused,
     /** True while something in this process depends on the engine staying in memory. */
     busy: () => sending.size > 0 || oauth.busy(),
     publicStatus,

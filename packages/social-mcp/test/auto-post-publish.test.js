@@ -9,7 +9,7 @@ import { createDeskServer } from "../src/desk/server.js";
 import { createSocialMcpServer } from "../src/mcp/tools.js";
 import { resetMcpSessions } from "../src/mcp/http.js";
 import { mcpInitialize as mcpSession } from "./helpers/mcpHttp.js";
-import { seedXConnection, xTweetFetchMock } from "./helpers/xFetchMock.js";
+import { seedXConnection, storedDraft, xTweetFetchMock } from "./helpers/xFetchMock.js";
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-autopost-"));
@@ -158,7 +158,7 @@ test("owner Auto-post lets a standard MCP token publish without queue:approve", 
     assert.equal(tokens.scope.includes("queue:approve"), false);
     assert.doesNotMatch(consentHtml, /queue:approve/);
 
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Owner enabled auto-post" });
+    const draft = await storedDraft(engine, { profile_id: "acme", platform: "x", caption: "Owner enabled auto-post" });
     const sid = await mcpSession(base, tokens.access_token);
 
     const blocked = await mcpCall(base, tokens.access_token, sid, "publish_post", { post_id: draft.post.id }, 3);
@@ -202,7 +202,7 @@ test("turning Auto-post off returns the brand to Review and blocks MCP self-appr
     assert.equal(lowered.status, 200);
     assert.equal(engine.store.getProfile("acme").trust_mode, "review");
 
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Needs review again" });
+    const draft = await storedDraft(engine, { profile_id: "acme", platform: "x", caption: "Needs review again" });
     const blocked = await mcpCall(base, tokens.access_token, sid, "publish_post", { post_id: draft.post.id }, 6);
     assert.equal(blocked.ok, false);
     assert.equal(blocked.code, "approval_required");
@@ -216,7 +216,7 @@ test("MCP cannot escalate trust, approve Review drafts, or publish with a read-o
   await withHostedDesk({ port: 48521, oauthPort: 48522, pin }, async ({ engine, base, origin, resource }) => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     seedXConnection(engine, { profileId: "acme" });
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Stay in review" });
+    const draft = await storedDraft(engine, { profile_id: "acme", platform: "x", caption: "Stay in review" });
 
     const standard = await authorizeAndToken(base, {
       resource,

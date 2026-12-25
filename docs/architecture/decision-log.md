@@ -1,5 +1,15 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath P0 audit fixes for sign-in, billing, publishing, and public claims
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-p0-audit-fixes-3707`. No merge and no public deploy.
+- **Decision:** (1) Sign-in links go only to one plain, normalized address, and signed-out visitors reach an explicit list of static files instead of any path with a dot. (2) Stripe events are remembered after they succeed, each workspace tracks the subscription that pays for its plan, ended subscriptions move to Free, and publishing pauses 7 days after a failed payment. (3) Growth and Agency cancel a separately bought Command Center add-on and credit its unused time. (4) Facebook accepts text-only posts. (5) Drafts can only target Facebook, Instagram, and YouTube. (6) A post left at `publishing` for 15 minutes becomes `delivery_uncertain` and is never resent on its own. (7) Assistants no longer see `media_path` or vault paths. (8) Seats and client approval links are removed from public pages because neither exists. Brand limits stay 1 / 3 / 15 / 50, which is what PostPath enforces.
+- **Rationale:** A fine-tooth audit found ways to receive another owner's sign-in link, skip sign-in, lose or keep the wrong paid plan, and approve posts that could never publish. The public pages also promised features that do not exist and did not explain billing.
+- **Affected systems:** `packages/social-mcp` sign-in, desk routes, billing, tenants, runtime, engine, publishing, media fetch, MCP tools and pages; `postpath/` home, pricing, terms, and privacy; `llms.txt` files. Prices, OAuth scopes, and approval rules are unchanged.
+- **Open for Evan:** Review the refund and Founding Spot wording in `/terms`, which had no earlier approved policy. Confirm the live Billing Portal cancels at the end of the billing period, as the terms say.
+- **Evidence:** `packages/social-mcp/test/p0-sign-in.test.js`, `p0-billing.test.js`, `p0-publishing.test.js`, and `test/postpathMarketing.test.js`, with stubbed Stripe, Resend, and Meta. No live charge, email, or post was sent.
+- **Rollback:** Revert the PR commits. The previous version ignores the new billing fields.
+
 ## 2026-12-25: PostPath learns each brand from the owner's decisions, with no AI model
 
 - **Owner / status:** Requested by Evan. Implemented on `cursor/postpath-brand-memory-8550`. No merge and no public deploy.

@@ -87,7 +87,7 @@ Writes `PostPath-macOS.zip` and `PostPath-Windows.zip` under `public/downloads/p
 | --- | --- | --- |
 | YouTube | Google OAuth | `media_path` under vault `media/` |
 | Instagram | Meta OAuth | https `media_url` |
-| Facebook | Meta OAuth | https `media_url` |
+| Facebook | Meta OAuth | text and/or https `media_url` |
 | TikTok | Login Kit | `media_path` → creator inbox |
 | LinkedIn | LinkedIn OAuth | text (`caption` / `description`) |
 | X | X OAuth (PKCE) | text tweet |
@@ -98,6 +98,8 @@ Writes `PostPath-macOS.zip` and `PostPath-Windows.zip` under `public/downloads/p
 | Reddit | Reddit OAuth | title + text; `tags[0]` = subreddit |
 | Snapchat | OAuth scaffold | API-restricted until Marketing API approval |
 | WhatsApp Channels | — | API-restricted (no free third-party publish path) |
+
+New drafts can only target YouTube, Instagram, and Facebook. The other publishers stay in the package for later.
 
 ## CLI reference
 
@@ -115,6 +117,8 @@ social-mcp connect <id>         CLI fallback
 Default compact surface (13 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`.
 
 `command_center_brief` is the read-only brief behind the Command Center tab: ranked attention items, each brand's channels and content mix, and upcoming posts. It needs Growth, Agency, or the Brand Command Center add-on, and returns `upgrade_required` with a billing link otherwise. `status` adds `command_center: { entitled, attention_count }`.
+
+`create_draft` accepts `facebook`, `instagram`, and `youtube`, the networks that are live today. Tool results never include `media_path` or server paths; attach media by asset id.
 
 `create_draft` and `update_draft` accept `scheduled_at` (ISO time with a UTC offset). The owner approves the time together with the post, and changing it voids the approval.
 
@@ -174,7 +178,7 @@ SELECT name, value FROM counters WHERE scope = 'mcp_error' AND period = strftime
 
 `src/publish/validate.js` → `validateDraftForPublish(post)` runs inside `publish_post` / `publish_due` before network calls.
 
-Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn/Threads/Bluesky/Google Business text caps, YouTube/TikTok `media_path`, Instagram/Facebook/Pinterest https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
+Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn/Threads/Bluesky/Google Business text caps, YouTube/TikTok `media_path`, Instagram/Pinterest https `media_url`, Facebook text or https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
 
 ## Tests
 

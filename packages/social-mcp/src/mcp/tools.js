@@ -3,7 +3,7 @@ import { z } from "zod";
 import { buildCommandCenterBrief, commandCenterUpgrade } from "../commandCenter.js";
 import { createEngine } from "../engine.js";
 import { formatToolError, formatToolResult, mcpError } from "../errors.js";
-import { paths, PLATFORMS } from "../home.js";
+import { LIVE_PLATFORMS, paths } from "../home.js";
 import { loadOAuthEnvFile } from "../envFile.js";
 import { countToolError } from "./friction.js";
 import { postpathInstructionsForPinState } from "./instructions.js";
@@ -33,14 +33,14 @@ export const DEFAULT_MCP_TOOLS = [
   "get_posting_permissions",
 ];
 
-function tool(handler, { auth, scope, onError } = {}) {
+function tool(handler, { auth, scope, onError, roots } = {}) {
   return async (args) => {
     try {
       if (scope) assertTokenScope(auth, scope);
-      return formatToolResult(await handler(args));
+      return formatToolResult(await handler(args), { roots });
     } catch (error) {
       onError?.(error?.code);
-      return formatToolError(error);
+      return formatToolError(error, { roots });
     }
   };
 }
@@ -89,7 +89,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
           openWorldHint: Boolean(hints.openWorldHint),
         },
       },
-      tool(handler, { auth, scope, onError: (code) => countError(name, code) }),
+      tool(handler, { auth, scope, roots: eng.vaultRoots, onError: (code) => countError(name, code) }),
     );
   }
 
@@ -244,7 +244,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   const draftFields = {
     profile_id: z.string().min(2).max(64),
-    platform: z.enum(PLATFORMS),
+    platform: z.enum(LIVE_PLATFORMS),
     title: z.string().max(100).optional(),
     description: z.string().max(5000).optional(),
     caption: z.string().max(2200).optional(),

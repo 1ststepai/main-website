@@ -66,7 +66,7 @@ test("approval links are content-hash bound and assistants cannot self-approve",
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const created = await engine.createDraft({
       profile_id: "acme",
-      platform: "x",
+      platform: "facebook",
       caption: "Hello from PostPath",
     });
     assert.ok(created.approval_url.includes("/approve/"));

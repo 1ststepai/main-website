@@ -28,7 +28,7 @@
   <main id="main" class="legal-main wrap">
     <p class="eyebrow">Legal</p>
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: December 24, 2026</p>
+    <p class="updated">Last updated: December 25, 2026</p>
     <p class="legal-lede">This policy covers PostPath, the MCP social publishing product operated with 1stStep.ai. It describes what the hosted service and local desk process, and how you stay in control.</p>
 
     <section class="legal-card">
@@ -53,9 +53,22 @@
         <li><strong>Brand and account mapping</strong>, including profile names and which Pages, Instagram accounts, or YouTube channels belong to a brand.</li>
         <li><strong>Audit and approval logs</strong>, including approval-link use, trust-mode changes, publish attempts, and related timestamps.</li>
         <li><strong>Owner session data</strong> needed to keep the approval desk signed in, such as an HttpOnly owner cookie. An optional Owner PIN is stored only as configured for that deployment.</li>
+        <li><strong>Account and billing status</strong>, including your sign-in email, your plan, and the Stripe customer and subscription IDs for your workspace. PostPath never receives or stores your card number.</li>
+        <li><strong>Brand Memory</strong>, described <a href="#brand-memory">below</a>.</li>
         <li><strong>Support email</strong> if you write to <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</li>
       </ul>
       <p>The marketing site may record anonymous product analytics events such as page views. Those events are not used to collect social tokens or draft text.</p>
+    </section>
+
+    <section class="legal-card" id="brand-memory">
+      <h2>Brand Memory</h2>
+      <p>Brand Memory helps a connected assistant draft in the style you approve. For each brand it keeps:</p>
+      <ul>
+        <li>The voice note and rules you type yourself.</li>
+        <li>Counts and fixed labels from your last 50 approvals and rejections: post length, number of hashtags, whether there was an emoji, media type, weekday and hour, the decision, and the rejection reason you picked.</li>
+        <li>The hashtags used in those posts.</li>
+      </ul>
+      <p>Brand Memory never copies your caption text, and no AI model is used to build it. AI apps you connect can read a short summary of it, but they cannot change it. You can pause it or reset it from the brand’s card in Socials.</p>
     </section>
 
     <section class="legal-card">
@@ -91,7 +104,13 @@
     <section class="legal-card">
       <h2>Hosted service and local desk</h2>
       <p>Hosted PostPath stores the vault, drafts, media, OAuth tokens, and audit logs on the hosted PostPath service so MCP clients can reach it over HTTPS. Local self-host keeps the desk, encrypted vault, and MCP server on your machine.</p>
-      <p>Service providers that help operate the hosted product, such as hosting and storage, may process data only to run PostPath. Platform companies receive the content you publish through their official APIs, under those platforms’ own terms.</p>
+      <p id="service-providers">These service providers process data only to run PostPath:</p>
+      <ul>
+        <li><strong>Stripe</strong> handles checkout, subscriptions, invoices, and the Billing Portal. You give your card details to Stripe, not to PostPath. See the <a href="https://stripe.com/privacy">Stripe Privacy Policy</a>.</li>
+        <li><strong>Resend</strong> delivers sign-in links, trial reminders, and alert emails. It receives your email address and the message, which can include a brand name and a short excerpt of a post. See the <a href="https://resend.com/legal/privacy-policy">Resend Privacy Policy</a>.</li>
+        <li><strong>Hosting and storage</strong> providers run the hosted service.</li>
+      </ul>
+      <p>Platform companies receive the content you publish through their official APIs, under those platforms’ own terms.</p>
     </section>
 
     <section class="legal-card">

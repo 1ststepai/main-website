@@ -26,6 +26,7 @@ const REVIEWED = {
   unchanged: ["ok", "That post was already sent. Nothing changed."],
   practice: ["ok", "Practice post approved. Nothing was sent anywhere."],
   rejected: ["ok", "Rejected. Nothing was published."],
+  payment_due: ["error", "Approved, but publishing is paused until you update your payment in Billing."],
   not_connected: ["error", "Approved, but the account is not connected. Connect it, then try again."],
 };
 

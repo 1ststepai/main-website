@@ -1,4 +1,5 @@
 import { mcpError } from "../errors.js";
+import { hasMedia } from "./validate.js";
 import { authFailureError, isMetaAuthFailure } from "../accountHealth.js";
 
 const META_GRAPH = "https://graph.facebook.com/v22.0";
@@ -87,6 +88,23 @@ async function waitForInstagramContainer(containerId, token, fetchImpl, { timeou
   throw mcpError("instagram_publish_failed", "Instagram container did not finish processing in time.", 504);
 }
 
+async function publishFacebookText({ post, connection, secrets, fetchImpl }) {
+  const message = String(post.caption || post.description || post.title || "").trim().slice(0, 2200);
+  if (!message) throw mcpError("text_required", "A Facebook post needs text, an image, or a video.", 400);
+  if (!secrets.page_access_token) throw mcpError("meta_not_connected", "Reconnect Meta.", 409);
+  if (!connection.page_id) throw mcpError("facebook_not_connected", "No Facebook Page on this Meta connection.", 409);
+  const response = await fetchImpl(`${META_GRAPH}/${connection.page_id}/feed`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ message, access_token: secrets.page_access_token }),
+  });
+  const created = await readJson(response);
+  if (!response.ok || !created.id) {
+    throwMetaFailure(response, created, "facebook_publish_failed", "Facebook text post failed.");
+  }
+  return { platform_post_id: String(created.id), published_url: `https://www.facebook.com/${created.id}` };
+}
+
 /**
  * Meta Reels APIs expect a reachable media URL (not a raw local path).
  * Local MCP accepts media_url on the post for Instagram/Facebook publish.
@@ -98,6 +116,7 @@ export async function publishMetaReel({
   secrets,
   fetchImpl = fetch,
 }) {
+  if (platform === "facebook" && !hasMedia(post)) return publishFacebookText({ post, connection, secrets, fetchImpl });
   const mediaUrl = String(post.media_url || "").trim();
   const carouselUrls = Array.isArray(post.media_urls) ? post.media_urls.filter((item) => /^https:\/\//i.test(item)) : [];
   if (!/^https:\/\//i.test(mediaUrl) && carouselUrls.length < 2) {

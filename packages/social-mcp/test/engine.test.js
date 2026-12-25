@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { createEngine } from "../src/engine.js";
 import { missingProviders } from "../src/oauth/providers.js";
 import { youtubeFetchMock } from "./helpers/youtubeFetchMock.js";
-import { seedXConnection, xTweetFetchMock } from "./helpers/xFetchMock.js";
+import { seedXConnection, storedDraft, xTweetFetchMock } from "./helpers/xFetchMock.js";
 import { PLATFORM_TEXT_LIMITS } from "../src/publish/validate.js";
 
 test("missingProviders reports full OAuth chain gaps", () => {
@@ -173,7 +173,7 @@ test("x publish posts text tweet", async () => {
     });
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     seedXConnection(engine);
-    const { post } = await engine.createDraft({
+    const { post } = await storedDraft(engine, {
       profile_id: "acme",
       platform: "x",
       caption: "hello from postpath",
@@ -212,7 +212,7 @@ test("publish_post blocks validation errors and surfaces length warnings", async
     });
     await assert.rejects(() => engine.publishPost({ post_id: yt.post.id }), /media_path|validation/i);
 
-    const long = await engine.createDraft({
+    const long = await storedDraft(engine, {
       profile_id: "acme",
       platform: "x",
       caption: "x".repeat(PLATFORM_TEXT_LIMITS.x + 5),
@@ -239,8 +239,8 @@ test("snapchat and whatsapp publish stay honestly restricted", async () => {
       { profile_id: "acme", platform: "whatsapp", account_label: "WhatsApp" },
       { access_token: "w" },
     );
-    const snap = await engine.createDraft({ profile_id: "acme", platform: "snapchat", caption: "hi" });
-    const wa = await engine.createDraft({ profile_id: "acme", platform: "whatsapp", caption: "hi" });
+    const snap = await storedDraft(engine, { profile_id: "acme", platform: "snapchat", caption: "hi" });
+    const wa = await storedDraft(engine, { profile_id: "acme", platform: "whatsapp", caption: "hello" });
     await assert.rejects(() => engine.publishPost({ post_id: snap.post.id }), /Marketing API/);
     await assert.rejects(() => engine.publishPost({ post_id: wa.post.id }), /Channels/);
     await engine.oauth.stop();
