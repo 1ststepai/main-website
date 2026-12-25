@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import { APPROVAL_REMOVED_STATUS } from "./copy.js";
 
 const FIELDS = [
@@ -27,7 +28,8 @@ export function approvalFieldDiff(before, after) {
     if (from === to) continue;
     if (seen.has(label) && label === "media") continue;
     seen.add(label);
-    changes.push({ field: label, from, to });
+    const shown = field === "media_path" ? basename : String;
+    changes.push({ field: label, from: shown(from), to: shown(to) });
   }
   return changes;
 }

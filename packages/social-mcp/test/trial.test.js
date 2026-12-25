@@ -68,8 +68,8 @@ test("expired trial downgrades to Free and marks extra brands read-only", async 
     const profiles = engine.store.listProfiles();
     assert.equal(profiles.filter((row) => !row.read_only).length, 1);
     assert.equal(profiles.filter((row) => row.read_only).length, 1);
-    await assert.rejects(() => engine.createDraft({ profile_id: "two", platform: "x", caption: "nope" }), /read-only/);
-    await engine.createDraft({ profile_id: "one", platform: "x", caption: "still writable" });
+    await assert.rejects(() => engine.createDraft({ profile_id: "two", platform: "facebook", caption: "nope" }), /read-only/);
+    await engine.createDraft({ profile_id: "one", platform: "facebook", caption: "still writable" });
   } finally {
     await runtime.stop();
     rmSync(home, { recursive: true, force: true });

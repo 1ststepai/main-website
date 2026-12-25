@@ -176,7 +176,7 @@ test("PIN lockout applies to approve and owner session", async () => {
   await withHostedDesk({ port: 49311, oauthPort: 49312 }, async ({ engine, base, origin }) => {
     const cookie = await workspaceCookie(base, "owner", "owner-pin-postmerge");
     await engine.upsertProfile({ id: "acme", name: "Acme" });
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Lock me" });
+    const draft = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Lock me" });
     const approvePath = new URL(draft.approval_url).pathname;
     const approved = await fetch(`${base}${approvePath}`, {
       method: "POST",

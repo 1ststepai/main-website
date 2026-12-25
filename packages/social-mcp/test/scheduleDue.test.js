@@ -83,7 +83,7 @@ test("cancelScheduledPost returns draft with null scheduled_at", async () => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const { post } = await engine.createDraft({
       profile_id: "acme",
-      platform: "x",
+      platform: "facebook",
       caption: "later",
     });
     await engine.schedulePost({
@@ -157,7 +157,7 @@ test("desk cancel-scheduled API restores draft", async () => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const { post } = await engine.createDraft({
       profile_id: "acme",
-      platform: "x",
+      platform: "facebook",
       caption: "queued",
     });
     await engine.schedulePost({

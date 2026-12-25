@@ -215,7 +215,7 @@ test("approving publishes, emails the owner once per event, and honours the sett
 test("a rejected draft leaves the queue until it is edited", async () => {
   await withSelfServeDesk({ port: 49831, fetchImpl: googleLoginFetch() }, async ({ engine }) => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "No thanks" });
+    const draft = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "No thanks" });
     await engine.ownerDecide({ post_id: draft.post.id, decision: "reject" });
     assert.equal(engine.listPendingApprovals().items.length, 0);
     await engine.updateDraft({ post_id: draft.post.id, caption: "Better" });

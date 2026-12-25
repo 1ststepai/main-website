@@ -1,3 +1,5 @@
+import { draftContentHash } from "../../src/approval.js";
+
 /** Shared X (Twitter) tweet create fetch mock for unit tests. */
 export function xTweetFetchMock({ tweetId = "tw123" } = {}) {
   return async (url, init = {}) => {
@@ -22,4 +24,12 @@ export function seedXConnection(engine, { profileId = "acme" } = {}) {
       expires_at: "2099-01-01T00:00:00.000Z",
     },
   );
+}
+
+/** New drafts only target live networks, so a draft for any other one is a stored draft from before that rule. */
+export async function storedDraft(engine, { platform, ...fields }) {
+  const { post } = await engine.createDraft({ ...fields, platform: "facebook" });
+  post.platform = platform;
+  post.content_hash = draftContentHash(post);
+  return { post: engine.store.savePost(post) || post };
 }

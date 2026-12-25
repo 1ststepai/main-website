@@ -886,7 +886,8 @@ export function createDeskServer({
         } else if (tenantId !== "owner" && tenantId !== (rootEngine.tenantId || "owner")) {
           throw mcpError("invalid_upload", "Upload link is not valid.", 400);
         }
-        const asset = await match.completeUpload(token, req);
+        // The caller is often an AI, which gets the asset id but not where the file sits on this server.
+        const { media_path: _path, ...asset } = await match.completeUpload(token, req);
         sendJson(res, 200, { ok: true, asset });
         return;
       }

@@ -38,7 +38,7 @@ export function findDuplicatePost({ posts, post, connection, now = Date.now(), w
     if (row.sample_only) return false;
     if (row.profile_id !== post.profile_id) return false;
     if (row.platform !== post.platform) return false;
-    if (!["published", "scheduled", "handed_off", "publishing"].includes(row.status)) return false;
+    if (!["published", "scheduled", "handed_off", "publishing", "delivery_uncertain"].includes(row.status)) return false;
     const stamp = Date.parse(row.published_at || row.updated_at || row.created_at || "");
     if (Number.isFinite(stamp) && now - stamp > windowMs) return false;
     const rowAccount = accountKey(null, row) || row.platform;
@@ -62,6 +62,11 @@ export function assertNoDuplicate({ posts, post, connection, now }) {
   throw error;
 }
 
+/** The owner said no to that one, so the same words sent again are a new draft for them to decide on. */
+export function wasRejected(post) {
+  return post?.approval?.status === "rejected";
+}
+
 export function resolveIdempotency({ store, key, postInput, contentHash }) {
   const idempotencyKey = String(key || "").trim();
   if (!idempotencyKey) return { hit: false };
@@ -69,6 +74,7 @@ export function resolveIdempotency({ store, key, postInput, contentHash }) {
   if (!existing) return { hit: false, key: idempotencyKey };
   if (existing.content_hash === contentHash) {
     const post = store.getPost(existing.post_id);
+    if (wasRejected(post)) return { hit: false, key: idempotencyKey };
     return { hit: true, post, key: idempotencyKey };
   }
   throw mcpError(

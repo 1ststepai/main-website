@@ -245,7 +245,7 @@ test("POST /connect/:id/link with a valid PIN sets postpath_owner and later acti
 
     const created = await engine.createDraft({
       profile_id: "acme",
-      platform: "x",
+      platform: "facebook",
       caption: "Needs owner approval",
     });
     const approvePath = new URL(created.approval_url).pathname;
