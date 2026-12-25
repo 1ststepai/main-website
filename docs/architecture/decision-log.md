@@ -1,5 +1,15 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath signs people in through its own Google client and remembers their Google account
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-google-signin-8b02`. No merge and no public deploy.
+- **Decision:** (1) Sign-in reads only `POSTPATH_GOOGLE_LOGIN_CLIENT_ID` and `POSTPATH_GOOGLE_LOGIN_CLIENT_SECRET`, asks for `openid email profile`, and stays off if the ID matches the YouTube client. (2) Sign-in uses PKCE and an OpenID nonce, both tied to one browser cookie. (3) `tenants.json` maps Google's account ID to a person or a workspace. The ID is matched first, then a verified email. (4) Owners link and unlink Google in Settings. (5) Google does not open a PIN workspace by email alone, because that email was never checked. (6) PIN and sandbox sign-in sit in a closed section on the sign-in page.
+- **Rationale:** Sign-in was running on the YouTube client, whose Google verification is pending. An email can change hands, and Google's account ID does not. The registry holds workspaces and people today, so the links live there and not in a new SQLite table.
+- **Affected systems:** `packages/social-mcp` sign-in, registry, desk routes, sign-in and Settings pages, README; one bullet in `postpath/privacy/`. YouTube connect, its variables, and its scopes are unchanged.
+- **Open for Evan:** (1) Create the sign-in client, ideally in a separate Google Cloud project, and set the two variables before deploying. Without them the Google button disappears and people use the email link. (2) Review the new privacy bullet. (3) An email link still opens a PIN workspace made with that email, so whoever made it keeps PIN access. Decide whether to close `POST /workspace/create` to the public.
+- **Evidence:** `packages/social-mcp/test/google-sign-in.test.js`, `prelaunch-auth.test.js`, and a local browser run at 1440, 1280, and 390 px with a stand-in for Google. No real Google account was used.
+- **Rollback:** Revert the PR commits. The previous version ignores the new registry field, but signs people in through the YouTube client again.
+
 ## 2026-12-25: PostPath shows a card after client approvals and publishes its own live check and post ledger
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-proof-loops-8e7f`. No merge and no public deploy.
