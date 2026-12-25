@@ -20,7 +20,7 @@
   {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"PostPath is an MCP server for Instagram, Facebook, and YouTube. An AI assistant drafts. The owner approves.","url":"https://postpath.dev/docs"}
   </script>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"HowTo","name":"Connect PostPath in an AI client","description":"Copy one MCP link, sign in, then let the assistant draft while you approve.","step":[{"@type":"HowToStep","position":1,"name":"Copy the PostPath link","text":"Copy https://mcp.postpath.dev/mcp."},{"@type":"HowToStep","position":2,"name":"Paste it into your AI app","text":"Open Connectors in Claude, ChatGPT, Grok Bot, or Cursor and paste the link."},{"@type":"HowToStep","position":3,"name":"Sign in","text":"Sign in with the same Google account or email you used for PostPath."}]}
+  {"@context":"https://schema.org","@type":"HowTo","name":"Connect PostPath in an AI client","description":"Copy one MCP link, sign in, then let the assistant draft while you approve.","step":[{"@type":"HowToStep","position":1,"name":"Copy the PostPath link","text":"Copy https://mcp.postpath.dev/mcp."},{"@type":"HowToStep","position":2,"name":"Paste it into your AI app","text":"Add the link in Claude, ChatGPT, Grok, Cursor, or Gemini. The beginner guide lists the two steps for each app."},{"@type":"HowToStep","position":3,"name":"Sign in","text":"Sign in with the same Google account or email you used for PostPath."}]}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the PostPath MCP URL?","acceptedAnswer":{"@type":"Answer","text":"The canonical Streamable HTTP URL is https://mcp.postpath.dev/mcp. Unauthenticated requests return 401 until the client completes OAuth."}}]}
@@ -91,7 +91,7 @@
 
       <section class="section" id="oauth">
         <h2 class="section-title">OAuth 2.1 and PKCE</h2>
-        <p>Authorization code with PKCE S256 and dynamic client registration. Unauthenticated MCP calls return 401. Assistants cannot approve posts or raise trust mode.</p>
+        <p>Authorization code with PKCE S256 and dynamic client registration. Unauthenticated MCP calls return 401. Assistants cannot approve posts or turn on Auto-post.</p>
       </section>
 
       <section class="section" id="tools">
@@ -125,7 +125,7 @@
         <li><a href="https://postpath.dev/server.json">https://postpath.dev/server.json</a> · preview <a href="/postpath/server.json">/postpath/server.json</a></li>
       </ul>
       <h2>OAuth 2.1</h2>
-      <p>Authorization code with PKCE S256 and dynamic client registration. Unauthenticated MCP calls return 401. Assistants cannot approve posts or raise trust mode.</p>
+      <p>Authorization code with PKCE S256 and dynamic client registration. Unauthenticated MCP calls return 401. Assistants cannot approve posts or turn on Auto-post.</p>
       <h2>MCP tools</h2>
       <p><code>status</code>, <code>command_center_brief</code>, <code>upsert_profile</code>, <code>list_accounts</code>, <code>connect_socials</code>, <code>upload_media</code>, <code>create_draft</code>, <code>update_draft</code>, <code>request_approval</code>, <code>schedule_post</code>, <code>publish_post</code>, <code>list_posts</code>, <code>get_posting_permissions</code></p>
     </section>

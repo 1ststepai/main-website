@@ -67,12 +67,12 @@ The local package still contains publisher modules for other networks. Those pat
 
 ## Owner-only approval model
 
-- Default trust mode is `review`.
+- Every brand starts on Review (`review`).
 - The owner can turn on per-brand Auto-post from the authenticated owner page.
 - `create_draft` and `request_approval` return a signed approval URL bound to the draft content hash.
 - Any later edit voids that approval.
 - Assistants cannot self-approve.
-- Trust mode cannot be raised by the assistant.
+- An assistant cannot turn on Auto-post.
 - The owner can invite teammates as Owner, Editor, or Approver. Only Owners and Approvers can approve.
 - On Growth and Agency, the owner can send a client a private link to approve one post without a PostPath login. It expires, can be revoked, and stops working if the post is edited.
 - Each draft stores a `profile_id`. Publish loads only that brand’s mapped account.
