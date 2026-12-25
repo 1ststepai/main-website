@@ -19,6 +19,7 @@
 - Contact: evan@1ststep.ai
 - Instagram: https://www.instagram.com/post.path/ (@post.path)
 - Facebook Page: https://www.facebook.com/people/PostPath/61597651775266/
+- LinkedIn Company Page: https://www.linkedin.com/company/postpath-dev/
 - Builder: PostPath is a registered alternate name of Pancis Financial Consulting LLC. Built by Evan Pancis, Morris Plains, NJ.
 
 ## What PostPath does
