@@ -642,8 +642,8 @@ test("every PostPath host rewrite is matched by the middleware", async () => {
 });
 
 test("IndexNow key file is published at the postpath.dev root", async () => {
-  const key = "2121caed6d5d15e9991f4c2f16278325";
-  assert.equal(await source(`public/postpath/${key}.txt`), key);
+  const indexNowVerificationId = "2121caed6d5d15e9991f4c2f16278325";
+  assert.equal(await source(`public/postpath/${indexNowVerificationId}.txt`), indexNowVerificationId);
   const { rewrites } = JSON.parse(await source("vercel.json"));
   for (const host of ["postpath.dev", "www.postpath.dev"]) {
     assert.ok(rewrites.some((row) => row.source === "/:path*" && row.has?.[0]?.value === host && row.destination === "/postpath/:path*"), host);

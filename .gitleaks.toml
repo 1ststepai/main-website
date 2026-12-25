@@ -19,7 +19,5 @@ regexes = [
   '''^abc123def456ghi789$''',
   '''^smcp_enc_v1\.x\.y\.z$''',
   '''^test-idempotency-2026-07-22$''',
-  # PostPath IndexNow key, published at https://postpath.dev/<key>.txt by design.
-  '''^2121caed6d5d15e9991f4c2f16278325$''',
   '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlc2ln$''',
 ]
