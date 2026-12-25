@@ -87,7 +87,7 @@ Writes `PostPath-macOS.zip` and `PostPath-Windows.zip` under `public/downloads/p
 | --- | --- | --- |
 | YouTube | Google OAuth | `media_path` under vault `media/` |
 | Instagram | Meta OAuth | https `media_url` |
-| Facebook | Meta OAuth | https `media_url` |
+| Facebook | Meta OAuth | text and/or https `media_url` |
 | TikTok | Login Kit | `media_path` → creator inbox |
 | LinkedIn | LinkedIn OAuth | text (`caption` / `description`) |
 | X | X OAuth (PKCE) | text tweet |
