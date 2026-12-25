@@ -1,11 +1,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readCookie } from "./cookies.js";
 import { mcpError } from "./errors.js";
 import { isHostedMode, publicBase } from "./publicUrl.js";
 import { OWNER_TENANT_ID, publicSignupAllowed } from "./tenants.js";
 import { normalizeEmail } from "./rateLimit.js";
 
+export const SIGNUP_CLOSED_COPY = "New signups are closed right now. If your team invited you, sign in with the email address the invite went to.";
 export const GOOGLE_LOGIN_SCOPES = ["openid", "email", "profile"];
 export const LOGIN_NONCE_COOKIE = "postpath_login_nonce";
 const MAGIC_TTL_MS = 15 * 60 * 1000;
@@ -61,13 +63,7 @@ export function loginNonceCookie(nonce, env = process.env) {
 }
 
 export function readLoginNonce(req) {
-  const header = String(req?.headers?.cookie || "");
-  for (const part of header.split(";")) {
-    const idx = part.indexOf("=");
-    if (idx < 1) continue;
-    if (part.slice(0, idx).trim() === LOGIN_NONCE_COOKIE) return decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return "";
+  return readCookie(req, LOGIN_NONCE_COOKIE);
 }
 
 export function signLoginState(payload, key) {
@@ -166,7 +162,7 @@ export function resolveWorkspaceForEmail({ tenants, env = process.env, email, na
   if (!publicSignupAllowed(env)) {
     throw mcpError(
       "public_signup_closed",
-      "Public signups are closed. Join the waitlist at https://postpath.dev/#waitlist.",
+      SIGNUP_CLOSED_COPY,
       403,
     );
   }
@@ -217,39 +213,43 @@ export function createMagicLinkStore({ home, key, now = () => Date.now() } = {})
     return { token: `${body}.${sig}`, email: parsed.email, exp };
   }
 
-  function consume(token) {
+  function find(token) {
+    const invalid = (message = "This sign-in link is not valid.") => mcpError("invalid_magic_link", message, 401);
     const [body, sig, extra] = String(token || "").split(".");
-    if (!body || !sig || extra) throw mcpError("invalid_magic_link", "This sign-in link is not valid.", 401);
+    if (!body || !sig || extra) throw invalid();
     const expected = createHmac("sha256", key).update(`magic-link:${body}`).digest("base64url");
-    if (!safeEqual(sig, expected)) throw mcpError("invalid_magic_link", "This sign-in link is not valid.", 401);
+    if (!safeEqual(sig, expected)) throw invalid();
     let payload;
     try {
       payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
     } catch {
-      throw mcpError("invalid_magic_link", "This sign-in link is not valid.", 401);
+      throw invalid();
     }
-    const data = prune(read());
-    const row = data.tokens[payload.id];
+    const data = read();
+    const row = data.tokens?.[payload.id];
     if (row && (row.exp < now() || payload.exp < now())) {
-      delete data.tokens[payload.id];
-      write(data);
       throw mcpError("expired_magic_link", "This sign-in link has expired. Request a new one.", 401);
     }
-    if (!row || row.used) throw mcpError("invalid_magic_link", "This sign-in link was already used or is invalid.", 401);
-    if (row.exp < now() || payload.exp < now()) {
-      delete data.tokens[payload.id];
-      write(data);
-      throw mcpError("expired_magic_link", "This sign-in link has expired. Request a new one.", 401);
-    }
+    if (!row || row.used) throw invalid("This sign-in link was already used or is invalid.");
     const hash = createHmac("sha256", key).update(`magic:${payload.id}:${payload.secret}`).digest("hex");
-    if (!safeEqual(hash, row.hash)) throw mcpError("invalid_magic_link", "This sign-in link is not valid.", 401);
+    if (!safeEqual(hash, row.hash)) throw invalid();
+    return { data, row };
+  }
+
+  /** Who a link signs in, without using it up. Mail scanners open links, so opening one must change nothing. */
+  function peek(token) {
+    const { email, next } = find(token).row;
+    return { email, next };
+  }
+
+  function consume(token) {
+    const { data, row } = find(token);
     row.used = true;
-    data.tokens[payload.id] = row;
-    write(data);
+    write(prune(data));
     return { email: row.email, email_normalized: row.email_normalized, next: row.next };
   }
 
-  return { issue, consume };
+  return { issue, peek, consume };
 }
 
 export function magicLinkEmail({ url, email }) {

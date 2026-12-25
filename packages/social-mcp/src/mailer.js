@@ -70,24 +70,21 @@ PostPath by 1stStep.ai<br>
 </html>`;
 }
 
-export function trialReminderTemplate({ day, tenant, upgradeUrl }) {
-  const remaining = day === 7 ? 23 : day === 23 ? 7 : 2;
-  const subject =
-    day === 28
-      ? "Your PostPath Pro trial ends in 2 days"
-      : `Your PostPath Pro trial: ${remaining} days left`;
+export function trialReminderTemplate({ day, tenant, upgradeUrl, settingsUrl = SETTINGS_URL }) {
+  const subject = day === 28 ? "Your PostPath Starter trial ends in 2 days" : `Your PostPath Starter trial: ${day === 7 ? 23 : 7} days left`;
   const text = [
     `Hi${tenant?.name ? ` ${tenant.name}` : ""},`,
     "",
     day === 7
-      ? "You are one week into the 30-day PostPath Pro trial. You can keep up to 3 brands and scheduling with no card required."
+      ? "You are one week into the 30-day PostPath Starter trial. You can keep up to 3 brands and scheduling with no card required."
       : day === 23
-        ? "Your PostPath Pro trial ends in one week. Upgrade to keep more than 1 brand writable."
-        : "Your PostPath Pro trial ends in 2 days. After that the workspace moves to Free (1 brand). Extra brands stay saved as read-only.",
+        ? "Your PostPath Starter trial ends in one week. Upgrade to keep posting to more than 1 brand."
+        : "Your PostPath Starter trial ends in 2 days. After that the workspace moves to Free (1 brand). Extra brands stay saved as read-only.",
     "",
     `Upgrade: ${upgradeUrl || "/billing/checkout"}`,
     "",
     "— PostPath by 1stStep.ai",
+    `Choose which emails you get: ${settingsUrl}`,
   ].join("\n");
   return { subject, text, day, cta: { label: "Upgrade PostPath", url: upgradeUrl } };
 }

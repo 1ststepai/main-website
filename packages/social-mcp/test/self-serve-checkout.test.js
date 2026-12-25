@@ -14,7 +14,7 @@ import {
 } from "../src/billing.js";
 import { firstRunChecklist } from "../src/p0/onboarding.js";
 import { safeOwnerReturnPath } from "../src/ownerAuth.js";
-import { googleLoginFetch, googleSignIn, withSelfServeDesk as withDesk } from "./helpers/selfServeDesk.js";
+import { finishMagicSignIn, googleLoginFetch, googleSignIn, withSelfServeDesk as withDesk } from "./helpers/selfServeDesk.js";
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), "../src/desk/public");
 
@@ -71,8 +71,8 @@ test("workspace plan intent survives Google and magic-link sign-in", async () =>
     });
     const token = /token=([^&\s]+)/.exec(mailed)?.[1];
     assert.ok(token);
-    const magic = await fetch(`${base}/auth/email/callback?token=${token}`, { redirect: "manual" });
-    assert.equal(magic.status, 302);
+    const magic = await finishMagicSignIn(base, token);
+    assert.equal(magic.status, 303);
     assert.equal(magic.headers.get("location"), "/billing/checkout?tier=growth");
 
     const signedIn = await fetch(`${base}/workspace?plan=agency`, {

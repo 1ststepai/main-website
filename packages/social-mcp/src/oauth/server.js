@@ -1,7 +1,8 @@
 import { createServer } from "node:http";
 import { DEFAULT_OAUTH_PORT } from "../home.js";
 import { signState, verifyState } from "../crypto.js";
-import { mcpError } from "../errors.js";
+import { readCookie } from "../cookies.js";
+import { logSafe, mcpError } from "../errors.js";
 import { tryOpenBrowser } from "../browserOpen.js";
 import { isHostedMode, publicBase, socialRedirectUri } from "../publicUrl.js";
 import { authorizationUrl, createPkcePair, exchangeCode, missingProviders, oauthConfig } from "./providers.js";
@@ -35,13 +36,7 @@ export function oauthNonceMatches(cookieValue, nonce, workspaceId) {
 }
 
 export function readOauthNonce(req) {
-  const header = String(req?.headers?.cookie || "");
-  for (const part of header.split(";")) {
-    const idx = part.indexOf("=");
-    if (idx < 1) continue;
-    if (part.slice(0, idx).trim() === OAUTH_NONCE_COOKIE) return decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return "";
+  return readCookie(req, OAUTH_NONCE_COOKIE);
 }
 
 function htmlPage(title, body) {
@@ -278,12 +273,13 @@ export function createOAuthRuntime({
       res.writeHead(result.status || 200, CALLBACK_HEADERS);
       res.end(result.html);
     } catch (error) {
+      if (!(error.statusCode < 500)) console.error("[postpath] account connection failed", logSafe(error?.code || "error"), logSafe(error?.message));
       res.writeHead(error.statusCode || 500, CALLBACK_HEADERS);
       res.end(
         oauthResultPage({
           ok: false,
           heading: "Connection failed",
-          body: error.message || "The connection did not finish. Try again from your workspace.",
+          body: (error.statusCode < 500 && error.message) || "The connection did not finish. Try again from your workspace.",
         }),
       );
     }

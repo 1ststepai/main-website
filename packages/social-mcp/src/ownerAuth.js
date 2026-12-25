@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { readCookie } from "./cookies.js";
 import { mcpError } from "./errors.js";
 import { isHostedMode, originAllowed, publicBase, requiresPublicAuth } from "./publicUrl.js";
 
@@ -105,16 +106,6 @@ export function readOwnerSession(token, key) {
   }
 }
 
-export function parseCookies(header) {
-  const out = {};
-  for (const part of String(header || "").split(";")) {
-    const idx = part.indexOf("=");
-    if (idx < 1) continue;
-    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return out;
-}
-
 export function ownerCookieHeader(token, { secure = false } = {}) {
   const flags = [`${COOKIE}=${encodeURIComponent(token)}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`];
   if (secure) flags.push("Secure");
@@ -128,7 +119,7 @@ export function clearOwnerCookieHeader({ secure = false } = {}) {
 }
 
 export function readOwnerCookie(req) {
-  return parseCookies(req.headers.cookie)[COOKIE] || "";
+  return readCookie(req, COOKIE);
 }
 
 export function currentOwnerSession(req, key, env = process.env, { tenantId, pinFp } = {}) {

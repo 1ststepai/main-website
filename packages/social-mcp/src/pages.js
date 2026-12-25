@@ -9,6 +9,7 @@ import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
 import { WEEKDAYS, contentType, isLater, textLimit, upcomingPosts } from "./postView.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 import { CLIENT_LINK_DAYS, CLIENT_NAME_MAX, DEFAULT_CLIENT_LINK_DAYS } from "./clientLinks.js";
+import { SIGNUP_CLOSED_COPY } from "./userAuth.js";
 import { ROLE_COPY, TEAM_ROLES, plainWorkspaceName, roleLabel } from "./team.js";
 
 /** What the page may offer. The server decides this again for every request, so a hidden button is never the only guard. */
@@ -1265,10 +1266,10 @@ export function workspaceSignInPage({
     : `<p class="note">Google sign-in is not configured on this server yet.</p>`;
   const mailHelp = mailEnabled
     ? `<p class="note">We’ll email a one-time sign-in link. It expires in 15 minutes.</p>`
-    : `<p class="note">Email sign-in is not available on this server yet. Use Continue with Google, or ask the operator to configure mail delivery.</p>`;
-  const waitlist = allowPublicSignup
+    : `<p class="note">Email sign-in is not available on this server yet. Use Continue with Google, or contact support at evan@1ststep.ai.</p>`;
+  const signup = allowPublicSignup
     ? `<p class="note">New accounts are created automatically after you verify your email.</p>`
-    : `<p class="note">Public signups open soon — join the waitlist at <a href="https://postpath.dev/#waitlist">postpath.dev</a>.</p>`;
+    : `<p class="note">${SIGNUP_CLOSED_COPY}</p>`;
   return htmlShell(
     "Sign in to PostPath",
     `<main class="auth"><div class="hero-card reveal"><div class="hero-in">
@@ -1284,7 +1285,7 @@ ${google}
 <button class="btn no big block" type="submit" data-busy-label="Sending">${icon("mail")}<span data-label>Email me a sign-in link</span></button></div>
 </form>
 ${mailHelp}
-${waitlist}
+${signup}
 <p class="note"><a href="/guide">Read the beginner guide</a></p>
 </section>
 <section class="story">${brandLockup("https://postpath.dev/", { className: "large" })}
@@ -1330,10 +1331,22 @@ ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 export function magicLinkSentPage({ mailEnabled = false } = {}) {
   const detail = mailEnabled
     ? "If that email can sign in, a one-time link is on the way. It expires in 15 minutes."
-    : "Email delivery is not configured, so no message was sent. Use Continue with Google, or ask the operator to configure mail delivery.";
+    : "Email delivery is not configured, so no message was sent. Use Continue with Google, or contact support at evan@1ststep.ai.";
   return htmlShell(
     "Check your email",
     `<h1>Check your email</h1><p>${esc(detail)}</p><p><a class="btn yes big block" href="/workspace">Back to sign in</a></p>`,
+    { home: "https://postpath.dev/" },
+  );
+}
+
+/** Opening the link shows this and nothing more, because mail scanners open links too. Only the button uses it up. */
+export function magicLinkConfirmPage({ token, email }) {
+  return htmlShell(
+    "Finish signing in · PostPath",
+    `<h1>Finish signing in</h1>
+<p>You are signing in to PostPath as <strong>${esc(email)}</strong>.</p>
+<form method="post" action="/auth/email/callback"><input type="hidden" name="token" value="${esc(token)}" /><button class="btn yes big block" type="submit" data-busy-label="Signing in"><span data-label>Continue</span></button></form>
+<p class="note">Not you? Close this page. Nobody is signed in until you press Continue.</p>`,
     { home: "https://postpath.dev/" },
   );
 }
@@ -1589,6 +1602,58 @@ export function billingSuccessPage() {
     actionHref: "/",
     actionLabel: "Continue setup",
     tone: "success",
+  });
+}
+
+/** Shown until Stripe confirms the payment. The page reloads itself while `waiting`. */
+export function billingConfirmingPage({ waiting = true } = {}) {
+  return waiting
+    ? messagePage({
+        title: "Confirming payment",
+        heading: "Confirming payment…",
+        body: "This usually takes a few seconds. The page updates by itself, so you can leave it open.",
+        actionHref: "/?tab=billing",
+        actionLabel: "Go to Billing",
+      })
+    : messagePage({
+        title: "Still confirming payment",
+        heading: "Your payment is taking longer to confirm",
+        body: "Stripe has not confirmed it yet. Some bank payments take a few days. Your workspace updates by itself once it clears, so please don't pay again.",
+        actionHref: "/?tab=billing",
+        actionLabel: "Check Billing",
+        extra: `<p class="note">Questions? Email <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>`,
+      });
+}
+
+export function foundingThankYouPage() {
+  const subject = encodeURIComponent("My PostPath Founding Spot");
+  const step = (number, title, text) => `<li><span class="num" aria-hidden="true">${number}</span><div><h3>${title}</h3><p class="note">${text}</p></div></li>`;
+  return htmlShell(
+    "Your Founding Spot is booked · PostPath",
+    `${TONE_MARK.success}<h1>Your Founding Spot is booked</h1>
+<p>Thank you. Your one-time $250 payment went through. Here is what happens next.</p>
+<ol class="next-steps">
+${step(1, "Tell Evan about your brands", "Email the names of up to 3 brands you want to set up, and which accounts each one uses.")}
+${step(2, "Connect the accounts together", "You sign in to Facebook, Instagram, or YouTube yourself. PostPath never asks for your social passwords.")}
+${step(3, "Get your Founder Brief", "Evan writes it once your brands are connected.")}
+</ol>
+<p><a class="btn yes big block" href="mailto:evan@1ststep.ai?subject=${subject}">Email evan@1ststep.ai</a></p>
+<p><a class="btn no big block" href="/">Open my workspace</a></p>
+<p class="note">This is a one-time setup service with no monthly plan. You can get a full refund if you ask before setup work starts. <a href="https://postpath.dev/terms#founding-spot">Read the terms</a></p>`,
+  );
+}
+
+/** `mayReopen` is true while the last spots are only held by other people's open payment pages. */
+export function foundingSoldOutPage({ mayReopen = false } = {}) {
+  return messagePage({
+    title: mayReopen ? "The last Founding Spots are on hold" : "Founding Spots are sold out",
+    heading: mayReopen ? "The last Founding Spots are on hold" : "Founding Spots are sold out",
+    body: mayReopen
+      ? "Someone is paying for the last one right now. If they don't finish, it opens again within about 40 minutes. You were not charged."
+      : "All 10 have been bought. You were not charged. You can still set PostPath up yourself in a few minutes.",
+    actionHref: "/",
+    actionLabel: "Back to workspace",
+    extra: `<p class="note">Every plan is listed under <a href="/?tab=billing">Billing</a>.</p>`,
   });
 }
 

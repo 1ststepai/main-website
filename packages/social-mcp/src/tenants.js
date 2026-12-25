@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readCookie } from "./cookies.js";
 import { mcpError } from "./errors.js";
 import { ensureHome } from "./home.js";
 import { withPastDueGrace } from "./pastDue.js";
@@ -452,11 +453,5 @@ export function clearTenantCookieHeader({ secure = false } = {}) {
 }
 
 export function readTenantCookie(req) {
-  const header = String(req.headers.cookie || "");
-  for (const part of header.split(";")) {
-    const idx = part.indexOf("=");
-    if (idx < 1) continue;
-    if (part.slice(0, idx).trim() === TENANT_COOKIE) return decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return "";
+  return readCookie(req, TENANT_COOKIE);
 }
