@@ -18,23 +18,30 @@ export function cookieValue(res, name) {
   return match ? `${name}=${match[1]}` : "";
 }
 
-export function googleLoginFetch({ email, name, id, extra } = {}) {
+export const GOOGLE_LOGIN_ENV = {
+  POSTPATH_GOOGLE_LOGIN_CLIENT_ID: "signin.apps.googleusercontent.com",
+  POSTPATH_GOOGLE_LOGIN_CLIENT_SECRET: "signin-secret",
+};
+
+/** Google's token answer. Tests send the sign-in's nonce as the code, so the reply can carry it like Google's does. */
+export function googleTokenReply(opts, claims = {}) {
+  const body = new URLSearchParams(opts.body);
+  const payload = {
+    iss: "https://accounts.google.com",
+    aud: body.get("client_id"),
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    nonce: body.get("code"),
+    email_verified: true,
+    ...claims,
+  };
+  const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  return { ok: true, json: async () => ({ id_token: `${part({ alg: "RS256" })}.${part(payload)}.signature` }) };
+}
+
+export function googleLoginFetch({ email = "ada@example.com", name = "Ada", id = `gid-${email}`, claims, extra } = {}) {
   return async (url, opts) => {
     const href = String(url);
-    if (href.includes("oauth2.googleapis.com/token")) {
-      return { ok: true, json: async () => ({ access_token: "google-access" }) };
-    }
-    if (href.includes("googleapis.com/oauth2/v2/userinfo")) {
-      return {
-        ok: true,
-        json: async () => ({
-          email: email || "ada@example.com",
-          verified_email: true,
-          name: name || "Ada",
-          id: id || "gid-1",
-        }),
-      };
-    }
+    if (href.includes("oauth2.googleapis.com/token")) return googleTokenReply(opts, { sub: id, email, name, ...claims });
     if (typeof extra === "function") return extra(href, opts);
     throw new Error(`unexpected fetch ${href}`);
   };
@@ -52,6 +59,7 @@ export async function withSelfServeDesk({ port, envExtra = {}, fetchImpl }, fn) 
     POSTPATH_NO_BROWSER: "1",
     GOOGLE_OAUTH_CLIENT_ID: "gid.apps.googleusercontent.com",
     GOOGLE_OAUTH_CLIENT_SECRET: "gsecret",
+    ...GOOGLE_LOGIN_ENV,
     POSTPATH_MAIL_LIVE: "true",
     RESEND_API_KEY: "re_test_key",
     SOCIAL_MCP_DESK_PORT: String(port),
@@ -82,16 +90,21 @@ export function finishMagicSignIn(base, token) {
   });
 }
 
-export async function googleSignIn(base, { next } = {}) {
-  const start = await fetch(`${base}/auth/google?next=${encodeURIComponent(next || "/")}`, { redirect: "manual" });
-  const nonce = cookieValue(start, "postpath_login_nonce");
-  const state = new URL(start.headers.get("location")).searchParams.get("state");
-  const callback = await fetch(`${base}/auth/google/callback?code=ok&state=${encodeURIComponent(state)}`, {
-    headers: { cookie: nonce },
+/** Starts at `path`, then comes back from Google in the same browser. */
+export async function googleRoundTrip(base, path, { cookie = "" } = {}) {
+  const start = await fetch(`${base}${path}`, { headers: { cookie, "sec-fetch-site": "same-origin", referer: "https://mcp.postpath.test/" }, redirect: "manual" });
+  const google = new URL(start.headers.get("location")).searchParams;
+  return fetch(`${base}/auth/google/callback?${new URLSearchParams({ code: google.get("nonce"), state: google.get("state") })}`, {
+    headers: { cookie: `${cookieValue(start, "postpath_login_nonce")}; ${cookie}` },
     redirect: "manual",
   });
-  return {
-    callback,
-    cookie: `${cookieValue(callback, "postpath_tenant")}; ${cookieValue(callback, "postpath_owner")}`,
-  };
+}
+
+export function sessionCookie(res) {
+  return `${cookieValue(res, "postpath_tenant")}; ${cookieValue(res, "postpath_owner")}`;
+}
+
+export async function googleSignIn(base, { next } = {}) {
+  const callback = await googleRoundTrip(base, `/auth/google?next=${encodeURIComponent(next || "/")}`);
+  return { callback, cookie: sessionCookie(callback) };
 }

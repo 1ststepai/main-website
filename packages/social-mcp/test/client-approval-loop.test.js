@@ -136,9 +136,9 @@ test("a new workspace counts once when it began at the client approval card", as
     const signUp = async (email, cookie) => {
       await desk.signIn("warm-up@example.com");
       const start = await desk.open("/auth/google?next=/");
-      const state = new URL(start.headers.get("location")).searchParams.get("state");
+      const google = new URL(start.headers.get("location")).searchParams;
       desk.become(email);
-      return desk.open(`/auth/google/callback?code=ok&state=${encodeURIComponent(state)}`, [cookieValue(start, "postpath_login_nonce"), cookie].join("; "));
+      return desk.open(`/auth/google/callback?code=${google.get("nonce")}&state=${encodeURIComponent(google.get("state"))}`, [cookieValue(start, "postpath_login_nonce"), cookie].join("; "));
     };
     await signUp("plain@example.com", "");
     assert.equal(total(desk, SIGNUP_REF), 0);

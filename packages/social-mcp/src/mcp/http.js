@@ -27,7 +27,7 @@ import {
 import { consentPage, messagePage, workspaceSignInPage } from "../pages.js";
 import { roleCan } from "../team.js";
 import { CONSENT_HEADERS, SECURITY_HEADERS } from "../securityHeaders.js";
-import { publicSignupAllowed } from "../tenants.js";
+import { publicSignupAllowed, sandboxSignInAvailable } from "../tenants.js";
 import { googleLoginConfigured, mailTransportLive } from "../userAuth.js";
 import { assertIpLimit, assertPinNotLocked, assertPlanRateLimit, clearPinFailures, recordPinFailure } from "../rateLimit.js";
 
@@ -191,6 +191,7 @@ async function handleAuthorize(req, res, ctx) {
         allowPublicSignup: publicSignupAllowed(ctx.env),
         googleEnabled: googleLoginConfigured(ctx.env),
         mailEnabled: mailTransportLive(ctx.env),
+        sandboxEnabled: sandboxSignInAvailable(ctx.env),
       }),
     );
     return;

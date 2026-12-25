@@ -34,8 +34,13 @@ export function sandboxEnabled(env = process.env) {
   return multiTenantEnabled(env);
 }
 
+/** The sandbox form only works with its own token, so it is not offered without one. */
+export function sandboxSignInAvailable(env = process.env) {
+  return sandboxEnabled(env) && Boolean(String(env.POSTPATH_SANDBOX_TOKEN || "").trim());
+}
+
 function emptyRegistry() {
-  return { version: 1, tenants: {}, identities: {}, claims: {}, emails: {}, processed_events: {}, customers: {} };
+  return { version: 1, tenants: {}, identities: {}, claims: {}, emails: {}, google_accounts: {}, processed_events: {}, customers: {} };
 }
 
 function keyedHash(rootKey, value) {

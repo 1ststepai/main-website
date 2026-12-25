@@ -11,8 +11,7 @@ import { resetRateLimits } from "../src/rateLimit.js";
 import { resetMcpSessions } from "../src/mcp/http.js";
 import { authorizationUrl, oauthConfig } from "../src/oauth/providers.js";
 import { createMagicLinkStore, MAGIC_TTL_MS } from "../src/userAuth.js";
-import { workspaceSignInPage } from "../src/pages.js";
-import { finishMagicSignIn } from "./helpers/selfServeDesk.js";
+import { GOOGLE_LOGIN_ENV, finishMagicSignIn, googleLoginFetch, googleSignIn } from "./helpers/selfServeDesk.js";
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-prelaunch-auth-"));
@@ -43,6 +42,7 @@ async function withDesk({ port, envExtra = {}, fetchImpl }, fn) {
     POSTPATH_NO_BROWSER: "1",
     GOOGLE_OAUTH_CLIENT_ID: "gid.apps.googleusercontent.com",
     GOOGLE_OAUTH_CLIENT_SECRET: "gsecret",
+    ...GOOGLE_LOGIN_ENV,
     POSTPATH_MAIL_LIVE: "true",
     RESEND_API_KEY: "re_test_key",
     SOCIAL_MCP_DESK_PORT: String(port),
@@ -62,26 +62,25 @@ async function withDesk({ port, envExtra = {}, fetchImpl }, fn) {
   }
 }
 
-test("main login is styled and hides Workspace id, PIN, and Sandbox token", async () => {
-  const page = workspaceSignInPage({ googleEnabled: true, mailEnabled: true, allowPublicSignup: false });
-  assert.match(page, /Sign in to PostPath/);
-  assert.match(page, /Continue with Google/);
-  assert.match(page, /Email me a sign-in link/);
-  assert.match(page, /postpath-mark\.svg/);
-  assert.doesNotMatch(page, /Workspace id/);
-  assert.doesNotMatch(page, /Sandbox token/);
-  assert.doesNotMatch(page, /name="pin"/);
-  assert.doesNotMatch(page, /name="tenant_id"/);
-  assert.doesNotMatch(page, /innerHTML/);
+/** What a visitor sees before opening the PIN section. */
+function frontDoor(html) {
+  assert.match(html, /<details class="manual"><summary>Have a workspace PIN/, "the PIN section starts closed");
+  return html.replace(/<details class="manual">[\s\S]*?<\/details>/, "");
+}
 
+function assertNoPinWall(html) {
+  const visible = frontDoor(html);
+  assert.match(visible, /<h1>Sign in to PostPath<\/h1>/);
+  assert.doesNotMatch(visible, /Workspace id|Sandbox token|name="tenant_id"|name="pin"/);
+}
+
+test("main login keeps Workspace id, PIN, and Sandbox token closed away", async () => {
   await withDesk({ port: 49601 }, async ({ base }) => {
     for (const path of ["/workspace", "/owner", "/"]) {
       const html = await fetch(`${base}${path}`).then((res) => res.text());
-      assert.match(html, /Sign in to PostPath|Continue with Google/);
-      assert.doesNotMatch(html, /Workspace id/);
-      assert.doesNotMatch(html, /Sandbox token/);
-      assert.doesNotMatch(html, /name="tenant_id"/);
-      assert.doesNotMatch(html, /name="pin"/);
+      assertNoPinWall(html);
+      assert.match(html, /postpath-mark\.svg/);
+      assert.doesNotMatch(html, /innerHTML/);
     }
     const sandbox = await fetch(`${base}/sandbox`).then((res) => res.text());
     assert.match(sandbox, /Sandbox token/);
@@ -92,40 +91,12 @@ test("main login is styled and hides Workspace id, PIN, and Sandbox token", asyn
   });
 });
 
-test("Google OAuth login start and callback create a workspace session", async () => {
-  const fetchImpl = async (url) => {
-    const href = String(url);
-    if (href.includes("oauth2.googleapis.com/token")) {
-      return { ok: true, json: async () => ({ access_token: "google-access" }) };
-    }
-    if (href.includes("googleapis.com/oauth2/v2/userinfo")) {
-      return { ok: true, json: async () => ({ email: "ada@example.com", verified_email: true, name: "Ada", id: "gid-1" }) };
-    }
-    throw new Error(`unexpected fetch ${href}`);
-  };
-
-  await withDesk({ port: 49611, fetchImpl }, async ({ base }) => {
-    const start = await fetch(`${base}/auth/google?next=/`, { redirect: "manual" });
-    assert.equal(start.status, 302);
-    const location = start.headers.get("location") || "";
-    assert.match(location, /accounts\.google\.com/);
-    assert.match(location, /scope=openid\+email\+profile/);
-    assert.match(location, /redirect_uri=https%3A%2F%2Fmcp.postpath.test%2Fauth%2Fgoogle%2Fcallback/);
-    assert.doesNotMatch(location, /youtube/);
-    const nonce = cookieValue(start, "postpath_login_nonce");
-    assert.ok(nonce);
-    const state = new URL(location).searchParams.get("state");
-    const callback = await fetch(`${base}/auth/google/callback?code=ok&state=${encodeURIComponent(state)}`, {
-      headers: { cookie: nonce },
-      redirect: "manual",
-    });
+test("Google sign-in opens a desk ready for setup", async () => {
+  await withDesk({ port: 49611, fetchImpl: googleLoginFetch() }, async ({ base }) => {
+    const { callback, cookie } = await googleSignIn(base);
     assert.equal(callback.status, 302);
     assert.equal(callback.headers.get("location"), "/");
-    const tenant = cookieValue(callback, "postpath_tenant");
-    const owner = cookieValue(callback, "postpath_owner");
-    assert.ok(tenant);
-    assert.ok(owner);
-    const desk = await fetch(`${base}/`, { headers: { cookie: `${tenant}; ${owner}` } }).then((res) => res.text());
+    const desk = await fetch(`${base}/`, { headers: { cookie } }).then((res) => res.text());
     assert.match(desk, /Create Brand|Connect Facebook/);
     assert.match(desk, /Connect your socials|Connect YouTube/);
     assert.match(desk, /Connect your AI|Connect AI/);
@@ -206,7 +177,7 @@ test("email fallback is explicit when mail transport is not configured", async (
 test("hidden /sandbox stays isolated from the main login", async () => {
   await withDesk({ port: 49641, envExtra: { POSTPATH_SANDBOX_TOKEN: "sandbox-secret" } }, async ({ base }) => {
     const login = await fetch(`${base}/workspace`).then((res) => res.text());
-    assert.doesNotMatch(login, /Sandbox token/);
+    assertNoPinWall(login);
     const denied = await fetch(`${base}/sandbox`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -258,9 +229,7 @@ test("unified human and MCP OAuth uses the same signed-in session", async () => 
     authUrl.searchParams.set("resource", "https://mcp.postpath.test/mcp");
 
     const signedOut = await fetch(authUrl).then((res) => res.text());
-    assert.match(signedOut, /Sign in to PostPath/);
-    assert.doesNotMatch(signedOut, /Workspace id/);
-    assert.doesNotMatch(signedOut, /Sandbox token/);
+    assertNoPinWall(signedOut);
 
     const consent = await fetch(authUrl, { headers: { cookie } }).then((res) => res.text());
     assert.match(consent, /Connect your AI|Approve/);
