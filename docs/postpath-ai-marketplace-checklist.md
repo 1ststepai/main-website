@@ -18,7 +18,7 @@ Ready-to-submit metadata for directories. This file is an internal checklist. Th
 - Terms of Service: https://postpath.dev/terms
 - Server card: https://postpath.dev/.well-known/mcp/server-card.json
 - Registry manifest: https://postpath.dev/server.json
-- Default MCP surface: 12 tools, including upsert_profile and upload_media. Advanced tools stay behind POSTPATH_MCP_TOOLS=full.
+- Default MCP surface: 13 tools, including upsert_profile and upload_media. Advanced tools stay behind POSTPATH_MCP_TOOLS=full.
 - Contact: evan@1ststep.ai
 - Keywords: PostPath, MCP, social publishing, owner approval, official APIs, OAuth 2.1, Instagram, Facebook, YouTube, Cursor, Claude, ChatGPT, Grok
 - Do not claim: user counts, rankings, official partner status, live inbox automation, or live MCP analytics

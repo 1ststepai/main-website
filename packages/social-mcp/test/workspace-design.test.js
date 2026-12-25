@@ -30,6 +30,26 @@ test("every workspace screen works under the strict CSP", () => {
   }
 });
 
+test("pages only load files from paths the production proxy lets through", async () => {
+  // The proxy in front of mcp.postpath.dev answers 404 for any path it does not know, so new files belong in /assets/.
+  const home = mkdtempSync(join(tmpdir(), "postpath-files-"));
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48381", SOCIAL_MCP_OAUTH_PORT: "48382" };
+  const engine = createEngine({ home, env });
+  const desk = createDeskServer({ engine, env, port: 48381 });
+  try {
+    await desk.start({ open: false });
+    const files = new Set([...`${workspace("start")}${beginnerGuidePage({})}`.matchAll(/(?:href|src)="(\/[^"]+\.(?:css|js|svg|png|ico|woff2)[^"]*)"/g)].map((match) => match[1]));
+    assert.ok([...files].some((file) => file.startsWith("/assets/workspace.css")));
+    for (const file of files) {
+      assert.match(file, /^\/(?:assets\/|workspace\.js)/);
+      assert.equal((await fetch(`http://127.0.0.1:48381${file}`)).status, 200, file);
+    }
+  } finally {
+    await desk.stop?.();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test("email alerts are switches with the quiet defaults on", () => {
   const html = workspace("settings");
   assert.equal((html.match(/role="switch"/g) || []).length, 4);

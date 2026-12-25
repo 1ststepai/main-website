@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-25: PostPath gets one Brand Command Center for people and AI apps
+
+- **Owner / status:** Requested by Evan. Implemented on `cursor/brand-command-center-f7e1`. No merge and no public deploy.
+- **Decision:** Add `/?tab=command-center` and the read-only MCP tool `command_center_brief`, both built from `buildCommandCenterBrief`. The default MCP surface is now 13 tools. Access goes through one helper, `canUseCommandCenter`, and Stripe Price IDs decide `plan` and `bcc_enabled`. A Starter workspace that adds Command Center later buys it as a second subscription. `create_draft` and `update_draft` accept a proposed `scheduled_at` that the owner approves with the post. MCP instructions tell every AI to find brands itself and never ask for a brand id. There is no bulk approval in the Command Center; each post keeps its own review page.
+- **Rationale:** Owners with several brands had no single view of broken accounts, failed posts, and approvals. Checkout metadata alone could store the wrong plan after a Billing Portal change. The snapshot is read once, cached for 45 seconds, and never calls Meta or YouTube, and the runtime keeps at most 50 workspaces in memory, because production is a 1 GB server.
+- **Affected systems:** `packages/social-mcp` billing, trial, store, runtime, engine, desk routes, pages, MCP tools and instructions; PostPath docs, `llms.txt`, and the MCP server card. Prices, OAuth, and publishing APIs are unchanged.
+- **Rollback:** Revert this branch. The previous version ignores the new `bcc_subscription_id` field, and it already honors approvals that include a time.
+
 ## 2026-12-25: PostPath gets a vector logo, a redesigned workspace, and a one-post review page
 
 - **Owner / status:** Requested by Evan. Implemented on `cursor/postpath-flagship-ui-b9a2`. No merge and no public deploy.

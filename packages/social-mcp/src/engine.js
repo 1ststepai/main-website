@@ -11,7 +11,7 @@ import {
   listYouTubeChannels,
   oauthConfig,
 } from "./oauth/providers.js";
-import { accountActionHash, approvalIsValid, approvalUrl, draftContentHash, signApprovalToken } from "./approval.js";
+import { accountActionHash, approvalIsValid, approvalUrl, awaitsApproval, draftContentHash, signApprovalToken } from "./approval.js";
 import { defaultPrivacyStatus, normalizePrivacyStatus, privacyWasCoerced } from "./privacy.js";
 import { ownerApprovalHint, pinRequired } from "./ownerAuth.js";
 import { publicBase, socialRedirectUri } from "./publicUrl.js";
@@ -50,7 +50,8 @@ import { validateDraftForPublish } from "./publish/validate.js";
 import { assertProfileAllowed, getLicenseState } from "./license.js";
 import { classifyAuthFailure, probeMetaToken, probeYouTubeToken } from "./accountHealth.js";
 import { workspaceActivitySummary } from "./notifications.js";
-import { assertBrandLimit } from "./billing.js";
+import { assertBrandLimit, canUseCommandCenter } from "./billing.js";
+import { buildCommandCenterBrief } from "./commandCenter.js";
 import {
   APPROVAL_REMOVED_STATUS,
   SAFE_MODE_BANNER,
@@ -102,12 +103,15 @@ export function createEngine({
   tenantId = "owner",
   stateKey,
   getBillingPolicy,
+  getCommandCenterPolicy,
   bindOAuthIdentity,
   getTrialState,
+  publishGuard,
 } = {}) {
   const store = createStore({ home, env, now, getBillingPolicy });
   const mediaRoot = store.homePaths.mediaDir;
-  const inFlight = new Set();
+  const inFlight = publishGuard || new Set();
+  const sending = new Set();
   const oauth = createOAuthRuntime({
     store,
     env,
@@ -175,8 +179,18 @@ export function createEngine({
       trial: typeof getTrialState === "function" ? getTrialState() : null,
       notices: store.listNotices(),
       onboarding: deskOnboarding(),
+      command_center: commandCenterStatus(),
       ...workspaceActivitySummary({ store, listPendingApprovals, now }),
     };
+  }
+
+  function commandCenterEntitled() {
+    return canUseCommandCenter(typeof getCommandCenterPolicy === "function" ? getCommandCenterPolicy() : null, tenantId);
+  }
+
+  function commandCenterStatus() {
+    const entitled = commandCenterEntitled();
+    return { entitled, attention_count: entitled ? buildCommandCenterBrief(self).attention_total : null };
   }
 
   function providerForPlatform(platform) {
@@ -354,7 +368,20 @@ export function createEngine({
     };
   }
 
+  /** A time the assistant proposes before approval. Without an offset it would silently be read as UTC. */
+  function proposedTime(value) {
+    if (value === undefined || value === null || value === "") return null;
+    const text = String(value).trim();
+    const when = Date.parse(text);
+    if (!Number.isFinite(when) || !/T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+      throw mcpError("invalid_schedule", "scheduled_at must be an ISO time with a UTC offset, for example 2027-01-15T09:00:00-05:00.");
+    }
+    if (when < now() - 30_000) throw mcpError("invalid_schedule", "scheduled_at must be in the future.");
+    return new Date(when).toISOString();
+  }
+
   async function createDraft(input) {
+    const proposedAt = proposedTime(input.scheduled_at);
     const profile = requireWritableProfile(input.profile_id);
     const platform = String(input.platform || "");
     if (!PLATFORMS.includes(platform)) throw mcpError("invalid_platform", `Platform must be one of: ${PLATFORMS.join(", ")}`);
@@ -373,7 +400,9 @@ export function createEngine({
       media_url: input.media_url ? String(input.media_url).slice(0, 2000) : null,
       media_content_type: inferDraftMediaType(input),
       media: [],
-      scheduled_at: null,
+      scheduled_at: proposedAt,
+      // Bound, so the owner approves the time together with the words and media.
+      ...(proposedAt ? { schedule_bound: true } : {}),
       published_url: null,
       platform_post_id: null,
       error: null,
@@ -386,11 +415,12 @@ export function createEngine({
     post.content_hash = draftContentHash(post);
     post.media_hash = contentMediaHash(post);
     const autoKey = `${profile.id}:${post.content_hash}:${post.media_hash}`;
+    const requestHash = proposedAt ? `${post.media_hash}:${proposedAt}` : post.media_hash;
     const idem = resolveIdempotency({
       store,
       key: input.idempotency_key || autoKey,
       postInput: input,
-      contentHash: post.media_hash,
+      contentHash: requestHash,
     });
     if (idem.hit && idem.post) {
       return { post: idem.post, ...approvalFields(idem.post), deduped: true };
@@ -403,7 +433,7 @@ export function createEngine({
       return { post: duplicate, ...approvalFields(duplicate), deduped: true };
     }
     store.savePost(post, { create: true });
-    store.saveIdempotency(input.idempotency_key || autoKey, { post_id: post.id, content_hash: post.media_hash });
+    store.saveIdempotency(input.idempotency_key || autoKey, { post_id: post.id, content_hash: requestHash });
     if (!post.sample_only) {
       const onboarding = store.getOnboarding();
       if (onboarding.mapping_saved_at) {
@@ -422,6 +452,7 @@ export function createEngine({
     return {
       post,
       ...approvalFields(post),
+      ...(proposedAt ? { schedule_note: `Proposed for ${proposedAt}. Nothing is scheduled until the owner approves it.` } : {}),
       visibility: platform === "youtube" ? post.privacy_status : "public",
       ...(platform === "youtube" && post.privacy_status === "private"
         ? { privacy_note: "This YouTube video is Private until you choose Unlisted or Public." }
@@ -457,9 +488,10 @@ export function createEngine({
       throw mcpError("invalid_status", "Only draft, scheduled, or failed posts can be edited.", 409);
     }
     const before = { ...post, media: Array.isArray(post.media) ? [...post.media] : post.media };
+    const proposedAt = proposedTime(input.scheduled_at);
     const wasApproved = approvalIsValid(post);
     if (wasApproved) post.approved_snapshot = snapshotApprovedPost(post);
-    applyDraftInput(post, input);
+    applyDraftInput(post, input.scheduled_at === undefined ? input : { ...input, scheduled_at: proposedAt });
     post.approval = null;
     post.destination = null;
     if (post.status === "scheduled") {
@@ -500,7 +532,10 @@ export function createEngine({
     if (input.media_content_type !== undefined) post.media_content_type = String(input.media_content_type).slice(0, 80);
     if (input.media_url !== undefined) post.media_url = input.media_url ? String(input.media_url).slice(0, 2000) : null;
     if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
-    if (input.scheduled_at !== undefined) post.scheduled_at = input.scheduled_at ? String(input.scheduled_at) : null;
+    if (input.scheduled_at !== undefined) {
+      post.scheduled_at = input.scheduled_at || null;
+      post.schedule_bound = true;
+    }
     if (Array.isArray(input.tags)) {
       post.tags = input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30);
     }
@@ -632,11 +667,12 @@ export function createEngine({
           channel_id: connection.channel_id || null,
         }
       : null;
+    // Cleared before hashing: a bound time is part of the hash, and the rejected draft must keep matching it.
+    if (decision === "reject") post.scheduled_at = null;
     const hash = draftContentHash(post);
     if (decision === "reject") {
       post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString() };
       post.status = "draft";
-      post.scheduled_at = null;
       post.updated_at = post.approval.at;
       store.savePost(post);
       return { post, ...approvalFields(post) };
@@ -687,12 +723,7 @@ export function createEngine({
   }
 
   function pendingPosts() {
-    return store.listPosts().filter((post) => {
-      if (!["draft", "scheduled", "failed"].includes(post.status)) return false;
-      // A rejected draft leaves the queue until it is edited.
-      if (post.approval?.status === "rejected" && post.approval.content_hash === draftContentHash(post)) return false;
-      return !approvalIsValid(post);
-    });
+    return store.listPosts().filter(awaitsApproval);
   }
 
   function listPendingApprovals() {
@@ -926,10 +957,12 @@ export function createEngine({
       throw mcpError("publish_in_progress", "This post is already being sent. Check again in a moment.", 409);
     }
     inFlight.add(post_id);
+    sending.add(post_id);
     try {
       return await publishOnce({ post_id, force });
     } finally {
       inFlight.delete(post_id);
+      sending.delete(post_id);
     }
   }
 
@@ -1673,10 +1706,15 @@ export function createEngine({
     };
   }
 
-  return {
+  const self = {
     store,
     oauth,
     tenantId,
+    now,
+    baseUrl,
+    commandCenterEntitled,
+    /** True while something in this process depends on the engine staying in memory. */
+    busy: () => sending.size > 0 || oauth.busy(),
     publicStatus,
     upsertProfile,
     listAccounts,
@@ -1728,4 +1766,5 @@ export function createEngine({
     approvalFields,
     statuses: POST_STATUSES,
   };
+  return self;
 }

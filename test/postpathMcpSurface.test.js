@@ -7,6 +7,7 @@ const source = (path) => readFile(new URL(path, root), "utf8");
 
 const DEFAULT_TOOLS = [
   "status",
+  "command_center_brief",
   "upsert_profile",
   "list_accounts",
   "connect_socials",
@@ -32,7 +33,7 @@ const PUBLIC_SURFACES = [
   "src/partials/postpath-mcp-tools.html",
 ];
 
-test("PostPath public docs and llms.txt match the live 12-tool default MCP surface", async () => {
+test("PostPath public docs and llms.txt match the live 13-tool default MCP surface", async () => {
   const llms = await source("public/postpath/llms.txt");
   const llmsFull = await source("public/postpath/llms-full.txt");
   const rootLlms = await source("public/llms.txt");
@@ -55,19 +56,19 @@ test("PostPath public docs and llms.txt match the live 12-tool default MCP surfa
   }
 
   assert.match(llms, /https:\/\/mcp\.postpath\.dev\/mcp/);
-  assert.match(llms, /12 tools/);
+  assert.match(llms, /13 tools/);
   assert.match(llms, /POSTPATH_MCP_TOOLS=full/);
   assert.match(llms, /upload_media/);
   assert.match(llmsFull, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(rootLlms, /https:\/\/mcp\.postpath\.dev\/mcp/);
-  assert.match(rootLlms, /12 tools/);
+  assert.match(rootLlms, /13 tools/);
   assert.match(rootLlmsFull, /upsert_profile/);
   assert.match(docs, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(developers, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(developers, /upload_media/);
   assert.deepEqual(card.tools, DEFAULT_TOOLS);
   assert.equal(card.transport.url, "https://mcp.postpath.dev/mcp");
-  assert.equal(card.tools.length, 12);
+  assert.equal(card.tools.length, 13);
   assert.equal(card.name, "dev.postpath/postpath");
 });
 

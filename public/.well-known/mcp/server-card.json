@@ -37,6 +37,7 @@
   ],
   "tools": [
     "status",
+    "command_center_brief",
     "upsert_profile",
     "list_accounts",
     "connect_socials",

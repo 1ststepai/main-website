@@ -40,7 +40,7 @@ export const LIVE_NETWORKS_NOTE = "Facebook, Instagram, and YouTube are live tod
 export const ROADMAP_NOTE = "More platforms (LinkedIn, X, TikTok, Pinterest, and more) are coming soon.";
 
 const readPublic = (name) => readFileSync(new URL(`./desk/public/${name}`, import.meta.url));
-const ASSET_VERSION = createHash("sha256").update(readPublic("workspace.css")).update(readPublic("workspace.js")).digest("hex").slice(0, 10);
+const ASSET_VERSION = createHash("sha256").update(readPublic("assets/workspace.css")).update(readPublic("workspace.js")).digest("hex").slice(0, 10);
 
 const MARK_IMG = '<img src="/assets/postpath-mark.svg" width="34" height="34" alt="" />';
 
@@ -50,7 +50,7 @@ function brandLockup(href = "https://postpath.dev/", { className = "", mark = MA
 
 export function htmlShell(title, body, { wide = false, home = "/" } = {}) {
   const main = wide ? body : `<main class="card reveal">${brandLockup(home)}${body}</main>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#060913"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#060913"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script></body></html>`;
 }
 
 /** The OAuth callback runs under a sandboxed CSP that blocks every external file, so it carries its own styles. */
@@ -139,11 +139,17 @@ function liveNetworkState(connections) {
   };
 }
 
+/** Accounts across every brand, where one brand's working login must not hide another's broken one. */
+function accountTotals(connections) {
+  const connected = (connections || []).filter(isConnected).length;
+  return { any: connected > 0, connected, broken: (connections || []).length - connected };
+}
+
 function brandScope(connections, brand) {
   return brand ? (connections || []).filter((row) => !row.profile_id || row.profile_id === brand.id) : connections || [];
 }
 
-function copyButton(target, label, className = "yes") {
+export function copyButton(target, label, className = "yes") {
   return `<button type="button" class="btn ${className} copy-btn" data-copy-target="${esc(target)}">${icon("copy", "icon-copy")}${icon("check", "icon-check")}<span data-copy-label>${esc(label)}</span></button>`;
 }
 
@@ -194,7 +200,7 @@ ${guideBlocks()}
 }
 
 /** Exact date and time. workspace.js rewrites it in the viewer's own time zone. */
-function whenTag(value) {
+export function whenTag(value) {
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return "";
   const part = (options) => at.toLocaleString("en-US", { timeZone: "UTC", ...options });
@@ -202,20 +208,20 @@ function whenTag(value) {
   return `<time datetime="${at.toISOString()}" data-local-time>${part({ weekday: "short", month: "short", day: "numeric", ...year })} · ${part({ hour: "numeric", minute: "2-digit" })} UTC</time>`;
 }
 
-function brandAvatar(profile, size = "") {
+export function brandAvatar(profile, size = "") {
   return profile?.logo_path
     ? `<span class="mono logo ${size}"><img src="${esc(profile.logo_path)}" alt="" /></span>`
     : `<span class="mono ${size}" aria-hidden="true">${initial(brandName(profile))}</span>`;
 }
 
 /** Brand logo with the network it posts to pinned on the corner. */
-function brandOnNetwork(profile, platform, size = "xl") {
+export function brandOnNetwork(profile, platform, size = "xl") {
   return `<span class="pair">${brandAvatar(profile, size)}${brandTile(platform, 22)}</span>`;
 }
 
 const TYPE_ICONS = { video: "video", short: "short", photo: "image", carousel: "layers", text: "text", media: "image" };
 
-function typePill(type, extra = "") {
+export function typePill(type, extra = "") {
   return `<span class="pill type type-${type.id}">${icon(TYPE_ICONS[type.id] || "text")}${esc(type.label)}${extra}</span>`;
 }
 
@@ -249,7 +255,8 @@ ${rest.length ? `<details class="rest"><summary>Show ${rest.length} more</summar
 }
 
 const TABS = {
-  start: ["/", "Get Started", "start"],
+  "command-center": ["/?tab=command-center", "Command Center", "command"],
+  start: ["/?tab=start", "Get Started", "start"],
   socials: ["/?tab=socials", "Socials", "socials"],
   ai: ["/?tab=ai", "Connect AI", "ai"],
   queue: ["/owner", "Approval Queue", "queue"],
@@ -262,13 +269,16 @@ function withBrand(href, brandId) {
   return brandId ? `${href}${href.includes("?") ? "&" : "?"}brand=${encodeURIComponent(brandId)}` : href;
 }
 
-function workspaceNav(tab, { showSettings = false, pendingCount = 0, brandId = "" } = {}) {
+function workspaceNav(tab, { showSettings = false, pendingCount = 0, brandId = "", commandCenter = false } = {}) {
+  // It leads the menu for people who have it. For everyone else it follows the everyday tabs.
+  const order = Object.keys(TABS).filter((id) => id !== "command-center" && (id !== "settings" || showSettings));
+  order.splice(commandCenter ? 0 : order.indexOf("queue") + 1, 0, "command-center");
   return `<nav class="nav" aria-label="Workspace">
-${Object.entries(TABS)
-  .filter(([id]) => id !== "settings" || showSettings)
+${order
+  .map((id) => [id, TABS[id]])
   .map(([id, [href, label, glyph]]) => {
     const count = id === "queue" && pendingCount ? `<span class="count">${pendingCount}<span class="sr-only"> waiting</span></span>` : "";
-    return `<a href="${id === "guide" ? href : withBrand(href, brandId)}"${tab === id ? ' aria-current="page"' : ""}>${icon(glyph)}${label}${count}</a>`;
+    return `<a href="${id === "guide" || id === "command-center" ? href : withBrand(href, brandId)}"${tab === id ? ' aria-current="page"' : ""}>${icon(glyph)}${label}${count}</a>`;
   })
   .join("\n")}
 </nav>`;
@@ -278,13 +288,15 @@ function initial(name) {
   return esc([...String(name || "?").trim()][0] || "?");
 }
 
-function brandSwitcher({ profiles, selected, tab }) {
-  if (!profiles?.length) return `<a class="btn no" href="/">${icon("plus")}Create a brand</a>`;
-  const base = tab === "start" || !TABS[tab] || tab === "guide" ? "/" : TABS[tab][0];
+/** With allBrands, the page can also cover every brand at once, and does when nothing is selected. */
+function brandSwitcher({ profiles, selected, tab, allBrands = false }) {
+  if (!profiles?.length) return `<a class="btn no" href="/?tab=start">${icon("plus")}Create a brand</a>`;
+  const base = !TABS[tab] || tab === "guide" ? TABS.start[0] : TABS[tab][0];
+  const name = selected ? brandName(selected) : "All brands";
   return `<details class="menu switcher">
-<summary aria-label="Brand: ${esc(brandName(selected))}. Switch brand">${brandAvatar(selected, "lg")}<span class="name">${esc(brandName(selected))}</span>${icon("chevron")}</summary>
+<summary aria-label="Brand: ${esc(name)}. Switch brand">${selected ? brandAvatar(selected, "lg") : icon("layers", "lead")}<span class="name">${esc(name)}</span>${icon("chevron")}</summary>
 <div class="pop"><nav class="brand-switch" aria-label="Brands">
-${profiles
+${allBrands ? `<a href="${base}"${selected ? "" : ' aria-current="true"'}>${icon("layers", "lead")}All brands${selected ? "" : icon("check")}</a>` : ""}${profiles
   .map((profile) => {
     const current = selected?.id === profile.id;
     return `<a href="${withBrand(base, profile.id)}"${current ? ' aria-current="true"' : ""}>${brandAvatar(profile)}${esc(brandName(profile))}${current ? icon("check") : ""}</a>`;
@@ -770,7 +782,7 @@ function postHistory({ posts, pendingItems, profiles, connections }) {
       }),
     )
     .join("");
-  return rows ? `<section class="panel"><h2>Your posts</h2><ul class="history">${rows}</ul></section>` : "";
+  return rows ? `<section class="panel" id="your-posts"><h2>Your posts</h2><ul class="history">${rows}</ul></section>` : "";
 }
 
 function developerPanel({ mcpUrl, tenantId, profiles }) {
@@ -807,18 +819,22 @@ export function workspacePage({
   selectedBrandId = "",
   brandLimitHit = false,
   ownerSignedIn = false,
+  commandCenter = null,
+  pendingCount = (pendingItems || []).length,
 } = {}) {
-  const brand = selectedBrand(profiles, selectedBrandId);
+  const wanted = TAB_ALIASES[tab] || tab;
+  const currentTab = TABS[wanted] || wanted === "developer" ? wanted : "start";
+  const acrossBrands = currentTab === "command-center" && Boolean(commandCenter?.entitled);
+  const picked = selectedBrand(profiles, selectedBrandId);
+  const brand = acrossBrands && picked?.id !== selectedBrandId ? null : picked;
   const brandCount = (profiles || []).length;
   const chosenBrandId = brand && brand.id === selectedBrandId ? brand.id : "";
-  const live = liveNetworkState(brandScope(connections, brand));
+  const live = acrossBrands && !brand ? accountTotals(connections) : liveNetworkState(brandScope(connections, brand));
   const socialsDone = live.any;
   const hasDraft = (pendingItems || []).some((item) => item.kind === "post") || (posts || []).some((post) => !post.sample_only && post.status === "draft");
   const approveDone = (posts || []).some((post) => !post.sample_only && ["approved", "scheduled", "published"].includes(post.status));
   const aiDone = socialsDone && (hasDraft || approveDone);
   const active = !profiles.length || !socialsDone ? 1 : !aiDone ? 2 : 3;
-  const wanted = TAB_ALIASES[tab] || tab;
-  const currentTab = TABS[wanted] || wanted === "developer" ? wanted : "start";
   const connectMeta = brand
     ? `<a class="btn yes big" href="/connect/start?provider=meta&brand=${encodeURIComponent(brand.id)}"${connectConfirmAttrs({ brandCount, brand, platform: "Facebook & Instagram" })}>Connect Facebook &amp; Instagram to ${esc(brandName(brand))}</a>`
     : "";
@@ -837,7 +853,9 @@ export function workspacePage({
   }
 
   let body = "";
-  if (currentTab === "socials") {
+  if (currentTab === "command-center") {
+    body = commandCenter?.body || "";
+  } else if (currentTab === "socials") {
     body = `<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
 ${brand ? brandCard(brand, { connections, posts, pendingItems }) : ""}
 <section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
@@ -872,8 +890,8 @@ ${guideBlocks({ networksNote: !profiles.length })}`;
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
-<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab })}${profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(planLabel(trial))}</span>${accountMenu({ userEmail, showSettings })}</div>
-${workspaceNav(currentTab, { showSettings, pendingCount: (pendingItems || []).length, brandId: chosenBrandId })}</div></header>
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands })}${profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(planLabel(trial))}</span>${accountMenu({ userEmail, showSettings })}</div>
+${workspaceNav(currentTab, { showSettings, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
 <main class="wrap" id="main"><div class="stack">
 ${upgraded ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}
 ${error && currentTab !== "queue" ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
@@ -1044,6 +1062,7 @@ export function approvalPage({
   profiles = [],
   posts = [],
   pendingItems = [],
+  returnTo = "",
 }) {
   const profile = (profiles || []).find((row) => row.id === post.profile_id) || { id: post.profile_id };
   const name = brandName(profile);
@@ -1053,7 +1072,7 @@ export function approvalPage({
     : `Approve ${item.changed ? "again " : ""}&amp; ${later ? "Schedule" : "Publish"} to ${esc(name)}`;
   return htmlShell(
     "Review this post · PostPath",
-    `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup("/")}<span class="spacer"></span><a class="btn quiet" href="/owner">${icon("back")}Back to Queue</a></div></div></header>
+    `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup("/")}<span class="spacer"></span><a class="btn quiet" href="${esc(returnTo || "/owner")}">${icon("back")}${returnTo ? "Back to Command Center" : "Back to Queue"}</a></div></div></header>
 <main class="wrap narrow"><div class="stack">
 <h1 class="reveal">Review this post</h1>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
@@ -1063,7 +1082,7 @@ ${approvalRemovedCard(post)}
 <section class="panel decide reveal" style="--i:2">
 ${scheduleRow(item)}
 ${reviewFacts(item, profile)}
-<form method="post" action="/approve/${encodeURIComponent(token)}"><div class="fields">
+<form method="post" action="/approve/${encodeURIComponent(token)}${returnTo ? `?return=${encodeURIComponent(returnTo)}` : ""}"><div class="fields">
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 <button class="glow big" name="decision" value="approve" data-busy-label="${item.sample_only ? "Approving" : later ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>${action}</span></button>
 <button class="no big" name="decision" value="reject">Reject</button>

@@ -66,6 +66,13 @@ export function approvalIsValid(post) {
   return post.approval.content_hash === draftContentHash(post);
 }
 
+/** Still waiting for the owner. A rejected draft leaves the queue until it is edited. */
+export function awaitsApproval(post) {
+  if (!["draft", "scheduled", "failed"].includes(post.status)) return false;
+  if (post.approval?.status === "rejected" && post.approval.content_hash === draftContentHash(post)) return false;
+  return !approvalIsValid(post);
+}
+
 export function accountActionHash(action) {
   const payload = {
     id: action?.id || "",
