@@ -198,7 +198,7 @@ test("an approver approves, rejects, and sees Command Center, with no billing or
     assert.equal(owner.saved(yes).approval.status, "approved");
     assert.equal((await desk.post(owner.reviewPath(no), { decision: "reject", reason: "too_long" }, approver.cookie)).status, 200);
     assert.equal(owner.saved(no).approval.status, "rejected");
-    const audit = readFileSync(owner.engine.store.homePaths.dbFile, "utf8");
+    const audit = owner.engine.store.sqlite.prepare("SELECT v FROM kv WHERE k = 'db'").get().v;
     assert.ok(audit.includes(approver.member.id), "the audit log names who approved");
     for (const [path, fields] of [["/owner/publish", { post_id: yes.id }], ["/owner/trust", { profile_id: "acme", mode: "auto_post" }], ["/team/remove", { member_id: approver.member.id }]]) {
       assert.equal((await desk.post(path, fields, approver.cookie)).status, 403, path);

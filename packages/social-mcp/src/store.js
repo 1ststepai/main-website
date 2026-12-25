@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { createPostMetrics, createPostMetricsTables } from "./analytics.js";
 import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
@@ -36,6 +36,12 @@ function emptyDb() {
   };
 }
 
+/** The uploads a post uses, whether it lists them or only links to one. */
+export function postAssetIds(post) {
+  const linked = /\/media\/assets\/([^/?#]+)/.exec(String(post?.media_url || ""))?.[1];
+  return [...(Array.isArray(post?.media) ? post.media : []), ...(linked ? [linked] : [])];
+}
+
 function connectionKey(profileId, platform) {
   return `${profileId}:${platform}`;
 }
@@ -61,7 +67,9 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   const key = loadOrCreateKey(homePaths, env);
   const sqlite = openSqlite(homePaths);
   const postMetrics = createPostMetrics({ sqlite, now });
+  const brandMemory = createBrandMemory({ sqlite, now, performanceOf: postMetrics.summary });
   let db = loadDb(homePaths, sqlite);
+  retireLegacyFile(homePaths.dbFile);
   let writes = 0;
 
   /** Changes whenever this store, or another process on the same vault, saves anything. */
@@ -76,9 +84,6 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   function persist() {
     writes += 1;
     persistSqlite(sqlite, db);
-    const tmp = `${homePaths.dbFile}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(db, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-    renameSync(tmp, homePaths.dbFile);
   }
 
   function listProfiles() {
@@ -237,6 +242,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     reload();
     delete db.connections[connectionKey(profileId, platform)];
     persist();
+    dropLegacyCopy();
     postMetrics.clear(profileId, platform);
   }
 
@@ -290,6 +296,49 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     return publicPost(post);
   }
 
+  /** Someone who deletes something expects it gone, so the copy an upgrade set aside goes too. */
+  function dropLegacyCopy() {
+    rmSync(legacyCopy(homePaths.dbFile), { force: true });
+  }
+
+  function forgetPosts(gone) {
+    const ids = new Set(Object.keys(db.posts).filter((id) => gone(db.posts[id])));
+    for (const id of ids) delete db.posts[id];
+    for (const [key, row] of Object.entries(db.idempotency || {})) if (ids.has(row?.post_id)) delete db.idempotency[key];
+    db.notices = (db.notices || []).filter((row) => !ids.has(row.post_id));
+    dropLegacyCopy();
+    return [...ids];
+  }
+
+  function deletePost(postId) {
+    reload();
+    const [id] = forgetPosts((post) => post.id === String(postId || ""));
+    if (!id) return false;
+    persist();
+    postMetrics.forgetPost(id);
+    return true;
+  }
+
+  /** Removes a brand with everything stored under it. Audit rows stay, so there is a record that it happened. */
+  function deleteProfile(profileId) {
+    reload();
+    const id = String(profileId || "");
+    if (!db.profiles[id]) return false;
+    delete db.profiles[id];
+    forgetPosts((post) => post.profile_id === id);
+    for (const [key, row] of Object.entries(db.connections)) if (row.profile_id === id) delete db.connections[key];
+    for (const table of ["accountActions", "discoveries", "autolists"]) {
+      for (const [key, row] of Object.entries(db[table] || {})) if (row.profile_id === id) delete db[table][key];
+    }
+    db.notices = db.notices.filter((row) => row.profile_id !== id);
+    if (db.onboarding?.publishing_enabled) delete db.onboarding.publishing_enabled[id];
+    applyReadOnlyOverflow();
+    persist();
+    postMetrics.forgetBrand(id);
+    brandMemory.forgetBrand(id);
+    return true;
+  }
+
   function appendAudit(entry) {
     reload();
     db.audit.push(entry);
@@ -328,6 +377,20 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   function getAsset(assetId) {
     reload();
     return db.assets[String(assetId || "")] || null;
+  }
+
+  /** Drops uploads that only deleted posts used. Returns the files for the caller to remove. */
+  function dropUnusedAssets(assetIds) {
+    reload();
+    const used = new Set(Object.values(db.posts).flatMap(postAssetIds));
+    const files = [];
+    for (const id of new Set(assetIds)) {
+      if (used.has(id) || !db.assets[id]) continue;
+      if (db.assets[id].media_path) files.push(db.assets[id].media_path);
+      delete db.assets[id];
+    }
+    persist();
+    return files;
   }
 
   function saveDiscovery(discovery) {
@@ -489,8 +552,11 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     listPosts,
     getPost,
     savePost,
+    deletePost,
+    deleteProfile,
     saveAsset,
     getAsset,
+    dropUnusedAssets,
     saveDiscovery,
     getDiscovery,
     listNotices,
@@ -514,7 +580,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     newId: socialId,
     sqlite,
     postMetrics,
-    brandMemory: createBrandMemory({ sqlite, now, performanceOf: postMetrics.summary }),
+    brandMemory,
     incrementCounter: (scope, name, period) => incrementCounter(sqlite, scope, name, period),
     readCounter: (scope, name, period) => readCounter(sqlite, scope, name, period),
     assertBrandSlotAvailable,
@@ -531,6 +597,7 @@ function openSqlite(homePaths) {
   const sqlite = new DatabaseSync(homePaths.sqliteFile);
   sqlite.exec("PRAGMA journal_mode=WAL");
   sqlite.exec("PRAGMA synchronous=NORMAL");
+  sqlite.exec("PRAGMA busy_timeout=5000");
   sqlite.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
   sqlite.exec(`CREATE TABLE IF NOT EXISTS posts (
     id TEXT PRIMARY KEY,
@@ -554,14 +621,22 @@ function openSqlite(homePaths) {
   return sqlite;
 }
 
+/** One transaction, so another process never reads the vault with its posts table half rebuilt. */
 function persistSqlite(sqlite, db) {
-  sqlite.prepare("INSERT INTO kv(k, v) VALUES('db', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(JSON.stringify(db));
-  sqlite.exec("DELETE FROM posts");
-  const insert = sqlite.prepare(
-    "INSERT INTO posts(id, profile_id, status, scheduled_at, updated_at, json) VALUES (?, ?, ?, ?, ?, ?)",
-  );
-  for (const post of Object.values(db.posts || {})) {
-    insert.run(post.id, post.profile_id || "", post.status || "", post.scheduled_at || null, post.updated_at || "", JSON.stringify(post));
+  sqlite.exec("BEGIN IMMEDIATE");
+  try {
+    sqlite.prepare("INSERT INTO kv(k, v) VALUES('db', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(JSON.stringify(db));
+    sqlite.exec("DELETE FROM posts");
+    const insert = sqlite.prepare(
+      "INSERT INTO posts(id, profile_id, status, scheduled_at, updated_at, json) VALUES (?, ?, ?, ?, ?, ?)",
+    );
+    for (const post of Object.values(db.posts || {})) {
+      insert.run(post.id, post.profile_id || "", post.status || "", post.scheduled_at || null, post.updated_at || "", JSON.stringify(post));
+    }
+    sqlite.exec("COMMIT");
+  } catch (error) {
+    sqlite.exec("ROLLBACK");
+    throw error;
   }
 }
 
@@ -593,6 +668,10 @@ function assertReplacementAllowed(existing, next, nowMs) {
   }
 }
 
+/**
+ * SQLite is the only copy that is written. A db.json from an older release is imported once, when SQLite holds
+ * nothing yet, then set aside: left in place it would go stale and could bring old posts back.
+ */
 function loadDb(homePaths, sqlite) {
   const row = sqlite?.prepare("SELECT v FROM kv WHERE k = 'db'").get();
   if (row?.v) {
@@ -608,10 +687,23 @@ function loadDb(homePaths, sqlite) {
     const parsed = JSON.parse(readFileSync(file, "utf8"));
     const db = normalizeDb(parsed);
     persistSqlite(sqlite, db);
+    retireLegacyFile(file);
     return db;
   } catch (error) {
     if (error.code === "db_corrupt") throw error;
     throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
+  }
+}
+
+function legacyCopy(file) {
+  return `${file}.migrated`;
+}
+
+function retireLegacyFile(file) {
+  try {
+    if (existsSync(file)) renameSync(file, legacyCopy(file));
+  } catch (error) {
+    console.error("[postpath] the old db.json could not be set aside", error?.code || "");
   }
 }
 
@@ -633,27 +725,6 @@ function normalizeDb(parsed) {
       idempotency: parsed.idempotency || {},
       reconnect: parsed.reconnect || {},
       autolists: parsed.autolists || {},
-    };
-  } catch {
-    throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
-  }
-}
-
-function loadDbLegacy(file) {
-  if (!existsSync(file)) return emptyDb();
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
-    return {
-      ...emptyDb(),
-      ...parsed,
-      profiles: parsed.profiles || {},
-      connections: parsed.connections || {},
-      posts: parsed.posts || {},
-      assets: parsed.assets || {},
-      discoveries: parsed.discoveries || {},
-      accountActions: parsed.accountActions || {},
-      mcpAuth: { ...emptyMcpAuth(), ...(parsed.mcpAuth || {}) },
-      audit: Array.isArray(parsed.audit) ? parsed.audit : [],
     };
   } catch {
     throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
