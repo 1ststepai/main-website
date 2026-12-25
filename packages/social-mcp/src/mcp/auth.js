@@ -179,6 +179,7 @@ export function issueCode(store, consent, scopes) {
   store.withMcpAuth((auth) => {
     auth.codes[tokenHash(code)] = {
       client_id: consent.client_id,
+      client_name: consent.client_name,
       redirect_uri: consent.redirect_uri,
       code_challenge: consent.code_challenge,
       scope: scopes,
@@ -242,6 +243,7 @@ export function exchangeCode(store, { code, redirectUri, verifier, resource }) {
     const grantId = randomId("grant_", 16);
     auth.grants[grantId] = {
       client_id: record.client_id,
+      client_name: record.client_name,
       scope: record.scope,
       resource: record.resource,
       tenant_id: record.tenant_id || "owner",
@@ -292,6 +294,43 @@ export function authenticateBearer(store, presented, resource) {
     tenantId: grant.tenant_id || "owner",
     memberId: grant.member_id || "",
   };
+}
+
+/**
+ * The AI apps that can reach a workspace now. One app often connects several times, so its connections are listed
+ * as one. Tokens are renewed while an app is in use, which is how its last use is known.
+ */
+export function listConnectedApps(store, tenantId) {
+  const auth = store.readMcpAuth();
+  const renewed = {};
+  for (const token of Object.values(auth.tokens || {})) {
+    if (token.kind === "refresh" && token.expires_at > Date.now()) {
+      renewed[token.grant_id] = Math.max(renewed[token.grant_id] || 0, token.expires_at - REFRESH_TTL_MS);
+    }
+  }
+  const apps = new Map();
+  for (const [grantId, grant] of Object.entries(auth.grants || {})) {
+    if ((grant.tenant_id || "owner") !== tenantId || grant.revoked || !renewed[grantId]) continue;
+    const name = grant.client_name || auth.clients?.[grant.client_id]?.client_name || "AI app";
+    const memberId = grant.member_id || "";
+    const id = tokenHash(`${tenantId}:${memberId}:${name}`).slice(0, 24);
+    const app = apps.get(id) || { id, name, member_id: memberId, grant_ids: [], last_used_at: 0 };
+    app.grant_ids.push(grantId);
+    app.last_used_at = Math.max(app.last_used_at, renewed[grantId]);
+    apps.set(id, app);
+  }
+  return [...apps.values()].sort((a, b) => b.last_used_at - a.last_used_at);
+}
+
+/** Returns the app that lost access, or null when it was already gone. */
+export function disconnectApp(store, { tenantId, appId }) {
+  const app = listConnectedApps(store, tenantId).find((row) => row.id === appId);
+  if (!app) return null;
+  store.withMcpAuth((auth) => {
+    for (const id of app.grant_ids) delete auth.grants[id];
+    for (const [hash, token] of Object.entries(auth.tokens)) if (!auth.grants[token.grant_id]) delete auth.tokens[hash];
+  });
+  return app;
 }
 
 /** Disconnects every AI a teammate connected, including connections they had started but not finished. */

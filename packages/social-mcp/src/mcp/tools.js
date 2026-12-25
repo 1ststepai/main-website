@@ -122,7 +122,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "get_posting_permissions",
-    "Show pin_required, owner hint, each brand trust mode, and brand_brief: the brand's voice, the owner's rules, and patterns from posts the owner approved. Read-only.",
+    "Show pin_required, owner hint, whether each brand is on Review or Auto-post, and brand_brief: the brand's voice, the owner's rules, and patterns from posts the owner approved. Read-only.",
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.getPostingPermissions(args.profile_id),

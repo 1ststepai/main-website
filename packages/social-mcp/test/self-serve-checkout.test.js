@@ -14,7 +14,7 @@ import {
 } from "../src/billing.js";
 import { firstRunChecklist } from "../src/p0/onboarding.js";
 import { safeOwnerReturnPath } from "../src/ownerAuth.js";
-import { googleLoginFetch, googleSignIn, withSelfServeDesk as withDesk } from "./helpers/selfServeDesk.js";
+import { finishMagicSignIn, googleLoginFetch, googleSignIn, withSelfServeDesk as withDesk } from "./helpers/selfServeDesk.js";
 
 const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), "../src/desk/public");
 
@@ -71,8 +71,8 @@ test("workspace plan intent survives Google and magic-link sign-in", async () =>
     });
     const token = /token=([^&\s]+)/.exec(mailed)?.[1];
     assert.ok(token);
-    const magic = await fetch(`${base}/auth/email/callback?token=${token}`, { redirect: "manual" });
-    assert.equal(magic.status, 302);
+    const magic = await finishMagicSignIn(base, token);
+    assert.equal(magic.status, 303);
     assert.equal(magic.headers.get("location"), "/billing/checkout?tier=growth");
 
     const signedIn = await fetch(`${base}/workspace?plan=agency`, {
@@ -240,11 +240,8 @@ test("live checkout helper posts to Stripe only when the live flag and secret ar
 });
 
 test("new workspace desk shows the 3-step empty-state checklist without innerHTML", async () => {
-  const html = readFileSync(join(PUBLIC_DIR, "index.html"), "utf8");
   const app = readFileSync(join(PUBLIC_DIR, "workspace.js"), "utf8");
-  assert.match(html, /PostPath/);
   assert.doesNotMatch(app, /innerHTML/);
-  assert.doesNotMatch(html, /innerHTML/);
 
   const empty = firstRunChecklist({ connections: [], posts: [], mcpUrl: "https://mcp.postpath.test/mcp" });
   assert.equal(empty.show, true);

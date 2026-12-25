@@ -188,7 +188,7 @@ test("problem mail still sends by default", async () => {
       quietMs: 0,
     });
     assert.equal(inbox.sent.length, 1);
-    assert.match(inbox.sent[0].subject, /could not post/);
+    assert.equal(inbox.sent[0].subject, "Acme: a post did not go out");
   });
 });
 

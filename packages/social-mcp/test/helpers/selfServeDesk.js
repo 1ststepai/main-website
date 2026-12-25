@@ -63,13 +63,23 @@ export async function withSelfServeDesk({ port, envExtra = {}, fetchImpl }, fn) 
   const desk = createDeskServer({ engine, env, port, runtime, fetchImpl });
   try {
     await desk.start({ open: false });
-    await fn({ base: `http://127.0.0.1:${port}`, env, home, engine, runtime });
+    await fn({ base: `http://127.0.0.1:${port}`, env, home, engine, runtime, desk });
   } finally {
     resetMcpSessions();
     resetRateLimits();
     await desk.stop();
     rmSync(home, { recursive: true, force: true });
   }
+}
+
+/** Presses Continue on the page a sign-in link opens. */
+export function finishMagicSignIn(base, token) {
+  return fetch(`${base}/auth/email/callback`, {
+    method: "POST",
+    headers: { origin: "https://mcp.postpath.test" },
+    body: new URLSearchParams({ token }),
+    redirect: "manual",
+  });
 }
 
 export async function googleSignIn(base, { next } = {}) {

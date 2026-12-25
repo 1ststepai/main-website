@@ -218,8 +218,8 @@ test("hosted public signup stays closed unless the env flag is set", async () =>
     assert.doesNotMatch(page, /Create isolated workspace/);
     assert.doesNotMatch(page, /Workspace id/);
     assert.doesNotMatch(page, /Sandbox token/);
-    assert.match(page, /Public signups open soon/);
-    assert.match(page, /https:\/\/postpath.dev\/#waitlist/);
+    assert.match(page, /New signups are closed right now/);
+    assert.doesNotMatch(page, /waitlist/i);
     const closed = await fetch(`${base}/workspace/create`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },

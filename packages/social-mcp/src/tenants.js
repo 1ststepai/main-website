@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readCookie } from "./cookies.js";
 import { mcpError } from "./errors.js";
 import { ensureHome } from "./home.js";
 import { withPastDueGrace } from "./pastDue.js";
@@ -189,7 +190,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     if (existing && existing !== tenantId) {
       throw mcpError(
         "trial_identity_reuse",
-        "This Meta or Google account already used a PostPath trial on another workspace.",
+        "This account is connected to another PostPath workspace. Disconnect it there first, then connect it here.",
         409,
       );
     }
@@ -197,6 +198,26 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     persistRegistry();
     startTrialIfEligible(tenantId, identity);
     return getTenant(tenantId);
+  }
+
+  /**
+   * Lets go of accounts this workspace no longer uses, so they can be connected somewhere else. `providers` lets
+   * go of every login of that kind. The trial record stays, so moving an account never starts a second trial.
+   */
+  function releaseOAuthIdentities({ tenantId, identities = [], providers = [] }) {
+    registry = loadJson(registryPath(root), emptyRegistry);
+    if (!registry.claims) registry.claims = {};
+    const released = Object.entries(registry.identities || {})
+      .filter(([identity, owner]) => owner === tenantId && (identities.includes(identity) || providers.includes(identity.split(":")[0])))
+      .map(([identity]) => identity);
+    const usedTrial = Boolean(registry.tenants[tenantId]?.trial_started_at);
+    for (const identity of released) {
+      delete registry.identities[identity];
+      const key = claimKey("oauth", identity);
+      if (usedTrial && !registry.claims[key]) registry.claims[key] = { tenant_id: tenantId, kind: "trial", at: new Date(now()).toISOString() };
+    }
+    if (released.length) persistRegistry();
+    return released;
   }
 
   function claimKey(kind, value) {
@@ -363,6 +384,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     tenantIdForCustomer,
     bindStripeCustomer,
     bindOAuthIdentity,
+    releaseOAuthIdentities,
     startTrialIfEligible,
     hasEvent,
     rememberEvent,
@@ -431,11 +453,5 @@ export function clearTenantCookieHeader({ secure = false } = {}) {
 }
 
 export function readTenantCookie(req) {
-  const header = String(req.headers.cookie || "");
-  for (const part of header.split(";")) {
-    const idx = part.indexOf("=");
-    if (idx < 1) continue;
-    if (part.slice(0, idx).trim() === TENANT_COOKIE) return decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return "";
+  return readCookie(req, TENANT_COOKIE);
 }

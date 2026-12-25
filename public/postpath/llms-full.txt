@@ -47,7 +47,7 @@ Public signup and live Stripe billing are open. Start free with 1 brand.
 Strict brand isolation: a draft for Brand A can never publish to Brand B.
 Each draft stores `profile_id`. Publish loads only that brand and platform connection.
 Approval links last 30 minutes and bind to a SHA-256 hash of brand, platform, copy, tags, privacy, media, and schedule. Any later edit voids approval.
-Assistants cannot self-approve. Default trust mode is Review. Only the owner can turn on per-brand Auto-post.
+Assistants cannot self-approve. Every brand starts on Review. Only the owner can turn on per-brand Auto-post.
 
 ## MCP
 

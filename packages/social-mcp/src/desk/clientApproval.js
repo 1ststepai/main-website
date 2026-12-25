@@ -2,17 +2,17 @@
  * The only routes a visitor without an account can use to act on a post. They never read or set a cookie, so
  * being signed in changes nothing here, and a client link opens nothing anywhere else.
  */
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { REJECT_REASONS } from "../brandMemory.js";
 import { brandLogoUrl, loadBrandLogo, monogramSvg } from "../brandLogo.js";
 import { CLIENT_NOTE_MAX, oneLine } from "../clientLinks.js";
 import { clientApprovalPage, clientNotePage } from "../clientPage.js";
 import { logSafe, mcpError } from "../errors.js";
-import { assertMime } from "../mediaAssets.js";
 import { contentType, isLater, postedText } from "../postView.js";
 import { isHostedMode, publicBase } from "../publicUrl.js";
 import { assertIpLimit } from "../rateLimit.js";
 import { clientLinksIncluded } from "../trial.js";
+import { sendFile } from "./sendFile.js";
 
 const PREFIX = "/client-approve";
 const ROUTE = /^\/client-approve\/([A-Za-z0-9_-]{59})(?:\/(logo|media\/(\d{1,2})))?$/;
@@ -40,29 +40,6 @@ function assertSameOrigin(req, env, port) {
     }
   }
   if (site !== "same-origin" || !expected.includes(origin)) throw mcpError("forbidden", "This answer did not come from the client page.", 403);
-}
-
-/** Sends a stored file, honoring one byte range. Safari will not play a video without it. */
-function sendFile(req, res, asset, headers) {
-  const { size } = statSync(asset.media_path);
-  const base = { ...headers, "content-type": assertMime(asset.mime), "content-disposition": "inline", "cache-control": "private, no-store", "accept-ranges": "bytes" };
-  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || "")) || [];
-  let start = 0;
-  let end = size - 1;
-  const ranged = Boolean(from || to);
-  if (ranged) {
-    start = from ? Number(from) : Math.max(0, size - Number(to));
-    end = from && to ? Math.min(Number(to), size - 1) : size - 1;
-    if (start > end) {
-      res.writeHead(416, { ...base, "content-range": `bytes */${size}` });
-      res.end();
-      return;
-    }
-  }
-  res.writeHead(ranged ? 206 : 200, { ...base, "content-length": end - start + 1, ...(ranged ? { "content-range": `bytes ${start}-${end}/${size}` } : {}) });
-  createReadStream(asset.media_path, { start, end })
-    .on("error", () => res.destroy())
-    .pipe(res);
 }
 
 export function createClientApprovalRoutes({ links, runtime, env, port, fetchImpl, postAssets, sendApproved, readForm, sendText, securityHeaders, mediaHeaders }) {
@@ -200,7 +177,7 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
         sendText(res, 404, "Not found", undefined, HEADERS);
         return;
       }
-      sendFile(req, res, asset, { ...mediaHeaders, ...HEADERS });
+      sendFile(req, res, asset, { ...mediaHeaders, ...HEADERS, "content-disposition": "inline", "cache-control": "private, no-store" });
     } catch (error) {
       if (res.headersSent) {
         res.destroy();

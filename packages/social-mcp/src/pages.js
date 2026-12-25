@@ -1,5 +1,6 @@
 import { MAX_RULES, MIN_DECISIONS, REJECT_REASONS, RULE_MAX_CHARS, VOICE_MAX_CHARS } from "./brandMemory.js";
 import { WINDOW_DAYS } from "./analytics.js";
+import { AI_APP_NAMES, AI_GUIDES, cursorInstallLink } from "./aiGuides.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { POSTPATH_TIERS } from "./billing.js";
@@ -9,6 +10,7 @@ import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
 import { WEEKDAYS, contentType, isLater, textLimit, upcomingPosts } from "./postView.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 import { CLIENT_LINK_DAYS, CLIENT_NAME_MAX, DEFAULT_CLIENT_LINK_DAYS } from "./clientLinks.js";
+import { SIGNUP_CLOSED_COPY } from "./userAuth.js";
 import { ROLE_COPY, TEAM_ROLES, plainWorkspaceName, roleLabel } from "./team.js";
 
 /** What the page may offer. The server decides this again for every request, so a hidden button is never the only guard. */
@@ -175,7 +177,7 @@ function guideBlocks({ networksNote = true } = {}) {
 <p class="note">Three short steps. You do not need any technical setup.</p>
 <ol class="how">
 <li><span class="num" aria-hidden="true">1</span><div><h3>Sign in and connect Facebook, Instagram, or YouTube.</h3><p class="note">Use the Connect buttons. PostPath never asks for your social passwords.</p></div></li>
-<li><span class="num" aria-hidden="true">2</span><div><h3>Paste one link into your AI app.</h3><p class="note">Copy the PostPath link, open Connectors in Grok Bot, Claude, Cursor, or ChatGPT, and paste it. Sign in with the same Google account or email you used here.</p></div></li>
+<li><span class="num" aria-hidden="true">2</span><div><h3>Paste one link into your AI app.</h3><p class="note">Copy the PostPath link and paste it into ${AI_APP_NAMES}. <a href="/?tab=ai">Connect AI</a> shows the two steps for each one. Sign in with the same Google account or email you used here.</p></div></li>
 <li><span class="num" aria-hidden="true">3</span><div><h3>Paste this prompt into your AI and approve your first post.</h3><p class="note">Your AI writes a draft. Nothing goes live until you tap Approve.</p></div></li>
 </ol>
 ${promptCard("starter-prompt", "Starter Setup Prompt", STARTER_SETUP_PROMPT)}
@@ -480,7 +482,7 @@ function disconnectForm({ brand, platform, label }) {
   return `<form method="post" action="/workspace/disconnect" data-confirm="${esc(`Are you sure you want to disconnect ${label} from ${name}?`)}">
 <input type="hidden" name="profile_id" value="${esc(brand.id)}" />
 <input type="hidden" name="platform" value="${esc(platform)}" />
-<button class="btn quiet danger" type="submit">Disconnect ${esc(label)}</button>
+<button class="btn quiet danger" type="submit">Disconnect<span class="sr-only"> ${esc(label)} from ${esc(name)}</span></button>
 </form>`;
 }
 
@@ -503,7 +505,7 @@ function socialCards(connections, { setupBlocked = false, brand = null, brandCou
 <h2>${esc(title)}</h2>
 <p class="note">${esc(about)}</p>
 <ul class="accounts grow">${rows}</ul>
-<div class="actions"><a class="btn ${connected ? "no" : "yes"}" href="/connect/start?provider=${provider}${brandQuery}"${connectConfirmAttrs({ brandCount, brand, platform: title })}>${verb(platform)} ${esc(title)} to ${esc(name)}</a>
+<div class="actions"><a class="btn ${connected ? "no" : "yes"}" href="/connect/start?provider=${provider}${brandQuery}"${connectConfirmAttrs({ brandCount, brand, platform: title })}>${verb(platform)}<span class="sr-only"> ${esc(title)} for ${esc(name)}</span></a>
 ${connected && brand ? disconnectForm({ brand, platform: provider === "meta" ? "facebook" : "youtube", label: title }) : ""}</div>
 </article>`;
   return `<div class="grid">
@@ -528,42 +530,67 @@ ${setupBlocked ? `<p class="error">PostPath isn't finished setting up connection
 <p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>`;
 }
 
-const AI_APPS = [
-  { id: "claude", name: "Claude" },
-  { id: "cursor", name: "Cursor" },
-  { id: "grok", name: "Grok Bot" },
-  { id: "chatgpt", name: "ChatGPT" },
-];
+/** Names in a step are written **like this**, as they appear on screen. */
+const guideStep = (step) => esc(step).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 
-function aiPanel(mcpUrl) {
+function appGuide(app, mcpUrl) {
+  return `<ol class="install-steps">${app.steps.map((step) => `<li>${guideStep(step)}</li>`).join("")}</ol>
+${app.id === "cursor" ? `<p><a class="btn no" href="${esc(cursorInstallLink(mcpUrl))}">${brandTile("cursor", 22)}Add to Cursor</a></p>` : ""}
+<p class="note">${app.note ? `${esc(app.note)} ` : ""}<a href="${esc(app.help)}" target="_blank" rel="noopener noreferrer">See ${esc(app.name)}'s own guide</a></p>`;
+}
+
+/** Every AI that can still reach this workspace, including ones teammates connected. */
+/** Apps name themselves, such as "Claude Code", so the tile goes by the product in the name. */
+function aiAppTile(name) {
+  const known = AI_GUIDES.find((app) => name.toLowerCase().includes(app.id));
+  return known ? brandTile(known.id, 40) : `<span class="glyph" aria-hidden="true">${icon("ai")}</span>`;
+}
+
+function connectedAppsPanel(apps, done) {
+  if (!apps?.length && !done) return "";
+  const rows = (apps || []).map(
+    (app) => `<li>${aiAppTile(app.name)}<div class="who"><strong>${esc(app.name)}</strong><span class="note">${app.connected_by ? `Connected by ${esc(app.connected_by)} · ` : ""}Last active ${whenTag(app.last_used_at)}</span></div>
+<div class="act"><form method="post" action="/workspace/ai/disconnect" data-confirm="${esc(`Disconnect ${app.name}? It stops working with PostPath right away. Your drafts and posts stay.`)}"><input type="hidden" name="app_id" value="${esc(app.id)}" /><button class="btn quiet danger" type="submit">Disconnect<span class="sr-only"> ${esc(app.name)}</span></button></form></div></li>`,
+  );
+  return `<section class="panel reveal" id="connected-apps" style="--i:2"><h2>Connected AI apps</h2>
+${done ? savedNote("Disconnected. That app can no longer open this workspace.") : ""}
+${rows.length ? `<ul class="history ai-apps">${rows.join("")}</ul>` : `<p class="note">No AI app is connected right now.</p>`}</section>`;
+}
+
+function aiPanel(mcpUrl, { apps = null, done = "", manage = true } = {}) {
   const url = mcpUrl || "https://mcp.postpath.dev/mcp";
-  const signIn = "Sign in with the same Google account or email you used here. No API keys needed.";
   return `<header class="page-head reveal"><div><h1>Connect your AI assistant</h1><p>Use the AI app you already have. It writes drafts, and you approve them here.</p></div></header>
 <section class="panel reveal" id="connect-ai" style="--i:1">
 <ol class="rail">
 <li><span class="num" aria-hidden="true">1</span><div><h2>Copy your PostPath link</h2><p class="note">This one link connects any of the apps below.</p>
 <div class="copy-row"><code id="mcp-url">${esc(url)}</code>${copyButton("mcp-url", "Copy Link")}</div></div></li>
-<li><span class="num" aria-hidden="true">2</span><div><h2>Paste it into your AI app</h2><p class="note">Pick your app to see where the link goes.</p>
+<li><span class="num" aria-hidden="true">2</span><div><h2>Add it to your AI app</h2><p class="note">Pick your app. Each one takes two steps and needs no API key.</p>
 <div class="apps" role="tablist" aria-label="AI apps">
-${AI_APPS.map((app, index) => `<button type="button" role="tab" id="app-${app.id}" aria-controls="steps-${app.id}" data-client-tab="${app.id}" aria-selected="${index === 0}">${brandTile(app.id, 40)}${app.name}</button>`).join("\n")}
+${AI_GUIDES.map((app, index) => `<button type="button" role="tab" id="app-${app.id}" aria-controls="steps-${app.id}" data-client-tab="${app.id}" aria-selected="${index === 0}">${brandTile(app.id, 40)}${app.name}</button>`).join("\n")}
 </div>
-${AI_APPS.map((app, index) => `<div role="tabpanel" id="steps-${app.id}" aria-labelledby="app-${app.id}" data-client-panel="${app.id}"${index === 0 ? "" : " hidden"}><ol class="install-steps"><li>Open ${app.name} and go to Connectors.</li><li>Paste the PostPath link you copied.</li><li>${esc(signIn)}</li></ol></div>`).join("\n")}
+${AI_GUIDES.map((app, index) => `<div class="app-guide" role="tabpanel" id="steps-${app.id}" aria-labelledby="app-${app.id}" data-client-panel="${app.id}"${index === 0 ? "" : " hidden"}>${appGuide(app, url)}</div>`).join("\n")}
 </div></li>
 <li><span class="num" aria-hidden="true">3</span><div><h2>Send the starter prompt</h2><p class="note">Your AI checks your accounts, asks what to share, and saves one draft for you.</p>
 <p class="prompt-text" id="starter-prompt-ai">${esc(STARTER_SETUP_PROMPT)}</p>
 ${copyButton("starter-prompt-ai", "Copy Starter Prompt")}</div></li>
 </ol>
-<details class="manual"><summary>Need manual JSON or CLI setup?</summary>
-<p class="note">Most people only need the copy buttons. If your AI asks for a config file, paste this:</p>
+<details class="manual"><summary>Advanced setup</summary>
+<p class="note">Most people only need the steps above. If your AI asks for a config file, paste this:</p>
 <pre class="prompt-text" id="mcp-json">{ "mcpServers": { "postpath": { "url": "${esc(url)}" } } }</pre>
 <div>${copyButton("mcp-json", "Copy JSON", "no")}</div>
+${manage ? `<p class="note"><a href="/?tab=developer">Developer details</a> has your workspace ID for support.</p>` : ""}
 </details>
-</section>`;
+</section>
+${manage ? connectedAppsPanel(apps, done === "ai") : ""}`;
 }
 
 function mediaItem(item, index, total) {
   if (item.type === "link") {
     return `<div class="frame plain">${icon("image")}<a href="${esc(item.url)}" rel="noopener" target="_blank">Open the attached image or video</a></div>`;
+  }
+  if (item.type === "remote") {
+    // workspace.js drops the picture if it cannot be loaded, which leaves the link.
+    return `<div class="frame remote"><img src="${esc(item.url)}" alt="Image attached to this post" data-remote-image /><a href="${esc(item.source)}" rel="noopener" target="_blank">Open the attached image</a></div>`;
   }
   const count = total > 1 ? `<span class="pill more">${index + 1} of ${total}</span>` : "";
   return `<div class="frame">${
@@ -679,6 +706,20 @@ function approvePath(approvalUrl) {
   }
 }
 
+/**
+ * Lives outside the card's own form, because forms cannot be nested. The button carries the question, since
+ * workspace.js looks for it on whatever was pressed.
+ */
+function deletePostForm(postId, returnTo = "") {
+  return `<form id="delete-${esc(postId)}" method="post" action="/owner/post/delete"><input type="hidden" name="post_id" value="${esc(postId)}" />${returnTo ? `<input type="hidden" name="return" value="${esc(returnTo)}" />` : ""}</form>`;
+}
+
+function deletePostButton(post, { brand, question, label = "Delete" }) {
+  return `<button class="btn quiet danger" type="submit" form="delete-${esc(post.id)}" data-confirm="${esc(question)}">${icon("trash")}${label}<span class="sr-only"> this ${esc(networkName(post.platform))} post for ${esc(brand)}</span></button>`;
+}
+
+const DELETE_DRAFT = "Delete this draft? This can't be undone.";
+
 function waitingClient(links) {
   if (!links?.length) return "";
   const names = links.map((link) => link.client_name).filter(Boolean);
@@ -687,7 +728,7 @@ function waitingClient(links) {
 
 function postQueueCard(item, profile, { ownerSignedIn, scheduled, access = OWNER_ACCESS, sent = [], canSend = false }) {
   const brand = brandName(profile);
-  const verb = isLater(item.scheduled_at) ? "Schedule" : "Publish";
+  const verb = isLater(item.scheduled_at) ? "schedule" : "publish";
   // One-click approval only when the card already shows everything the review page would.
   const reviewPath = ownerSignedIn ? approvePath(item.approval_url) : "";
   const direct = access.approve && item.connected && !item.changed && !item.sample_only ? reviewPath : "";
@@ -702,9 +743,9 @@ ${reviewFacts(item, profile)}
 ${editable ? editActions({ approve: Boolean(direct), discardHref: "/owner", name: brand, className: "queue-actions" }) : ""}
 <div class="queue-actions settled">${
     direct
-      ? `<button class="btn glow" type="submit" name="decision" value="approve" data-busy-label="${verb === "Schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb} to ${esc(brand)}</span></button><a class="btn no" href="${esc(item.approval_url)}">Review</a>`
-      : `<a class="btn yes" href="${esc(item.approval_url || "/owner")}">Review &amp; ${access.approve ? "approve" : "edit"} for ${esc(brand)}</a>`
-  }${canSend && reviewPath && !item.sample_only && !profile.read_only ? `<a class="btn quiet" href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}</div></div>`;
+      ? `<button class="btn glow" type="submit" name="decision" value="approve" data-busy-label="${verb === "schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb}<span class="sr-only"> to ${esc(brand)}</span></span></button><a class="btn no" href="${esc(item.approval_url)}">Review</a>`
+      : `<a class="btn yes" href="${esc(item.approval_url || "/owner")}">Review &amp; ${access.approve ? "approve" : "edit"}<span class="sr-only"> for ${esc(brand)}</span></a>`
+  }${canSend && reviewPath && !item.sample_only && !profile.read_only ? `<a class="btn quiet" href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}${access.manage && ownerSignedIn ? deletePostButton(item, { brand, question: DELETE_DRAFT }) : ""}</div></div>`;
   if (!editable && !direct) return card;
   return `<form method="post" action="${esc(reviewPath)}"${editable ? ' data-editable autocomplete="off"' : ""}>${editable ? ENTER_SAVES : ""}<input type="hidden" name="from" value="queue" />${card}</form>`;
 }
@@ -748,13 +789,16 @@ ${promptCard("starter-prompt-queue", "Copy starter prompt", "Draft a short post 
 <input type="hidden" form="approve-all" name="id_${index}" value="${esc(item.id)}" />
 <input type="hidden" form="approve-all" name="hash_${index}" value="${esc(item.content_hash)}" />
 ${content}
-</article>`;
+${item.kind === "post" && access.manage && ownerSignedIn ? deletePostForm(item.id) : ""}</article>`;
     })
     .join("");
+  const drafts = items.filter((item) => item.kind === "post");
+  const forBrands = new Set(drafts.map((item) => item.profile_id)).size;
+  const question = drafts.length ? `Publish ${drafts.length} post${drafts.length === 1 ? "" : "s"} to ${forBrands} brand${forBrands === 1 ? "" : "s"}?${drafts.some((item) => isLater(item.scheduled_at)) ? " Posts with a later time go out then." : ""}` : "Approve every change listed here?";
   return `<section><form class="section-head" id="approve-all" method="post" action="/owner/approve-all">
 <input type="hidden" name="item_count" value="${items.length}" />
 <p class="note">Showing drafts for every brand. Check the brand before you ${access.approve ? "approve" : "edit"}.</p>
-${access.approve ? `<button class="btn no" type="submit" data-busy-label="Approving">${icon("check")}<span data-label>Approve all &amp; publish</span></button>` : ""}</form>
+${access.approve ? `<button class="btn no" type="submit" data-busy-label="Approving" data-confirm="${esc(question)}">${icon("check")}<span data-label>Approve all &amp; publish</span></button>` : ""}</form>
 <div class="posts${items.length === 1 ? " single" : ""}">${cards}</div>
 </section>`;
 }
@@ -763,19 +807,14 @@ function savedNote(text) {
   return `<p class="ok" role="status">${icon("check")}${text}</p>`;
 }
 
-/** Brands in the queue at a glance: everything already going out, before the owner adds more. */
+/** Everything already going out, for the brands that have something lined up. */
 function scheduledOverview({ profiles, posts, pendingItems }) {
-  const waiting = new Set((pendingItems || []).map((item) => item.profile_id));
-  const rows = (profiles || [])
-    .map((profile) => ({
-      profile,
-      lined: upcomingPosts({ posts, pendingItems, profileId: profile.id }).length || (posts || []).some((post) => post.profile_id === profile.id && post.status === "on_hold"),
-    }))
-    .filter(({ profile, lined }) => lined || waiting.has(profile.id));
-  if (!rows.some(({ lined }) => lined)) return "";
+  const held = (profile) => (posts || []).some((post) => post.profile_id === profile.id && post.status === "on_hold" && !post.sample_only && !heldForPayment(post));
+  const rows = (profiles || []).filter((profile) => held(profile) || upcomingPosts({ posts, pendingItems, profileId: profile.id }).length);
+  if (!rows.length) return "";
   return `<section class="stack tight reveal" style="--i:1"><h2>Already scheduled</h2>
 <div class="lineups${rows.length === 1 ? " single" : ""}">${rows
-    .map(({ profile }) => `<article class="lineup-card item"><div class="lineup-brand">${brandAvatar(profile, "lg")}<h3>${esc(brandName(profile))}</h3></div>${lineup({ posts, pendingItems, profileId: profile.id, limit: 2 })}</article>`)
+    .map((profile) => `<article class="lineup-card item"><div class="lineup-brand">${brandAvatar(profile, "lg")}<h3>${esc(brandName(profile))}</h3></div>${lineup({ posts, pendingItems, profileId: profile.id, limit: 2 })}</article>`)
     .join("")}</div></section>`;
 }
 
@@ -785,8 +824,8 @@ function trustControl(profile) {
   const autoConfirm = review ? ` data-confirm="${esc(`Warning: turning on Auto-post lets your AI publish to ${name} without waiting for your click.`)}"` : "";
   return `<form class="trust" method="post" action="/owner/trust">
 <input type="hidden" name="profile_id" value="${esc(profile.id)}" />
-<span class="note">Trust mode</span>
-<span class="seg" role="group" aria-label="Trust mode for ${esc(name)}"><button type="submit" name="mode" value="review" aria-pressed="${review}">Review</button><button type="submit" name="mode" value="auto_post" aria-pressed="${!review}"${autoConfirm}>Auto-post</button></span>
+<span class="note">Posting</span>
+<span class="seg" role="group" aria-label="Posting for ${esc(name)}"><button type="submit" name="mode" value="review" aria-pressed="${review}">Review</button><button type="submit" name="mode" value="auto_post" aria-pressed="${!review}"${autoConfirm}>Auto-post</button></span>
 </form>`;
 }
 
@@ -892,7 +931,17 @@ ${brandMemory(profile, memory, { open: Object.hasOwn(MEMORY_DONE, memoryDone), d
 <label>Link to a logo image (optional) <input name="logo_url" type="url" inputmode="url" maxlength="2000" pattern="https://.*" placeholder="https://yourbrand.com/logo.png" value="${esc(profile.logo_url || "")}" /></label>
 <p class="note">Leave this empty to use the picture from your connected Page or channel.</p>
 <button class="btn no" type="submit">Save logo</button></form></details>
+${deleteBrand(profile, posts)}
 </section>`;
+}
+
+function deleteBrand(profile, posts = []) {
+  const name = brandName(profile);
+  const count = posts.filter((post) => post.profile_id === profile.id).length;
+  const what = `${count ? `${count} post${count === 1 ? "" : "s"}, ` : ""}its connected accounts, and everything PostPath learned about it`;
+  return `<details class="setup"><summary>${icon("trash")}Delete brand</summary>
+<p class="note">This removes ${esc(name)} from PostPath: ${what}. Scheduled posts will not go out. Posts that are already live stay on Facebook, Instagram, and YouTube.</p>
+<form method="post" action="/workspace/brand/delete" data-confirm="${esc(`Delete ${name} and ${count ? `its ${count} post${count === 1 ? "" : "s"}` : "its settings"}? This can't be undone.`)}"><input type="hidden" name="profile_id" value="${esc(profile.id)}" /><button class="btn quiet danger" type="submit">Delete ${esc(name)}</button></form></details>`;
 }
 
 function otherBrands(profiles, selected, { connections, posts, pendingItems, memoryOf }) {
@@ -1047,8 +1096,8 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true }) 
   const brand = brandName(profile);
   const network = networkName(post.platform);
   const publishButton = (label) =>
-    `<form method="post" action="/owner/publish"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn no" type="submit" data-busy-label="Sending"><span data-label>${label} to ${esc(brand)}</span></button></form>`;
-  const reconnect = `<a class="btn no" href="/?tab=socials">Reconnect ${esc(network)}</a>`;
+    `<form method="post" action="/owner/publish"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn no" type="submit" data-busy-label="Sending"><span data-label>${label}<span class="sr-only"> to ${esc(brand)}</span></span></button></form>`;
+  const reconnect = `<a class="btn no" href="/?tab=socials">Reconnect<span class="sr-only"> ${esc(network)}</span></a>`;
   const retry = (label) => (connected ? publishButton(label) : reconnect);
   let tone = "";
   let status = "";
@@ -1065,6 +1114,10 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true }) 
   } else if (post.status === "publishing") {
     tone = "info";
     status = "Sending now";
+  } else if (post.status === "scheduled" && isLater(post.publish_retry?.next_at)) {
+    tone = "warn";
+    status = `${network} was busy. PostPath tries again at`;
+    when = post.publish_retry.next_at;
   } else if (post.status === "scheduled") {
     tone = "info";
     const waiting = isLater(post.scheduled_at) || !post.scheduled_at;
@@ -1091,8 +1144,12 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true }) 
   }
   // Sending, reconnecting, and paying belong to the owner. Everyone else keeps the link to the live post.
   if (!manage && post.status !== "published") action = "";
+  const live = ["published", "handed_off", "delivery_uncertain"].includes(post.status);
+  const remove = manage && post.status !== "publishing"
+    ? `${deletePostForm(post.id)}${deletePostButton(post, { brand, question: live ? `Remove this post from PostPath? Anything already on ${network} stays there.` : `Delete this post? It will not go out, and this can't be undone.`, label: live ? "Remove" : "Delete" })}`
+    : "";
   const label = `${esc(status)}${when ? ` ${whenTag(when)}` : ""}`;
-  return `<li>${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}</div>${action ? `<div class="act">${action}</div>` : ""}</li>`;
+  return `<li>${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}</div>${action || remove ? `<div class="act">${action}${remove}</div>` : ""}</li>`;
 }
 
 function postHistory({ posts, pendingItems, profiles, connections, paymentPaused = false, manage = true }) {
@@ -1120,7 +1177,7 @@ function developerPanel({ mcpUrl, tenantId, profiles }) {
 <p>PostPath link: <code>${url}</code></p>
 ${tenantId ? `<p>Workspace: <code>${esc(tenantId)}</code></p>` : ""}
 <p>Brands: ${esc((profiles || []).map((profile) => profile.name || profile.id).join(", ") || "None yet")}</p>
-<details class="manual"><summary>Need manual JSON or CLI setup?</summary>
+<details class="manual"><summary>Advanced setup</summary>
 <pre class="prompt-text">{ "mcpServers": { "postpath": { "url": "${url}" } } }</pre>
 </details>
 </section>`;
@@ -1164,6 +1221,8 @@ export function workspacePage({
   teamDone = "",
   teamDraft = null,
   clientLinks = null,
+  connectedApps = null,
+  done = "",
 } = {}) {
   const wanted = TAB_ALIASES[tab] || (tab === "team" && !team ? "settings" : tab);
   const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" ? wanted : "start";
@@ -1179,7 +1238,7 @@ export function workspacePage({
   const aiDone = socialsDone && (hasDraft || approveDone);
   const active = !profiles.length || !socialsDone ? 1 : !aiDone ? 2 : 3;
   const connectMeta = brand
-    ? `<a class="btn yes big" href="/connect/start?provider=meta&brand=${encodeURIComponent(brand.id)}"${connectConfirmAttrs({ brandCount, brand, platform: "Facebook & Instagram" })}>Connect Facebook &amp; Instagram to ${esc(brandName(brand))}</a>`
+    ? `<a class="btn yes big" href="/connect/start?provider=meta&brand=${encodeURIComponent(brand.id)}"${connectConfirmAttrs({ brandCount, brand, platform: "Facebook & Instagram" })}>Connect Facebook &amp; Instagram<span class="sr-only"> to ${esc(brandName(brand))}</span></a>`
     : "";
 
   const spotlightCard = (step, title, text, action) =>
@@ -1190,9 +1249,9 @@ export function workspacePage({
   } else if (!socialsDone) {
     spotlight = spotlightCard(1, "Connect your socials", `Connect Facebook, Instagram, or YouTube for <strong>${esc(brandName(brand))}</strong>. After you sign in, PostPath finds the Pages and channels you manage.`, `<div class="actions">${connectMeta}</div>`);
   } else if (!aiDone) {
-    spotlight = spotlightCard(2, "Connect your AI", "Copy the PostPath link into Grok Bot, Claude, Cursor, or ChatGPT. Then paste the starter prompt.", `<div class="actions"><a class="btn yes big" href="/?tab=ai">Copy Link${icon("arrow")}</a></div>`);
-  } else {
-    spotlight = spotlightCard(3, approveDone ? "Keep posts moving" : "Approve your first post", "Your AI drafts posts and puts them in the Approval Queue. Nothing goes live until you click Approve.", `<div class="actions"><a class="btn glow big" href="/owner">Open Approval Queue${icon("arrow")}</a></div>`);
+    spotlight = spotlightCard(2, "Connect your AI", `Copy the PostPath link into ${AI_APP_NAMES}. Then paste the starter prompt.`, `<div class="actions"><a class="btn yes big" href="/?tab=ai">Copy Link${icon("arrow")}</a></div>`);
+  } else if (!approveDone) {
+    spotlight = spotlightCard(3, "Approve your first post", "Your AI drafts posts and puts them in the Approval Queue. Nothing goes live until you click Approve.", `<div class="actions"><a class="btn glow big" href="/owner">Open Approval Queue${icon("arrow")}</a></div>`);
   }
 
   let body = "";
@@ -1200,20 +1259,22 @@ export function workspacePage({
     body = commandCenter?.body || "";
   } else if (currentTab === "socials") {
     body = `<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
+${done === "brand" ? savedNote("Brand deleted.") : ""}
 ${brand ? brandCard(brand, { connections, posts, pendingItems, memoryOf, memoryDone }) : ""}
 <section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
 ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`;
   } else if (currentTab === "ai") {
-    body = aiPanel(mcpUrl);
+    body = aiPanel(mcpUrl, { apps: connectedApps, done, manage: access.manage });
   } else if (currentTab === "queue") {
     body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you click Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div></header>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
+${done === "post" ? savedNote("Post deleted.") : ""}
+${queueCards(pendingItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included) })}
 ${scheduledOverview({ profiles, posts, pendingItems })}
 ${clientReplies(clientLinks?.replies, profiles)}
-${queueCards(pendingItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included) })}
 ${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused), manage: access.manage })}
-${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve, raise trust, or publish without you. To change a brand's trust mode, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`}`;
+${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve posts, turn on Auto-post, or publish without you. To change a brand's Posting setting, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`}`;
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed });
   } else if (currentTab === "settings") {
@@ -1226,8 +1287,10 @@ ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</s
     body = `<header class="page-head reveal"><div><h1>How to use PostPath</h1><p>Ask AI to write a post. You tap Approve. Facebook, Instagram, and YouTube are live today.</p></div><a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></header>
 ${guideBlocks()}`;
   } else {
-    body = `${progressBar({ socialsDone, aiDone, approveDone, active })}
-${spotlight}
+    body = `${spotlight
+      ? `${progressBar({ socialsDone, aiDone, approveDone, active })}
+${spotlight}`
+      : `<header class="page-head reveal"><div><h1>You're all set</h1><p>Your accounts and your AI are connected. New drafts wait for you in the Approval Queue.</p></div><a class="btn yes" href="/owner">Open Approval Queue${icon("arrow")}</a></header>`}
 ${profiles.length ? `<section class="stack reveal" style="--i:2"><div class="section-head"><h2>Accounts for ${esc(brandName(brand))}</h2>${addBrandButton()}</div>${socialCards(connections, { setupBlocked, brand, brandCount })}</section>` : ""}
 ${guideBlocks({ networksNote: !profiles.length })}`;
   }
@@ -1246,7 +1309,7 @@ ${upgraded && manage ? `<section class="panel"><div class="mark-ok">${icon("chec
 ${error && currentTab !== "queue" ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${body}
 </div>
-<footer class="quiet-foot"><span>PostPath by 1stStep.ai</span>${manage ? `<a href="/?tab=developer">Developer details</a>` : ""}</footer></main>
+<footer class="quiet-foot"><span>PostPath by 1stStep.ai</span></footer></main>
 ${manage ? addBrandDialog({ profiles, trial, subscribed, brandLimitHit }) : ""}`,
     { wide: true },
   );
@@ -1265,10 +1328,10 @@ export function workspaceSignInPage({
     : `<p class="note">Google sign-in is not configured on this server yet.</p>`;
   const mailHelp = mailEnabled
     ? `<p class="note">We’ll email a one-time sign-in link. It expires in 15 minutes.</p>`
-    : `<p class="note">Email sign-in is not available on this server yet. Use Continue with Google, or ask the operator to configure mail delivery.</p>`;
-  const waitlist = allowPublicSignup
+    : `<p class="note">Email sign-in is not available on this server yet. Use Continue with Google, or contact support at evan@1ststep.ai.</p>`;
+  const signup = allowPublicSignup
     ? `<p class="note">New accounts are created automatically after you verify your email.</p>`
-    : `<p class="note">Public signups open soon — join the waitlist at <a href="https://postpath.dev/#waitlist">postpath.dev</a>.</p>`;
+    : `<p class="note">${SIGNUP_CLOSED_COPY}</p>`;
   return htmlShell(
     "Sign in to PostPath",
     `<main class="auth"><div class="hero-card reveal"><div class="hero-in">
@@ -1284,7 +1347,7 @@ ${google}
 <button class="btn no big block" type="submit" data-busy-label="Sending">${icon("mail")}<span data-label>Email me a sign-in link</span></button></div>
 </form>
 ${mailHelp}
-${waitlist}
+${signup}
 <p class="note"><a href="/guide">Read the beginner guide</a></p>
 </section>
 <section class="story">${brandLockup("https://postpath.dev/", { className: "large" })}
@@ -1330,10 +1393,22 @@ ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 export function magicLinkSentPage({ mailEnabled = false } = {}) {
   const detail = mailEnabled
     ? "If that email can sign in, a one-time link is on the way. It expires in 15 minutes."
-    : "Email delivery is not configured, so no message was sent. Use Continue with Google, or ask the operator to configure mail delivery.";
+    : "Email delivery is not configured, so no message was sent. Use Continue with Google, or contact support at evan@1ststep.ai.";
   return htmlShell(
     "Check your email",
     `<h1>Check your email</h1><p>${esc(detail)}</p><p><a class="btn yes big block" href="/workspace">Back to sign in</a></p>`,
+    { home: "https://postpath.dev/" },
+  );
+}
+
+/** Opening the link shows this and nothing more, because mail scanners open links too. Only the button uses it up. */
+export function magicLinkConfirmPage({ token, email }) {
+  return htmlShell(
+    "Finish signing in · PostPath",
+    `<h1>Finish signing in</h1>
+<p>You are signing in to PostPath as <strong>${esc(email)}</strong>.</p>
+<form method="post" action="/auth/email/callback"><input type="hidden" name="token" value="${esc(token)}" /><button class="btn yes big block" type="submit" data-busy-label="Signing in"><span data-label>Continue</span></button></form>
+<p class="note">Not you? Close this page. Nobody is signed in until you press Continue.</p>`,
     { home: "https://postpath.dev/" },
   );
 }
@@ -1342,7 +1417,7 @@ function ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) {
   if (ownerSignedIn) return "";
   if (pinRequired) return `<label>Owner PIN <input type="password" name="owner_pin" required /></label>`;
   if (needsOwnerConfirm) {
-    return `<label class="confirm-row"><input type="checkbox" name="owner_confirm" value="1" required /> I am the PostPath owner on this browser</label>`;
+    return `<label class="confirm-row"><input type="checkbox" name="owner_confirm" value="1" required /> This is me, on my own browser</label>`;
   }
   return "";
 }
@@ -1483,7 +1558,8 @@ export function approvalPage({
   const later = isLater(item.scheduled_at);
   const action = item.sample_only
     ? "Approve practice post"
-    : `Approve ${item.changed ? "again " : ""}&amp; ${later ? "Schedule" : "Publish"} to ${esc(name)}`;
+    : `Approve ${item.changed ? "again " : ""}&amp; ${later ? "schedule" : "publish"}<span class="sr-only"> to ${esc(name)}</span>`;
+  const removable = access.manage && ownerSignedIn;
   const editing = item.editable ? { draft, invalid, approve: access.approve } : null;
   const query = returnTo ? `?return=${encodeURIComponent(returnTo)}` : "";
   const path = `/approve/${encodeURIComponent(token)}${query}`;
@@ -1508,12 +1584,14 @@ ${!access.approve ? `<p class="settled">You can edit this draft. An Owner or App
 <div class="reject"><button class="no big" name="decision" value="reject">Reject</button>
 ${item.sample_only ? "" : rejectReasons()}</div>
 </div>`}
-<p class="note">${ownerSignedIn && access.manage ? "You are signed in as the PostPath owner. " : ""}${editing ? "Fix the words or the time here, or ask your AI for bigger changes." : "Need changes? Ask your AI to edit the draft."} Any edit asks for a new approval.</p>
+<p class="note">${editing ? "Fix the words or the time here, or ask your AI for bigger changes." : "Need changes? Ask your AI to edit the draft."} Any edit asks for a new approval.</p>
+${removable ? `<div>${deletePostButton(post, { brand: name, question: DELETE_DRAFT, label: "Delete draft" })}</div>` : ""}
 <div class="lineup-side"><h2>Coming up for ${esc(name)}</h2>${lineup({ posts, pendingItems, profileId: post.profile_id, excludeId: post.id })}</div>
 </section>
 </div>
 ${editing ? editActions({ approve: access.approve, discardHref: path, name, className: "dock" }) : ""}
 </form>
+${removable ? deletePostForm(post.id, returnTo) : ""}
 ${clientLinkSection(clientLinks, post, name)}</div></main>`,
     { wide: true },
   );
@@ -1561,13 +1639,13 @@ ${idField}</td>
   const start =
     discovery?.status === "discovered" || discovery?.status === "linked"
       ? `${unresolved}<section class="panel"><label>Search accounts <input id="account-filter" type="search" /></label>
-<form method="post" action="/connect/${esc(discovery.id)}/link"${(profiles || []).length > 1 ? ` data-confirm="${esc("Check that each account is mapped to the right brand before saving.")}"` : ""}>
+<form method="post" action="/connect/${esc(discovery.id)}/link"${(profiles || []).length > 1 ? ` data-confirm="${esc("Check that each account is matched to the right brand before saving.")}"` : ""}>
 <div class="table-wrap"><table>
 <thead><tr><th>Account</th><th>Platform</th><th>Brand</th><th>Include</th></tr></thead>
 <tbody>${rows || `<tr><td colspan="4">No accounts were found.</td></tr>`}</tbody>
 </table></div>
 <div class="fields">${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
-<div class="actions"><button class="yes" type="submit">Save mapping</button>
+<div class="actions"><button class="yes" type="submit">Save accounts</button>
 <button class="no" type="button" id="accept-matches">Accept all matches</button></div></div></form></section>
 <script src="/connect.js"></script>`
       : `<section class="panel"><p>Connect Facebook, Instagram, or YouTube. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
@@ -1589,6 +1667,58 @@ export function billingSuccessPage() {
     actionHref: "/",
     actionLabel: "Continue setup",
     tone: "success",
+  });
+}
+
+/** Shown until Stripe confirms the payment. The page reloads itself while `waiting`. */
+export function billingConfirmingPage({ waiting = true } = {}) {
+  return waiting
+    ? messagePage({
+        title: "Confirming payment",
+        heading: "Confirming payment…",
+        body: "This usually takes a few seconds. The page updates by itself, so you can leave it open.",
+        actionHref: "/?tab=billing",
+        actionLabel: "Go to Billing",
+      })
+    : messagePage({
+        title: "Still confirming payment",
+        heading: "Your payment is taking longer to confirm",
+        body: "Stripe has not confirmed it yet. Some bank payments take a few days. Your workspace updates by itself once it clears, so please don't pay again.",
+        actionHref: "/?tab=billing",
+        actionLabel: "Check Billing",
+        extra: `<p class="note">Questions? Email <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>`,
+      });
+}
+
+export function foundingThankYouPage() {
+  const subject = encodeURIComponent("My PostPath Founding Spot");
+  const step = (number, title, text) => `<li><span class="num" aria-hidden="true">${number}</span><div><h3>${title}</h3><p class="note">${text}</p></div></li>`;
+  return htmlShell(
+    "Your Founding Spot is booked · PostPath",
+    `${TONE_MARK.success}<h1>Your Founding Spot is booked</h1>
+<p>Thank you. Your one-time $250 payment went through. Here is what happens next.</p>
+<ol class="next-steps">
+${step(1, "Tell Evan about your brands", "Email the names of up to 3 brands you want to set up, and which accounts each one uses.")}
+${step(2, "Connect the accounts together", "You sign in to Facebook, Instagram, or YouTube yourself. PostPath never asks for your social passwords.")}
+${step(3, "Get your Founder Brief", "Evan writes it once your brands are connected.")}
+</ol>
+<p><a class="btn yes big block" href="mailto:evan@1ststep.ai?subject=${subject}">Email evan@1ststep.ai</a></p>
+<p><a class="btn no big block" href="/">Open my workspace</a></p>
+<p class="note">This is a one-time setup service with no monthly plan. You can get a full refund if you ask before setup work starts. <a href="https://postpath.dev/terms#founding-spot">Read the terms</a></p>`,
+  );
+}
+
+/** `mayReopen` is true while the last spots are only held by other people's open payment pages. */
+export function foundingSoldOutPage({ mayReopen = false } = {}) {
+  return messagePage({
+    title: mayReopen ? "The last Founding Spots are on hold" : "Founding Spots are sold out",
+    heading: mayReopen ? "The last Founding Spots are on hold" : "Founding Spots are sold out",
+    body: mayReopen
+      ? "Someone is paying for the last one right now. If they don't finish, it opens again within about 40 minutes. You were not charged."
+      : "All 10 have been bought. You were not charged. You can still set PostPath up yourself in a few minutes.",
+    actionHref: "/",
+    actionLabel: "Back to workspace",
+    extra: `<p class="note">Every plan is listed under <a href="/?tab=billing">Billing</a>.</p>`,
   });
 }
 

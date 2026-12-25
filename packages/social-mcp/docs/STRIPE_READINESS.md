@@ -55,7 +55,7 @@ POSTPATH_STRIPE_LIVE=false
 
 ## Trial and upgrade path
 
-New hosted tenants start on a 30-day Pro trial (`plan=trial`, 3 brands, no card). After expiry they become Free unless a webhook marks `trial_conversion_status=converted`.
+New hosted tenants start on a 30-day Starter trial (`plan=trial`, 3 brands, no card). After expiry they become Free unless a webhook marks `trial_conversion_status=converted`.
 
 Public CTAs land on `https://mcp.postpath.dev/workspace` or `/workspace?plan=<tier>`. After Google or email sign-in, paid plans continue to `/billing/checkout?tier=...`.
 

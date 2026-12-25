@@ -1,4 +1,5 @@
 import { mcpError } from "../errors.js";
+import { mayHaveArrived } from "../publish/providerError.js";
 import {
   checkOnPlatformCopy,
   deliveryUncertainCopy,
@@ -58,6 +59,10 @@ export function translateProviderError(error, { platform } = {}) {
       action: { id: "edit_draft", label: "Edit the draft" },
       log: { code, message, providerCode },
     };
+  }
+
+  if (code === "title_required") {
+    return { message, action: { id: "edit_draft", label: "Edit the draft" }, log: { code, message, providerCode } };
   }
 
   if (code === "duplicate_post") {
@@ -132,7 +137,7 @@ export function uncertainDeliveryError(platform) {
 }
 
 export function isAmbiguousPublishFailure(error, result) {
-  if (result?.ambiguous) return true;
+  if (result?.ambiguous || mayHaveArrived(error)) return true;
   const code = String(error?.code || "");
   const status = Number(error?.statusCode || error?.status || 0);
   if (code === "delivery_uncertain") return true;

@@ -6,7 +6,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
+import { gzipSync } from "node:zlib";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createEngine } from "../src/engine.js";
@@ -113,7 +114,7 @@ async function withHttps(respond, fn) {
           if (outcome instanceof Error) return req.destroy(outcome);
           const socket = Object.assign(new EventEmitter(), { connecting: false, remoteAddress: outcome.remote ?? address });
           req.emit("socket", socket);
-          onResponse(Object.assign(Readable.from([Buffer.from("ok")]), { statusCode: outcome.status || 200, headers: {}, socket }));
+          onResponse(Object.assign(outcome.body || Readable.from([Buffer.from("ok")]), { statusCode: outcome.status || 200, headers: outcome.headers || {}, socket }));
           req.emit("close");
         });
       });
@@ -153,6 +154,22 @@ test("a socket on a private address stops the download, and an HTTP error is not
   await withHttps(() => new Error("refused"), async (attempts) => {
     await assert.rejects(load(), /refused/);
     assert.equal(attempts.length, 2);
+  });
+});
+
+test("a compressed download that breaks off fails instead of waiting forever", { timeout: 5000 }, async () => {
+  const packed = gzipSync("hello");
+  await withHttps(() => ({ headers: { "content-encoding": "gzip" }, body: Readable.from([packed]) }), async () => {
+    assert.equal((await load()).bytes.toString(), "hello");
+  });
+  const broken = () => {
+    const body = new PassThrough();
+    body.write(packed.subarray(0, 8));
+    setImmediate(() => body.destroy(new Error("connection lost")));
+    return { headers: { "content-encoding": "gzip" }, body };
+  };
+  await withHttps(broken, async () => {
+    await assert.rejects(load());
   });
 });
 

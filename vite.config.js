@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { firststepLogoPlugin } from "./src/brand/logo.js";
+import { AI_GUIDES, cursorInstallLink } from "./packages/social-mcp/src/aiGuides.js";
 
 const repoRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -41,6 +42,17 @@ const postpathLegalChrome = {
   },
 };
 
+/** The same steps the workspace shows on its Connect AI tab, so the public guide cannot drift from the app. */
+function postpathAiGuides() {
+  const words = (step) => step.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  return AI_GUIDES.map((app) => `<section class="panel ai-guide" id="${app.id}">
+      <h3><img src="/assets/postpath/mcp/${app.id === "chatgpt" ? "openai" : app.id}.svg" width="26" height="26" alt="" />${app.name}</h3>
+      <ol>${app.steps.map((step) => `<li>${words(step)}</li>`).join("")}</ol>
+      ${app.id === "cursor" ? `<p><a class="btn" href="${cursorInstallLink("https://mcp.postpath.dev/mcp")}">Add to Cursor</a></p>` : ""}
+      <p class="fine">${app.note} <a href="${app.help}" target="_blank" rel="noopener noreferrer">See ${app.name}'s own guide</a></p>
+    </section>`).join("\n");
+}
+
 const postpathSharedChrome = {
   name: "postpath-shared-chrome",
   transformIndexHtml: {
@@ -54,7 +66,8 @@ const postpathSharedChrome = {
       return html
         .replace("<!--postpath:faq-->", faq)
         .replace("<!--postpath:mcp-tools-->", tools)
-        .replace("<!--postpath:site-footer-->", footer);
+        .replace("<!--postpath:site-footer-->", footer)
+        .replace("<!--postpath:ai-guides-->", postpathAiGuides);
     },
   },
 };

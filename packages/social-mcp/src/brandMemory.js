@@ -352,6 +352,10 @@ export function createBrandMemory({ sqlite, now = () => Date.now(), performanceO
     sqlite.prepare("DELETE FROM brand_rules WHERE profile_id = ? AND source = 'learned'").run(profileId);
   }
 
+  function forgetBrand(profileId) {
+    for (const table of ["brand_events", "brand_rules", "brand_memory"]) sqlite.prepare(`DELETE FROM ${table} WHERE profile_id = ?`).run(profileId);
+  }
+
   /** What the owner sees on the brand card. */
   function view(profile) {
     const withText = (rule) => ({ ...rule, text: rule.source === "owner" ? rule.value : ruleText(rule) });
@@ -411,5 +415,5 @@ export function createBrandMemory({ sqlite, now = () => Date.now(), performanceO
     return hints;
   }
 
-  return { isPaused, setPaused, recordDecision, recordPublished, addOwnerRule, pin, dismiss, removeRule, reset, view, brief, draftHints };
+  return { isPaused, setPaused, recordDecision, recordPublished, addOwnerRule, pin, dismiss, removeRule, reset, forgetBrand, view, brief, draftHints };
 }
