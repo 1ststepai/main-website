@@ -174,7 +174,7 @@ button.is-loading, .btn.is-loading { pointer-events: none; }
 
 /* Fields */
 label { display: block; color: var(--body); font-size: 0.875rem; font-weight: 550; }
-input[type="email"], input[type="url"], input[type="password"], input[type="text"], input[type="search"], input:not([type]), select, textarea {
+input[type="email"], input[type="url"], input[type="password"], input[type="text"], input[type="search"], input[type="datetime-local"], input:not([type]), select, textarea {
   display: block;
   width: 100%;
   min-height: 46px;
@@ -471,6 +471,55 @@ pre.prompt-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mo
 .card-foot .facts, .decide .facts { padding: 0; margin: 0; }
 .when { display: flex; align-items: center; gap: 10px; margin: 0; padding: 11px 13px; border: 1px solid rgba(129, 140, 248, 0.34); border-radius: 11px; background: rgba(99, 102, 241, 0.12); color: #fff; font-size: 0.93rem; font-weight: 620; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .when .icon { color: #a5b4fc; }
+/* Inline editing. The .editing class covers browsers without :has(). */
+details.edit > summary { list-style: none; cursor: pointer; }
+details.edit > summary::-webkit-details-marker { display: none; }
+details.edit:not([open]) .if-open, details.edit[open] .if-closed { display: none; }
+.edit.words { padding: 0 18px 12px; }
+.edit.words > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-left: -10px; padding: 0 10px; border-radius: 10px; color: #a5b4fc; font-size: 0.87rem; font-weight: 600; transition: color 0.2s, background-color 0.2s; }
+.edit.words > summary:hover { color: #e0e7ff; background: rgba(99, 102, 241, 0.14); }
+.edit.words > summary .icon { width: 16px; height: 16px; }
+.edit.words + .frame, .edit.words + .slides { margin-top: 4px; }
+.caption:not(.only):has(+ .edit) { padding-bottom: 6px; }
+.caption.only + .edit { padding-top: 8px; }
+.queue-card:has(.edit.words[open]) :is(.caption, .headline) { display: none; }
+.edit-body { display: grid; gap: 16px; padding: 6px 0 8px; }
+.field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.edit textarea { field-sizing: content; min-height: 150px; max-height: 60vh; line-height: 1.55; }
+.edit :is(input, textarea)[aria-invalid="true"] { border-color: rgba(251, 113, 133, 0.7); }
+.counter { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.counter b { color: var(--body); font-weight: 600; }
+.counter[data-over], .counter[data-over] b { color: var(--bad); }
+summary.when { transition: border-color 0.2s, background-color 0.2s; }
+summary.when:hover, .edit[open] > summary.when { border-color: rgba(129, 140, 248, 0.6); background: rgba(99, 102, 241, 0.2); }
+.when .change { margin-left: auto; padding-left: 8px; color: #c7d2fe; font-size: 0.85rem; text-decoration: underline; text-underline-offset: 3px; }
+.when[data-when="now"] .is-later, .when[data-when="later"] .is-now { display: none; }
+.edit.time .edit-body { padding: 14px 0 4px; }
+.choices { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.choice { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--inset); cursor: pointer; transition: border-color 0.2s, background-color 0.2s; }
+.choice:hover { border-color: rgba(148, 163, 184, 0.5); }
+.choice:has(:checked) { border-color: rgba(129, 140, 248, 0.65); background: rgba(99, 102, 241, 0.13); }
+.choice:has(:focus-visible) { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+.choice input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: #6366f1; }
+.choice input:focus-visible { outline: none; }
+.choice strong, .choice .note { display: block; font-size: 0.92rem; }
+.choice .note { font-size: 0.83rem; font-weight: 400; }
+.time:has([value="now"]:checked) .pick { display: none; }
+.edit .pick .note { display: flex; align-items: center; gap: 7px; margin: 9px 0 0; font-size: 0.83rem; }
+.pick .note .icon { width: 15px; height: 15px; }
+.edit-actions, .queue-actions.edit-actions { display: none; }
+form.editing .edit-actions.edit-actions { display: flex; }
+form:has(.edit[open]) .edit-actions.edit-actions { display: flex; }
+form.editing .settled { display: none; }
+form:has(.edit[open]) .settled { display: none; }
+.queue-actions.edit-actions .quiet { flex: 0 0 auto; }
+.queue-actions.edit-actions :is(.no, .glow) { flex: 1 1 130px; }
+.dock { position: sticky; bottom: 16px; z-index: 10; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 20px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 16px; background: #0d1528; box-shadow: var(--specular), 0 24px 60px -18px #000; animation: rise 0.3s var(--ease); }
+.dock .quiet { margin-right: auto; }
+.saved-text { color: #e2e8f0; white-space: pre-wrap; overflow-wrap: anywhere; }
+form[data-editable] { position: relative; }
+html:has(.dock) { scroll-padding-bottom: 110px; }
+
 .queue-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .queue-actions .yes, .queue-actions .glow { flex: 1 1 200px; }
 .empty { display: grid; justify-items: center; padding: 40px 24px; text-align: center; }
@@ -782,6 +831,11 @@ td .acct { display: flex; align-items: center; gap: 11px; color: var(--text); fo
   .queue-actions .btn, .queue-actions button { flex: 1 1 100%; }
   .history li { align-items: flex-start; flex-wrap: wrap; }
   .chip { min-height: 44px; }
+  .dock { bottom: 0; margin: 20px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
+  .dock .quiet { padding: 0 6px; }
+  .dock :is(.no, .glow) { flex: 1 1 0; padding: 0 10px; white-space: nowrap; }
+  .queue-actions.edit-actions :is(.no, .glow) { flex: 1 1 124px; padding: 0 10px; white-space: nowrap; }
+  .queue-actions.edit-actions .quiet { flex: 1 1 100%; order: 1; }
   .history .act { width: 100%; padding-left: 63px; }
   .portfolio { grid-template-columns: minmax(0, 1fr); }
   .panel.attention, .panel.agenda { padding: 4px 16px; }
@@ -816,6 +870,11 @@ td .acct { display: flex; align-items: center; gap: 11px; color: var(--text); fo
   .table-wrap td:nth-child(3) { grid-column: 1; }
 }
 
+@media (max-width: 380px) {
+  .dock { flex-wrap: wrap; gap: 4px 10px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+  .dock .quiet { flex: 1 1 100%; order: 1; }
+}
+
 @media (max-width: 520px) {
   .plans { grid-template-columns: 1fr; }
   .plan-card .flag:empty { display: none; }
@@ -836,6 +895,7 @@ td .acct { display: flex; align-items: center; gap: 11px; color: var(--text); fo
 @media (forced-colors: active) {
   .wordmark span { color: CanvasText; background: none; }
   input[role="switch"]::before { background: ButtonText; forced-color-adjust: none; }
+  .choice:has(:checked) { outline: 2px solid Highlight; }
   .chip:has(:checked) { outline: 2px solid Highlight; }
   .nav a[aria-current="page"], .apps button[aria-selected="true"] { outline: 2px solid Highlight; }
 }

@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { POSTPATH_TIERS } from "./billing.js";
 import { GOOGLE_G, MARK_SVG, QUEUE_EMPTY_ART, brandTile, icon } from "./icons.js";
 import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, heldForPayment, networkName, plainReason } from "./notifications.js";
-import { contentType, isLater, upcomingPosts } from "./postView.js";
+import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
+import { contentType, isLater, textLimit, upcomingPosts } from "./postView.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 
 export function esc(value) {
@@ -516,15 +517,43 @@ function mediaFrame(previews = []) {
   return previews.length > 1 ? `<div class="slides" tabindex="0" role="group" aria-label="Carousel, ${previews.length} items">${items}</div>` : items;
 }
 
+function counter(id, length, limit, network) {
+  return `<span class="counter" id="${id}"${length > limit ? ' data-over=""' : ""}><b data-count>${length.toLocaleString("en-US")}</b> / ${limit.toLocaleString("en-US")}<span class="sr-only"> characters</span>${network ? ` for ${esc(network)}` : ""}</span>`;
+}
+
+/**
+ * The words, editable where they are shown. `draft` is what the owner typed when a save did not go through.
+ * Lengths use the same count as the publishing code, so a caption that fits here is not cut later.
+ */
+function wordsEditor(item, { draft = null, invalid = "" } = {}) {
+  const id = `edit-${esc(item.id)}`;
+  const youtube = item.platform === "youtube";
+  const text = draft?.text ?? item.text ?? "";
+  const title = draft?.title ?? item.headline ?? "";
+  const words = youtube ? "description" : "caption";
+  const label = youtube ? "Edit title and description" : item.text ? "Edit caption" : "Add a caption";
+  const bad = (field) => (invalid === field ? ' aria-invalid="true" autofocus' : "");
+  const heading = youtube
+    ? `<div><div class="field-head"><label for="${id}-title">Title</label>${counter(`${id}-title-count`, title.length, DRAFT_FIELD_LIMITS.title)}</div>
+<input id="${id}-title" name="title" type="text" value="${esc(title)}" data-limit="${DRAFT_FIELD_LIMITS.title}" aria-describedby="${id}-title-count"${bad("title")} /></div>`
+    : "";
+  const open = draft && (invalid !== "time" || text !== (item.text ?? "") || title !== (item.headline ?? ""));
+  return `<details class="edit words"${open ? " open" : ""}><summary>${icon("edit")}<span class="if-closed">${label}</span><span class="if-open">Preview</span></summary>
+<div class="edit-body">${heading}<div><div class="field-head"><label for="${id}-text">${youtube ? "Description" : "Caption"}</label>${counter(`${id}-count`, text.length, textLimit(item.platform), networkName(item.platform))}</div>
+<textarea id="${id}-text" name="text" rows="6" data-words="${words}" data-limit="${textLimit(item.platform)}" aria-describedby="${id}-count"${bad("text")}>
+${esc(text)}</textarea></div></div></details>`;
+}
+
 /** The post laid out the way its network shows it: YouTube and Instagram lead with media, Facebook with text. */
-function postPreview(item, profile) {
+function postPreview(item, profile, editing = null) {
   const brand = brandName(profile);
   const network = networkName(item.platform) || item.platform || "Post";
   const account = item.account_label && item.account_label !== brand ? ` · ${item.account_label}` : "";
   const type = item.content_type || contentType(item);
   const media = mediaFrame(item.previews);
   const text = item.text ?? item.title ?? "";
-  const words = `${item.headline ? `<p class="headline">${esc(item.headline)}</p>` : ""}${text ? `<p class="caption${media ? "" : " only"}">${esc(text)}</p>` : ""}`;
+  const editor = editing ? wordsEditor(item, editing) : "";
+  const words = `${item.headline ? `<p class="headline" data-live="title">${esc(item.headline)}</p>` : ""}${text || editor ? `<p class="caption${media ? "" : " only"}" data-live="text"${text ? "" : " hidden"}>${esc(text)}</p>` : ""}${editor}`;
   return `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brand)}</strong><span>${esc(network)}${esc(account)}</span></div>${typePill(type)}</div>
 ${item.platform === "facebook" ? `${words}${media}` : `${media}${words}`}`;
 }
@@ -533,6 +562,35 @@ function scheduleRow(item) {
   if (item.sample_only) return `<p class="when">${icon("shield")}<span>Practice post. Approving still won't publish.</span></p>`;
   return `<p class="when">${icon(isLater(item.scheduled_at) ? "calendar" : "send")}<span>${isLater(item.scheduled_at) ? `Scheduled: ${whenTag(item.scheduled_at)}` : "Publishes right after you tap Approve"}</span></p>`;
 }
+
+/** The same row, opened to change it. The picker is in UTC until workspace.js moves it to the viewer's time zone. */
+function timeEditor(item, { draft = null, invalid = "" } = {}) {
+  const id = `when-${esc(item.id)}`;
+  const saved = isLater(item.scheduled_at);
+  const later = draft?.when ? draft.when === "later" : saved;
+  const asked = draft?.when ? draft.utc_at : saved ? item.scheduled_at : "";
+  const at = new Date(asked || NaN);
+  const iso = Number.isNaN(at.getTime()) ? "" : at.toISOString();
+  const open = Boolean(draft?.when) && (invalid === "time" || later !== saved || (later && iso.slice(0, 16) !== new Date(item.scheduled_at).toISOString().slice(0, 16)));
+  return `<details class="edit time"${open ? " open" : ""}><summary class="when" data-when="${saved ? "later" : "now"}">${icon("calendar", "is-later")}${icon("send", "is-now")}<span data-when-label>${saved ? `Scheduled: ${whenTag(item.scheduled_at)}` : "Publishes right after you tap Approve"}</span><span class="change"><span class="if-closed">Change</span><span class="if-open">Close</span><span class="sr-only"> when this post goes out</span></span></summary>
+<div class="edit-body"><fieldset class="choices"><legend class="sr-only">When should this post go out?</legend>
+<label class="choice"><input type="radio" name="when" value="now"${later ? "" : " checked"} /><span><strong>Publish immediately on Approve</strong><span class="note">It goes out as soon as you approve it.</span></span></label>
+<label class="choice"><input type="radio" name="when" value="later"${later ? " checked" : ""} /><span><strong>Pick a date and time</strong><span class="note">You approve it now and PostPath sends it then.</span></span></label></fieldset>
+<div class="pick"><label for="${id}">Date and time</label>
+<input id="${id}" name="local_time" type="datetime-local" max="9999-12-31T23:59" value="${iso ? iso.slice(0, 16) : esc(draft?.local_time || "")}"${iso ? ` data-utc="${iso}"` : ""} aria-describedby="${id}-zone"${invalid === "time" ? ' aria-invalid="true" autofocus' : ""} />
+<p class="note" id="${id}-zone">${icon("clock")}<span data-edit-zone>This time is in UTC</span></p>
+<input type="hidden" name="utc_at" value="" /></div></div></details>`;
+}
+
+/** Shown instead of Approve and Reject while the owner is editing. */
+function editActions({ approve = true, discardHref, name, className = "" }) {
+  return `<div class="edit-actions ${className}"><a class="btn quiet" href="${esc(discardHref)}" data-discard>Discard<span class="sr-only"> edits to the ${esc(name)} post</span></a><button class="no" type="submit" name="decision" value="save" data-busy-label="Saving"><span data-label>Save changes</span></button>${
+    approve ? `<button class="glow" type="submit" name="decision" value="save_approve" data-busy-label="Approving">${icon("check")}<span data-label>Save &amp; Approve</span></button>` : ""
+  }</div>`;
+}
+
+/** Enter in a text field presses a form's first button. This makes that Save, never Approve. */
+const ENTER_SAVES = `<button class="sr-only" type="submit" name="decision" value="save" tabindex="-1" aria-hidden="true">Save changes</button>`;
 
 /** Conditions the owner has to know before approving. Each one appears once. */
 function reviewFacts(item, profile) {
@@ -559,18 +617,23 @@ function postQueueCard(item, profile, { ownerSignedIn, scheduled }) {
   const brand = brandName(profile);
   const verb = isLater(item.scheduled_at) ? "Schedule" : "Publish";
   // One-click approval only when the card already shows everything the review page would.
-  const direct = ownerSignedIn && item.connected && !item.changed && !item.sample_only ? approvePath(item.approval_url) : "";
-  return `${postPreview(item, profile)}
+  const reviewPath = ownerSignedIn ? approvePath(item.approval_url) : "";
+  const direct = item.connected && !item.changed && !item.sample_only ? reviewPath : "";
+  const editable = Boolean(item.editable && reviewPath);
+  const card = `${postPreview(item, profile, editable ? {} : null)}
 <div class="card-foot">
-${scheduleRow(item)}
+${editable ? timeEditor(item) : scheduleRow(item)}
 ${scheduled.length ? `<p class="note">${scheduled.length} already scheduled for this brand. Next: ${whenTag(scheduled[0].scheduled_at)}</p>` : ""}
 ${item.changed ? `<ul class="facts"><li class="warn">${icon("alert")}This draft changed after you approved it</li></ul>` : ""}
 ${reviewFacts(item, profile)}
-<div class="queue-actions">${
+${editable ? editActions({ approve: Boolean(direct), discardHref: "/owner", name: brand, className: "queue-actions" }) : ""}
+<div class="queue-actions settled">${
     direct
-      ? `<button class="btn glow" type="submit" formaction="${esc(direct)}" name="decision" value="approve" data-busy-label="${verb === "Schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb} to ${esc(brand)}</span></button><a class="btn no" href="${esc(item.approval_url)}">Review</a>`
+      ? `<button class="btn glow" type="submit" name="decision" value="approve" data-busy-label="${verb === "Schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb} to ${esc(brand)}</span></button><a class="btn no" href="${esc(item.approval_url)}">Review</a>`
       : `<a class="btn yes" href="${esc(item.approval_url || "/owner")}">Review &amp; approve for ${esc(brand)}</a>`
   }</div></div>`;
+  if (!editable && !direct) return card;
+  return `<form method="post" action="${esc(reviewPath)}"${editable ? ' data-editable autocomplete="off"' : ""}>${editable ? ENTER_SAVES : ""}<input type="hidden" name="from" value="queue" />${card}</form>`;
 }
 
 function queueCards(items, profiles, { ownerSignedIn = false, posts = [] } = {}) {
@@ -592,20 +655,24 @@ ${promptCard("starter-prompt-queue", "Copy starter prompt", "Draft a short post 
           : `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brandName(profile))}</strong><span>${esc(networkName(item.platform) || item.platform || "Account")}</span></div><span class="pill info">Account change</span></div>
 <p class="caption">${esc(item.title || "")}</p>
 <div class="card-foot"><ul class="facts"><li>${icon("shield")}Waiting for your review. Use Approve all to accept it.</li></ul></div>`;
-      return `<article class="queue-card item reveal" style="--i:${Math.min(index + 1, 8)}">
-<input type="hidden" name="kind_${index}" value="${esc(item.kind)}" />
-<input type="hidden" name="id_${index}" value="${esc(item.id)}" />
-<input type="hidden" name="hash_${index}" value="${esc(item.content_hash)}" />
+      return `<article class="queue-card item reveal" id="post-${esc(item.id)}" style="--i:${Math.min(index + 1, 8)}">
+<input type="hidden" form="approve-all" name="kind_${index}" value="${esc(item.kind)}" />
+<input type="hidden" form="approve-all" name="id_${index}" value="${esc(item.id)}" />
+<input type="hidden" form="approve-all" name="hash_${index}" value="${esc(item.content_hash)}" />
 ${content}
 </article>`;
     })
     .join("");
-  return `<form method="post" action="/owner/approve-all">
+  return `<section><form class="section-head" id="approve-all" method="post" action="/owner/approve-all">
 <input type="hidden" name="item_count" value="${items.length}" />
-<div class="section-head"><p class="note">Showing drafts for every brand. Check the brand before you approve.</p>
-<button class="btn no" type="submit" data-busy-label="Approving">${icon("check")}<span data-label>Approve all &amp; publish</span></button></div>
+<p class="note">Showing drafts for every brand. Check the brand before you approve.</p>
+<button class="btn no" type="submit" data-busy-label="Approving">${icon("check")}<span data-label>Approve all &amp; publish</span></button></form>
 <div class="posts${items.length === 1 ? " single" : ""}">${cards}</div>
-</form>`;
+</section>`;
+}
+
+function savedNote(text) {
+  return `<p class="ok" role="status">${icon("check")}${text}</p>`;
 }
 
 /** Brands in the queue at a glance: everything already going out, before the owner adds more. */
@@ -658,13 +725,14 @@ function memoryForm(profile, action, content, attrs = "") {
 }
 
 function observedRow(row) {
+  const edited = row.edited_before_approve;
   const facts = [
     `About ${row.chars_p50} characters`,
     row.hashtags_p50 ? `${row.hashtags_p50} hashtag${row.hashtags_p50 === 1 ? "" : "s"}` : "No hashtags",
     row.media ? MEDIA_LABELS[row.media] : "",
     row.emoji_rate ? `Emoji in ${Math.round(row.emoji_rate * 100)}%` : "No emoji",
   ].filter(Boolean);
-  return `<li>${brandTile(row.platform, 26)}<div class="who"><strong>${esc(networkName(row.platform))} <span class="note">${row.n} approved</span></strong><span class="note">${facts.join(" · ")}</span>${row.top_hashtags.length ? `<span class="note">${esc(row.top_hashtags.join(" "))}</span>` : ""}${row.slots.length ? `<span class="note">Often ${row.slots.map(slotTag).join(", ")}</span>` : ""}</div></li>`;
+  return `<li>${brandTile(row.platform, 26)}<div class="who"><strong>${esc(networkName(row.platform))} <span class="note">${row.n} approved</span></strong><span class="note">${facts.join(" · ")}</span>${row.top_hashtags.length ? `<span class="note">${esc(row.top_hashtags.join(" "))}</span>` : ""}${row.slots.length ? `<span class="note">Often ${row.slots.map(slotTag).join(", ")}</span>` : ""}${edited ? `<span class="note">You edited ${edited} of ${row.n} before approving</span>` : ""}</div></li>`;
 }
 
 function learnedPanel(profile, memory) {
@@ -685,7 +753,7 @@ function learnedPanel(profile, memory) {
 ${auto ? `<p class="note">Auto-post is on, so new posts for this brand are not used for learning.</p>` : ""}
 ${suggestions ? `<ul class="memory-list">${suggestions}</ul>` : ""}
 ${seen.length ? `<ul class="memory-list">${seen.map(observedRow).join("")}</ul>` : `<p class="note">Patterns appear after ${MIN_DECISIONS} approved posts on one network.${most ? ` You have ${most} so far.` : ""}</p>`}
-<p class="note">PostPath counts length, hashtags, emoji, media type, and time. It does not copy your captions.</p>
+<p class="note">PostPath counts length, hashtags, emoji, media type, time, and whether you edited the draft. It does not copy your captions.</p>
 <div class="actions">${memory.paused ? memoryForm(profile, "resume", `<button class="no" type="submit">Resume learning</button>`) : memoryForm(profile, "pause", `<button class="no" type="submit">Pause learning</button>`)}${memoryForm(
     profile,
     "reset",
@@ -970,6 +1038,7 @@ ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`
   } else if (currentTab === "queue") {
     body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>Your AI drafts posts and puts them here. Nothing goes live until you click Approve.</p></div></header>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+${saved ? savedNote("Saved. The draft is still waiting for your approval.") : ""}
 ${scheduledOverview({ profiles, posts, pendingItems })}
 ${queueCards(pendingItems, profiles, { ownerSignedIn, posts })}
 ${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused) })}
@@ -1176,6 +1245,10 @@ export function approvalPage({
   posts = [],
   pendingItems = [],
   returnTo = "",
+  saved = false,
+  draft = null,
+  invalid = "",
+  newerText = null,
 }) {
   const profile = (profiles || []).find((row) => row.id === post.profile_id) || { id: post.profile_id };
   const name = brandName(profile);
@@ -1183,28 +1256,36 @@ export function approvalPage({
   const action = item.sample_only
     ? "Approve practice post"
     : `Approve ${item.changed ? "again " : ""}&amp; ${later ? "Schedule" : "Publish"} to ${esc(name)}`;
+  const editing = item.editable ? { draft, invalid } : null;
+  const query = returnTo ? `?return=${encodeURIComponent(returnTo)}` : "";
+  const path = `/approve/${encodeURIComponent(token)}${query}`;
   return htmlShell(
     "Review this post · PostPath",
     `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup("/")}<span class="spacer"></span><a class="btn quiet" href="${esc(returnTo || "/owner")}">${icon("back")}${returnTo ? "Back to Command Center" : "Back to Queue"}</a></div></div></header>
 <main class="wrap narrow"><div class="stack">
 <h1 class="reveal">Review this post</h1>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+${saved && !error ? savedNote("Saved. Approve it when you are ready.") : ""}
+${newerText === null ? "" : `<details class="setup"><summary>${icon("text")}See the version that is saved now</summary><p class="saved-text">${esc(newerText)}</p></details>`}
 ${approvalRemovedCard(post)}
+<form method="post" action="${path}"${editing ? ` data-editable autocomplete="off"${draft ? ' class="editing" data-unsaved' : ""}` : ""}>${editing ? ENTER_SAVES : ""}
 <div class="review">
-<article class="queue-card item reveal" style="--i:1">${postPreview(item, profile)}</article>
+<article class="queue-card item reveal" style="--i:1">${postPreview(item, profile, editing)}</article>
 <section class="panel decide reveal" style="--i:2">
-${scheduleRow(item)}
+${editing ? timeEditor(item, editing) : scheduleRow(item)}
 ${reviewFacts(item, profile)}
-<form method="post" action="/approve/${encodeURIComponent(token)}${returnTo ? `?return=${encodeURIComponent(returnTo)}` : ""}"><div class="fields">
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
+<div class="fields settled">
 <button class="glow big" name="decision" value="approve" data-busy-label="${item.sample_only ? "Approving" : later ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>${action}</span></button>
 <div class="reject"><button class="no big" name="decision" value="reject">Reject</button>
 ${item.sample_only ? "" : rejectReasons()}</div>
-</div></form>
-<p class="note">${ownerSignedIn ? "You are signed in as the PostPath owner. " : ""}Need changes? Ask your AI to edit the draft. Any edit asks for a new approval.</p>
+</div>
+<p class="note">${ownerSignedIn ? "You are signed in as the PostPath owner. " : ""}${editing ? "Fix the words or the time here, or ask your AI for bigger changes." : "Need changes? Ask your AI to edit the draft."} Any edit asks for a new approval.</p>
 <div class="lineup-side"><h2>Coming up for ${esc(name)}</h2>${lineup({ posts, pendingItems, profileId: post.profile_id, excludeId: post.id })}</div>
 </section>
-</div></div></main>`,
+</div>
+${editing ? editActions({ discardHref: path, name, className: "dock" }) : ""}
+</form></div></main>`,
     { wide: true },
   );
 }
