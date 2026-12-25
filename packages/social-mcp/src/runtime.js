@@ -11,6 +11,7 @@ import {
   tenantCookieHeader,
 } from "./tenants.js";
 import { isHostedMode } from "./publicUrl.js";
+import { createTeamStore } from "./team.js";
 import { ownerPinConfigured, ownerPinFingerprint, verifyOwnerPin } from "./ownerAuth.js";
 
 const MAX_ENGINES = 50;
@@ -50,6 +51,7 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
       ...billingHooks(OWNER_TENANT_ID),
     });
   engines.set(OWNER_TENANT_ID, ownerEngine);
+  const team = tenants.enabled ? createTeamStore({ tenants, key: ownerEngine.store.key, env, now }) : null;
 
   function createTenantEngine(id) {
     if (!tenants.getTenant(id)) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
@@ -133,17 +135,26 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
   }
 
   function tenantFromRequest(req) {
-    if (!tenants.enabled) return { id: OWNER_TENANT_ID, pin_ok: true };
+    if (!tenants.enabled) return { id: OWNER_TENANT_ID, pin_ok: true, role: "owner" };
     const session = readTenantSession(readTenantCookie(req), ownerEngine.store.key);
     if (!session?.tenant_id) return null;
     const tenant = tenants.getTenant(session.tenant_id);
     if (!tenant) return null;
     if (session.pin_fp && session.pin_fp !== pinFingerprint(tenant.id)) return null;
-    return { ...tenants.publicTenant(tenant), pin_ok: Boolean(session.pin_ok) };
+    const member = session.member_id ? team.activeMember(tenant.id, session.member_id) : null;
+    if (session.member_id && !member) return null;
+    return {
+      ...tenants.publicTenant(tenant),
+      pin_ok: Boolean(session.pin_ok),
+      role: member?.role || "owner",
+      member_id: member?.id || "",
+      member_email: member?.email || "",
+      identity: session.identity || "",
+    };
   }
 
-  function attachTenantCookie(res, tenantId) {
-    const token = issueTenantSession(ownerEngine.store.key, { tenantId, pinOk: true, pinFp: pinFingerprint(tenantId) });
+  function attachTenantCookie(res, tenantId, { memberId = "", identity = "" } = {}) {
+    const token = issueTenantSession(ownerEngine.store.key, { tenantId, pinOk: true, pinFp: pinFingerprint(tenantId), memberId, identity });
     const cookie = tenantCookieHeader(token, { secure: isHostedMode(env) });
     const existing = res.getHeader("set-cookie");
     if (!existing) res.setHeader("set-cookie", cookie);
@@ -176,6 +187,7 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
   return {
     env,
     tenants,
+    team,
     enabled: tenants.enabled,
     sandboxEnabled: sandboxEnabled(env),
     ownerEngine,

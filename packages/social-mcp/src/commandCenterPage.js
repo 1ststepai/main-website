@@ -26,8 +26,8 @@ const REVIEWED = {
   unchanged: ["ok", "That post was already sent. Nothing changed."],
   practice: ["ok", "Practice post approved. Nothing was sent anywhere."],
   rejected: ["ok", "Rejected. Nothing was published."],
-  payment_due: ["error", "Approved, but publishing is paused until you update your payment in Billing."],
-  not_connected: ["error", "Approved, but the account is not connected. Connect it, then try again."],
+  payment_due: ["error", "Approved, but publishing is paused until you update your payment in Billing.", "Approved, but publishing is paused for this workspace. Ask its owner."],
+  not_connected: ["error", "Approved, but the account is not connected. Connect it, then try again.", "Approved, but the account is not connected. Ask the workspace owner to connect it."],
 };
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -43,9 +43,12 @@ function localHref(url, returnTo) {
   return `${pathname}?return=${encodeURIComponent(returnTo)}`;
 }
 
-function attentionAction(row, index, returnTo) {
+function attentionAction(row, index, { returnTo, manage }) {
   const style = index === 0 ? "yes" : "no";
   const { action } = row;
+  // Someone who only approves can open a draft. Accounts, retries, and AI prompts are the owner's.
+  const opensDraft = !["prompt", "retry"].includes(action.type) && /^\/(?:owner|approve)(?:\/|$)/.test(new URL(action.url).pathname);
+  if (!manage && !opensDraft) return `<span class="note">Ask the workspace owner</span>`;
   const about = `<span class="sr-only"> for ${esc(row.brand)}</span>`;
   if (action.type === "prompt") {
     return `<span id="cc-prompt-${index}" hidden>${esc(action.prompt)}</span>${copyButton(`cc-prompt-${index}`, action.label, style)}`;
@@ -66,14 +69,15 @@ const KIND_LABELS = {
   silent_brand: "Quiet",
 };
 
-function attentionRow(row, index, { profiles, returnTo }) {
+function attentionRow(row, index, context) {
+  const { profiles } = context;
   const profile = profiles.get(row.profile_id);
   return `<li>${row.platform ? brandOnNetwork(profile, row.platform) : brandAvatar(profile, "xl")}
 <div class="who"><p class="tags"><span class="pill ${TONES[row.kind]}">${KIND_LABELS[row.kind]}</span><span class="brand-tag">${esc(row.brand)}</span></p>
 <h3>${esc(row.title)}</h3>
 ${row.excerpt ? `<p class="text">${esc(row.excerpt)}</p>` : ""}
 <p class="note">${row.due_at ? `<strong>${whenTag(row.due_at)}.</strong> ` : ""}${esc(row.detail)}</p></div>
-<div class="act">${attentionAction(row, index, returnTo)}</div></li>`;
+<div class="act">${attentionAction(row, index, context)}</div></li>`;
 }
 
 function attentionBand(brief, context) {
@@ -146,17 +150,20 @@ function agendaBand(brief, context) {
 ${
   rows
     ? `<ol class="agenda panel" data-agenda>${rows}</ol>${more > 0 ? `<p class="note">${plural(more, "more post")} in this window. <a href="/owner">Open the Approval Queue</a></p>` : ""}`
-    : `<div class="panel all-clear"><div><h3>Nothing in the next ${brief.days} days</h3><p class="note" id="cc-plan">Plan the next ${brief.days} days in PostPath for ${esc(target)}. Suggest a date and time for each post and save them as drafts for my approval.</p></div>${copyButton("cc-plan", "Copy AI prompt", "no")}</div>`
+    : !context.manage
+      ? `<div class="panel all-clear"><div><h3>Nothing in the next ${brief.days} days</h3><p class="note">Approved posts show up here once they have a time.</p></div></div>`
+      : `<div class="panel all-clear"><div><h3>Nothing in the next ${brief.days} days</h3><p class="note" id="cc-plan">Plan the next ${brief.days} days in PostPath for ${esc(target)}. Suggest a date and time for each post and save them as drafts for my approval.</p></div>${copyButton("cc-plan", "Copy AI prompt", "no")}</div>`
 }</section>`;
 }
 
-export function commandCenterBody({ brief, brands, reviewed = "" }) {
+export function commandCenterBody({ brief, brands, reviewed = "", access: { manage } = { manage: true } }) {
   const profiles = new Map(brands.map((brand) => [brand.id, brand]));
   const colors = new Map(brands.map((brand, index) => [brand.id, index % COLORS]));
   const filtered = Boolean(brief.profile_id);
   const returnTo = commandCenterHref({ brandId: brief.profile_id, days: brief.days });
-  const context = { profiles, colors, returnTo, days: brief.days, filtered };
-  const [tone, message] = REVIEWED[reviewed] || [];
+  const context = { profiles, colors, returnTo, days: brief.days, filtered, manage };
+  const [tone, ownerMessage, memberMessage] = REVIEWED[reviewed] || [];
+  const message = manage ? ownerMessage : memberMessage || ownerMessage;
   const head = filtered
     ? `<h1>${esc(brief.brands[0].name)}</h1></div><a class="btn no" href="${commandCenterHref({ days: brief.days })}">${icon("back")}All brands</a>`
     : `<h1>Command Center</h1><p>${plural(brands.length, "brand")}, one place to see what needs you and what goes out next.</p></div>`;
@@ -167,7 +174,7 @@ ${
     ? `${attentionBand(brief, context)}
 ${portfolioBand(brief, context)}
 ${agendaBand(brief, context)}`
-    : `<section class="panel"><h2>Create your first brand</h2><p>Your brands, approvals, and schedule show up here once you add one.</p><a class="btn yes" href="/?tab=start">Create a brand</a></section>`
+    : `<section class="panel"><h2>Create your first brand</h2><p>Your brands, approvals, and schedule show up here once you add one.</p>${manage ? `<a class="btn yes" href="/?tab=start">Create a brand</a>` : ""}</section>`
 }`;
 }
 

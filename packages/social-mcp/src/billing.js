@@ -19,6 +19,7 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 0,
     interval: "month",
     brand_limit: 1,
+    seat_limit: 1,
     stripe_price_env: null,
   },
   starter: {
@@ -28,6 +29,7 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 29,
     interval: "month",
     brand_limit: 3,
+    seat_limit: 2,
     stripe_price_env: "STRIPE_PRICE_STARTER",
   },
   growth: {
@@ -37,6 +39,7 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 89,
     interval: "month",
     brand_limit: 15,
+    seat_limit: 10,
     stripe_price_env: "STRIPE_PRICE_GROWTH",
   },
   agency: {
@@ -46,6 +49,7 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 199,
     interval: "month",
     brand_limit: 50,
+    seat_limit: Infinity,
     stripe_price_env: "STRIPE_PRICE_AGENCY",
   },
   brand_command_center: {

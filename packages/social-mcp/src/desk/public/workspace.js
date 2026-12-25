@@ -246,7 +246,7 @@ function setUpEditor(form) {
     utc.value = known ? at.toISOString() : "";
     picker.setCustomValidity(timeProblem());
     row.dataset.when = isLater() ? "later" : "now";
-    label.textContent = !isLater() ? "Publishes right after you tap Approve" : known ? `Scheduled: ${localWhen(at)}` : "Pick a date and time";
+    label.textContent = !isLater() ? label.dataset.nowLabel : known ? `Scheduled: ${localWhen(at)}` : "Pick a date and time";
     form.classList.toggle("editing", dirty());
   }
 

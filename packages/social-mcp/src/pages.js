@@ -8,6 +8,11 @@ import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, heldForPayment, networkName, pla
 import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
 import { WEEKDAYS, contentType, isLater, textLimit, upcomingPosts } from "./postView.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
+import { CLIENT_LINK_DAYS, CLIENT_NAME_MAX, DEFAULT_CLIENT_LINK_DAYS } from "./clientLinks.js";
+import { ROLE_COPY, TEAM_ROLES, plainWorkspaceName, roleLabel } from "./team.js";
+
+/** What the page may offer. The server decides this again for every request, so a hidden button is never the only guard. */
+const OWNER_ACCESS = Object.freeze({ role: "owner", roleLabel: "Owner", manage: true, approve: true, connectAi: true, commandCenter: true, member: false, email: "", workspaces: [] });
 
 export function esc(value) {
   return String(value ?? "")
@@ -47,7 +52,7 @@ const ASSET_VERSION = createHash("sha256").update(readPublic("assets/workspace.c
 
 const MARK_IMG = '<img src="/assets/postpath-mark.svg" width="34" height="34" alt="" />';
 
-function brandLockup(href = "https://postpath.dev/", { className = "", mark = MARK_IMG } = {}) {
+export function brandLockup(href = "https://postpath.dev/", { className = "", mark = MARK_IMG } = {}) {
   return `<a class="brand${className ? ` ${className}` : ""}" href="${esc(href)}">${mark}<span class="brand-copy"><span class="wordmark">Post<span>Path</span></span><em>by 1stStep.ai</em></span></a>`;
 }
 
@@ -301,7 +306,7 @@ const TABS = {
   ai: ["/?tab=ai", "Connect AI", "ai"],
   queue: ["/owner", "Approval Queue", "queue"],
   billing: ["/?tab=billing", "Billing", "billing"],
-  settings: ["/?tab=settings", "Email alerts", "settings"],
+  settings: ["/?tab=settings", "Settings", "tune"],
   guide: ["/guide", "Guide", "guide"],
 };
 
@@ -309,16 +314,22 @@ function withBrand(href, brandId) {
   return brandId ? `${href}${href.includes("?") ? "&" : "?"}brand=${encodeURIComponent(brandId)}` : href;
 }
 
-function workspaceNav(tab, { showSettings = false, pendingCount = 0, brandId = "", commandCenter = false } = {}) {
+function navTabs(access, { showSettings, commandCenter }) {
+  if (!access.manage) return [access.commandCenter && commandCenter && "command-center", "queue", access.connectAi && "ai", "guide"].filter(Boolean);
   // It leads the menu for people who have it. For everyone else it follows the everyday tabs.
   const order = Object.keys(TABS).filter((id) => id !== "command-center" && (id !== "settings" || showSettings));
   order.splice(commandCenter ? 0 : order.indexOf("queue") + 1, 0, "command-center");
+  return order;
+}
+
+function workspaceNav(tab, { access = OWNER_ACCESS, showSettings = false, pendingCount = 0, brandId = "", commandCenter = false } = {}) {
+  const order = navTabs(access, { showSettings, commandCenter });
   return `<nav class="nav" aria-label="Workspace">
 ${order
   .map((id) => [id, TABS[id]])
   .map(([id, [href, label, glyph]]) => {
     const count = id === "queue" && pendingCount ? `<span class="count">${pendingCount}<span class="sr-only"> waiting</span></span>` : "";
-    return `<a href="${id === "guide" || id === "command-center" ? href : withBrand(href, brandId)}"${tab === id ? ' aria-current="page"' : ""}>${icon(glyph)}${label}${count}</a>`;
+    return `<a href="${id === "guide" || id === "command-center" ? href : withBrand(href, brandId)}"${tab === id || (id === "settings" && tab === "team") ? ' aria-current="page"' : ""}>${icon(glyph)}${label}${count}</a>`;
   })
   .join("\n")}
 </nav>`;
@@ -329,8 +340,10 @@ function initial(name) {
 }
 
 /** With allBrands, the page can also cover every brand at once, and does when nothing is selected. */
-function brandSwitcher({ profiles, selected, tab, allBrands = false }) {
-  if (!profiles?.length) return `<a class="btn no" href="/?tab=start">${icon("plus")}Create a brand</a>`;
+function brandSwitcher({ profiles, selected, tab, allBrands = false, manage = true }) {
+  // Everyone else works in the queue, which already covers every brand.
+  if (!manage && !allBrands) return "";
+  if (!profiles?.length) return !manage ? "" : `<a class="btn no" href="/?tab=start">${icon("plus")}Create a brand</a>`;
   const base = !TABS[tab] || tab === "guide" ? TABS.start[0] : TABS[tab][0];
   const name = selected ? brandName(selected) : "All brands";
   return `<details class="menu switcher">
@@ -342,17 +355,29 @@ ${allBrands ? `<a href="${base}"${selected ? "" : ' aria-current="true"'}>${icon
     return `<a href="${withBrand(base, profile.id)}"${current ? ' aria-current="true"' : ""}>${brandAvatar(profile)}${esc(brandName(profile))}${current ? icon("check") : ""}</a>`;
   })
   .join("")}
-</nav><hr><a class="add" href="#add-brand" data-open-dialog="add-brand">${icon("plus")}Add brand</a></div>
+</nav>${manage ? `<hr><a class="add" href="#add-brand" data-open-dialog="add-brand">${icon("plus")}Add brand</a>` : ""}</div>
 </details>`;
 }
 
-function accountMenu({ userEmail, showSettings }) {
+function workspaceSwitch(workspaces) {
+  if (!(workspaces?.length > 1)) return "";
+  return `<p class="who">Workspaces</p>${workspaces
+    .map(
+      (row) =>
+        `<form method="post" action="/workspace/switch"><input type="hidden" name="tenant_id" value="${esc(row.tenant_id)}" /><button type="submit"${row.current ? ' aria-current="true" disabled' : ""}>${esc(row.name)}<span class="note">${esc(roleLabel(row.role))}</span>${row.current ? icon("check") : ""}</button></form>`,
+    )
+    .join("")}<hr>`;
+}
+
+function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER_ACCESS }) {
   return `<details class="menu me">
 <summary aria-label="Account${userEmail ? `: ${esc(userEmail)}` : ""}"><span class="mono lg avatar">${initial(userEmail || "P")}</span><span class="name">${esc(userEmail ? userEmail.split("@")[0] : "Account")}</span>${icon("chevron")}</summary>
 <div class="pop right">
 ${userEmail ? `<div class="who">Signed in as <span class="account" title="Signed in as">${esc(userEmail)}</span></div><hr>` : ""}
-${showSettings ? `<a href="/?tab=settings">${icon("settings")}Email alerts</a>` : ""}
-<a href="/?tab=billing">${icon("billing")}Billing</a>
+${workspaceSwitch(access.workspaces)}
+${access.manage ? `${showSettings ? `<a href="/?tab=settings">${icon("settings")}Email alerts</a>` : ""}
+${showTeam ? `<a href="/?tab=team">${icon("team")}Team</a>` : ""}
+<a href="/?tab=billing">${icon("billing")}Billing</a>` : ""}
 <form method="post" action="/workspace/logout"><button class="signout" type="submit">${icon("signout")}Sign out</button></form>
 </div></details>`;
 }
@@ -582,7 +607,7 @@ ${esc(text)}</textarea></div></div></details>`;
 }
 
 /** The post laid out the way its network shows it: YouTube and Instagram lead with media, Facebook with text. */
-function postPreview(item, profile, editing = null) {
+export function postPreview(item, profile, editing = null) {
   const brand = brandName(profile);
   const network = networkName(item.platform) || item.platform || "Post";
   const account = item.account_label && item.account_label !== brand ? ` · ${item.account_label}` : "";
@@ -595,13 +620,17 @@ function postPreview(item, profile, editing = null) {
 ${item.platform === "facebook" ? `${words}${media}` : `${media}${words}`}`;
 }
 
-function scheduleRow(item) {
+const NOW_COPY = "Publishes right after you tap Approve";
+const NOW_COPY_EDITOR = "Publishes right after it is approved";
+
+function scheduleRow(item, { approve = true } = {}) {
   if (item.sample_only) return `<p class="when">${icon("shield")}<span>Practice post. Approving still won't publish.</span></p>`;
-  return `<p class="when">${icon(isLater(item.scheduled_at) ? "calendar" : "send")}<span>${isLater(item.scheduled_at) ? `Scheduled: ${whenTag(item.scheduled_at)}` : "Publishes right after you tap Approve"}</span></p>`;
+  return `<p class="when">${icon(isLater(item.scheduled_at) ? "calendar" : "send")}<span>${isLater(item.scheduled_at) ? `Scheduled: ${whenTag(item.scheduled_at)}` : approve ? NOW_COPY : NOW_COPY_EDITOR}</span></p>`;
 }
 
 /** The same row, opened to change it. The picker is in UTC until workspace.js moves it to the viewer's time zone. */
-function timeEditor(item, { draft = null, invalid = "" } = {}) {
+function timeEditor(item, { draft = null, invalid = "", approve = true } = {}) {
+  const nowCopy = approve ? NOW_COPY : NOW_COPY_EDITOR;
   const id = `when-${esc(item.id)}`;
   const saved = isLater(item.scheduled_at);
   const later = draft?.when ? draft.when === "later" : saved;
@@ -609,10 +638,10 @@ function timeEditor(item, { draft = null, invalid = "" } = {}) {
   const at = new Date(asked || NaN);
   const iso = Number.isNaN(at.getTime()) ? "" : at.toISOString();
   const open = Boolean(draft?.when) && (invalid === "time" || later !== saved || (later && iso.slice(0, 16) !== new Date(item.scheduled_at).toISOString().slice(0, 16)));
-  return `<details class="edit time"${open ? " open" : ""}><summary class="when" data-when="${saved ? "later" : "now"}">${icon("calendar", "is-later")}${icon("send", "is-now")}<span data-when-label>${saved ? `Scheduled: ${whenTag(item.scheduled_at)}` : "Publishes right after you tap Approve"}</span><span class="change"><span class="if-closed">Change</span><span class="if-open">Close</span><span class="sr-only"> when this post goes out</span></span></summary>
+  return `<details class="edit time"${open ? " open" : ""}><summary class="when" data-when="${saved ? "later" : "now"}">${icon("calendar", "is-later")}${icon("send", "is-now")}<span data-when-label data-now-label="${nowCopy}">${saved ? `Scheduled: ${whenTag(item.scheduled_at)}` : nowCopy}</span><span class="change"><span class="if-closed">Change</span><span class="if-open">Close</span><span class="sr-only"> when this post goes out</span></span></summary>
 <div class="edit-body"><fieldset class="choices"><legend class="sr-only">When should this post go out?</legend>
 <label class="choice"><input type="radio" name="when" value="now"${later ? "" : " checked"} /><span><strong>Publish immediately on Approve</strong><span class="note">It goes out as soon as you approve it.</span></span></label>
-<label class="choice"><input type="radio" name="when" value="later"${later ? " checked" : ""} /><span><strong>Pick a date and time</strong><span class="note">You approve it now and PostPath sends it then.</span></span></label></fieldset>
+<label class="choice"><input type="radio" name="when" value="later"${later ? " checked" : ""} /><span><strong>Pick a date and time</strong><span class="note">Once it is approved, PostPath sends it then.</span></span></label></fieldset>
 <div class="pick"><label for="${id}">Date and time</label>
 <input id="${id}" name="local_time" type="datetime-local" max="9999-12-31T23:59" value="${iso ? iso.slice(0, 16) : esc(draft?.local_time || "")}"${iso ? ` data-utc="${iso}"` : ""} aria-describedby="${id}-zone"${invalid === "time" ? ' aria-invalid="true" autofocus' : ""} />
 <p class="note" id="${id}-zone">${icon("clock")}<span data-edit-zone>This time is in UTC</span></p>
@@ -650,16 +679,23 @@ function approvePath(approvalUrl) {
   }
 }
 
-function postQueueCard(item, profile, { ownerSignedIn, scheduled }) {
+function waitingClient(links) {
+  if (!links?.length) return "";
+  const names = links.map((link) => link.client_name).filter(Boolean);
+  return `<p class="when">${icon("link")}<span>Waiting for ${esc(names.length ? [...new Set(names)].join(", ") : "your client")}. The link works until ${whenTag(Math.max(...links.map((link) => link.expires_at)))}.</span></p>`;
+}
+
+function postQueueCard(item, profile, { ownerSignedIn, scheduled, access = OWNER_ACCESS, sent = [], canSend = false }) {
   const brand = brandName(profile);
   const verb = isLater(item.scheduled_at) ? "Schedule" : "Publish";
   // One-click approval only when the card already shows everything the review page would.
   const reviewPath = ownerSignedIn ? approvePath(item.approval_url) : "";
-  const direct = item.connected && !item.changed && !item.sample_only ? reviewPath : "";
+  const direct = access.approve && item.connected && !item.changed && !item.sample_only ? reviewPath : "";
   const editable = Boolean(item.editable && reviewPath);
   const card = `${postPreview(item, profile, editable ? {} : null)}
 <div class="card-foot">
-${editable ? timeEditor(item) : scheduleRow(item)}
+${editable ? timeEditor(item, access) : scheduleRow(item, access)}
+${waitingClient(sent)}
 ${scheduled.length ? `<p class="note">${scheduled.length} already scheduled for this brand. Next: ${whenTag(scheduled[0].scheduled_at)}</p>` : ""}
 ${item.changed ? `<ul class="facts"><li class="warn">${icon("alert")}This draft changed after you approved it</li></ul>` : ""}
 ${reviewFacts(item, profile)}
@@ -667,20 +703,35 @@ ${editable ? editActions({ approve: Boolean(direct), discardHref: "/owner", name
 <div class="queue-actions settled">${
     direct
       ? `<button class="btn glow" type="submit" name="decision" value="approve" data-busy-label="${verb === "Schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb} to ${esc(brand)}</span></button><a class="btn no" href="${esc(item.approval_url)}">Review</a>`
-      : `<a class="btn yes" href="${esc(item.approval_url || "/owner")}">Review &amp; approve for ${esc(brand)}</a>`
-  }</div></div>`;
+      : `<a class="btn yes" href="${esc(item.approval_url || "/owner")}">Review &amp; ${access.approve ? "approve" : "edit"} for ${esc(brand)}</a>`
+  }${canSend && reviewPath && !item.sample_only && !profile.read_only ? `<a class="btn quiet" href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}</div></div>`;
   if (!editable && !direct) return card;
   return `<form method="post" action="${esc(reviewPath)}"${editable ? ' data-editable autocomplete="off"' : ""}>${editable ? ENTER_SAVES : ""}<input type="hidden" name="from" value="queue" />${card}</form>`;
 }
 
-function queueCards(items, profiles, { ownerSignedIn = false, posts = [] } = {}) {
+const REPLY_STATE = { approved: ["on", "Approved"], changes: ["warn", "Asked for changes"] };
+
+/** What clients answered lately. An answer moves the draft out of the queue, so it is listed on its own. */
+function clientReplies(replies, profiles) {
+  if (!replies?.length) return "";
+  const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
+  const rows = replies.map((row) => {
+    const [tone, label] = REPLY_STATE[row.state];
+    const profile = brands.get(row.profile_id) || { id: row.profile_id };
+    const said = [REJECT_REASONS[row.reason], row.note && `“${row.note}”`].filter(Boolean).join(" · ");
+    return `<li>${brandOnNetwork(profile, row.post?.platform)}<div class="who"><strong>${esc(row.client_name || "Your client")} · ${esc(brandName(profile))}</strong>${row.post ? `<span class="text">${esc(postSummary(row.post))}</span>` : ""}${said ? `<p class="said">${esc(said)}</p>` : ""}<span class="tags"><span class="pill ${tone}">${label}</span><span class="note">${whenTag(row.decided_at)}</span></span></div>${row.review_url ? `<div class="act"><a class="btn no" href="${esc(row.review_url)}">Open draft</a></div>` : ""}</li>`;
+  });
+  return `<section class="panel reveal" id="client-replies"><h2>Client replies</h2><ul class="history">${rows.join("")}</ul></section>`;
+}
+
+function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false } = {}) {
   const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
   if (!items?.length) {
     return `<section class="panel empty reveal" style="--i:1">
 ${QUEUE_EMPTY_ART}
-<h2>All caught up — ask your AI to draft your next post</h2>
-<p>Your AI drafts posts and puts them here. Nothing goes live until you click Approve.</p>
-${promptCard("starter-prompt-queue", "Copy starter prompt", "Draft a short post for my brand and save it to PostPath for my approval")}
+${access.connectAi ? `<h2>All caught up — ask your AI to draft your next post</h2>
+<p>Your AI drafts posts and puts them here. Nothing goes live until ${access.approve ? "you click Approve" : "an Owner or Approver approves it"}.</p>
+${promptCard("starter-prompt-queue", "Copy starter prompt", "Draft a short post for my brand and save it to PostPath for my approval")}` : `<h2>All caught up</h2><p>New drafts from your team show up here for you to approve.</p>`}
 </section>`;
   }
   const cards = items
@@ -688,10 +739,10 @@ ${promptCard("starter-prompt-queue", "Copy starter prompt", "Draft a short post 
       const profile = brands.get(item.profile_id) || { id: item.profile_id || "Brand" };
       const content =
         item.kind === "post"
-          ? postQueueCard(item, profile, { ownerSignedIn, scheduled: upcomingPosts({ posts, pendingItems: items, profileId: item.profile_id, excludeId: item.id }) })
+          ? postQueueCard(item, profile, { ownerSignedIn, access, canSend, sent: waiting[item.id], scheduled: upcomingPosts({ posts, pendingItems: items, profileId: item.profile_id, excludeId: item.id }) })
           : `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brandName(profile))}</strong><span>${esc(networkName(item.platform) || item.platform || "Account")}</span></div><span class="pill info">Account change</span></div>
 <p class="caption">${esc(item.title || "")}</p>
-<div class="card-foot"><ul class="facts"><li>${icon("shield")}Waiting for your review. Use Approve all to accept it.</li></ul></div>`;
+<div class="card-foot"><ul class="facts"><li>${icon("shield")}${access.manage ? "Waiting for your review. Use Approve all to accept it." : "Only the workspace owner can accept this."}</li></ul></div>`;
       return `<article class="queue-card item reveal" id="post-${esc(item.id)}" style="--i:${Math.min(index + 1, 8)}">
 <input type="hidden" form="approve-all" name="kind_${index}" value="${esc(item.kind)}" />
 <input type="hidden" form="approve-all" name="id_${index}" value="${esc(item.id)}" />
@@ -702,8 +753,8 @@ ${content}
     .join("");
   return `<section><form class="section-head" id="approve-all" method="post" action="/owner/approve-all">
 <input type="hidden" name="item_count" value="${items.length}" />
-<p class="note">Showing drafts for every brand. Check the brand before you approve.</p>
-<button class="btn no" type="submit" data-busy-label="Approving">${icon("check")}<span data-label>Approve all &amp; publish</span></button></form>
+<p class="note">Showing drafts for every brand. Check the brand before you ${access.approve ? "approve" : "edit"}.</p>
+${access.approve ? `<button class="btn no" type="submit" data-busy-label="Approving">${icon("check")}<span data-label>Approve all &amp; publish</span></button>` : ""}</form>
 <div class="posts${items.length === 1 ? " single" : ""}">${cards}</div>
 </section>`;
 }
@@ -860,11 +911,18 @@ ${brandMemory(profile, memory)}</article>`;
     .join("")}</div></section>`;
 }
 
+function seatLine(tier) {
+  const seats = POSTPATH_TIERS[tier].seat_limit;
+  return Number.isFinite(seats) ? `${seats} seat${seats === 1 ? "" : "s"}` : "Unlimited seats";
+}
+
+const CLIENT_LINK_LINE = "Zero-login client approval links";
+
 const TIER_CARDS = [
-  { id: "free", plan: "Free", about: "For trying PostPath with one brand.", features: ["1 brand", "You approve every post", "Approval Queue and Brand Memory"] },
-  { id: "starter", plan: "Starter", about: "For a business with a few brands.", features: ["Up to 3 brands", "Scheduling", "Approval Queue and Brand Memory", "Brand Command Center for +$29/mo"] },
-  { id: "growth", plan: "Growth", about: "For teams running client brands.", features: ["Up to 15 client brands", "Approval Queue and Brand Memory", "Brand Command Center included"] },
-  { id: "agency", plan: "Agency", about: "For agencies with many clients.", features: ["Up to 50 client brands", "Custom over 50 brands", "Approval Queue and Brand Memory", "Brand Command Center included"] },
+  { id: "free", plan: "Free", about: "For trying PostPath with one brand.", features: ["1 brand", seatLine("free"), "You approve every post", "Approval Queue and Brand Memory"] },
+  { id: "starter", plan: "Starter", about: "For a business with a few brands.", features: ["Up to 3 brands", seatLine("starter"), "Scheduling", "Approval Queue and Brand Memory", "Brand Command Center for +$29/mo"] },
+  { id: "growth", plan: "Growth", about: "For teams running client brands.", features: ["Up to 15 client brands", seatLine("growth"), CLIENT_LINK_LINE, "Approval Queue and Brand Memory", "Brand Command Center included"] },
+  { id: "agency", plan: "Agency", about: "For agencies with many clients.", features: ["Up to 50 client brands", "Custom over 50 brands", seatLine("agency"), CLIENT_LINK_LINE, "Approval Queue and Brand Memory", "Brand Command Center included"] },
 ];
 
 function planAction(tier, { plan, subscribed, recommended }) {
@@ -904,8 +962,71 @@ ${planAction(tier, { plan, subscribed, recommended })}
 
 const ALERT_ICONS = { problems: "alert", daily_recap: "recap", approvals: "queue", published: "send" };
 
-function settingsPanel(notifications, saved) {
-  const head = (text) => `<header class="page-head reveal"><div><h1>Email alerts</h1><p>${text}</p></div></header>`;
+function settingsNav(current) {
+  const link = (id, label) => `<a href="/?tab=${id}"${current === id ? ' aria-current="page"' : ""}>${label}</a>`;
+  return `<nav class="seg settings-nav" aria-label="Settings">${link("settings", "Email alerts")}${link("team", "Team")}</nav>`;
+}
+
+const TEAM_DONE = {
+  invited: "Invite sent. It works once and expires in 7 days.",
+  canceled: "Invite canceled. Its link no longer works.",
+  role: "Role changed. It applies right away.",
+  removed: "Removed. They can no longer open this workspace.",
+};
+
+function roleOptions(selected) {
+  return TEAM_ROLES.map((role) => `<option value="${role}"${role === selected ? " selected" : ""}>${ROLE_COPY[role].label}</option>`).join("");
+}
+
+function memberRow(member) {
+  const email = esc(member.email);
+  const id = `<input type="hidden" name="member_id" value="${esc(member.id)}" />`;
+  return `<li><span class="mono avatar lg" aria-hidden="true">${initial(member.email)}</span><div class="who"><strong>${email}</strong><span class="tags"><span class="pill info">${esc(roleLabel(member.role))}</span>${member.paused ? `<span class="pill warn">Paused: no seat on this plan</span>` : ""}</span></div>
+<div class="act"><form class="role-form" method="post" action="/team/role">${id}<label><span class="sr-only">Role for ${email}</span><select name="role">${roleOptions(member.role)}</select></label><button class="btn no" type="submit">Change<span class="sr-only"> role for ${email}</span></button></form>
+<form method="post" action="/team/remove" data-confirm="${esc(`Remove ${member.email} from this workspace? They lose access right away, and any AI they connected is disconnected.`)}">${id}<button class="btn quiet danger" type="submit">Remove<span class="sr-only"> ${email}</span></button></form></div></li>`;
+}
+
+function inviteRow(invite) {
+  const email = esc(invite.email);
+  return `<li><span class="mono avatar lg" aria-hidden="true">${icon("mail")}</span><div class="who"><strong>${email}</strong><span class="tags"><span class="pill">${esc(roleLabel(invite.role))}</span><span class="note">Expires ${whenTag(invite.expires_at)}</span></span></div>
+<div class="act"><form method="post" action="/team/invite/cancel" data-confirm="${esc(`Cancel the invite for ${invite.email}? The link in their email stops working.`)}"><input type="hidden" name="invite_id" value="${esc(invite.id)}" /><button class="btn quiet danger" type="submit">Cancel invite<span class="sr-only"> for ${email}</span></button></form></div></li>`;
+}
+
+function teamPanel(team, { done = "", draft = null, atTopPlan = false } = {}) {
+  const { used, limit } = team.seats;
+  const seats = Number.isFinite(limit) ? `${used} of ${limit} seat${limit === 1 ? "" : "s"} used` : `${used} seat${used === 1 ? "" : "s"} used, unlimited on your plan`;
+  const paused = team.members.filter((member) => member.paused).length;
+  const full = used >= limit;
+  return `<header class="page-head reveal"><div><h1>Team</h1><p>Invite people to this workspace and choose what each one can do.</p></div>${settingsNav("team")}</header>
+${Object.hasOwn(TEAM_DONE, done) ? savedNote(TEAM_DONE[done]) : ""}
+<section class="panel reveal" style="--i:1"><div class="section-head"><h2>People</h2><span class="pill">${seats}</span></div>
+${paused ? `<p class="note">Your plan has fewer seats than people. The people who joined first keep access. Remove someone or upgrade to bring the others back.</p>` : ""}
+<ul class="history team"><li><span class="mono avatar lg" aria-hidden="true">${initial(team.owner_email || "O")}</span><div class="who"><strong>${esc(team.owner_email || "Workspace owner")}</strong><span class="tags"><span class="pill on">Owner</span><span class="note">Created this workspace</span></span></div></li>${team.members.map(memberRow).join("")}</ul></section>
+${team.invites.length ? `<section class="panel reveal" style="--i:2"><h2>Pending invites</h2><p class="note">Each one holds a seat until it is used, canceled, or expires.</p><ul class="history team">${team.invites.map(inviteRow).join("")}</ul></section>` : ""}
+<section class="panel reveal" style="--i:3" id="invite"><h2>Invite a teammate</h2>
+${
+  full
+    ? `<p>${limit === 1 ? "Your plan has one seat, which is yours." : `All ${limit} seats on your plan are in use.`}</p>${atTopPlan ? "" : `<p><a class="btn yes" href="/?tab=billing">See plans with more seats</a></p>`}`
+    : `<form method="post" action="/team/invite"><div class="fields"><label>Work email <input name="email" type="email" required maxlength="254" autocomplete="off" placeholder="sam@company.com" value="${esc(draft?.email || "")}" /></label>
+<fieldset class="choices"><legend>Role</legend>${TEAM_ROLES.map((role) => `<label class="choice"><input type="radio" name="role" value="${role}" required${role === (TEAM_ROLES.includes(draft?.role) ? draft.role : "editor") ? " checked" : ""} /><span><strong>${ROLE_COPY[role].label}</strong><span class="note">${esc(ROLE_COPY[role].detail)}</span></span></label>`).join("")}</fieldset>
+<div><button class="btn yes" type="submit" data-busy-label="Sending">${icon("mail")}<span data-label>Send invite</span></button></div></div></form>`
+}</section>`;
+}
+
+/** Shown before joining. Opening the link never uses it up, because mail scanners open links too. */
+export function teamInvitePage({ token, invite }) {
+  return htmlShell(
+    "Join a team · PostPath",
+    `<h1>Join ${esc(plainWorkspaceName(invite.workspace))}</h1>
+<p>You were invited as <strong>${esc(roleLabel(invite.role))}</strong>. ${esc(ROLE_COPY[invite.role].detail)}</p>
+<p class="note">This invite is for ${esc(invite.email)}. Next time, sign in with Google or an email link using that address.</p>
+<form method="post" action="/team/join"><input type="hidden" name="token" value="${esc(token)}" /><button class="btn yes big block" type="submit" data-busy-label="Joining"><span data-label>Join workspace</span></button></form>`,
+    { home: "https://postpath.dev/" },
+  );
+}
+
+function settingsPanel(notifications, saved, { team = false } = {}) {
+  const head = (text) => `<header class="page-head reveal"><div><h1>Email alerts</h1><p>${text}</p></div>${team ? settingsNav("settings") : ""}</header>`;
   if (!notifications) {
     return head("Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.");
   }
@@ -922,7 +1043,7 @@ ${NOTIFICATION_PREFS.map(
 </form>`;
 }
 
-function historyRow(post, { profile, connected, paymentPaused }) {
+function historyRow(post, { profile, connected, paymentPaused, manage = true }) {
   const brand = brandName(profile);
   const network = networkName(post.platform);
   const publishButton = (label) =>
@@ -968,11 +1089,13 @@ function historyRow(post, { profile, connected, paymentPaused }) {
     status = "Approved, not sent yet.";
     action = retry("Publish now");
   }
+  // Sending, reconnecting, and paying belong to the owner. Everyone else keeps the link to the live post.
+  if (!manage && post.status !== "published") action = "";
   const label = `${esc(status)}${when ? ` ${whenTag(when)}` : ""}`;
   return `<li>${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}</div>${action ? `<div class="act">${action}</div>` : ""}</li>`;
 }
 
-function postHistory({ posts, pendingItems, profiles, connections, paymentPaused = false }) {
+function postHistory({ posts, pendingItems, profiles, connections, paymentPaused = false, manage = true }) {
   const pending = new Set((pendingItems || []).map((item) => item.id));
   const rows = (posts || [])
     .filter((post) => !post.sample_only && !pending.has(post.id))
@@ -983,6 +1106,7 @@ function postHistory({ posts, pendingItems, profiles, connections, paymentPaused
         profile: (profiles || []).find((profile) => profile.id === post.profile_id) || { id: post.profile_id },
         connected: (connections || []).some((row) => row.profile_id === post.profile_id && row.platform === post.platform && isConnected(row)),
         paymentPaused,
+        manage,
       }),
     )
     .join("");
@@ -1035,9 +1159,14 @@ export function workspacePage({
   memoryOf = null,
   memoryDone = "",
   pendingCount = (pendingItems || []).length,
+  access = OWNER_ACCESS,
+  team = null,
+  teamDone = "",
+  teamDraft = null,
+  clientLinks = null,
 } = {}) {
-  const wanted = TAB_ALIASES[tab] || tab;
-  const currentTab = TABS[wanted] || wanted === "developer" ? wanted : "start";
+  const wanted = TAB_ALIASES[tab] || (tab === "team" && !team ? "settings" : tab);
+  const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" ? wanted : "start";
   const acrossBrands = currentTab === "command-center" && Boolean(commandCenter?.entitled);
   const picked = selectedBrand(profiles, selectedBrandId);
   const brand = acrossBrands && picked?.id !== selectedBrandId ? null : picked;
@@ -1077,17 +1206,20 @@ ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`
   } else if (currentTab === "ai") {
     body = aiPanel(mcpUrl);
   } else if (currentTab === "queue") {
-    body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>Your AI drafts posts and puts them here. Nothing goes live until you click Approve.</p></div></header>
+    body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you click Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div></header>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
-${saved ? savedNote("Saved. The draft is still waiting for your approval.") : ""}
+${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
 ${scheduledOverview({ profiles, posts, pendingItems })}
-${queueCards(pendingItems, profiles, { ownerSignedIn, posts })}
-${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused) })}
-<details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve, raise trust, or publish without you. To change a brand's trust mode, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`;
+${clientReplies(clientLinks?.replies, profiles)}
+${queueCards(pendingItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included) })}
+${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused), manage: access.manage })}
+${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve, raise trust, or publish without you. To change a brand's trust mode, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`}`;
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed });
   } else if (currentTab === "settings") {
-    body = settingsPanel(notifications, saved);
+    body = settingsPanel(notifications, saved, { team: Boolean(team) });
+  } else if (currentTab === "team") {
+    body = teamPanel(team, { done: teamDone, draft: teamDraft, atTopPlan: planLabel(trial) === "Agency" });
   } else if (currentTab === "developer") {
     body = developerPanel({ mcpUrl, tenantId, profiles });
   } else if (currentTab === "guide") {
@@ -1100,21 +1232,22 @@ ${profiles.length ? `<section class="stack reveal" style="--i:2"><div class="sec
 ${guideBlocks({ networksNote: !profiles.length })}`;
   }
 
-  const showSettings = Boolean(userEmail || notifications);
-  const label = TABS[currentTab]?.[1] || "Developer details";
+  const showSettings = Boolean(userEmail || notifications || team);
+  const label = currentTab === "team" ? "Team" : TABS[currentTab]?.[1] || "Developer details";
+  const { manage } = access;
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
-<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands })}${profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(planLabel(trial))}</span>${accountMenu({ userEmail, showSettings })}</div>
-${workspaceNav(currentTab, { showSettings, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access })}</div>
+${workspaceNav(currentTab, { access, showSettings, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
 <main class="wrap" id="main"><div class="stack">
-${paymentDue ? paymentBanner(paymentDue) : ""}
-${upgraded ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}
+${paymentDue && manage ? paymentBanner(paymentDue) : ""}
+${upgraded && manage ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}
 ${error && currentTab !== "queue" ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${body}
 </div>
-<footer class="quiet-foot"><span>PostPath by 1stStep.ai</span><a href="/?tab=developer">Developer details</a></footer></main>
-${addBrandDialog({ profiles, trial, subscribed, brandLimitHit })}`,
+<footer class="quiet-foot"><span>PostPath by 1stStep.ai</span>${manage ? `<a href="/?tab=developer">Developer details</a>` : ""}</footer></main>
+${manage ? addBrandDialog({ profiles, trial, subscribed, brandLimitHit }) : ""}`,
     { wide: true },
   );
 }
@@ -1268,13 +1401,67 @@ function approvalRemovedCard(post) {
 }
 
 /** Radio buttons, so Reject works the same with or without one. workspace.js lets a second tap clear the choice. */
-function rejectReasons() {
-  return `<fieldset class="chips"><legend>Why reject? <span>Optional</span></legend>${Object.entries(REJECT_REASONS)
+export function rejectReasons(question = "Why reject?") {
+  return `<fieldset class="chips"><legend>${question} <span>Optional</span></legend>${Object.entries(REJECT_REASONS)
     .map(([value, label]) => `<label class="chip"><input type="radio" name="reason" value="${value}" />${label}</label>`)
     .join("")}</fieldset>`;
 }
 
+const LINK_STATES = {
+  open: ["info", "Waiting"],
+  approved: ["on", "Approved"],
+  changes: ["warn", "Asked for changes"],
+  revoked: ["", "Turned off"],
+  expired: ["", "Expired"],
+  changed: ["", "Post changed"],
+};
+
+/** A client can only answer the version on screen, so this sits outside the edit form and never sends unsaved edits. */
+function clientLinkSection(panel, post, name) {
+  if (!panel) return "";
+  const rows = panel.links.map((link) => {
+    const [tone, label] = LINK_STATES[link.state];
+    const said = [REJECT_REASONS[link.reason], link.note && `“${link.note}”`].filter(Boolean).join(" · ");
+    const when = link.decided_at ? `Answered ${whenTag(link.decided_at)}` : link.state === "open" ? `Works until ${whenTag(link.expires_at)}` : `Created ${whenTag(link.created_at)}`;
+    return `<li><div class="who"><strong>${esc(link.client_name || "Client link")}</strong>${said ? `<p class="said">${esc(said)}</p>` : ""}<span class="tags"><span class="pill ${tone}">${label}</span><span class="note">${when}</span></span></div>${
+      link.state === "open"
+        ? `<div class="act"><form method="post" action="/owner/client-link/revoke" data-confirm="Turn off this link? Your client will no longer be able to open the post."><input type="hidden" name="link_id" value="${esc(link.id)}" /><button class="btn quiet danger" type="submit">Revoke<span class="sr-only"> link for ${esc(link.client_name || "your client")}</span></button></form></div>`
+        : ""
+    }</li>`;
+  });
+  const list = rows.length ? `<ul class="history">${rows.join("")}</ul>` : "";
+  if (!panel.included) {
+    return `<section class="panel reveal" id="client-links" style="--i:3"><h2>Send to a client</h2><p class="note">On Growth and Agency, a client can approve this post from a private link, with no PostPath account. <a href="/?tab=billing">See plans</a></p>${list}</section>`;
+  }
+  if (!panel.waiting && !rows.length) return "";
+  return `<section class="panel reveal" id="client-links" style="--i:3"><h2>Send to a client</h2>
+${
+  panel.waiting
+    ? `<p class="note">Your client sees this one post for ${esc(name)} and nothing else. They can approve it or ask for changes without a PostPath account. If they approve, it is ${isLater(post.scheduled_at) ? "scheduled" : "published"} without another step from you.</p>
+<form class="client-form" method="post" action="/owner/client-link"><input type="hidden" name="post_id" value="${esc(post.id)}" /><input type="hidden" name="version" value="${esc(panel.version)}" />
+<label>Client name <span class="note">Optional</span><input name="client_name" type="text" maxlength="${CLIENT_NAME_MAX}" autocomplete="off" placeholder="Dana" /></label>
+<label>Link works for <select name="days">${CLIENT_LINK_DAYS.map((days) => `<option value="${days}"${days === DEFAULT_CLIENT_LINK_DAYS ? " selected" : ""}>${days} day${days === 1 ? "" : "s"}</option>`).join("")}</select></label>
+<button class="btn yes" type="submit" data-busy-label="Creating">${icon("link")}<span data-label>Create client link</span></button></form>
+<p class="note">Saving an edit to the post turns off its links.</p>`
+    : ""
+}${list}</section>`;
+}
+
+/** The only time the full link is shown. PostPath keeps a fingerprint of it, not the link. */
+export function clientLinkReadyPage({ url, link, brandName: name, backHref }) {
+  return htmlShell(
+    "Client link ready · PostPath",
+    `<div class="mark-ok">${icon("check")}</div><h1>Client link ready</h1>
+<p>Send this to ${esc(link.client_name || "your client")}. It opens one ${esc(name)} post and works until ${whenTag(link.expires_at)}.</p>
+<div class="copy-row"><code id="client-link">${esc(url)}</code>${copyButton("client-link", "Copy link")}</div>
+<p class="note">Copy it now. For safety, PostPath does not show it again. Anyone who has the link can answer, so send it only to your client.</p>
+<p><a class="btn no big block" href="${esc(backHref)}#client-links">Back to the post</a></p>`,
+  );
+}
+
 export function approvalPage({
+  access = OWNER_ACCESS,
+  clientLinks = null,
   post,
   item,
   pinRequired,
@@ -1297,7 +1484,7 @@ export function approvalPage({
   const action = item.sample_only
     ? "Approve practice post"
     : `Approve ${item.changed ? "again " : ""}&amp; ${later ? "Schedule" : "Publish"} to ${esc(name)}`;
-  const editing = item.editable ? { draft, invalid } : null;
+  const editing = item.editable ? { draft, invalid, approve: access.approve } : null;
   const query = returnTo ? `?return=${encodeURIComponent(returnTo)}` : "";
   const path = `/approve/${encodeURIComponent(token)}${query}`;
   return htmlShell(
@@ -1306,27 +1493,28 @@ export function approvalPage({
 <main class="wrap narrow"><div class="stack">
 <h1 class="reveal">Review this post</h1>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
-${saved && !error ? savedNote("Saved. Approve it when you are ready.") : ""}
+${saved && !error ? savedNote(access.approve ? "Saved. Approve it when you are ready." : "Saved. The draft is waiting for approval.") : ""}
 ${newerText === null ? "" : `<details class="setup"><summary>${icon("text")}See the version that is saved now</summary><p class="saved-text">${esc(newerText)}</p></details>`}
-${approvalRemovedCard(post)}
+${access.approve ? approvalRemovedCard(post) : ""}
 <form method="post" action="${path}"${editing ? ` data-editable autocomplete="off"${draft ? ' class="editing" data-unsaved' : ""}` : ""}>${editing ? ENTER_SAVES : ""}
 <div class="review">
 <article class="queue-card item reveal" style="--i:1">${postPreview(item, profile, editing)}</article>
 <section class="panel decide reveal" style="--i:2">
-${editing ? timeEditor(item, editing) : scheduleRow(item)}
+${editing ? timeEditor(item, editing) : scheduleRow(item, access)}
 ${reviewFacts(item, profile)}
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
-<div class="fields settled">
+${!access.approve ? `<p class="settled">You can edit this draft. An Owner or Approver decides if it goes live.</p>` : `<div class="fields settled">
 <button class="glow big" name="decision" value="approve" data-busy-label="${item.sample_only ? "Approving" : later ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>${action}</span></button>
 <div class="reject"><button class="no big" name="decision" value="reject">Reject</button>
 ${item.sample_only ? "" : rejectReasons()}</div>
-</div>
-<p class="note">${ownerSignedIn ? "You are signed in as the PostPath owner. " : ""}${editing ? "Fix the words or the time here, or ask your AI for bigger changes." : "Need changes? Ask your AI to edit the draft."} Any edit asks for a new approval.</p>
+</div>`}
+<p class="note">${ownerSignedIn && access.manage ? "You are signed in as the PostPath owner. " : ""}${editing ? "Fix the words or the time here, or ask your AI for bigger changes." : "Need changes? Ask your AI to edit the draft."} Any edit asks for a new approval.</p>
 <div class="lineup-side"><h2>Coming up for ${esc(name)}</h2>${lineup({ posts, pendingItems, profileId: post.profile_id, excludeId: post.id })}</div>
 </section>
 </div>
-${editing ? editActions({ discardHref: path, name, className: "dock" }) : ""}
-</form></div></main>`,
+${editing ? editActions({ approve: access.approve, discardHref: path, name, className: "dock" }) : ""}
+</form>
+${clientLinkSection(clientLinks, post, name)}</div></main>`,
     { wide: true },
   );
 }
