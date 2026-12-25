@@ -70,7 +70,7 @@ import { assertPublicHttpsUrl, uploadTokenTenantId, verifyMediaQuery } from "../
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
 import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
-import { contentType } from "../postView.js";
+import { contentType, postedText } from "../postView.js";
 import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
 import {
   assertOwnerBrowserRequest,
@@ -374,7 +374,7 @@ function reviewItem(engine, post) {
     profile_id: post.profile_id,
     platform: post.platform,
     headline: post.platform === "youtube" ? post.title || "" : "",
-    text: post.caption || post.description || (post.platform === "youtube" ? "" : post.title) || "",
+    text: postedText(post),
     content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
     scheduled_at: post.scheduled_at,
     privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
@@ -384,7 +384,23 @@ function reviewItem(engine, post) {
     publishing_on: engine.publishingEnabled(post.profile_id),
     changed: Boolean(post.approval_removed),
     sample_only: Boolean(post.sample_only),
+    editable:
+      !post.sample_only &&
+      !engine.store.getProfile(post.profile_id)?.read_only &&
+      ["draft", "scheduled", "failed", "on_hold"].includes(post.status),
   };
+}
+
+const REVIEW_DECISIONS = ["approve", "reject", "save", "save_approve"];
+
+/** What the owner changed on the page. Without JavaScript the picker stays in UTC, as its label says. */
+function submittedEdits(body) {
+  const edits = {};
+  if (typeof body.text === "string") edits.text = body.text;
+  if (typeof body.title === "string") edits.title = body.title;
+  if (body.when === "now") edits.scheduled_at = null;
+  if (body.when === "later") edits.scheduled_at = body.utc_at || (body.local_time ? `${body.local_time}Z` : "");
+  return edits;
 }
 
 function queueItems(engine) {
@@ -426,6 +442,26 @@ function attachOwnerCookie(res, engine, env, session, req) {
 
 function ownerConfirmFlag(body) {
   return body?.owner_confirm === "1" || body?.owner_confirm === "on" || body?.owner_confirm === true;
+}
+
+/** The path always carries a link for the version on screen, so approving works after any earlier edit. */
+function freshApprovePath(engine, post, params = {}) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value)).toString();
+  return `${new URL(engine.approvalFields(post).approval_url).pathname}${query ? `?${query}` : ""}`;
+}
+
+function reviewPageHtml(req, engine, env, post, view = {}) {
+  return approvalPage({
+    post,
+    item: reviewItem(engine, post),
+    pinRequired: pinRequired(env),
+    token: decodeURIComponent(freshApprovePath(engine, post).slice("/approve/".length)),
+    profiles: brandProfiles(engine),
+    posts: engine.store.listPosts(),
+    pendingItems: engine.listPendingApprovals().items,
+    ...ownerPageState(req, engine, env),
+    ...view,
+  });
 }
 
 function listedApprovalItems(body) {
@@ -1367,8 +1403,7 @@ export function createDeskServer({
         const returnTo = commandCenterReturn(url.searchParams.get("return")) || COMMAND_CENTER_PATH;
         const post = engine.store.getPost(decodeURIComponent(url.pathname.slice("/owner/review/".length)));
         if (!post) throw mcpError("not_found", "Post not found.", 404);
-        const fresh = new URL(engine.approvalFields(post).approval_url).pathname;
-        res.writeHead(302, { location: `${fresh}?return=${encodeURIComponent(returnTo)}`, "cache-control": "no-store", ...SECURITY_HEADERS });
+        res.writeHead(302, { location: freshApprovePath(engine, post, { return: returnTo }), "cache-control": "no-store", ...SECURITY_HEADERS });
         res.end();
         return;
       }
@@ -1488,50 +1523,73 @@ export function createDeskServer({
           sendText(res, 200, alreadySentPage(post, commandCenterReturn(url.searchParams.get("return"))), "text/html; charset=utf-8");
           return;
         }
-        sendText(
-          res,
-          200,
-          approvalPage({
-            post,
-            item: reviewItem(engine, post),
-            pinRequired: pinRequired(env),
-            token,
-            profiles: brandProfiles(engine),
-            posts: engine.store.listPosts(),
-            pendingItems: engine.listPendingApprovals().items,
-            returnTo: commandCenterReturn(url.searchParams.get("return")),
-            ...ownerPageState(req, engine, env),
-          }),
-          "text/html; charset=utf-8",
-        );
+        const view = { returnTo: commandCenterReturn(url.searchParams.get("return")), saved: url.searchParams.get("saved") === "1" };
+        sendText(res, 200, reviewPageHtml(req, engine, env, post, view), "text/html; charset=utf-8");
         return;
       }
 
       if (req.method === "POST" && url.pathname.startsWith("/approve/")) {
         assertOwnerBrowserRequest(req, { env, port });
         const token = decodeURIComponent(url.pathname.slice("/approve/".length));
-        const payload = verifyApprovalToken(token, engine.store.key);
+        const payload = verifyApprovalToken(token, engine.store.key, { allowExpired: true });
         const body = await readForm(req);
-        const session = ownerActionSession(req, engine, body);
+        const saving = ["save", "save_approve"].includes(body.decision);
+        if (!saving) verifyApprovalToken(token, engine.store.key);
+        const returnTo = commandCenterReturn(url.searchParams.get("return"));
+        /** Nothing was saved, so the page comes back with the owner's words still in it. */
+        const sendBack = (status, error, view = {}) =>
+          sendText(res, status, reviewPageHtml(req, engine, env, engine.store.getPost(payload.post_id), { returnTo, error, draft: body, ...view }), "text/html; charset=utf-8");
+        let session;
+        try {
+          session = ownerActionSession(req, engine, body);
+        } catch (error) {
+          if (!saving || payload.expired || error.statusCode !== 401 || !engine.store.getPost(payload.post_id)) throw error;
+          sendBack(401, error.message);
+          return;
+        }
         attachOwnerCookie(res, engine, env, session, req);
+        const signedIn = { ownerSignedIn: true, needsOwnerConfirm: false };
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
         if (["published", "publishing", "handed_off"].includes(post.status)) {
-          sendText(res, 200, alreadySentPage(post, commandCenterReturn(url.searchParams.get("return"))), "text/html; charset=utf-8");
+          sendText(res, 200, alreadySentPage(post, returnTo), "text/html; charset=utf-8");
           return;
         }
+        if (!REVIEW_DECISIONS.includes(body.decision)) throw mcpError("invalid_decision", "Decision must be approve or reject.");
         if (engine.approvalFields(post).content_hash !== payload.content_hash) {
-          throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
+          if (!saving) throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
+          sendBack(409, "This draft changed while you were editing, so nothing was saved. Your version is below. Saving it replaces the newer one.", { ...signedIn, newerText: postedText(post) });
+          return;
         }
-        await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at, reason: body.reason });
-        const outcome = body.decision === "approve" ? await sendApproved(engine, engine.store.getPost(post.id)) : { state: "rejected" };
-        const returnTo = commandCenterReturn(url.searchParams.get("return"));
+        if (payload.expired) {
+          sendBack(410, "This page was open for a while, so nothing was saved yet. Check your edits and save again.", signedIn);
+          return;
+        }
+        let current = post;
+        if (body.decision !== "reject") {
+          try {
+            ({ post: current } = await engine.ownerEditDraft({ post_id: post.id, ...submittedEdits(body) }));
+          } catch (error) {
+            if (error.code !== "invalid_edit") throw error;
+            sendBack(400, error.message, { ...signedIn, invalid: error.field });
+            return;
+          }
+        }
+        if (body.decision === "save") {
+          const location = body.from === "queue" ? `/owner?saved=1#post-${encodeURIComponent(post.id)}` : freshApprovePath(engine, current, { saved: "1", return: returnTo });
+          res.writeHead(303, { location, "cache-control": "no-store", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        const decision = body.decision === "reject" ? "reject" : "approve";
+        await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason });
+        const outcome = decision === "approve" ? await sendApproved(engine, engine.store.getPost(post.id)) : { state: "rejected" };
         if (returnTo) {
           returnToCommandCenter(res, returnTo, outcome.state);
           return;
         }
         const copy =
-          body.decision === "approve"
+          decision === "approve"
             ? outcomeCopy(outcome, post)
             : { title: "Rejected", heading: "Rejected", body: "This draft was rejected. Nothing was published." };
         sendText(res, 200, messagePage({ ...copy, actionHref: "/owner", actionLabel: "Back to Queue" }), "text/html; charset=utf-8");

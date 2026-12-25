@@ -391,7 +391,7 @@ test("the review link mints a fresh approval and comes back to the Command Cente
     const form = await page(desk.base, approval, cookie).then((res) => res.text());
     assert.match(form, /Back to Command Center/);
     const action = /<form method="post" action="([^"]+)"/.exec(form)[1];
-    assert.equal(action, approval);
+    assert.match(action, /^\/approve\/[^?]+\?return=%2F%3Ftab%3Dcommand-center$/);
 
     const done = await page(desk.base, action, cookie, { method: "POST", body: new URLSearchParams({ decision: "reject" }) });
     assert.equal(done.status, 303);
