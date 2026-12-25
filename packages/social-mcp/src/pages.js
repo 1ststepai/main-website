@@ -752,10 +752,10 @@ ${brandMemory(profile, memoryOf?.(profile))}</article>`;
 }
 
 const TIER_CARDS = [
-  { id: "free", plan: "Free", about: "For trying PostPath with one brand.", features: ["1 brand", "1 seat", "You approve every post"] },
-  { id: "starter", plan: "Starter", about: "For a business with a few brands.", features: ["Up to 3 brands", "2 seats", "Scheduling", "Brand Command Center for +$29/mo"] },
-  { id: "growth", plan: "Growth", about: "For teams running client brands.", features: ["Up to 15 client brands", "10 seats", "Client approval links", "Brand Command Center included"] },
-  { id: "agency", plan: "Agency", about: "For agencies with many clients.", features: ["Up to 50 client brands", "Unlimited seats", "Custom over 50 brands", "Brand Command Center included"] },
+  { id: "free", plan: "Free", about: "For trying PostPath with one brand.", features: ["1 brand", "You approve every post", "Approval Queue and Brand Memory"] },
+  { id: "starter", plan: "Starter", about: "For a business with a few brands.", features: ["Up to 3 brands", "Scheduling", "Approval Queue and Brand Memory", "Brand Command Center for +$29/mo"] },
+  { id: "growth", plan: "Growth", about: "For teams running client brands.", features: ["Up to 15 client brands", "Approval Queue and Brand Memory", "Brand Command Center included"] },
+  { id: "agency", plan: "Agency", about: "For agencies with many clients.", features: ["Up to 50 client brands", "Custom over 50 brands", "Approval Queue and Brand Memory", "Brand Command Center included"] },
 ];
 
 function planAction(tier, { plan, subscribed, recommended }) {
