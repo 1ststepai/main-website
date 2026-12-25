@@ -135,6 +135,22 @@ Use `upsert_profile` to create or rename a brand workspace. Attach media with `u
 
 The runtime keeps at most 50 workspace engines in memory. Set `POSTPATH_MAX_ENGINES` to change it.
 
+## Brand Memory
+
+Each brand has a voice note, up to 5 rules, and patterns PostPath counts from the owner's own approvals and rejections. The owner edits all of it under **Brand Memory** on the brand's card in Socials.
+
+- **Learning:** `src/brandMemory.js` measures each decision (length, hashtags, emoji, media type, time, optional rejection reason) and keeps the brand's last 50. There is no AI model and no background job. Practice posts and Auto-post brands are skipped. Caption text is never stored in these tables; hashtags are.
+- **Suggestions:** a pattern is offered after 5 decisions on one network with at least 80% agreement. It reaches connected AIs only after the owner taps **Pin**. Pinned suggestions count toward the 5 rules.
+- **Pause** stops new learning. **Reset** clears counts and every learned rule, and keeps the voice note and the owner's own rules.
+- **For AIs:** `list_accounts` and `get_posting_permissions` return `brand_brief` for each brand: `voice`, `owner_rules`, `active_rules`, and `observed` once a network has 5 approved posts. Generated numbers are dropped first to keep it near 600 bytes. `create_draft` may add `brand_hints`, which never block a draft. No MCP tool can change Brand Memory.
+- **Storage:** `brand_memory`, `brand_events`, and `brand_rules` in each workspace's own SQLite file, keyed by `profile_id`.
+
+Tool errors are counted per app, tool, and error code, apart from Brand Memory. To see where assistants get stuck this month, run this against a workspace's database:
+
+```sql
+SELECT name, value FROM counters WHERE scope = 'mcp_error' AND period = strftime('%Y-%m', 'now') ORDER BY value DESC;
+```
+
 ## Security
 
 - Local desk and OAuth bind to `127.0.0.1` unless `POSTPATH_PUBLIC_BASE_URL` is set
