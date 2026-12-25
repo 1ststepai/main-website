@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createEngine } from "../src/engine.js";
+import { providerError } from "../src/publish/providerError.js";
 
 const MINUTE = 60_000;
 const START = Date.parse("2026-12-25T15:00:00.000Z");
@@ -150,6 +151,61 @@ test("Instagram retries before the post exists, and never after its last step", 
     assert.equal(read(post.id).status, "delivery_uncertain");
   }, {
     fetchImpl: async (url, init = {}) => ((init.method || "GET") === "GET" ? reply(200, { id: "1", status_code: "FINISHED" }) : answer(String(url))),
+  });
+});
+
+test("a limit or temporary error on Instagram's last step is never tried again", () => {
+  const refuse = (status, error, creates) => providerError("x", "x", { response: { status }, payload: { error }, creates });
+  for (const [status, error] of [[429, {}], [400, { code: 4 }], [403, { code: 80002 }], [400, { code: 2 }], [400, { code: 9, is_transient: true }], [500, {}]]) {
+    const last = refuse(status, error, "unsure");
+    assert.deepEqual([last.unconfirmed, last.retryable], [true, undefined], JSON.stringify([status, error]));
+    assert.equal(refuse(status, error, "nothing").retryable, true);
+  }
+  const refused = refuse(400, { code: 100 }, "unsure");
+  assert.deepEqual([refused.unconfirmed, refused.retryable], [undefined, undefined]);
+});
+
+test("a due post that was edited, moved, or deleted while another was sending does not go out", async () => {
+  let during = () => {};
+  const bodies = [];
+  await withPage(async (_url, init) => {
+    bodies.push(String(init.body));
+    await during();
+    return reply(200, { id: `fb_${bodies.length}` });
+  }, async ({ engine, clock, due, read }) => {
+    const [first, edited, moved, deleted, untouched] = [await due("First"), await due("Edited"), await due("Moved"), await due("Deleted"), await due("Untouched")];
+    during = async () => {
+      during = () => {};
+      await engine.ownerEditDraft({ post_id: edited, text: "Not approved yet" });
+      engine.store.savePost({ ...read(moved), scheduled_at: new Date(clock.now + 60 * MINUTE).toISOString() });
+      await engine.deletePost({ post_id: deleted });
+    };
+    await engine.publishDue();
+    assert.deepEqual([read(first).status, read(untouched).status, read(moved).status, read(deleted)], ["published", "published", "scheduled", null]);
+    assert.notEqual(read(edited).status, "published");
+    assert.equal(bodies.length, 2);
+  });
+});
+
+test("a post edited while its account is being checked is not sent by hand", async () => {
+  let editing;
+  const sendsOf = [];
+  await withPage(() => reply(200, { id: "fb_1" }), async ({ engine, due, read }) => {
+    const id = await due("Before");
+    editing = () => engine.updateDraft({ post_id: id, caption: "After" });
+    await assert.rejects(() => engine.publishPost({ post_id: id, force: true }), { code: "post_changed" });
+    assert.equal(sendsOf.length, 0);
+    assert.equal(read(id).caption, "After");
+  }, {
+    fetchImpl: async (_url, init = {}) => {
+      if ((init.method || "GET") !== "GET") sendsOf.push(1);
+      else if (editing) {
+        const edit = editing;
+        editing = null;
+        await edit();
+      }
+      return healthy();
+    },
   });
 });
 

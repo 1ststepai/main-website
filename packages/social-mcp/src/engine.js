@@ -1193,6 +1193,10 @@ export function createEngine({
     }
 
     await assertHealthyForPublish(post, scheduled);
+    const current = store.getPost(post_id);
+    if (!current || current.status !== post.status || current.approval?.status !== post.approval?.status || draftContentHash(current) !== draftContentHash(post)) {
+      throw mcpError("post_changed", "This post changed while it was being checked. Look at it again, then publish.", 409);
+    }
 
     const connection = store.getConnection(post.profile_id, post.platform);
     if (!connection) throw mcpError("not_connected", `${post.platform} is not connected for this profile.`, 409);
@@ -1349,10 +1353,12 @@ export function createEngine({
 
   async function publishDue({ profile_id, limit = 5 } = {}) {
     recoverStalePublishing();
+    const isDue = (post) =>
+      post?.status === "scheduled" && post.scheduled_at && Date.parse(post.scheduled_at) <= now() && !(Date.parse(currentRetry(post)?.next_at) > now());
     const readDue = () =>
       store
         .listPosts({ profileId: profile_id, status: "scheduled" })
-        .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= now() && !(Date.parse(currentRetry(post)?.next_at) > now()))
+        .filter(isDue)
         .slice(0, Math.max(1, Math.min(20, Number(limit) || 5)));
     let due = readDue();
     if (!due.length) return { count: 0, results: [] };
@@ -1366,12 +1372,15 @@ export function createEngine({
     const probed = due.map((post) => post.id);
     due = readDue().filter((post) => probed.includes(post.id));
     const results = [];
-    for (const post of due) {
+    for (const { id } of due) {
+      // Sending the posts before this one takes time, and it may have been edited, moved, or canceled meanwhile.
+      const post = store.getPost(id);
+      if (!isDue(post)) continue;
       try {
         assertPublishEntitlements(post);
         results.push(await sendPost({ post_id: post.id, force: true, scheduled: true }));
       } catch (error) {
-        if (error.code === "publish_in_progress") continue;
+        if (error.code === "publish_in_progress" || error.code === "post_changed") continue;
         if (error.retry_at) {
           results.push({ post_id: post.id, retry_at: error.retry_at });
           continue;

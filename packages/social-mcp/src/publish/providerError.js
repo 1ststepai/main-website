@@ -34,10 +34,13 @@ export function providerError(code, message, { response, payload, creates = "not
   const status = Number(response?.status) || 0;
   const broken = status >= 500;
   const refused = creates === "nothing" || (creates === "post" && Boolean(payload?.error));
+  const temporary = broken || payload?.error?.is_transient === true;
   error.provider_status = status;
-  if (isShortLimit(status, payload)) error.retryable = true;
+  // Instagram can answer "limit reached" for a post that did go live, so a second try could post it twice.
+  if (creates === "unsure" && (temporary || isShortLimit(status, payload) || META_TEMPORARY_CODES.has(metaErrorFields(payload).code))) error.unconfirmed = true;
+  else if (isShortLimit(status, payload)) error.retryable = true;
   else if (broken && !refused) error.unconfirmed = true;
-  else if (broken || payload?.error?.is_transient === true || (creates === "nothing" && META_TEMPORARY_CODES.has(metaErrorFields(payload).code))) error.retryable = true;
+  else if (temporary || (creates === "nothing" && META_TEMPORARY_CODES.has(metaErrorFields(payload).code))) error.retryable = true;
   return error;
 }
 
