@@ -52,6 +52,8 @@ import {
   safeStripeRedirectUrl,
   verifyStripeWebhookSignature,
 } from "../billing.js";
+import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
+import { commandCenterBody, commandCenterPreview } from "../commandCenterPage.js";
 import { dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
 import {
@@ -272,8 +274,25 @@ function wantsHtmlPage(req) {
   return String(req.headers.accept || "").includes("text/html");
 }
 
-function alreadySentPage(post) {
-  return messagePage({ ...outcomeCopy({ state: "unchanged" }, post), title: "Already sent", heading: "Already sent", actionHref: "/owner", actionLabel: "Back to Queue" });
+function alreadySentPage(post, returnTo = "") {
+  return messagePage({
+    ...outcomeCopy({ state: "unchanged" }, post),
+    title: "Already sent",
+    heading: "Already sent",
+    actionHref: returnTo || "/owner",
+    actionLabel: returnTo ? "Back to Command Center" : "Back to Queue",
+  });
+}
+
+/** Only the Command Center asks to be returned to. Anything else keeps the normal result page. */
+function commandCenterReturn(value) {
+  const path = safeOwnerReturnPath(value);
+  return path === COMMAND_CENTER_PATH || path.startsWith(`${COMMAND_CENTER_PATH}&`) ? path : "";
+}
+
+function returnToCommandCenter(res, returnTo, state) {
+  res.writeHead(303, { location: `${returnTo}&reviewed=${encodeURIComponent(state)}`, ...SECURITY_HEADERS });
+  res.end();
 }
 
 function outcomeCopy(outcome, post) {
@@ -578,17 +597,18 @@ export function createDeskServer({
         for (const tenant of deskRuntime.tenants.listTenants()) {
           // One broken workspace must not stop publishing or email for the others.
           try {
-            const tenantEngine = deskRuntime.engineFor(tenant.id);
-            await tenantEngine.publishDue();
-            await sendDueTrialReminders(tenant);
-            await sendPostNotifications({
-              engine: tenantEngine,
-              tenant: deskRuntime.tenants.getTenant(tenant.id),
-              email: notificationEmail(tenant),
-              mailer,
-              baseUrl: publicBase(env, port),
-              baselineAt: bootedAt,
-              quietMs: Number.isFinite(quietSeconds) ? quietSeconds * 1000 : undefined,
+            await deskRuntime.withBackgroundEngine(tenant.id, async (tenantEngine) => {
+              await tenantEngine.publishDue();
+              await sendDueTrialReminders(tenant);
+              await sendPostNotifications({
+                engine: tenantEngine,
+                tenant: deskRuntime.tenants.getTenant(tenant.id),
+                email: notificationEmail(tenant),
+                mailer,
+                baseUrl: publicBase(env, port),
+                baselineAt: bootedAt,
+                quietMs: Number.isFinite(quietSeconds) ? quietSeconds * 1000 : undefined,
+              });
             });
           } catch (error) {
             console.error("[postpath] due loop failed for", tenant.id, error.message);
@@ -673,11 +693,53 @@ export function createDeskServer({
     return { state: Date.parse(saved.scheduled_at) > Date.now() ? "scheduled" : "sending", post: saved };
   }
 
+  function workspaceTab(engine, url, extra) {
+    if (url.pathname === "/owner") return "queue";
+    const asked = url.searchParams.get("tab") || extra.tab;
+    if (asked) return String(asked);
+    return commandCenterIsHome(engine) ? "command-center" : "start";
+  }
+
+  /** Built from the cached brief alone, so opening it does not re-read the vault for every brand or post. */
+  function commandCenterView(engine, url, extra) {
+    const frame = commandCenterFrame(engine);
+    const asked = String(url.searchParams.get("brand") || "");
+    const selectedBrandId = frame.brands.some((brand) => brand.id === asked) ? asked : "";
+    const brief = buildCommandCenterBrief(engine, {
+      profile_id: selectedBrandId,
+      days: url.searchParams.get("days") === "14" ? 14 : 7,
+      max_attention: 5,
+      max_upcoming: 60,
+    });
+    return workspacePage({
+      tab: "command-center",
+      profiles: frame.brands,
+      connections: frame.connections,
+      pendingCount: frame.queue_count,
+      trial: deskRuntime.enabled ? publicTrialState(deskRuntime.tenants.getTenant(engine.tenantId)) : null,
+      selectedBrandId,
+      ...accountView(engine.tenantId),
+      commandCenter: {
+        entitled: true,
+        body: commandCenterBody({ brief, brands: frame.brands, reviewed: url.searchParams.get("reviewed") || "" }),
+      },
+      ...extra,
+    });
+  }
+
+  function commandCenterOffer(tenantId) {
+    const tenant = deskRuntime.tenants.getTenant(tenantId);
+    return commandCenterPreview({ plan: tenant?.plan, status: tenant?.subscription_status, subscribed: hasLiveSubscription(tenant), addonUnpaid: Boolean(tenant?.bcc_subscription_id) });
+  }
+
   function workspaceView(engine, url, extra = {}) {
+    const tab = workspaceTab(engine, url, extra);
+    const entitled = engine.commandCenterEntitled();
+    if (tab === "command-center" && entitled) return commandCenterView(engine, url, extra);
     const snap = snapshot(engine);
-    const tab = url.pathname === "/owner" ? "queue" : String(url.searchParams.get("tab") || extra.tab || "start");
     return workspacePage({
       tab,
+      commandCenter: { entitled, body: tab === "command-center" ? commandCenterOffer(engine.tenantId) : "" },
       profiles: brandProfiles(engine),
       connections: snap.connections,
       pendingItems: queueItems(engine),
@@ -779,7 +841,7 @@ export function createDeskServer({
           deskRuntime.tenants.tenantIdForCustomer(object?.customer);
         if (tenantId && deskRuntime.tenants.getTenant(tenantId)) {
           const current = deskRuntime.tenants.getTenant(tenantId);
-          const next = applyStripeEvent(event, current);
+          const next = applyStripeEvent(event, current, env);
           deskRuntime.tenants.updateTenant(tenantId, next);
           if (next.stripe_customer_id) deskRuntime.tenants.bindStripeCustomer(tenantId, next.stripe_customer_id);
           deskRuntime.engineFor(tenantId).store.applyReadOnlyOverflow();
@@ -1269,6 +1331,21 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "GET" && url.pathname.startsWith("/owner/review/")) {
+        if (!ownerPageState(req, engine, env).ownerSignedIn) {
+          res.writeHead(302, { location: `/owner/session?next=${encodeURIComponent(`${url.pathname}${url.search}`)}`, ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        const returnTo = commandCenterReturn(url.searchParams.get("return")) || COMMAND_CENTER_PATH;
+        const post = engine.store.getPost(decodeURIComponent(url.pathname.slice("/owner/review/".length)));
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        const fresh = new URL(engine.approvalFields(post).approval_url).pathname;
+        res.writeHead(302, { location: `${fresh}?return=${encodeURIComponent(returnTo)}`, "cache-control": "no-store", ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/owner/trust") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
@@ -1326,6 +1403,11 @@ export function createDeskServer({
         const post = engine.store.getPost(body.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
         const outcome = await sendApproved(engine, post);
+        const returnTo = commandCenterReturn(body.return);
+        if (returnTo) {
+          returnToCommandCenter(res, returnTo, outcome.state);
+          return;
+        }
         sendText(res, 200, messagePage({ ...outcomeCopy(outcome, post), actionHref: "/owner", actionLabel: "Back to Queue" }), "text/html; charset=utf-8");
         return;
       }
@@ -1363,7 +1445,7 @@ export function createDeskServer({
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
         if (["published", "publishing", "handed_off"].includes(post.status)) {
-          sendText(res, 200, alreadySentPage(post), "text/html; charset=utf-8");
+          sendText(res, 200, alreadySentPage(post, commandCenterReturn(url.searchParams.get("return"))), "text/html; charset=utf-8");
           return;
         }
         sendText(
@@ -1377,6 +1459,7 @@ export function createDeskServer({
             profiles: brandProfiles(engine),
             posts: engine.store.listPosts(),
             pendingItems: engine.listPendingApprovals().items,
+            returnTo: commandCenterReturn(url.searchParams.get("return")),
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -1394,16 +1477,22 @@ export function createDeskServer({
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
         if (["published", "publishing", "handed_off"].includes(post.status)) {
-          sendText(res, 200, alreadySentPage(post), "text/html; charset=utf-8");
+          sendText(res, 200, alreadySentPage(post, commandCenterReturn(url.searchParams.get("return"))), "text/html; charset=utf-8");
           return;
         }
         if (engine.approvalFields(post).content_hash !== payload.content_hash) {
           throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
         }
         await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at });
+        const outcome = body.decision === "approve" ? await sendApproved(engine, engine.store.getPost(post.id)) : { state: "rejected" };
+        const returnTo = commandCenterReturn(url.searchParams.get("return"));
+        if (returnTo) {
+          returnToCommandCenter(res, returnTo, outcome.state);
+          return;
+        }
         const copy =
           body.decision === "approve"
-            ? outcomeCopy(await sendApproved(engine, engine.store.getPost(post.id)), post)
+            ? outcomeCopy(outcome, post)
             : { title: "Rejected", heading: "Rejected", body: "This draft was rejected. Nothing was published." };
         sendText(res, 200, messagePage({ ...copy, actionHref: "/owner", actionLabel: "Back to Queue" }), "text/html; charset=utf-8");
         return;
@@ -1565,7 +1654,15 @@ export function createDeskServer({
           return;
         }
         const billingTenant = tenant?.id ? deskRuntime.tenants.getTenant(tenant.id) : null;
-        if (normalizeTierId(tier) !== "founding" && hasLiveSubscription(billingTenant) && !wantsJson(req)) {
+        // The Billing Portal cannot add a second product to a subscription, so a Starter workspace buys the
+        // add-on through its own Checkout. One that already has it, or owes a payment, goes to the portal.
+        const buysAddon =
+          normalizeTierId(tier) === "brand_command_center" &&
+          billingTenant?.plan === "pro" &&
+          billingTenant.subscription_status !== "past_due" &&
+          !billingTenant.bcc_enabled &&
+          !billingTenant.bcc_subscription_id;
+        if (normalizeTierId(tier) !== "founding" && !buysAddon && hasLiveSubscription(billingTenant) && !wantsJson(req)) {
           res.writeHead(303, { location: "/billing/portal", ...SECURITY_HEADERS });
           res.end();
           return;

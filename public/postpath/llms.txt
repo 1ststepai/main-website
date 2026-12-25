@@ -30,7 +30,7 @@ Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
 - Canonical Streamable HTTP URL: https://mcp.postpath.dev/mcp
 - Unauthenticated requests return 401 until the client completes OAuth.
-- Default MCP surface: 12 tools. Advanced and legacy tools stay behind `POSTPATH_MCP_TOOLS=full`.
+- Default MCP surface: 13 tools. Advanced and legacy tools stay behind `POSTPATH_MCP_TOOLS=full`.
 - Auth: OAuth 2.1 authorization code with PKCE S256
 - Dynamic client registration is supported
 - Scopes: posts:read, drafts:write, accounts:read, accounts:write, owner, queue:approve
@@ -49,7 +49,7 @@ Local stdio MCP remains available by running the PostPath package and adding the
 
 ## Core MCP tools
 
-Default compact surface (12 tools): `status`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`
+Default compact surface (13 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`
 
 Attach media with `upload_media`. Advanced and legacy tools stay behind `POSTPATH_MCP_TOOLS=full`. There is no MCP analytics tool.
 

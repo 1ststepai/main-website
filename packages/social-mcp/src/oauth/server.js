@@ -405,6 +405,8 @@ export function createOAuthRuntime({
     handleCallbackRequest,
     finishCallback,
     stop,
+    /** Sign-ins in progress live in this process only, so an engine with one must stay in memory. */
+    busy: () => Boolean(server) || [...pendingStates.values()].some((row) => row.exp >= Date.now()),
     get redirectUri() {
       refreshRedirect();
       return redirectUri;

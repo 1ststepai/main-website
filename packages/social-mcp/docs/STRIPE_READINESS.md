@@ -58,6 +58,16 @@ Endpoints:
 
 Checkout Sessions stamp `client_reference_id` and `metadata.tenant_id` so the webhook can activate the tenant.
 
+## Plan and add-on come from Price IDs
+
+`applyStripeEvent` reads `plan` and `bcc_enabled` from the subscription's item Price IDs. Checkout metadata is only a fallback for events without a known Price ID, so every `STRIPE_PRICE_*` value must match the live Prices.
+
+- Starter with the add-on Price keeps `plan=pro` and sets `bcc_enabled=true`. Removing the add-on item sets it back to `false`.
+- The add-on bought later is its own Stripe subscription (`bcc_subscription_id`). Canceling it, or a failed payment on it, turns off the add-on and leaves the plan alone.
+- Command Center access is decided only by `canUseCommandCenter(policy, tenantId)`.
+
+Stripe's Billing Portal can cancel a subscription with multiple products but cannot update it ([limitations](https://docs.stripe.com/customer-management.md)). A customer who bought Starter and the add-on together therefore cannot drop only the add-on, or switch plans, in the portal. Change those subscriptions in the Stripe Dashboard. The webhook then applies the result.
+
 ## Do not do yet
 
 - Do not enable `POSTPATH_STRIPE_LIVE` without Evan's approval

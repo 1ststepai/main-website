@@ -8,6 +8,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { logSafe, mcpError } from "./errors.js";
+import { bccIncluded } from "./trial.js";
 
 export const POSTPATH_TIERS = Object.freeze({
   free: {
@@ -388,21 +389,102 @@ export function checkoutSessionPaid(object = {}) {
   return false;
 }
 
-export function applyStripeEvent(event, tenantBilling = {}) {
+/** What each stored plan name allows. Growth is stored as "agency" and Agency as "scale". */
+const STORED_PLAN_TIERS = Object.freeze({ pro: "starter", starter: "starter", agency: "growth", growth: "growth", scale: "agency" });
+
+const TIER_RANK = ["starter", "growth", "agency"];
+
+/**
+ * The only test for Brand Command Center access. Compare stored plan names, never marketing names:
+ * Growth is stored as "agency" and Agency as "scale".
+ */
+export function canUseCommandCenter(policy, tenantId) {
+  if (tenantId === "owner") return true;
+  if (!["active", "trialing"].includes(policy?.subscription_status)) return false;
+  return Boolean(policy.bcc_enabled) || bccIncluded(policy.plan);
+}
+
+/**
+ * Plan and add-on from the Price IDs on a Stripe subscription. Billing Portal changes keep the metadata
+ * written at checkout, so the line items are the only current record. Returns null when no line item is
+ * a price this server knows.
+ */
+export function entitlementFromItems(object, env = process.env) {
+  const rows = object?.items?.data || object?.line_items?.data || [];
+  const priceIds = rows
+    .filter((row) => !row.deleted && row.quantity !== 0)
+    .map((row) => String((typeof row.price === "string" ? row.price : row.price?.id) || ""))
+    .filter(Boolean);
+  const priceOf = (tier) => String(env[POSTPATH_TIERS[tier].stripe_price_env] || "").trim();
+  const base = [...TIER_RANK].reverse().find((tier) => priceOf(tier) && priceIds.includes(priceOf(tier))) || null;
+  const addonPrice = priceOf("brand_command_center");
+  const addon = Boolean(addonPrice) && priceIds.includes(addonPrice);
+  if (!base && !addon) return null;
+  return { base, addon, addon_only: addon && !base && priceIds.every((id) => id === addonPrice) };
+}
+
+function storedEntitlement(billing) {
+  const tier = STORED_PLAN_TIERS[String(billing.plan || billing.tier || "").toLowerCase()];
+  return planFromStripeTier(tier || "free");
+}
+
+/** Which plan and add-on an event is about: Price IDs first, then our own checkout metadata, then what is stored. */
+function resolveEntitlement({ object, billing, env, isCheckout }) {
+  const metaTier = object.metadata?.postpath_tier;
+  const metaBcc = object.metadata?.bcc === "1";
+  const priced = entitlementFromItems(object, env);
+  if (priced?.addon_only) return { addonOnly: true };
+  if (priced) {
+    const mapped = priced.base ? planFromStripeTier(priced.base) : metaTier ? planFromStripeTier(metaTier) : storedEntitlement(billing);
+    return { mapped, addon: priced.addon };
+  }
+  if (metaTier && normalizeTierId(metaTier) === "brand_command_center") return { addonOnly: true };
+  const mapped = metaTier ? planFromStripeTier(metaTier) : storedEntitlement(billing);
+  // Checkout sessions arrive without line items, so one must not undo what a subscription event already set.
+  const addonPriceKnown = Boolean(String(env.STRIPE_PRICE_BRAND_COMMAND_CENTER || "").trim());
+  const itemsSayNo = !isCheckout && addonPriceKnown && Boolean(object.items?.data?.length);
+  return { mapped, addon: itemsSayNo ? false : metaBcc || Boolean(billing.bcc_enabled) };
+}
+
+function subscriptionId(type, object) {
+  if (type.startsWith("customer.subscription.")) return String(object.id || "");
+  const ref = object.subscription || object.parent?.subscription_details?.subscription;
+  return String((typeof ref === "string" ? ref : ref?.id) || "");
+}
+
+/** The add-on bought as its own subscription. It switches Command Center on or off and never moves the plan. */
+function applyAddonSubscription({ type, billing, live, id, customer }) {
+  const paidPlan = Boolean(STORED_PLAN_TIERS[String(billing.plan || "").toLowerCase()]);
+  const next = {
+    ...billing,
+    bcc_enabled: live || bccIncluded(billing.plan),
+    bcc_subscription_id: live ? id || billing.bcc_subscription_id || null : null,
+    stripe_customer_id: customer || billing.stripe_customer_id || null,
+    updated_from: type,
+  };
+  if (!paidPlan && billing.trial_conversion_status !== "active") next.subscription_status = live ? "active" : "canceled";
+  return next;
+}
+
+export function applyStripeEvent(event, tenantBilling = {}, env = process.env) {
   const type = String(event?.type || "");
   const object = event?.data?.object || {};
-  const mapped = planFromStripeTier(object.metadata?.postpath_tier || tenantBilling.plan || tenantBilling.tier);
-  const bcc = object.metadata?.bcc === "1" || mapped.bcc_enabled || Boolean(tenantBilling.bcc_enabled);
   const status = String(object.status || "active");
+  const id = subscriptionId(type, object);
+  const isAddonSubscription = Boolean(id) && id === tenantBilling.bcc_subscription_id;
+  const separateAddon = isAddonSubscription ? null : tenantBilling.bcc_subscription_id || null;
   if (
     type === "checkout.session.completed" ||
     type === "customer.subscription.created" ||
     type === "customer.subscription.updated"
   ) {
-    const paid =
-      type === "checkout.session.completed"
-        ? checkoutSessionPaid(object)
-        : status === "active" || status === "trialing";
+    const isCheckout = type === "checkout.session.completed";
+    const paid = isCheckout ? checkoutSessionPaid(object) : status === "active" || status === "trialing";
+    const { mapped, addon, addonOnly } = resolveEntitlement({ object, billing: tenantBilling, env, isCheckout });
+    if (addonOnly) {
+      if (!paid && !isAddonSubscription) return { ...tenantBilling, updated_from: type };
+      return applyAddonSubscription({ type, billing: tenantBilling, live: paid, id, customer: object.customer });
+    }
     if (mapped.founding) {
       return {
         ...tenantBilling,
@@ -417,7 +499,8 @@ export function applyStripeEvent(event, tenantBilling = {}) {
       ...tenantBilling,
       plan: paid ? mapped.plan : tenantBilling.plan || "free",
       max_brands: paid ? mapped.max_brands : tenantBilling.max_brands || 1,
-      bcc_enabled: paid ? (mapped.plan === "pro" ? bcc : mapped.bcc_enabled) : false,
+      bcc_enabled: paid ? mapped.bcc_enabled || Boolean(separateAddon) || (mapped.plan === "pro" && addon) : false,
+      bcc_subscription_id: separateAddon,
       trial_conversion_status: paid ? "converted" : tenantBilling.trial_conversion_status,
       subscription_status: checkoutSubscriptionStatus(type, paid, status),
       stripe_customer_id: object.customer || tenantBilling.stripe_customer_id || null,
@@ -425,17 +508,22 @@ export function applyStripeEvent(event, tenantBilling = {}) {
     };
   }
   if (type === "customer.subscription.deleted") {
+    if (isAddonSubscription || resolveEntitlement({ object, billing: tenantBilling, env }).addonOnly) {
+      return applyAddonSubscription({ type, billing: tenantBilling, live: false, id, customer: object.customer });
+    }
     return {
       ...tenantBilling,
       plan: "free",
       max_brands: 1,
-      bcc_enabled: false,
-      subscription_status: "canceled",
-      trial_conversion_status: tenantBilling.trial_conversion_status === "converted" ? "converted" : tenantBilling.trial_conversion_status,
+      bcc_enabled: Boolean(separateAddon),
+      subscription_status: separateAddon ? "active" : "canceled",
       updated_from: type,
     };
   }
   if (type === "invoice.payment_failed") {
+    if (isAddonSubscription) {
+      return { ...tenantBilling, bcc_enabled: bccIncluded(tenantBilling.plan), updated_from: type };
+    }
     return {
       ...tenantBilling,
       subscription_status: "past_due",

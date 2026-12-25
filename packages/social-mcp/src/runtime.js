@@ -13,9 +13,16 @@ import {
 import { isHostedMode } from "./publicUrl.js";
 import { ownerPinConfigured, ownerPinFingerprint, verifyOwnerPin } from "./ownerAuth.js";
 
+const MAX_ENGINES = 50;
+
 export function createRuntime({ home, env = process.env, fetchImpl = fetch, now = () => Date.now(), engine } = {}) {
   const tenants = createTenantRuntime({ home: home || engine?.store?.homePaths?.root, env, now });
+  /** Least recently used first. The owner engine is never evicted. */
   const engines = new Map();
+  const maxEngines = Math.max(1, Number(env.POSTPATH_MAX_ENGINES) || MAX_ENGINES);
+  // Shared by every engine: a workspace can briefly have two (one evicted but still held by an MCP
+  // session), and both must see the same post as already being sent.
+  const publishGuard = new Set();
   function billingHooks(id) {
     if (!tenants.enabled) return {};
     return {
@@ -23,6 +30,8 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
         const tenant = tenants.getTenant(id);
         return tenant ? { plan: tenant.plan, max_brands: tenant.max_brands } : null;
       },
+      // Kept apart from getBillingPolicy: a past_due status there would also stop publishing.
+      getCommandCenterPolicy: () => tenants.getTenant(id),
       getTrialState: () => tenants.publicTenant(tenants.getTenant(id)),
       bindOAuthIdentity: (fields) => tenants.bindOAuthIdentity(fields),
     };
@@ -36,20 +45,13 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
       fetchImpl,
       now,
       tenantId: OWNER_TENANT_ID,
+      publishGuard,
       ...billingHooks(OWNER_TENANT_ID),
     });
   engines.set(OWNER_TENANT_ID, ownerEngine);
 
-  function engineFor(tenantId) {
-    const id = String(tenantId || OWNER_TENANT_ID);
-    if (!tenants.enabled) return ownerEngine;
-    if (engines.has(id)) {
-      const existing = engines.get(id);
-      existing.store.applyReadOnlyOverflow();
-      return existing;
-    }
-    const tenant = tenants.getTenant(id);
-    if (!tenant) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
+  function createTenantEngine(id) {
+    if (!tenants.getTenant(id)) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
     const created = createEngine({
       home: tenants.tenantHome(id),
       env,
@@ -57,11 +59,56 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
       now,
       tenantId: id,
       stateKey: ownerEngine.store.key,
+      publishGuard,
       ...billingHooks(id),
     });
     created.store.applyReadOnlyOverflow();
-    engines.set(id, created);
     return created;
+  }
+
+  /** Drops the coldest idle engines. SQLite handles close with the object, since a live MCP session may still use one. */
+  function evictIdleEngines(keepId) {
+    for (const [id, item] of engines) {
+      if (engines.size <= maxEngines) return;
+      if (id === OWNER_TENANT_ID || id === keepId || item.busy()) continue;
+      engines.delete(id);
+    }
+  }
+
+  function engineFor(tenantId) {
+    const id = String(tenantId || OWNER_TENANT_ID);
+    if (!tenants.enabled) return ownerEngine;
+    const existing = engines.get(id);
+    if (existing) {
+      engines.delete(id);
+      engines.set(id, existing);
+      existing.store.applyReadOnlyOverflow();
+      return existing;
+    }
+    const created = createTenantEngine(id);
+    engines.set(id, created);
+    evictIdleEngines(id);
+    return created;
+  }
+
+  /**
+   * For the loop that visits every workspace. Going through engineFor would push out the engines people
+   * are using, so a workspace that does not fit gets an engine for this visit only.
+   */
+  async function withBackgroundEngine(tenantId, work) {
+    if (!tenants.enabled) return work(ownerEngine);
+    const cached = engines.get(tenantId);
+    if (cached) {
+      cached.store.applyReadOnlyOverflow();
+      return work(cached);
+    }
+    if (engines.size < maxEngines) return work(engineFor(tenantId));
+    const visiting = createTenantEngine(tenantId);
+    try {
+      return await work(visiting);
+    } finally {
+      visiting.store.close();
+    }
   }
 
   function mcpStore() {
@@ -132,6 +179,8 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
     sandboxEnabled: sandboxEnabled(env),
     ownerEngine,
     engineFor,
+    withBackgroundEngine,
+    cachedEngineCount: () => engines.size,
     mcpStore,
     tenantFromRequest,
     attachTenantCookie,

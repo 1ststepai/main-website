@@ -112,7 +112,11 @@ social-mcp connect <id>         CLI fallback
 
 ## MCP tools (for agents)
 
-Default compact surface (12 tools): `status`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`.
+Default compact surface (13 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`.
+
+`command_center_brief` is the read-only brief behind the Command Center tab: ranked attention items, each brand's channels and content mix, and upcoming posts. It needs Growth, Agency, or the Brand Command Center add-on, and returns `upgrade_required` with a billing link otherwise. `status` adds `command_center: { entitled, attention_count }`.
+
+`create_draft` and `update_draft` accept `scheduled_at` (ISO time with a UTC offset). The owner approves the time together with the post, and changing it voids the approval.
 
 Use `upsert_profile` to create or rename a brand workspace. Attach media with `upload_media`. Advanced and legacy tools, including `stage_media`, stay behind `POSTPATH_MCP_TOOLS=full`.
 
@@ -122,6 +126,14 @@ Use `upsert_profile` to create or rename a brand workspace. Attach media with `u
 - While `social-mcp app` / the desk is running, PostPath periodically calls `publish_due` (default every 30s; override with `SOCIAL_MCP_DUE_INTERVAL_MS`). Closing the desk stops that loop — schedules do not fire offline.
 - `cancel_scheduled_post` returns a post to `draft` and clears `scheduled_at`.
 - Agents can still call `publish_due` or `publish_post` with `force=true` manually.
+
+## Command Center
+
+`/?tab=command-center` shows what needs attention, every brand, and the next 7 or 14 days. It is the landing tab once an entitled workspace has two or more brands, a linked account, and a first post. The page and the MCP brief share one snapshot, read once from the vault, cached for 45 seconds, and dropped on any write. They read stored connection status and never call Meta or YouTube.
+
+`/owner/review/:id` needs a signed-in workspace session. It creates a fresh approval link for one post and returns to the Command Center after the decision.
+
+The runtime keeps at most 50 workspace engines in memory. Set `POSTPATH_MAX_ENGINES` to change it.
 
 ## Security
 
