@@ -128,6 +128,7 @@ Use `upsert_profile` to create or rename a brand workspace. Attach media with `u
 
 - `schedule_post` stores a local `scheduled` post with `scheduled_at` (ISO time).
 - While `social-mcp app` / the desk is running, PostPath periodically calls `publish_due` (default every 30s; override with `SOCIAL_MCP_DUE_INTERVAL_MS`). Closing the desk stops that loop — schedules do not fire offline.
+- If a network is busy (429 or a 5xx error), a scheduled post is tried again after 2, 10, and 30 minutes, then marked failed. Other brands keep publishing. Nothing is sent to a network when no post is due.
 - After a publish cycle the desk also refreshes post stats, at most every 15 minutes. Override with `SOCIAL_MCP_METRICS_INTERVAL_MS` (60000 or more), or set it to `0` to turn the background refresh off.
 - `cancel_scheduled_post` returns a post to `draft` and clears `scheduled_at`.
 - Agents can still call `publish_due` or `publish_post` with `force=true` manually.
@@ -222,11 +223,14 @@ SELECT name, value FROM counters WHERE scope = 'mcp_error' AND period = strftime
 - Hosted multi-tenant mode is on by default. Each workspace has its own vault under `tenants/<id>/`. Owner brands stay in the owner vault and are never listed to another tenant or reviewer sandbox.
 - Hosted public self-signup is closed by default. Set `POSTPATH_ALLOW_PUBLIC_SIGNUP=true` to let a newly verified Google or email identity create a workspace. `POST /workspace/create` remains for legacy PIN workspaces. Workspace PINs must be at least 8 characters.
 - Reviewer sandbox: GET/POST `/sandbox` accepts only the dedicated POSTPATH_SANDBOX_TOKEN. It never accepts the owner PIN. When POSTPATH_SANDBOX_TOKEN is unset or empty, POST /sandbox returns 503 sandbox_unconfigured.
-- New hosted tenants start a 30-day Pro trial (3 brands, no card). After expiry the workspace drops to Free and extra brands become read-only. Trial reminders are Day 7 / 23 / 28 dry-run emails unless `POSTPATH_MAIL_LIVE=true` and `RESEND_API_KEY` are set.
+- New hosted tenants start a 30-day Starter trial (3 brands, no card). After expiry the workspace drops to Free and extra brands become read-only. Trial reminders are Day 7 / 23 / 28 dry-run emails unless `POSTPATH_MAIL_LIVE=true` and `RESEND_API_KEY` are set.
 - Email alerts go to the workspace's sign-in email, whichever AI app wrote the post. By default PostPath emails only when a post fails or an account needs reconnecting, plus one daily recap on active days after 14:00 UTC. Instant emails for drafts waiting for approval and for published posts are off until the owner turns them on under Email alerts. Quiet days send nothing. Connected AIs see live pending drafts, recent publishes, and problems from the `status` tool. Alerts use the same `POSTPATH_MAIL_LIVE` and `RESEND_API_KEY` gate (dry-run otherwise). Nothing older than the server's first run with alerts is emailed. `POSTPATH_NOTIFY_QUIET_SECONDS` (default 60) is how long a draft waits before an opted-in approval email, so several drafts arrive in one message.
+- Behind a proxy, set `POSTPATH_TRUST_PROXY=true` so sign-in limits use each visitor's own address. Without it, everyone behind the proxy shares one limit. Forwarded addresses only count when the request comes from this machine or a private network.
+- Set `POSTPATH_OWNER_EMAIL` to get an email when a Founding Spot sells. Sales stop at 10 across the whole install.
+- Workspace data lives in `postpath.sqlite`. A `db.json` from an older version is read once if there is no SQLite file yet, and is never written again.
 - MCP sessions bind to the OAuth grant/client, so a refreshed access token can continue the same session. Unknown or expired `mcp-session-id` returns HTTP 404 so the client can re-initialize.
 - Owner actions stay in the browser. `/oauth/authorize`, `/owner`, `/connect/:id/link`, and `/approve/:token` can set the HttpOnly `postpath_owner` cookie. An MCP bearer token cannot mint that cookie or complete owner actions.
-- Every brand starts on Review. The owner turns Auto-post on from `/owner`. A standard MCP token with `drafts:write` can then `publish_post` for that brand. `queue:approve` is not a second hidden gate. Assistants still cannot approve Review drafts, call approve-all, or raise trust mode.
+- Every brand starts on Review. The owner turns Auto-post on from `/owner`. A standard MCP token with `drafts:write` can then `publish_post` for that brand. `queue:approve` is not a second hidden gate. Assistants still cannot approve Review drafts, call approve-all, or turn on Auto-post.
 - Desk and OAuth bind to `127.0.0.1` only in local mode
 - Secrets in `~/.social-mcp/oauth.env` (mode 0600) and encrypted connection envelopes
 - Media paths must stay under `~/.social-mcp/media`
