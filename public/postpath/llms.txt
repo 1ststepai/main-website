@@ -6,6 +6,7 @@
 - Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
 - For developers: https://postpath.dev/developers
 - Docs: https://postpath.dev/docs
+- Proof: https://postpath.dev/proof (live server check, and the posts PostPath published for its own account)
 - Privacy Policy: https://postpath.dev/privacy
 - Data deletion: https://postpath.dev/data-deletion
 - Terms of Service: https://postpath.dev/terms
