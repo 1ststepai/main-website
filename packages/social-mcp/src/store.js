@@ -132,6 +132,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
       voice: nextVoice,
       trust_mode: existing?.trust_mode || "review",
       read_only: existing?.read_only || false,
+      ...(existing?.logo_url ? { logo_url: existing.logo_url } : {}),
       created_at: existing?.created_at || stamp,
       updated_at: stamp,
     };
@@ -420,6 +421,18 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     return action;
   }
 
+  function setBrandLogo(profileId, logoUrl) {
+    reload();
+    assertProfileWritable(profileId);
+    const profile = db.profiles[profileId];
+    if (!profile) throw mcpError("invalid_profile", "That brand was not found.", 404);
+    if (logoUrl) profile.logo_url = logoUrl;
+    else delete profile.logo_url;
+    profile.updated_at = new Date(now()).toISOString();
+    persist();
+    return profile;
+  }
+
   function setTrustMode(profileId, mode) {
     const profile = getProfile(profileId);
     if (!profile) throw mcpError("unknown_profile", "Unknown profile.", 404);
@@ -435,6 +448,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     listProfiles,
     getProfile,
     upsertProfile,
+    setBrandLogo,
     setTrustMode,
     listConnections,
     getConnection,

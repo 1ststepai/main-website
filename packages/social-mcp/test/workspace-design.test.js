@@ -1,0 +1,197 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { brandLogoPath, loadBrandLogo, monogramSvg } from "../src/brandLogo.js";
+import { createDeskServer } from "../src/desk/server.js";
+import { createEngine } from "../src/engine.js";
+import { approvalPage, beginnerGuidePage, workspacePage } from "../src/pages.js";
+import { contentType, upcomingPosts } from "../src/postView.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const PUBLIC_LOGO = "https://93.184.216.34/logo.png";
+const later = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();
+const acme = { id: "acme", name: "Acme Coffee" };
+
+function workspace(tab, extra = {}) {
+  return workspacePage({ tab, profiles: [acme], connections: [], userEmail: "ada@example.com", notifications: { email: "ada@example.com", prefs: { problems: true, daily_recap: true } }, trial: { plan: "free", max_brands: 1 }, ...extra });
+}
+
+test("every workspace screen works under the strict CSP", () => {
+  const pages = ["start", "socials", "ai", "queue", "billing", "settings", "developer"].map((tab) => workspace(tab));
+  pages.push(beginnerGuidePage({}));
+  for (const html of pages) {
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
+    assert.doesNotMatch(html, /\son[a-z]+=/i);
+    assert.doesNotMatch(html, /(?:src|href)="https?:\/\/[^"]+\.(?:css|js|woff2|png|svg)/);
+  }
+});
+
+test("email alerts are switches with the quiet defaults on", () => {
+  const html = workspace("settings");
+  assert.equal((html.match(/role="switch"/g) || []).length, 4);
+  assert.match(html, /name="problems" value="1" checked/);
+  assert.match(html, /name="daily_recap" value="1" checked/);
+  assert.doesNotMatch(html, /name="(?:approvals|published)" value="1" checked/);
+});
+
+test("only the live networks have connect cards", () => {
+  const html = workspace("socials");
+  assert.deepEqual([...new Set([...html.matchAll(/\/assets\/brands\/([a-z]+)\.svg/g)].map((match) => match[1]))].sort(), ["facebook", "instagram", "youtube"]);
+});
+
+test("empty queue has its own message", () => {
+  assert.match(workspace("queue"), /All caught up/);
+});
+
+test("content type follows the media, the platform, and an explicit type", () => {
+  const label = (post) => contentType(post).label;
+  assert.equal(label({ platform: "facebook" }), "Text post");
+  assert.equal(label({ platform: "facebook", media: ["a"], media_content_type: "image/png" }), "Photo");
+  assert.equal(label({ platform: "instagram", media_url: "https://cdn.example.com/reel.mp4" }), "Video / Reel");
+  assert.equal(label({ platform: "instagram", media: ["a", "b"], media_content_type: "image/png" }), "Carousel");
+  assert.equal(label({ platform: "youtube", title: "Quick tip #Shorts", media: ["a"] }), "YouTube Short");
+  assert.equal(label({ platform: "youtube", type: "short", media: ["a"] }), "YouTube Short");
+  assert.equal(label({ platform: "youtube", title: "Full class", media: ["a"] }), "YouTube video");
+  assert.equal(label({ platform: "instagram", media_url: "https://cdn.example.com/asset/42" }), "Photo or video");
+});
+
+test("upcoming posts are only approved, real, future posts, soonest first", () => {
+  const row = (id, extra) => ({ id, profile_id: "acme", platform: "facebook", status: "scheduled", scheduled_at: later(5), ...extra });
+  const posts = [
+    row("late", { scheduled_at: later(9) }),
+    row("soon"),
+    row("waiting"),
+    row("practice", { sample_only: true }),
+    row("past", { scheduled_at: later(-1) }),
+    row("other", { profile_id: "harbor" }),
+    row("draft", { status: "draft" }),
+  ];
+  assert.deepEqual(upcomingPosts({ posts, pendingItems: [{ id: "waiting" }], profileId: "acme" }).map((post) => post.id), ["soon", "late"]);
+});
+
+test("queue cards show the brand logo, content type, exact time, and what is already scheduled", () => {
+  const at = "2099-12-25T09:00:00.000Z";
+  const html = workspacePage({
+    tab: "queue",
+    ownerSignedIn: true,
+    profiles: [{ ...acme, logo_path: "/brand-logo/acme?v=1" }],
+    pendingItems: [{ kind: "post", id: "p1", content_hash: "h", profile_id: "acme", platform: "instagram", text: "Hi", content_type: { id: "carousel", label: "Carousel" }, scheduled_at: at, connected: true, publishing_on: true, approval_url: "/approve/x" }],
+    posts: [{ id: "p2", profile_id: "acme", platform: "facebook", status: "scheduled", caption: "Next", scheduled_at: at }],
+  });
+  const card = html.slice(html.indexOf('class="queue-card'));
+  assert.match(card, /<img src="\/brand-logo\/acme\?v=1" alt="" \/>/);
+  assert.match(card, /Carousel<\/span>/);
+  assert.match(card, /Scheduled: <time datetime="2099-12-25T09:00:00\.000Z" data-local-time>Fri, Dec 25, 2099 · 9:00 AM UTC<\/time>/);
+  assert.match(html, /1 already scheduled<\/strong><span class="note">1 × Text post/);
+});
+
+test("posts on hold are called out instead of reading as nothing scheduled", () => {
+  const posts = [{ id: "p1", profile_id: "acme", platform: "facebook", status: "on_hold", caption: "Hi", scheduled_at: later(5) }];
+  for (const tab of ["queue", "socials"]) {
+    const html = workspace(tab, { posts });
+    assert.match(html, /1 scheduled post is on hold\. Reconnect the account in Socials to send it\./);
+    assert.doesNotMatch(html, /Nothing scheduled yet/);
+  }
+});
+
+test("the review page is about one post and says each thing once", () => {
+  const html = approvalPage({
+    post: { id: "p1", profile_id: "acme", platform: "instagram" },
+    item: { id: "p1", platform: "instagram", text: "Hello", account_label: "@acmecoffee", connected: true, publishing_on: true, sample_only: true, content_type: { id: "photo", label: "Photo" } },
+    profiles: [acme, { id: "harbor", name: "Harbor Fitness" }],
+    token: "tok",
+    ownerSignedIn: true,
+  });
+  const count = (text) => html.split(text).length - 1;
+  assert.equal(count("Back to Queue"), 1);
+  assert.equal(count("@acmecoffee"), 1);
+  assert.equal(count("Practice post"), 1);
+  assert.equal(count("Publishes right after you tap Approve"), 0, "a practice post never claims it will publish");
+  assert.doesNotMatch(html, /Harbor Fitness|\/owner\/trust|Auto-post/);
+});
+
+test("brand logo prefers the owner's link, then a connected avatar", () => {
+  const rows = [
+    { profile_id: "acme", platform: "youtube", avatar: "https://yt.example/a.png" },
+    { profile_id: "acme", platform: "facebook", avatar: "https://fb.example/a.png" },
+    { profile_id: "harbor", platform: "facebook", avatar: "https://fb.example/h.png" },
+  ];
+  assert.equal(brandLogoPath(acme, []), "");
+  assert.equal(brandLogoPath(acme, [{ profile_id: "acme", platform: "facebook", avatar: "javascript:alert(1)" }]), "");
+  const avatar = brandLogoPath(acme, rows);
+  assert.equal(avatar, brandLogoPath(acme, [rows[1]]));
+  assert.notEqual(brandLogoPath({ ...acme, logo_url: PUBLIC_LOGO }, rows), avatar);
+});
+
+test("brand logo is fetched once, kept on disk, and must be a public raster image", async () => {
+  const mediaDir = mkdtempSync(join(tmpdir(), "postpath-logo-"));
+  let calls = 0;
+  const serve = (bytes) => async () => {
+    calls += 1;
+    return { ok: true, status: 200, headers: new Headers(), arrayBuffer: async () => bytes };
+  };
+  const load = (logo_url, fetchImpl) => loadBrandLogo({ mediaDir, profile: { ...acme, logo_url }, connections: [], fetchImpl });
+  try {
+    const both = await Promise.all([load(PUBLIC_LOGO, serve(PNG)), load(PUBLIC_LOGO, serve(PNG))]);
+    assert.equal(both[0].mime, "image/png");
+    assert.equal(calls, 1);
+    assert.deepEqual((await load(PUBLIC_LOGO, serve(PNG))).bytes, PNG);
+    assert.equal(calls, 1);
+
+    assert.equal(await load("https://93.184.216.34/logo.svg", serve(Buffer.from("<svg onload=alert(1)>"))), null);
+    calls = 0;
+    assert.equal(await load("https://127.0.0.1/logo.png", serve(PNG)), null);
+    assert.equal(await load("https://169.254.169.254/logo.png", serve(PNG)), null);
+    assert.equal(calls, 0, "private hosts are never requested");
+  } finally {
+    rmSync(mediaDir, { recursive: true, force: true });
+  }
+  assert.doesNotMatch(monogramSvg({ id: "x", name: "<script>" }), /<script|><</);
+});
+
+test("brand logo form saves https links, survives a rename, and rejects private links", async () => {
+  const home = mkdtempSync(join(tmpdir(), "postpath-brandlogo-"));
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48371", SOCIAL_MCP_OAUTH_PORT: "48372" };
+  const fetchImpl = async () => ({ ok: true, status: 200, headers: new Headers(), arrayBuffer: async () => PNG });
+  const engine = createEngine({ home, env, fetchImpl });
+  const desk = createDeskServer({ engine, env, port: 48371, fetchImpl });
+  const base = "http://127.0.0.1:48371";
+  const save = (logo_url) =>
+    fetch(`${base}/workspace/brand/logo`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ profile_id: "acme", logo_url }) });
+  try {
+    await desk.start({ open: false });
+    await engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+
+    assert.equal((await save("http://93.184.216.34/logo.png")).status, 400);
+    assert.equal((await save("https://localhost/logo.png")).status, 400);
+    assert.equal(engine.store.getProfile("acme").logo_url, undefined);
+
+    assert.equal((await save(PUBLIC_LOGO)).status, 303);
+    await engine.upsertProfile({ id: "acme", name: "Acme Roasters" });
+    assert.equal(engine.store.getProfile("acme").logo_url, PUBLIC_LOGO);
+
+    const page = await fetch(`${base}/?tab=socials&brand=acme`).then((res) => res.text());
+    const src = /src="(\/brand-logo\/acme[^"]+)"/.exec(page)[1];
+    const image = await fetch(`${base}${src}`);
+    assert.equal(image.headers.get("content-type"), "image/png");
+    assert.match(image.headers.get("content-security-policy"), /sandbox/);
+    assert.equal((await fetch(`${base}/brand-logo/nobody`)).status, 404);
+
+    assert.equal((await save("")).status, 303);
+    assert.equal(engine.store.getProfile("acme").logo_url, undefined);
+  } finally {
+    await desk.stop?.();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("the workspace and the marketing site ship the same logo", () => {
+  const read = (path) => readFileSync(join(here, path));
+  for (const name of ["postpath-mark.svg", "postpath-favicon.svg", "postpath-touch-180.png"]) {
+    assert.deepEqual(read(`../src/desk/public/assets/${name}`), read(`../../../public/assets/postpath/${name}`), name);
+  }
+});

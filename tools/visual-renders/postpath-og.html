@@ -4,6 +4,11 @@
   <meta charset="utf-8" />
   <title>PostPath Open Graph</title>
   <style>
+    @font-face {
+      font-family: Inter;
+      font-weight: 100 900;
+      src: url("../../packages/social-mcp/src/desk/public/assets/fonts/inter-latin-var.woff2") format("woff2");
+    }
     * { box-sizing: border-box; }
     html, body {
       width: 1200px;
@@ -19,7 +24,7 @@
         radial-gradient(480px 320px at 8% 88%, rgba(59, 130, 246, 0.24), transparent 70%),
         linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
         linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px),
-        #0B1020;
+        #060913;
       background-size: auto, auto, 42px 42px, 42px 42px, auto;
       font-family: Inter, "Segoe UI", Arial, sans-serif;
     }
@@ -33,81 +38,41 @@
       flex-direction: column;
       justify-content: space-between;
     }
-    .top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 24px;
+    .trails {
+      position: absolute;
+      right: -330px;
+      top: -40px;
+      width: 1000px;
+      opacity: 0.9;
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 16px;
+    .frame > :not(.trails) { position: relative; }
+    .frame { overflow: hidden; }
+    .brand { display: flex; align-items: center; gap: 22px; }
+    .brand img { width: 104px; height: 104px; }
+    .brand strong { display: block; font-size: 62px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+    .brand strong i {
+      font-style: normal;
+      background: linear-gradient(95deg, #22D3EE, #3B82F6 48%, #8B5CF6);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
     }
-    .brand img {
-      width: 72px;
-      height: 72px;
-      object-fit: contain;
-    }
-    .brand strong {
-      display: block;
-      font-family: Sora, Inter, sans-serif;
-      font-size: 34px;
-      letter-spacing: -0.04em;
-    }
-    .brand span {
-      color: #94A3B8;
-      font-size: 16px;
-    }
-    .eyebrow {
-      margin: 0;
-      color: #60A5FA;
-      font-size: 14px;
-      font-weight: 700;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-    }
-    h1 {
-      margin: 10px 0 0;
-      font-family: Sora, Inter, sans-serif;
-      font-size: 46px;
-      line-height: 1.08;
-      letter-spacing: -0.045em;
-    }
-    .banner-wrap {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 250px;
-    }
-    .banner-wrap img {
-      width: 980px;
-      height: auto;
-      object-fit: contain;
-    }
-    .foot {
-      display: flex;
-      justify-content: space-between;
-      color: #94A3B8;
-      font-size: 18px;
-    }
+    .brand span { display: block; margin-top: 8px; color: #94A3B8; font-size: 20px; }
+    .eyebrow { margin: 0 0 14px; color: #67E8F9; font-size: 20px; font-weight: 600; }
+    h1 { max-width: 900px; margin: 0; font-size: 76px; font-weight: 800; line-height: 1.04; letter-spacing: -0.04em; }
+    .foot { display: flex; justify-content: space-between; color: #CBD5E1; font-size: 22px; }
   </style>
 </head>
 <body>
   <div class="frame">
-    <div class="top">
-      <div class="brand">
-        <img src="../../public/assets/postpath/postpath-mark-3d.png" width="512" height="512" alt="" />
-        <div>
-          <strong>PostPath</strong>
-          <span>by 1stStep.ai</span>
-        </div>
-      </div>
-      <p class="eyebrow">MCP-first social publishing</p>
+    <img class="trails" src="../../packages/social-mcp/src/desk/public/assets/trails.svg" alt="" />
+    <div class="brand">
+      <img src="../../public/assets/postpath/postpath-mark.svg" alt="" />
+      <div><strong>Post<i>Path</i></strong><span>by 1stStep.ai</span></div>
     </div>
-    <h1>Connect once. Publish everywhere.</h1>
-    <div class="banner-wrap">
-      <img src="../../public/assets/postpath/postpath-hero-banner.png" width="981" height="259" alt="" />
+    <div>
+      <p class="eyebrow">MCP-first social publishing</p>
+      <h1>Connect once.<br />Publish everywhere.</h1>
     </div>
     <div class="foot">
       <span>Owner approval. Official APIs.</span>

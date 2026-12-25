@@ -384,6 +384,15 @@ test("PostPath logo assets exist", async () => {
   assert.equal(await exists("public/assets/postpath/firststep-youtube.png"), true);
   assert.equal(await exists("public/assets/postpath/skillsprout-mark.png"), true);
   assert.equal(await exists("public/assets/postpath/swingtradepros-logo.png"), true);
+  for (const page of ["", "about/", "pricing/", "guide/", "docs/", "developers/", "privacy/", "terms/", "data-deletion/"]) {
+    const html = await source(`postpath/${page}index.html`);
+    assert.match(html, /rel="icon" href="\/assets\/postpath\/postpath-favicon\.svg"/, page);
+    assert.match(html, /rel="apple-touch-icon" href="\/assets\/postpath\/postpath-touch-180\.png"/, page);
+    assert.doesNotMatch(html, /postpath-mark-3d\.png/, page);
+  }
+  for (const name of ["postpath-favicon.svg", "postpath-favicon-32.png", "postpath-touch-180.png"]) {
+    assert.equal(await exists(`public/assets/postpath/${name}`), true);
+  }
   const mark = await source("public/assets/postpath/postpath-mark.svg");
   assert.match(mark, /#3b82f6|#8b5cf6/i);
   assert.match(mark, /PostPath/);
@@ -539,7 +548,7 @@ test("PostPath privacy and terms pages name the operator and live controls", asy
     assert.doesNotMatch(html, /privacy\.html|terms\.html/);
   }
   assert.match(header, /href="https:\/\/postpath\.dev\/"/);
-  assert.match(header, /postpath-mark-3d\.png/);
+  assert.match(header, /postpath-mark\.svg/);
   assert.match(header, /Back to PostPath/);
   assert.match(footer, /href="https:\/\/postpath\.dev\/"/);
   assert.match(footer, /href="\/postpath\/privacy\/"/);
