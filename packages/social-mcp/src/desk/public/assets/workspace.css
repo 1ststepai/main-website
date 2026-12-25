@@ -746,6 +746,7 @@ td .acct { display: flex; align-items: center; gap: 11px; color: var(--text); fo
   .all-clear .copy-btn { width: 100%; }
   .agenda .slot { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 10px 6px; padding: 14px 0 14px 14px; }
   .agenda time { width: auto; white-space: nowrap; }
+  .agenda .pair { justify-self: start; }
   .agenda .tags { grid-area: 1 / 2; justify-content: flex-end; }
   .agenda .slot .btn { grid-column: 1 / -1; border-color: var(--line-strong); }
   .cc-offer { gap: 30px; }
