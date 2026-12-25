@@ -1133,3 +1133,11 @@
 - **Known gap:** The demo video still shows three networks.
 - **Affected systems:** `postpath/`, `public/postpath/`, `src/partials/postpath-*`, tests. No `packages/social-mcp` or 1ststep.ai change.
 - **Rollback:** Revert the PR commits.
+
+## 2026-12-25: PostPath marketing copy says LinkedIn is coming soon
+
+- **Owner / status:** Evan chose this after #158 merged. Locally verified. Open PR.
+- **Decision:** `postpath.dev` lists Facebook, Instagram, and YouTube as live and says LinkedIn is coming soon, starting with personal profiles. This replaces point 1 of the entry above. The rest of that entry stands. The LinkedIn privacy and data-deletion text stays, marked as coming soon.
+- **Why:** #158 reached production before a live LinkedIn post was confirmed.
+- **To announce LinkedIn later:** Set the LinkedIn credentials on `mcp.postpath.dev`, publish one real post, then revert this change.
+- **Affected systems:** `postpath/`, `public/postpath/`, `src/partials/postpath-faq.html`, tests. No `packages/social-mcp` change.

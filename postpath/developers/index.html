@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#07080D" />
   <meta name="robots" content="index, follow" />
-  <meta name="description" content="PostPath developer specs for the MCP server for Instagram, Facebook, YouTube, and LinkedIn: OAuth 2.1, official API connections, brand isolation, supported AI clients, and operating limits. Start free with 1 brand." />
+  <meta name="description" content="PostPath developer specs for the MCP server for Instagram, Facebook, and YouTube: OAuth 2.1, official API connections, brand isolation, supported AI clients, and operating limits. Start free with 1 brand." />
   <link rel="canonical" href="https://postpath.dev/developers" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="PostPath for developers — MCP, OAuth, and operating limits" />
@@ -54,7 +54,7 @@
   <main id="main" class="wrap docs-main developers-main">
     <p class="eyebrow">For developers</p>
     <h1>MCP setup, official connections, and operating limits</h1>
-    <p class="hero-lede">An AI client drafts. Every draft waits in your approval inbox until you approve. Per-brand Auto-post stays off until the owner opts in. Delivery uses official Facebook Pages, Instagram, YouTube, and LinkedIn (personal profile) connections.</p>
+    <p class="hero-lede">An AI client drafts. Every draft waits in your approval inbox until you approve. Per-brand Auto-post stays off until the owner opts in. Delivery uses official Facebook Pages, Instagram, and YouTube connections.</p>
 
     <section class="section" id="mcp">
       <h2 class="section-title">MCP server setup</h2>
@@ -69,18 +69,18 @@
 
     <section class="section" id="tools">
       <h2 class="section-title">MCP tools</h2>
-      <p>The default hosted MCP surface is 14 tools. A new workspace creates its first brand with <code>upsert_profile</code>. Hosted MCP tools can check status, list brands, save a draft, request approval, schedule, and publish after owner approval or per-brand Auto-post. <code>refresh_metrics</code> reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them. LinkedIn results are not read yet. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>.</p>
+      <p>The default hosted MCP surface is 14 tools. A new workspace creates its first brand with <code>upsert_profile</code>. Hosted MCP tools can check status, list brands, save a draft, request approval, schedule, and publish after owner approval or per-brand Auto-post. <code>refresh_metrics</code> reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>.</p>
       <!--postpath:mcp-tools-->
     </section>
 
     <section class="section" id="oauth">
       <h2 class="section-title">OAuth and official API connections</h2>
-      <p>MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration. Social tokens are stored as AES-256-GCM envelopes. PostPath is built for official Facebook Pages, Instagram, YouTube, and LinkedIn APIs. There is no shared social password and no browser automation. This server does not currently expose an OAuth revoke endpoint. Revoke PostPath in Meta, Google, or LinkedIn account settings, or email <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>
+      <p>MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration. Social tokens are stored as AES-256-GCM envelopes. PostPath is built for official Facebook Pages, Instagram, and YouTube APIs. There is no shared social password and no browser automation. This server does not currently expose an OAuth revoke endpoint. Revoke PostPath in Meta or Google account settings, or email <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>
     </section>
 
     <section class="section" id="isolation">
       <h2 class="section-title">Brand-isolation architecture</h2>
-      <p>Each draft stores a per-brand <code>profile_id</code>. Publish uses only that brand’s mapped Page, Instagram account, YouTube channel, or LinkedIn profile. A draft for Northside Coffee stays off Harbor Fitness. Owner approval is bound to brand, platform, copy, media, and revision hash. Any later edit voids that approval. Assistants cannot self-approve or turn on Auto-post. Every brand starts on Review. Only the owner can turn on per-brand Auto-post.</p>
+      <p>Each draft stores a per-brand <code>profile_id</code>. Publish uses only that brand’s mapped Page, Instagram account, or YouTube channel. A draft for Northside Coffee stays off Harbor Fitness. Owner approval is bound to brand, platform, copy, media, and revision hash. Any later edit voids that approval. Assistants cannot self-approve or turn on Auto-post. Every brand starts on Review. Only the owner can turn on per-brand Auto-post.</p>
     </section>
 
     <section class="section" id="clients">
@@ -99,8 +99,7 @@
       <h2 class="section-title">Operating limits</h2>
       <ul class="limit-list">
         <li>Start free with 1 brand. Public signup and live Stripe billing are open.</li>
-        <li>Facebook, Instagram, YouTube, and LinkedIn are live today. LinkedIn posts go to personal profiles. LinkedIn Company Pages are next: March 2027 (pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are not available yet.</li>
-        <li>LinkedIn posts are public. Each one is text up to 3,000 characters, with one image or one link. Video, several images, and post results are not supported on LinkedIn yet.</li>
+        <li>Facebook, Instagram, and YouTube are live today. LinkedIn personal profiles are coming soon. LinkedIn Company Pages are planned for March 2027 (pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are not available yet.</li>
         <li>Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM.</li>
         <li>The marketing site does not receive social tokens.</li>
         <li>Platform developer approval can still block posting on some networks.</li>
