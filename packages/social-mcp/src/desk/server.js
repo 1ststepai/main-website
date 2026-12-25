@@ -44,6 +44,7 @@ import {
 } from "../userAuth.js";
 import {
   applyStripeEvent,
+  cancelIncludedAddon,
   checkoutPathForPlan,
   createCheckoutSession,
   createPortalSession,
@@ -54,7 +55,8 @@ import {
 } from "../billing.js";
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
 import { commandCenterBody, commandCenterPreview } from "../commandCenterPage.js";
-import { dueReminderKeys, publicTrialState } from "../trial.js";
+import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
+import { bccIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
 import {
   assertIpLimit,
@@ -303,9 +305,10 @@ function outcomeCopy(outcome, post) {
     scheduled: `It will go to ${network} at the scheduled time.`,
     sending: `It is being sent to ${network} now. Your Queue shows the result in about a minute.`,
     unchanged: "This post was already sent. Your Queue shows the result.",
+    payment_due: "Approved, but publishing is paused because your last payment did not go through. Update your payment in Billing, then press Publish now in your Queue.",
   };
   const heading = outcome.state === "scheduled" ? "Approved and scheduled" : outcome.state === "sending" ? "Approved — sending now" : "Approved";
-  return { title: heading, heading, body: bodies[outcome.state], tone: outcome.state === "not_connected" ? "problem" : "success" };
+  return { title: heading, heading, body: bodies[outcome.state], tone: ["not_connected", "payment_due"].includes(outcome.state) ? "problem" : "success" };
 }
 
 /** Path for logging and error rendering. Never throws, even on a malformed request target. */
@@ -334,13 +337,11 @@ function uniqueBrandId(engine, name) {
   return `${base.slice(0, 48)}-${Date.now().toString(36)}`;
 }
 
-const PAID_PLANS = new Set(["pro", "agency", "scale"]);
-
 /** A second Checkout would bill the workspace twice, so plan changes go through the portal. */
 function hasLiveSubscription(tenant) {
   return Boolean(
     tenant?.stripe_customer_id &&
-      PAID_PLANS.has(tenant.plan) &&
+      isPaidPlan(tenant.plan) &&
       ["active", "trialing", "past_due"].includes(tenant.subscription_status),
   );
 }
@@ -701,6 +702,8 @@ export function createDeskServer({
     if (post.sample_only) return { state: "practice" };
     const connection = engine.store.getConnection(post.profile_id, post.platform);
     if (!connection || (connection.status && connection.status !== "connected")) return { state: "not_connected" };
+    const later = Date.parse(post.scheduled_at || "") > Date.now();
+    if (!later && engine.publishingPaused()) return { state: "payment_due" };
     const { queued, post: saved } = await engine.queueApprovedPost({ post_id: post.id });
     if (!queued) return { state: "unchanged" };
     queueAndKick();
@@ -778,6 +781,9 @@ export function createDeskServer({
     return {
       userEmail: tenant.email || "",
       subscribed: hasLiveSubscription(tenant),
+      paymentDue: paymentPastDue(tenant)
+        ? { paused: publishingPausedForPayment(tenant), graceEndsAt: tenant.past_due_grace_ends_at }
+        : null,
       notifications: notificationEmail(tenant)
         ? { email: notificationEmail(tenant), prefs: notificationPrefs(tenant) }
         : null,
@@ -846,7 +852,7 @@ export function createDeskServer({
           throw mcpError("stripe_signature", "Stripe webhook signature is invalid.", 401);
         }
         const event = raw ? JSON.parse(raw) : {};
-        if (event.id && deskRuntime.tenants.rememberEvent(event.id)) {
+        if (deskRuntime.tenants.hasEvent(event.id)) {
           sendJson(res, 200, { ok: true, received: true, duplicate: true });
           return;
         }
@@ -857,11 +863,14 @@ export function createDeskServer({
           deskRuntime.tenants.tenantIdForCustomer(object?.customer);
         if (tenantId && deskRuntime.tenants.getTenant(tenantId)) {
           const current = deskRuntime.tenants.getTenant(tenantId);
-          const next = applyStripeEvent(event, current, env);
-          deskRuntime.tenants.updateTenant(tenantId, next);
+          const next = deskRuntime.tenants.updateTenant(tenantId, applyStripeEvent(event, current, env));
           if (next.stripe_customer_id) deskRuntime.tenants.bindStripeCustomer(tenantId, next.stripe_customer_id);
           deskRuntime.engineFor(tenantId).store.applyReadOnlyOverflow();
+          const canceledAddon = await cancelIncludedAddon({ tenant: next, env, fetchImpl });
+          if (canceledAddon) deskRuntime.tenants.updateTenant(tenantId, canceledAddon);
         }
+        // Last, so an update that failed above is applied when Stripe sends the event again.
+        deskRuntime.tenants.rememberEvent(event.id);
         sendJson(res, 200, { ok: true, received: true, live: false });
         return;
       }
@@ -1414,6 +1423,7 @@ export function createDeskServer({
             body: [
               skipped ? `${result.skipped.length} item(s) changed and were not approved.` : "Those drafts are approved.",
               outcomes.some((outcome) => outcome.state === "sending") ? "Posts without a later time are being sent now." : "",
+              outcomes.some((outcome) => outcome.state === "payment_due") ? "Publishing is paused until you update your payment in Billing." : "",
               waiting ? `${waiting} need${waiting === 1 ? "s" : ""} a connected account first. Connect it, then press Publish now in your Queue.` : "",
             ].filter(Boolean).join(" "),
             actionHref: "/owner",
@@ -1683,22 +1693,25 @@ export function createDeskServer({
           return;
         }
         const billingTenant = tenant?.id ? deskRuntime.tenants.getTenant(tenant.id) : null;
+        const buysAddon = normalizeTierId(tier) === "brand_command_center";
+        const hasAddon = Boolean(billingTenant && (billingTenant.bcc_subscription_id || billingTenant.bcc_enabled || bccIncluded(billingTenant.plan)));
         // The Billing Portal cannot add a second product to a subscription, so a Starter workspace buys the
-        // add-on through its own Checkout. One that already has it, or owes a payment, goes to the portal.
-        const buysAddon =
-          normalizeTierId(tier) === "brand_command_center" &&
-          billingTenant?.plan === "pro" &&
-          billingTenant.subscription_status !== "past_due" &&
-          !billingTenant.bcc_enabled &&
-          !billingTenant.bcc_subscription_id;
-        if (normalizeTierId(tier) !== "founding" && !buysAddon && hasLiveSubscription(billingTenant) && !wantsJson(req)) {
+        // add-on through its own Checkout. Anything else it already pays for, or owes for, is managed there.
+        const usesPortal = buysAddon
+          ? hasAddon || (hasLiveSubscription(billingTenant) && billingTenant.subscription_status === "past_due")
+          : normalizeTierId(tier) !== "founding" && hasLiveSubscription(billingTenant);
+        if (usesPortal) {
+          if (wantsJson(req)) {
+            sendJson(res, 200, { ok: true, portal: true, url: `${publicBase(env, port)}/billing/portal`, tenant_id: billingTenant.id });
+            return;
+          }
           res.writeHead(303, { location: "/billing/portal", ...SECURITY_HEADERS });
           res.end();
           return;
         }
         const checkout = await createCheckoutSession({
           tier,
-          bcc: body.bcc === true || body.bcc === "1" || url.searchParams.get("bcc") === "1",
+          bcc: !hasAddon && (body.bcc === true || body.bcc === "1" || url.searchParams.get("bcc") === "1"),
           successUrl: `${publicBase(env, port)}/billing/success`,
           cancelUrl: `${publicBase(env, port)}/billing/cancel`,
           tenantId: tenant?.id || engine.tenantId,

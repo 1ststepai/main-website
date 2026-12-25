@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { mcpError } from "./errors.js";
 import { ensureHome } from "./home.js";
+import { withPastDueGrace } from "./pastDue.js";
 import { isHostedMode } from "./publicUrl.js";
 import { applyTrialExpiry, publicTrialState, startTrialFields } from "./trial.js";
 
@@ -141,8 +142,9 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     if (!registry.identities) registry.identities = {};
     const tenant = registry.tenants[String(id || "")] || null;
     if (!tenant) return null;
-    const refreshed = applyTrialExpiry(tenant, now());
-    if (refreshed.trial_conversion_status !== tenant.trial_conversion_status || refreshed.plan !== tenant.plan) {
+    const refreshed = withPastDueGrace(applyTrialExpiry(tenant, now()), now());
+    const changed = ["trial_conversion_status", "plan", "past_due_grace_ends_at"].some((key) => refreshed[key] !== tenant[key]);
+    if (changed) {
       registry.tenants[tenant.id] = refreshed;
       persistRegistry();
       return refreshed;
@@ -153,7 +155,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
   function updateTenant(id, patch) {
     const tenant = getTenant(id);
     if (!tenant) throw mcpError("unknown_tenant", "Unknown workspace.", 404);
-    const next = { ...tenant, ...patch, id: tenant.id, updated_at: new Date(now()).toISOString() };
+    const next = withPastDueGrace({ ...tenant, ...patch, id: tenant.id, updated_at: new Date(now()).toISOString() }, now());
     registry.tenants[tenant.id] = next;
     if (next.stripe_customer_id) {
       if (!registry.customers) registry.customers = {};
@@ -211,7 +213,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
       return tenant;
     }
     if (tenant.trial_conversion_status === "active" || tenant.trial_conversion_status === "converted") return tenant;
-    const started = { ...tenant, ...startTrialFields(now()) };
+    const started = { ...tenant, ...startTrialFields(now(), tenant) };
     registry.tenants[tenantId] = started;
     registry.claims[identityClaim] = { tenant_id: tenantId, kind: "trial", at: new Date(now()).toISOString() };
     if (emailClaim) registry.claims[emailClaim] = { tenant_id: tenantId, kind: "trial", at: new Date(now()).toISOString() };
@@ -219,14 +221,16 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     return started;
   }
 
-  function rememberEvent(eventId) {
-    if (!eventId) return false;
+  function hasEvent(eventId) {
     registry = loadJson(registryPath(root), emptyRegistry);
+    return Boolean(eventId && registry.processed_events?.[eventId]);
+  }
+
+  function rememberEvent(eventId) {
+    if (!eventId || hasEvent(eventId)) return;
     if (!registry.processed_events) registry.processed_events = {};
-    if (registry.processed_events[eventId]) return true;
     registry.processed_events[eventId] = Date.now();
     persistRegistry();
-    return false;
   }
 
   function rememberEmail(tenant) {
@@ -349,6 +353,7 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     bindStripeCustomer,
     bindOAuthIdentity,
     startTrialIfEligible,
+    hasEvent,
     rememberEvent,
     createTenant,
     createIdentityTenant,

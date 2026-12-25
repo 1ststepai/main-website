@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { POSTPATH_TIERS } from "./billing.js";
 import { GOOGLE_G, MARK_SVG, QUEUE_EMPTY_ART, brandTile, icon } from "./icons.js";
-import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, networkName, plainReason } from "./notifications.js";
+import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, heldForPayment, networkName, plainReason } from "./notifications.js";
 import { contentType, isLater, upcomingPosts } from "./postView.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 
@@ -237,7 +237,8 @@ function lineupRow(post) {
 /** What is already going out for a brand: how many, which types, and exactly when. */
 function lineup({ posts = [], pendingItems, profileId, excludeId, limit = 3 }) {
   const list = upcomingPosts({ posts, pendingItems, profileId, excludeId });
-  const held = posts.filter((post) => post.profile_id === profileId && post.status === "on_hold" && !post.sample_only).length;
+  // Posts held for a missed payment have their own banner. Reconnecting would not send them.
+  const held = posts.filter((post) => post.profile_id === profileId && post.status === "on_hold" && !post.sample_only && !heldForPayment(post)).length;
   const heldNote = held
     ? `<p class="held">${icon("alert")}${held} scheduled post${held === 1 ? " is" : "s are"} on hold. Reconnect the account in Socials to send ${held === 1 ? "it" : "them"}.</p>`
     : "";
@@ -812,7 +813,7 @@ ${NOTIFICATION_PREFS.map(
 </form>`;
 }
 
-function historyRow(post, { profile, connected }) {
+function historyRow(post, { profile, connected, paymentPaused }) {
   const brand = brandName(profile);
   const network = networkName(post.platform);
   const publishButton = (label) =>
@@ -843,6 +844,10 @@ function historyRow(post, { profile, connected }) {
     tone = "bad";
     status = `Did not publish. ${plainReason(post)}`;
     action = retry("Try again");
+  } else if (heldForPayment(post)) {
+    tone = "warn";
+    status = `On hold. ${plainReason(post)}`;
+    action = paymentPaused ? `<a class="btn no" href="/billing/portal">Update payment</a>` : retry("Publish now");
   } else if (post.status === "on_hold") {
     tone = "warn";
     status = `On hold until ${network} is reconnected.`;
@@ -858,7 +863,7 @@ function historyRow(post, { profile, connected }) {
   return `<li>${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}</div>${action ? `<div class="act">${action}</div>` : ""}</li>`;
 }
 
-function postHistory({ posts, pendingItems, profiles, connections }) {
+function postHistory({ posts, pendingItems, profiles, connections, paymentPaused = false }) {
   const pending = new Set((pendingItems || []).map((item) => item.id));
   const rows = (posts || [])
     .filter((post) => !post.sample_only && !pending.has(post.id))
@@ -868,6 +873,7 @@ function postHistory({ posts, pendingItems, profiles, connections }) {
       historyRow(post, {
         profile: (profiles || []).find((profile) => profile.id === post.profile_id) || { id: post.profile_id },
         connected: (connections || []).some((row) => row.profile_id === post.profile_id && row.platform === post.platform && isConnected(row)),
+        paymentPaused,
       }),
     )
     .join("");
@@ -887,6 +893,13 @@ ${tenantId ? `<p>Workspace: <code>${esc(tenantId)}</code></p>` : ""}
 </section>`;
 }
 
+function paymentBanner({ paused, graceEndsAt }) {
+  const text = paused
+    ? "Publishing is paused. Nothing you approved is lost, and posts that came due are on hold in your Queue."
+    : `Posts keep going out until ${whenTag(graceEndsAt)}. After that, publishing pauses until the payment goes through.`;
+  return `<section class="pay-banner" role="alert" aria-label="Payment problem">${icon("alert")}<div class="who"><strong>Your last payment did not go through</strong><p>${text}</p></div><a class="btn yes" href="/billing/portal">Update payment</a></section>`;
+}
+
 const TAB_ALIASES = { channels: "socials" };
 
 export function workspacePage({
@@ -904,6 +917,7 @@ export function workspacePage({
   userEmail = "",
   notifications = null,
   subscribed = false,
+  paymentDue = null,
   saved = false,
   selectedBrandId = "",
   brandLimitHit = false,
@@ -958,7 +972,7 @@ ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${scheduledOverview({ profiles, posts, pendingItems })}
 ${queueCards(pendingItems, profiles, { ownerSignedIn, posts })}
-${postHistory({ posts, pendingItems, profiles, connections })}
+${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused) })}
 <details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve, raise trust, or publish without you. To change a brand's trust mode, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`;
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed });
@@ -984,6 +998,7 @@ ${guideBlocks({ networksNote: !profiles.length })}`;
 <header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands })}${profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(planLabel(trial))}</span>${accountMenu({ userEmail, showSettings })}</div>
 ${workspaceNav(currentTab, { showSettings, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
 <main class="wrap" id="main"><div class="stack">
+${paymentDue ? paymentBanner(paymentDue) : ""}
 ${upgraded ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}
 ${error && currentTab !== "queue" ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${body}

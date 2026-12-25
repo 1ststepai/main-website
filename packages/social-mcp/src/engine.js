@@ -52,9 +52,11 @@ import { assertProfileAllowed, getLicenseState } from "./license.js";
 import { classifyAuthFailure, probeMetaToken, probeYouTubeToken } from "./accountHealth.js";
 import { workspaceActivitySummary } from "./notifications.js";
 import { assertBrandLimit, canUseCommandCenter } from "./billing.js";
+import { publishingPausedForPayment } from "./pastDue.js";
 import { buildCommandCenterBrief } from "./commandCenter.js";
 import {
   APPROVAL_REMOVED_STATUS,
+  PAYMENT_HOLD_COPY,
   SAFE_MODE_BANNER,
   assertHostedCallbackOrLocal,
   approvalRemovedState,
@@ -1017,6 +1019,9 @@ export function createEngine({
       return { post, already_published: true, warnings: [] };
     }
     if (post.sample_only) throw mcpError("sample_only", "This is a Practice post. It stays on this desk and cannot be scheduled or published.", 409);
+    if (publishingPaused()) {
+      throw mcpError("plan_past_due", `${PAYMENT_HOLD_COPY} Update it at ${baseUrl()}/?tab=billing.`, 402);
+    }
     const onboarding = store.getOnboarding();
     if (onboarding.mapping_saved_at && !onboarding.publishing_enabled?.[post.profile_id]) {
       throw mcpError("publishing_off", "Publishing is still off for this brand. Approve the draft, then turn on publishing when you are ready.", 409);
@@ -1123,11 +1128,21 @@ export function createEngine({
     return error;
   }
 
+  function publishingPaused() {
+    return typeof getBillingPolicy === "function" && publishingPausedForPayment(getBillingPolicy(), now());
+  }
+
+  /** On hold, not failed: nothing is wrong with the post, and it should not go out late without the owner. */
+  function holdForPayment(post) {
+    post.status = "on_hold";
+    post.hold_reason = PAYMENT_HOLD_COPY;
+    post.error = { code: "plan_past_due", message: PAYMENT_HOLD_COPY };
+    post.updated_at = new Date(now()).toISOString();
+    store.savePost(post);
+    return { post_id: post.id, error: post.error };
+  }
+
   function assertPublishEntitlements(post) {
-    const policy = typeof getBillingPolicy === "function" ? getBillingPolicy() : null;
-    if (policy?.subscription_status === "past_due") {
-      throw mcpError("plan_past_due", "Publishing is paused while the subscription is past due.", 402);
-    }
     if (post.approval?.status === "rejected") {
       throw mcpError("approval_rejected", "This post was rejected and cannot be published.", 409);
     }
@@ -1159,6 +1174,10 @@ export function createEngine({
       .listPosts({ profileId: profile_id, status: "scheduled" })
       .filter((post) => post.scheduled_at && Date.parse(post.scheduled_at) <= now())
       .slice(0, Math.max(1, Math.min(20, Number(limit) || 5)));
+    if (publishingPaused()) {
+      const results = due.map((post) => holdForPayment(post));
+      return { count: results.length, results, paused: "plan_past_due" };
+    }
     const results = [];
     for (const post of due) {
       try {
@@ -1668,6 +1687,7 @@ export function createEngine({
       post.scheduled_at = next;
       post.status = "scheduled";
       post.hold_reason = null;
+      post.error = null;
       if (!unchanged) post.approval = null;
       post.updated_at = new Date(now()).toISOString();
       store.savePost(post);
@@ -1758,6 +1778,7 @@ export function createEngine({
     now,
     baseUrl,
     commandCenterEntitled,
+    publishingPaused,
     /** True while something in this process depends on the engine staying in memory. */
     busy: () => sending.size > 0 || oauth.busy(),
     publicStatus,

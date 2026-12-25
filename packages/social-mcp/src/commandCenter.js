@@ -6,7 +6,7 @@
 import { awaitsApproval } from "./approval.js";
 import { brandLogoPath } from "./brandLogo.js";
 import { mcpError } from "./errors.js";
-import { networkName, plainReason } from "./notifications.js";
+import { heldForPayment, networkName, plainReason } from "./notifications.js";
 import { contentType } from "./postView.js";
 import { profileTrust } from "./trust.js";
 
@@ -71,7 +71,7 @@ function toRow(post, brand) {
     needs_approval: needsApproval(post, brand),
     type: contentType(post),
     excerpt: clip((post.platform === "youtube" && post.title) || post.caption || post.title || post.description || "Untitled post", EXCERPT_CHARS),
-    reason: post.status === "failed" ? safeReason(post) : "",
+    reason: post.status === "failed" || heldForPayment(post) ? safeReason(post) : "",
     scheduled: time(post.scheduled_at),
     sent: ["published", "handed_off"].includes(post.status) ? time(post.published_at || post.updated_at) : null,
     created: time(post.created_at) || 0,
@@ -201,7 +201,7 @@ function troubleItems({ brand, posts, connectionOf, base }) {
       const fields = {
         ...postFields(row),
         title: held ? `${network} post is on hold` : `${network} post did not publish`,
-        detail: held ? "It was paused while the account was disconnected." : row.reason,
+        detail: row.reason || "It was paused while the account was disconnected.",
       };
       if (!connectionOf(row.platform)) {
         const network_id = providerOf(row.platform);

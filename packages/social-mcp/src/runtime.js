@@ -28,9 +28,10 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
     return {
       getBillingPolicy: () => {
         const tenant = tenants.getTenant(id);
-        return tenant ? { plan: tenant.plan, max_brands: tenant.max_brands } : null;
+        if (!tenant) return null;
+        const { plan, max_brands, subscription_status, past_due_grace_ends_at } = tenant;
+        return { plan, max_brands, subscription_status, past_due_grace_ends_at };
       },
-      // Kept apart from getBillingPolicy: a past_due status there would also stop publishing.
       getCommandCenterPolicy: () => tenants.getTenant(id),
       getTrialState: () => tenants.publicTenant(tenants.getTenant(id)),
       bindOAuthIdentity: (fields) => tenants.bindOAuthIdentity(fields),
