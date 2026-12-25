@@ -189,8 +189,8 @@ test("an approver approves, rejects, and sees Command Center, with no billing or
     const owner = await desk.workspace("maker@example.com");
     const approver = await desk.join(owner, "ann@example.com", "approver");
     const center = await (await desk.open("/?tab=command-center", approver.cookie)).text();
-    assert.match(center, /What needs attention today/);
-    assert.doesNotMatch(center, /tab=billing|tab=socials|tab=ai"|\/connect\/|Add brand|\/owner\/publish/);
+    assert.match(center, /Needs attention/);
+    assert.doesNotMatch(center, /metrics\/refresh|tab=billing|tab=socials|tab=ai"|\/connect\/|Add brand|\/owner\/publish/);
 
     const yes = await owner.draft({ scheduled_at: soon(20) });
     const no = await owner.draft({ caption: "Not this" });

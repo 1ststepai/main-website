@@ -26,11 +26,14 @@ const youtubeError = (status, reason) => reply({ error: { code: status, message:
 const insights = (values) => reply({ data: Object.entries(values).map(([name, value]) => ({ name, values: [{ value }], title: EVIL, description: EVIL })) });
 const edge = (total_count) => ({ data: [{ name: EVIL, message: EVIL }], summary: { total_count } });
 
-/** Routes a request to the first matching handler and records what was asked. */
+const CHANNEL_READ = /fields=followers_count|youtube\/v3\/channels/;
+
+/** Routes a request to the first matching handler and records what was asked. Channel totals have their own tests, so here they get an empty answer. */
 function network(routes) {
   const calls = [];
   const fetchImpl = async (url, init = {}) => {
     const href = String(url);
+    if (CHANNEL_READ.test(href)) return reply({});
     calls.push({ url: new URL(href), href, init });
     for (const [match, handler] of routes) if (match.test(decodeURIComponent(href))) return handler(new URL(href), init);
     throw new Error(`unexpected fetch ${href}`);
@@ -481,7 +484,7 @@ test("YouTube is never mixed with other networks or given a made-up score", () =
     add("instagram", `2026-12-0${day}T15:00:00Z`, { likes: day, comments: 0 }, VIDEO);
   }
   const brief = performanceBrief(metrics.summary("harbor"));
-  assert.deepEqual(brief.networks.youtube, { n: 6, avg_views: 3500, avg_likes: 496.5, avg_comments: 1 });
+  assert.deepEqual(brief.networks.youtube, { n: 6, total_views: 21000, total_likes: 2979, total_comments: 6 });
   assert.deepEqual(brief.top_winners.map((item) => item.platform), ["instagram", "youtube", "instagram"]);
   assert.equal(brief.top_winners[1].views, 6000, "videos are ordered by views");
 });
@@ -512,7 +515,7 @@ test("brand_brief, command_center_brief, and refresh_metrics carry the numbers a
     assert.equal(json.brands[0].performance.networks.instagram.avg_likes, 84);
 
     const after = buildCommandCenterBrief(engine);
-    assert.equal(after.brands.find((brand) => brand.profile_id === "harbor").performance.networks.youtube.avg_views, 4200, "shown right away, without waiting for the snapshot");
+    assert.equal(after.brands.find((brand) => brand.profile_id === "harbor").performance.networks.youtube.total_views, 4200, "shown right away, without waiting for the snapshot");
     assert.equal(after.brands.find((brand) => brand.profile_id === "northside").performance, null);
     assertClean(JSON.stringify(after.brands.map((brand) => brand.performance)));
     const brief = (await engine.getPostingPermissions("harbor")).brands[0].brand_brief;
@@ -554,6 +557,7 @@ test("the background refresh follows a publish cycle and never holds one up", as
   const fetchImpl = async (url) => {
     const href = String(url);
     if (href.includes("/me?")) return reply({ id: "page1" });
+    if (CHANNEL_READ.test(href)) return reply({});
     asked += 1;
     await held;
     return href.includes("/insights") ? insights({ views: 10 }) : reply({ like_count: 3, comments_count: 1 });
@@ -602,9 +606,10 @@ test("Socials and Command Center show real numbers, or say when they will appear
     await engine.upsertProfile({ id: "northside", name: "Northside" });
     connect(engine, "instagram");
     const page = (path) => fetch(`${base}${path}`, { headers: { cookie, accept: "text/html" } }).then((res) => res.text());
-    for (const path of ["/?tab=socials&brand=harbor", "/?tab=command-center"]) {
-      assert.equal((await page(path)).split("Stats populate after posts go live").length - 1, 2, `${path} for both brands`);
-    }
+    assert.equal((await page("/?tab=socials&brand=harbor")).split("Stats populate after posts go live").length - 1, 2, "for both brands");
+    const early = await page("/?tab=command-center");
+    assert.match(early, /No measured posts in the last 30 days/);
+    assert.match(early, /Numbers have not been read yet/);
     for (let index = 0; index < 2; index += 1) await livePost(engine, index ? { published_url: "javascript:alert(1)" } : {});
     await engine.refreshMetrics();
     const socials = await page("/?tab=socials&brand=harbor");
@@ -613,7 +618,8 @@ test("Socials and Command Center show real numbers, or say when they will appear
     assert.match(socials, /<dd>1<\/dd><dt>like<\/dt>/);
     assert.doesNotMatch(socials, /javascript:alert|<b>menu/);
     const center = await page("/?tab=command-center");
-    assert.match(center, /<b>12.4K<\/b> views · <b>1<\/b> like · <b>6<\/b> comments/);
-    assert.equal(center.split("Stats populate after posts go live").length - 1, 1, "the brand without posts still says so");
+    assert.match(center, /<span><b>12.4K<\/b> views<\/span> · <span><b>1<\/b> like<\/span> · <span><b>6<\/b> comments/);
+    assert.doesNotMatch(center, /javascript:alert|<b>menu/);
+    assert.match(center, /No accounts connected/, "the brand without an account says so");
   });
 });

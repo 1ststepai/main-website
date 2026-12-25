@@ -149,7 +149,13 @@ The owner can fix the caption (title and description for YouTube) and change the
 
 ## Command Center
 
-`/?tab=command-center` shows what needs attention, every brand, and the next 7 or 14 days. It is the landing tab once an entitled workspace has two or more brands, a linked account, and a first post. The page and the MCP brief share one snapshot, read once from the vault, cached for 45 seconds, and dropped on any write. They read stored connection status and never call Meta or YouTube.
+`/?tab=command-center` shows results by network, what needs attention, every brand, the top posts, and the next 7 or 14 days. It is the landing tab once an entitled workspace has two or more brands, a linked account, and a first post. The page and the MCP brief share one snapshot, read once from the vault, cached for 45 seconds, and dropped on any write. They read stored connection status and never call Meta or YouTube.
+
+- **Address:** `range=7d|30d|90d` picks the posts to count by publish date (default `30d`), with their counts to date. `days=14` is the agenda, `sort=name` the brand order, `attention=all` the full list, and `brand=<id>` one brand. Links between them keep the rest.
+- **Numbers:** `src/portfolio.js` reads them for all brands with four fixed queries, however many brands there are. A number a network did not give stays empty with the reason next to it, such as "Needs Meta permission". It is never shown as 0.
+- **Networks are never added together.** Facebook and Instagram each add up across brands. YouTube does not: its policies do not allow combining channels with different owners, so with two or more channels each one is listed on its own.
+- **Refresh:** `POST /owner/metrics/refresh` is for the owner only. It answers right away and reads in the background, at most once every 10 minutes per workspace, and skips posts read in the last hour.
+- **Clients:** client approval pages never show these numbers.
 
 `/owner/review/:id` needs a signed-in workspace session. It creates a fresh approval link for one post and returns to the Command Center after the decision.
 
@@ -226,13 +232,16 @@ Each brand has a voice note, up to 5 rules, and patterns PostPath counts from th
 | Instagram | likes, comments | `instagram_basic` (requested today) |
 | Instagram | views, reach, saves, shares | `instagram_manage_insights` (not requested today, so these stay blank) |
 | YouTube | views, likes, comments | `youtube.readonly` (requested today) |
+| Facebook, Instagram | followers of the account | the permissions above that are requested today |
+| YouTube | subscribers and all-time views of the channel | `youtube.readonly` (requested today) |
 
 - **When:** each post at most once every 6 hours, and once a day after its first week, for 90 days. `refresh_metrics` asks for it by hand and follows the same 6-hour limit. One run reads up to 25 Meta posts and 50 videos.
+- **Channel totals:** `src/channelMetrics.js` runs after the posts, with one read per connected account per UTC day, even when no post is due. A failed read counts as that day's read in the background. The owner can try again after 10 minutes.
 - **Backing off:** a rate limit, or 80% use of Meta's allowance, stops that network for at least an hour, or as long as `Retry-After` says. Other networks carry on. A stats problem never changes a connection, holds a post, or delays publishing.
-- **What is stored:** `post_metrics` and `post_metrics_networks` hold counts, an allowlisted format, times, and a status word. Comment text, names, and provider error text never get in.
+- **What is stored:** `post_metrics` and `post_metrics_networks` hold counts, an allowlisted format, times, and a status word. `post_metrics_daily` gets a row only on a day when a post's counts changed, and `channel_metrics_daily` holds one row per account per day. Comment text, names, and provider error text never get in.
 - **What it learns:** `top_format` and `best_time_utc` need 5 posts at least a day old on one network, 2 of them sharing that format or hour, and a result above that network's own average. `top_winners` lists up to 3 posts that beat their network's average.
-- **YouTube rules:** its developer policies do not allow combining YouTube counts with other networks or scoring videos. Networks are never added together, and YouTube gets plain averages and most-viewed videos only.
-- **Removal:** counts go when an account is disconnected or switched, when a post is gone from the network, and when 30 days pass without a new check. That cleanup runs with each refresh.
+- **YouTube rules:** its developer policies do not allow combining YouTube counts with other networks or scoring videos. Networks are never added together, and YouTube gets plain totals and most-viewed videos only: no averages, rates, or scores.
+- **Removal:** counts go when an account is disconnected or switched, when a post is gone from the network, and when 30 days pass without a new check. Daily rows are kept for 30 days. That cleanup runs with each refresh.
 
 Tool errors are counted per app, tool, and error code, apart from Brand Memory. To see where assistants get stuck this month, run this against a workspace's database:
 

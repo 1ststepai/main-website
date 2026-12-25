@@ -64,6 +64,8 @@ function needsApproval(post, brand) {
   return awaitsApproval(post);
 }
 
+export const excerptOf = (post) => clip((hasTitle(post.platform) && post.title) || post.caption || post.title || post.description || "Untitled post", EXCERPT_CHARS);
+
 function toRow(post, brand) {
   return {
     id: post.id,
@@ -72,7 +74,7 @@ function toRow(post, brand) {
     status: post.status,
     needs_approval: needsApproval(post, brand),
     type: contentType(post),
-    excerpt: clip((hasTitle(post.platform) && post.title) || post.caption || post.title || post.description || "Untitled post", EXCERPT_CHARS),
+    excerpt: excerptOf(post),
     reason: post.status === "failed" || heldForPayment(post) ? safeReason(post) : "",
     scheduled: time(post.scheduled_at),
     sent: ["published", "handed_off"].includes(post.status) ? time(post.published_at || post.updated_at) : null,
@@ -385,8 +387,8 @@ function upcomingRows({ brand, posts, now }, until, base) {
 
 const bounded = (value, fallback, max) => Math.min(max, Math.max(1, Math.floor(Number(value)) || fallback));
 
-/** The limits are the MCP bounds. The desk page passes its own. */
-export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_attention = MAX_ATTENTION, max_upcoming = MAX_UPCOMING } = {}) {
+/** The limits are the MCP bounds. The desk page passes its own, and reads its numbers from the portfolio instead. */
+export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_attention = MAX_ATTENTION, max_upcoming = MAX_UPCOMING, with_performance = true } = {}) {
   const now = engine.now();
   const base = engine.baseUrl();
   const span = bounded(days, 7, MAX_DAYS);
@@ -398,7 +400,7 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
     actions: snapshot.actions.get(brand.id) || [],
     connectionOf: (platform) => snapshot.connections.get(`${brand.id}:${platform}`) || null,
     // Read outside the snapshot: a stats refresh is not a workspace write, so it would not clear that cache.
-    performance: performanceBrief(engine.store.postMetrics.summary(brand.id)),
+    performance: with_performance ? performanceBrief(engine.store.postMetrics.summary(brand.id)) : null,
     base,
     now,
     offered: { linkedin: engine.linkedinConfigured(), pinterest: engine.pinterestConfigured() },

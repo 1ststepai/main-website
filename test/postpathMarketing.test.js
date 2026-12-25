@@ -731,3 +731,28 @@ test("PostPath privacy says what LinkedIn shares and that its post counts are no
   assert.match(linkedin, /Company Pages cannot be connected yet/);
   assert.match(html, /PostPath does not read counts from LinkedIn/);
 });
+
+test("PostPath privacy says which channel totals it reads, for how long, and when they are deleted", async () => {
+  const html = await source("postpath/privacy/index.html");
+  const results = html.match(/<section class="legal-card" id="post-results">[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(results, /followers on Facebook and Instagram, and subscribers and all-time channel views on YouTube/);
+  assert.match(results, /does not read who follows or subscribes to you/);
+  assert.match(results, /up to 30 days of daily counts and totals/);
+  assert.match(results, /disconnecting an account deletes the counts and totals read from it/);
+  assert.match(results, /never shown on client approval pages/);
+  assert.match(html, /id="google-limited-use"[\s\S]*?subscriber and view totals/);
+  assert.match(await source("postpath/data-deletion/index.html"), /follower, subscriber, and channel view totals/);
+});
+
+test("PostPath privacy covers the Pinterest integration for app review", async () => {
+  const html = await source("postpath/privacy/index.html");
+  const pinterest = html.match(/<section class="legal-card" id="pinterest">[\s\S]*?<\/section>/)?.[0] || "";
+  for (const scope of ["user_accounts:read", "boards:read", "pins:read", "pins:write"]) assert.ok(pinterest.includes(`<code>${scope}</code>`), scope);
+  assert.match(pinterest, /Pinterest business account/);
+  assert.match(pinterest, /OAuth/);
+  assert.match(pinterest, /default board/);
+  assert.match(pinterest, /publishes the Pins you approve/);
+  assert.match(pinterest, /disconnect Pinterest in PostPath at any time, which deletes the saved account, boards, and tokens/);
+  assert.doesNotMatch(pinterest, /live today|available now/);
+  assert.match(await source("postpath/data-deletion/index.html"), /LinkedIn, Pinterest, and other accounts/);
+});

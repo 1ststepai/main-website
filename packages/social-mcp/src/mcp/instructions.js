@@ -30,7 +30,7 @@ If the workspace has no brand yet, call upsert_profile to create or rename a bra
 
 Call status for a live recap: recent_activity lists drafts waiting for approval and posts published in the last 24 hours, and alerts lists failed posts or accounts that need to be reconnected. When status shows command_center.entitled is true, call command_center_brief for one ranked list of what needs attention across every brand, each brand's content mix, and upcoming posts. If it returns upgrade_required, share its billing_url once and carry on with status and list_posts.
 
-Read \`brand_brief\` from \`list_accounts\` or \`get_posting_permissions\` before calling \`create_draft\`; follow \`owner_rules\` first, then \`observed\` patterns. \`performance\` holds average results and the best posts on each network. Compare results within one network only. refresh_metrics reads current numbers when the user asks how posts are doing.
+Read \`brand_brief\` from \`list_accounts\` or \`get_posting_permissions\` before calling \`create_draft\`; follow \`owner_rules\` first, then \`observed\` patterns. \`performance\` holds averages for Facebook and Instagram, plain totals for YouTube, and the best posts on each network. Compare results within one network only, and do not add networks together or work out YouTube averages or rates. refresh_metrics reads current numbers when the user asks how posts are doing.
 
 To suggest when a post should go out, pass scheduled_at to create_draft with a UTC offset, in the user's time zone. The owner approves the time together with the post. Nothing is scheduled before that approval.
 

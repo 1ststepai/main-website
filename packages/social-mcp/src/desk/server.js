@@ -71,7 +71,8 @@ import {
 } from "../billing.js";
 import { createFoundingSpots, foundingSaleEmail, isFoundingCheckout } from "../foundingSpots.js";
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
-import { commandCenterBody, commandCenterPreview } from "../commandCenterPage.js";
+import { commandCenterBody, commandCenterPreview, commandCenterState } from "../commandCenterPage.js";
+import { readPortfolio } from "../portfolio.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
 import { PROOF_PATH, createPublicProof } from "../publicProof.js";
 import { SIGNUP_REF, clearRefCookie, countGrowth, hasClientRef, refCookieFor } from "../growth.js";
@@ -895,6 +896,7 @@ export function createDeskServer({
   const metricsStop = new AbortController();
   let metricsRun = null;
   let metricsAt = 0;
+  const ownerRefreshes = new Set();
 
   function notificationEmail(tenant) {
     if (!tenant || tenant.sandbox) return "";
@@ -948,6 +950,15 @@ export function createDeskServer({
     metricsRun = refreshAllMetrics().finally(() => {
       metricsRun = null;
     });
+  }
+
+  /** The page answers right away. A slow network only delays the numbers. */
+  function startOwnerRefresh(engine) {
+    const run = engine
+      .ownerRefresh({ signal: metricsStop.signal })
+      .catch((error) => console.error("[postpath] stats refresh failed for", engine.tenantId || "owner", error?.code || error?.name || "error"))
+      .finally(() => ownerRefreshes.delete(run));
+    ownerRefreshes.add(run);
   }
 
   async function refreshAllMetrics() {
@@ -1050,17 +1061,15 @@ export function createDeskServer({
     return allowed[asked] ? asked : home;
   }
 
-  /** Built from the cached brief alone, so opening it does not re-read the vault for every brand or post. */
+  /** Built from the cached brief and one set of grouped queries. Opening it never calls a network. */
   function commandCenterView(engine, url, extra) {
     const frame = commandCenterFrame(engine);
     const asked = String(url.searchParams.get("brand") || "");
     const selectedBrandId = frame.brands.some((brand) => brand.id === asked) ? asked : "";
-    const brief = buildCommandCenterBrief(engine, {
-      profile_id: selectedBrandId,
-      days: url.searchParams.get("days") === "14" ? 14 : 7,
-      max_attention: 5,
-      max_upcoming: 60,
-    });
+    const state = commandCenterState(url.searchParams, selectedBrandId);
+    // Every attention item, because the brand list counts and sorts by them. The page shows the first few.
+    const brief = buildCommandCenterBrief(engine, { profile_id: selectedBrandId, days: state.days, max_attention: Infinity, max_upcoming: 60, with_performance: false });
+    const portfolio = readPortfolio({ sqlite: engine.store.sqlite, now: engine.now(), brands: brief.brands, range: state.range, brandId: selectedBrandId });
     return workspacePage({
       tab: "command-center",
       profiles: frame.brands,
@@ -1071,7 +1080,15 @@ export function createDeskServer({
       ...accountView(engine.tenantId),
       commandCenter: {
         entitled: true,
-        body: commandCenterBody({ brief, brands: frame.brands, reviewed: url.searchParams.get("reviewed") || "", access: extra.access }),
+        body: commandCenterBody({
+          brief,
+          portfolio,
+          brands: frame.brands,
+          state,
+          reviewed: url.searchParams.get("reviewed") || "",
+          refreshed: url.searchParams.get("refreshed") || "",
+          access: extra.access,
+        }),
       },
       ...extra,
     });
@@ -1902,6 +1919,18 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/owner/metrics/refresh") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        if (!engine.commandCenterEntitled()) throw mcpError("upgrade_required", "Brand Command Center is not on this workspace's plan.", 403);
+        const started = engine.claimOwnerRefresh();
+        if (started) startOwnerRefresh(engine);
+        seeOther(res, `${commandCenterReturn(body.return) || COMMAND_CENTER_PATH}&refreshed=${started ? "started" : "wait"}`);
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/owner/publish") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
@@ -2543,7 +2572,7 @@ export function createDeskServer({
   async function stop() {
     stopDueLoop();
     metricsStop.abort();
-    await metricsRun;
+    await Promise.all([metricsRun, ...ownerRefreshes]);
     await new Promise((resolve) => server.close(() => resolve()));
     clientLinks?.close();
     await deskRuntime.stop();
