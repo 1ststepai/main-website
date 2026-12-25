@@ -13,6 +13,7 @@ const HINTS = {
   read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   write: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   connect: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  refresh: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   publish: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   destroy: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 };
@@ -31,6 +32,7 @@ export const DEFAULT_MCP_TOOLS = [
   "publish_post",
   "list_posts",
   "get_posting_permissions",
+  "refresh_metrics",
 ];
 
 function tool(handler, { auth, scope, onError, roots } = {}) {
@@ -356,6 +358,15 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     },
     HINTS.read,
     async (args) => eng.listPosts(args),
+    "posts:read",
+  );
+
+  add(
+    "refresh_metrics",
+    "Read the latest views, likes, and comments for published Facebook, Instagram, and YouTube posts, and return each brand's averages and best posts. Stats also refresh in the background, so call this only when the user asks for current numbers. It never publishes or changes a post. Compare posts within one network, not across networks.",
+    { profile_id: z.string().min(2).max(64).optional().describe("Refresh one brand, using its id from status. Omit it for every brand.") },
+    HINTS.refresh,
+    async (args) => eng.refreshMetricsReport(args),
     "posts:read",
   );
 

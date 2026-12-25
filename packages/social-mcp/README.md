@@ -114,7 +114,7 @@ social-mcp connect <id>         CLI fallback
 
 ## MCP tools (for agents)
 
-Default compact surface (13 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`.
+Default compact surface (14 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`, `refresh_metrics`.
 
 `command_center_brief` is the read-only brief behind the Command Center tab: ranked attention items, each brand's channels and content mix, and upcoming posts. It needs Growth, Agency, or the Brand Command Center add-on, and returns `upgrade_required` with a billing link otherwise. `status` adds `command_center: { entitled, attention_count }`.
 
@@ -128,6 +128,7 @@ Use `upsert_profile` to create or rename a brand workspace. Attach media with `u
 
 - `schedule_post` stores a local `scheduled` post with `scheduled_at` (ISO time).
 - While `social-mcp app` / the desk is running, PostPath periodically calls `publish_due` (default every 30s; override with `SOCIAL_MCP_DUE_INTERVAL_MS`). Closing the desk stops that loop — schedules do not fire offline.
+- After a publish cycle the desk also refreshes post stats, at most every 15 minutes. Override with `SOCIAL_MCP_METRICS_INTERVAL_MS` (60000 or more), or set it to `0` to turn the background refresh off.
 - `cancel_scheduled_post` returns a post to `draft` and clears `scheduled_at`.
 - Agents can still call `publish_due` or `publish_post` with `force=true` manually.
 
@@ -158,6 +159,25 @@ Each brand has a voice note, up to 5 rules, and patterns PostPath counts from th
 - **Pause** stops new learning. **Reset** clears counts and every learned rule, and keeps the voice note and the owner's own rules.
 - **For AIs:** `list_accounts` and `get_posting_permissions` return `brand_brief` for each brand: `voice`, `owner_rules`, `active_rules`, and `observed` once a network has 5 approved posts. Generated numbers are dropped first to keep it near 600 bytes. `create_draft` may add `brand_hints`, which never block a draft. No MCP tool can change Brand Memory.
 - **Storage:** `brand_memory`, `brand_events`, and `brand_rules` in each workspace's own SQLite file, keyed by `profile_id`.
+
+## Post results
+
+`src/analytics.js` reads how published posts did, with each brand's own sign-in, and feeds Brand Memory (`brand_brief.performance`), `command_center_brief`, and the brand cards.
+
+| Network | Counts | Needs |
+| --- | --- | --- |
+| Facebook | reactions, comments, shares | `pages_read_engagement` (requested today) |
+| Facebook | views, unique viewers | `read_insights` (not requested today, so these stay blank) |
+| Instagram | likes, comments | `instagram_basic` (requested today) |
+| Instagram | views, reach, saves, shares | `instagram_manage_insights` (not requested today, so these stay blank) |
+| YouTube | views, likes, comments | `youtube.readonly` (requested today) |
+
+- **When:** each post at most once every 6 hours, and once a day after its first week, for 90 days. `refresh_metrics` asks for it by hand and follows the same 6-hour limit. One run reads up to 25 Meta posts and 50 videos.
+- **Backing off:** a rate limit, or 80% use of Meta's allowance, stops that network for at least an hour, or as long as `Retry-After` says. Other networks carry on. A stats problem never changes a connection, holds a post, or delays publishing.
+- **What is stored:** `post_metrics` and `post_metrics_networks` hold counts, an allowlisted format, times, and a status word. Comment text, names, and provider error text never get in.
+- **What it learns:** `top_format` and `best_time_utc` need 5 posts at least a day old on one network, 2 of them sharing that format or hour, and a result above that network's own average. `top_winners` lists up to 3 posts that beat their network's average.
+- **YouTube rules:** its developer policies do not allow combining YouTube counts with other networks or scoring videos. Networks are never added together, and YouTube gets plain averages and most-viewed videos only.
+- **Removal:** counts go when an account is disconnected or switched, when a post is gone from the network, and when 30 days pass without a new check. That cleanup runs with each refresh.
 
 Tool errors are counted per app, tool, and error code, apart from Brand Memory. To see where assistants get stuck this month, run this against a workspace's database:
 

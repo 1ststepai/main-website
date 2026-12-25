@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { createPostMetrics, createPostMetricsTables } from "./analytics.js";
 import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
@@ -59,6 +60,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   const homePaths = paths(home);
   const key = loadOrCreateKey(homePaths, env);
   const sqlite = openSqlite(homePaths);
+  const postMetrics = createPostMetrics({ sqlite, now });
   let db = loadDb(homePaths, sqlite);
   let writes = 0;
 
@@ -235,6 +237,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     reload();
     delete db.connections[connectionKey(profileId, platform)];
     persist();
+    postMetrics.clear(profileId, platform);
   }
 
   function markConnectionStatus(profileId, platform, { status, reason, provider_code } = {}) {
@@ -510,7 +513,8 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     exportPublic,
     newId: socialId,
     sqlite,
-    brandMemory: createBrandMemory({ sqlite, now }),
+    postMetrics,
+    brandMemory: createBrandMemory({ sqlite, now, performanceOf: postMetrics.summary }),
     incrementCounter: (scope, name, period) => incrementCounter(sqlite, scope, name, period),
     readCounter: (scope, name, period) => readCounter(sqlite, scope, name, period),
     assertBrandSlotAvailable,
@@ -546,6 +550,7 @@ function openSqlite(homePaths) {
     PRIMARY KEY (scope, name, period)
   )`);
   createBrandMemoryTables(sqlite);
+  createPostMetricsTables(sqlite);
   return sqlite;
 }
 

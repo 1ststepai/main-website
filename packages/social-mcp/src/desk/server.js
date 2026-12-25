@@ -548,6 +548,13 @@ function resolveDueIntervalMs(env) {
   return 30_000;
 }
 
+/** 0 turns the background stats refresh off. */
+function resolveMetricsIntervalMs(env) {
+  const raw = Number(env.SOCIAL_MCP_METRICS_INTERVAL_MS || NaN);
+  if (raw === 0) return 0;
+  return raw >= 60_000 ? Math.floor(raw) : 15 * 60_000;
+}
+
 export function createDeskServer({
   engine: rootEngine,
   env = process.env,
@@ -634,6 +641,10 @@ export function createDeskServer({
   const quietSeconds = Number(env.POSTPATH_NOTIFY_QUIET_SECONDS ?? 60);
   let dueTimer = null;
   let dueInFlight = false;
+  const metricsIntervalMs = resolveMetricsIntervalMs(env);
+  const metricsStop = new AbortController();
+  let metricsRun = null;
+  let metricsAt = 0;
 
   function notificationEmail(tenant) {
     if (!tenant || tenant.sandbox) return "";
@@ -672,6 +683,38 @@ export function createDeskServer({
       console.error("[postpath] due loop failed", error.message);
     } finally {
       dueInFlight = false;
+    }
+    startMetricsRefresh();
+  }
+
+  /**
+   * Starts after a publish cycle and is never waited on, so a slow network cannot hold up a scheduled post.
+   * One workspace at a time, and only every so often.
+   */
+  function startMetricsRefresh() {
+    if (!metricsIntervalMs || metricsRun || metricsStop.signal.aborted || Date.now() - metricsAt < metricsIntervalMs) return;
+    metricsAt = Date.now();
+    metricsRun = refreshAllMetrics().finally(() => {
+      metricsRun = null;
+    });
+  }
+
+  async function refreshAllMetrics() {
+    const { signal } = metricsStop;
+    const refresh = async (id, work) => {
+      try {
+        await work();
+      } catch (error) {
+        console.error("[postpath] stats refresh failed for", id, error?.code || error?.name || "error");
+      }
+    };
+    if (!deskRuntime.enabled) {
+      await refresh("owner", () => rootEngine.refreshMetrics({ background: true, signal }));
+      return;
+    }
+    for (const tenant of deskRuntime.tenants.listTenants()) {
+      if (signal.aborted) return;
+      await refresh(tenant.id, () => deskRuntime.withBackgroundEngine(tenant.id, (engine) => engine.refreshMetrics({ background: true, signal })));
     }
   }
 
@@ -2000,6 +2043,8 @@ export function createDeskServer({
 
   async function stop() {
     stopDueLoop();
+    metricsStop.abort();
+    await metricsRun;
     await new Promise((resolve) => server.close(() => resolve()));
     await deskRuntime.stop();
   }

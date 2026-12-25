@@ -5,11 +5,13 @@
  * the profile. Learned rows hold numbers, allowlisted values, and hashtags only. Caption text is measured
  * and dropped, so a draft can never plant an instruction that a later AI session reads back.
  * The only free text is what the owner types into their own rules.
+ * Results of published posts come from analytics.js as counts, never as words from a network.
  */
 import { randomBytes } from "node:crypto";
+import { performanceBrief } from "./analytics.js";
 import { mcpError } from "./errors.js";
 import { networkName } from "./notifications.js";
-import { contentType, postedText } from "./postView.js";
+import { WEEKDAYS, contentType, postedText } from "./postView.js";
 
 export const REJECT_REASONS = Object.freeze({
   too_long: "Too long",
@@ -41,7 +43,6 @@ const AVOID_WORDS = {
 };
 const HASHTAG = /(?<![\p{L}\p{N}_&])#(?=[\p{N}_]*\p{L})[\p{L}\p{N}_]{2,30}(?![\p{L}\p{N}_])/gu;
 const EMOJI = /\p{Emoji_Presentation}|\p{Emoji}\uFE0F/u;
-export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function createBrandMemoryTables(sqlite) {
   sqlite.exec(`CREATE TABLE IF NOT EXISTS brand_memory (
@@ -202,7 +203,7 @@ function briefStats(stats) {
   return [full, withoutEdits, { n: stats.n, chars_p50: stats.chars_p50, hashtags_p50: stats.hashtags_p50 }];
 }
 
-export function createBrandMemory({ sqlite, now = () => Date.now() }) {
+export function createBrandMemory({ sqlite, now = () => Date.now(), performanceOf = () => null }) {
   const stamp = () => new Date(now()).toISOString();
 
   function isPaused(profileId) {
@@ -363,6 +364,7 @@ export function createBrandMemory({ sqlite, now = () => Date.now() }) {
         .slice(0, MAX_SUGGESTIONS)
         .map(withText),
       observed: observed(profile.id),
+      performance: performanceOf(profile.id),
     };
   }
 
@@ -381,7 +383,9 @@ export function createBrandMemory({ sqlite, now = () => Date.now() }) {
         .find((next) => Buffer.byteLength(JSON.stringify({ ...out, observed: next })) <= BRIEF_MAX_BYTES);
       if (fit) out.observed = fit;
     }
-    return out;
+    // Added last, so real results never push out what the owner wrote. It has its own fixed size.
+    const performance = performanceBrief(performanceOf(profile.id));
+    return performance ? { ...out, performance } : out;
   }
 
   /** Friendly notes for the assistant. They never block or change the draft. */

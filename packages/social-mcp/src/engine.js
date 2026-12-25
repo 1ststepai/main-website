@@ -3,6 +3,7 @@ import { LIVE_PLATFORMS } from "./home.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
+import { REFRESH_HOURS, refreshPostMetrics } from "./analytics.js";
 import { REJECT_REASONS } from "./brandMemory.js";
 import { createStore, normalizeProfileId } from "./store.js";
 import { createOAuthRuntime } from "./oauth/server.js";
@@ -13,7 +14,7 @@ import {
   listYouTubeChannels,
   oauthConfig,
 } from "./oauth/providers.js";
-import { accountActionHash, approvalIsValid, approvalUrl, awaitsApproval, draftContentHash, signApprovalToken } from "./approval.js";
+import { accountActionHash, approvalIsValid, approvalUrl, awaitsApproval, destinationMatches, draftContentHash, signApprovalToken } from "./approval.js";
 import { defaultPrivacyStatus, normalizePrivacyStatus, privacyWasCoerced } from "./privacy.js";
 import { ownerApprovalHint, pinRequired } from "./ownerAuth.js";
 import { publicBase, socialRedirectUri } from "./publicUrl.js";
@@ -1259,15 +1260,7 @@ export function createEngine({
   }
 
   function assertLockedDestination(post, connection) {
-    const locked = post.approval?.destination;
-    if (!locked) return;
-    if (locked.page_id && connection.page_id && String(locked.page_id) !== String(connection.page_id)) {
-      throw mcpError("destination_changed", "The destination account changed after approval. Request a new approval.", 409);
-    }
-    if (locked.instagram_id && connection.instagram_id && String(locked.instagram_id) !== String(connection.instagram_id)) {
-      throw mcpError("destination_changed", "The destination account changed after approval. Request a new approval.", 409);
-    }
-    if (locked.channel_id && connection.channel_id && String(locked.channel_id) !== String(connection.channel_id)) {
+    if (!destinationMatches(post, connection)) {
       throw mcpError("destination_changed", "The destination account changed after approval. Request a new approval.", 409);
     }
   }
@@ -1318,6 +1311,32 @@ export function createEngine({
       }
     }
     return { count: results.length, results };
+  }
+
+  let metricsRun = Promise.resolve();
+  let metricsWaiting = 0;
+
+  /** One at a time, so a person and the background refresh never read the same post twice. */
+  function refreshMetrics({ profile_id = null, background = false, signal } = {}) {
+    if (profile_id) requireProfile(profile_id);
+    metricsWaiting += 1;
+    const run = metricsRun
+      .then(() => refreshPostMetrics({ store, oauth: oauthConfig(env, oauth.redirectUri).google, fetchImpl, now, profileId: profile_id, background, signal }))
+      .finally(() => {
+        metricsWaiting -= 1;
+      });
+    metricsRun = run.catch(() => {});
+    return run;
+  }
+
+  async function refreshMetricsReport({ profile_id } = {}) {
+    const result = await refreshMetrics({ profile_id });
+    const profiles = profile_id ? [requireProfile(profile_id)] : store.listProfiles();
+    return {
+      ...result,
+      brands: profiles.map((profile) => ({ profile_id: profile.id, name: profile.name, performance: store.brandMemory.brief(profile).performance || null })),
+      note: `Each post is read at most once every ${REFRESH_HOURS} hours, a limited number per call. If waiting is above 0, call this again later.`,
+    };
   }
 
   function refreshAssetPublicUrl(asset) {
@@ -1908,7 +1927,7 @@ export function createEngine({
     commandCenterEntitled,
     publishingPaused,
     /** True while something in this process depends on the engine staying in memory. */
-    busy: () => sending.size > 0 || oauth.busy(),
+    busy: () => sending.size > 0 || metricsWaiting > 0 || oauth.busy(),
     publicStatus,
     upsertProfile,
     listAccounts,
@@ -1935,6 +1954,8 @@ export function createEngine({
     listAutolists,
     publishPost,
     publishDue,
+    refreshMetrics,
+    refreshMetricsReport,
     stageMedia,
     createUploadUrl,
     completeUpload,
