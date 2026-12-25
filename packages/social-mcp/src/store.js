@@ -195,7 +195,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
       (row) => row.platform === record.platform && row.profile_id !== record.profile_id && socialAccountId(row) === accountId,
     );
     if (!holder) return;
-    const kind = { facebook: "Facebook Page", instagram: "Instagram account", youtube: "YouTube channel", linkedin: "LinkedIn profile" }[record.platform];
+    const kind = { facebook: "Facebook Page", instagram: "Instagram account", youtube: "YouTube channel", linkedin: "LinkedIn profile", pinterest: "Pinterest account" }[record.platform];
     throw mcpError("account_already_linked", `That ${kind} is already linked to another brand.`, 409);
   }
 
@@ -234,6 +234,16 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     row.secrets_enc = encryptJson(secrets, `conn:${platform}`, key);
     row.updated_at = new Date(now()).toISOString();
     persist();
+  }
+
+  /** Pinterest only: the account's boards and the one new Pins go to. */
+  function saveBoards(profileId, { boards, board_id, board_name }) {
+    reload();
+    const row = db.connections[connectionKey(profileId, "pinterest")];
+    if (!row) throw mcpError("not_connected", "pinterest is not connected for this profile.", 409);
+    Object.assign(row, { boards, board_id, board_name, updated_at: new Date(now()).toISOString() });
+    persist();
+    return publicConnection(row);
   }
 
   function deleteConnection(profileId, platform) {
@@ -547,6 +557,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     saveConnection,
     readSecrets,
     updateSecrets,
+    saveBoards,
     deleteConnection,
     markConnectionStatus,
     listPosts,
@@ -657,11 +668,11 @@ function readCounter(sqlite, scope, name, period) {
 
 /** The id of the account a connection or discovered row stands for, not of the Page or Instagram account tied to it. */
 export function socialAccountId(row) {
-  return String({ facebook: row.page_id, instagram: row.instagram_id, youtube: row.channel_id, linkedin: row.person_urn }[row.platform] || "");
+  return String({ facebook: row.page_id, instagram: row.instagram_id, youtube: row.channel_id, linkedin: row.person_urn, pinterest: row.pinterest_user_id }[row.platform] || "");
 }
 
 function assertReplacementAllowed(existing, next, nowMs) {
-  const fields = ["page_id", "instagram_id", "channel_id", "person_urn"];
+  const fields = ["page_id", "instagram_id", "channel_id", "person_urn", "pinterest_user_id"];
   for (const field of fields) {
     const before = existing[field] ? String(existing[field]) : "";
     const after = next[field] ? String(next[field]) : "";
@@ -738,7 +749,8 @@ function normalizeDb(parsed) {
 
 function publicConnection(row) {
   if (!row) return null;
-  const { secrets_enc, ...rest } = row;
+  // Boards can number in the thousands, so only the callers that need them read them.
+  const { secrets_enc, boards, ...rest } = row;
   const status = rest.status || (secrets_enc ? "connected" : "disconnected");
   return {
     ...rest,

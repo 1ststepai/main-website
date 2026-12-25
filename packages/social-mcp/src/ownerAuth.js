@@ -182,6 +182,8 @@ export function safeOwnerReturnPath(value) {
     path === "/reconnect/youtube" ||
     path === "/reconnect/linkedin" ||
     path.startsWith("/reconnect/linkedin?") ||
+    path === "/reconnect/pinterest" ||
+    path.startsWith("/reconnect/pinterest?") ||
     path.startsWith("/connect/") ||
     path.startsWith("/approve/") ||
     path.startsWith("/owner") ||

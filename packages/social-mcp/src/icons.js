@@ -45,7 +45,7 @@ export function icon(name, className = "") {
   return `<svg class="icon${className ? ` ${className}` : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name] || ""}</svg>`;
 }
 
-const BRAND_TILES = new Set(["facebook", "instagram", "youtube", "linkedin", "claude", "cursor", "grok", "chatgpt", "gemini"]);
+const BRAND_TILES = new Set(["facebook", "instagram", "youtube", "linkedin", "pinterest", "claude", "cursor", "grok", "chatgpt", "gemini"]);
 
 export function brandTile(name, size = 36) {
   if (!BRAND_TILES.has(name)) return `<span class="tile tile-generic">${icon("send")}</span>`;

@@ -1,7 +1,7 @@
 import { mcpError } from "../errors.js";
 import { postLink, postedText } from "../postView.js";
-import { isAmbiguousPublishFailure } from "../p0/errors.js";
-import { isRetryablePublishFailure, providerError } from "./providerError.js";
+import { beforePosting } from "./beforePosting.js";
+import { providerError } from "./providerError.js";
 import { PLATFORM_TEXT_LIMITS, hasMedia } from "./validate.js";
 
 const API = "https://api.linkedin.com";
@@ -43,19 +43,6 @@ function linkedInError(code, fallback, { response, payload, creates }) {
   // A gateway timeout says nothing about whether the post was made, even when its body can be read.
   const readable = message && Number(response.status) !== 504;
   return providerError(code, message || fallback, { response, payload: readable ? { error: { message } } : {}, creates });
-}
-
-/** Nothing has been posted yet at this point, so a dropped connection is safe to try again. */
-async function beforePosting(step) {
-  try {
-    return await step();
-  } catch (error) {
-    if (!isRetryablePublishFailure(error) && !isAmbiguousPublishFailure(error, null)) throw error;
-    const safe = mcpError(error.code || "linkedin_upload_failed", "LinkedIn could not be reached. Try again in a few minutes.", 502);
-    safe.retryable = true;
-    safe.provider_status = error.provider_status;
-    throw safe;
-  }
 }
 
 async function ensureAccess({ secrets, oauth, fetchImpl, now = Date.now(), onSecrets }) {
@@ -152,7 +139,7 @@ export async function publishLinkedInPost({ post, connection, secrets, oauth, fe
   const text = postedText(post).slice(0, PLATFORM_TEXT_LIMITS.linkedin);
   if (!text.trim()) throw mcpError("invalid_post", "LinkedIn posts need caption or description text.", 400);
 
-  const { token, content } = await beforePosting(async () => {
+  const { token, content } = await beforePosting("linkedin", async () => {
     const { access_token } = await ensureAccess({ secrets, oauth, fetchImpl, now, onSecrets });
     if (hasMedia(post)) {
       const image = await uploadImage({ image: await readImage(post), author, token: access_token, oauth, fetchImpl });

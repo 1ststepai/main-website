@@ -31,7 +31,7 @@ That opens the **PostPath** desk in an app window.
 
    `http://127.0.0.1:47831/oauth/callback`
 
-   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`
+   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`. So does Pinterest: `http://127.0.0.1:47831/connect/pinterest/callback`
 
 3. Enter a brand name → **Connect accounts** (browser chain for configured providers)
 4. Bluesky: use the Bluesky form (handle + app password)
@@ -61,7 +61,7 @@ npx postpath app
 
    `http://127.0.0.1:47831/oauth/callback`
 
-   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`
+   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`. So does Pinterest: `http://127.0.0.1:47831/connect/pinterest/callback`
 
 3. Enter a brand name → **Connect accounts**
 4. Bluesky: handle + app password form
@@ -96,14 +96,14 @@ Writes `PostPath-macOS.zip` and `PostPath-Windows.zip` under `public/downloads/p
 | LinkedIn (personal profiles) | LinkedIn OAuth, once configured | text, text + one image, or text + `link_url` |
 | X | X OAuth (PKCE) | text tweet |
 | Threads | Threads OAuth (Meta app) | text and/or https `media_url` |
-| Pinterest | Pinterest OAuth | https `media_url` pin |
+| Pinterest | Pinterest OAuth, once configured | one image (uploaded JPG or PNG, or https `media_url`), title, description, link, alt text |
 | Bluesky | App password | text post |
 | Google Business | Google OAuth (`business.manage`) | local post text |
 | Reddit | Reddit OAuth | title + text; `tags[0]` = subreddit |
 | Snapchat | OAuth scaffold | API-restricted until Marketing API approval |
 | WhatsApp Channels | — | API-restricted (no free third-party publish path) |
 
-New drafts can only target YouTube, Instagram, and Facebook. The other publishers stay in the package for later.
+New drafts can target YouTube, Instagram, and Facebook, plus LinkedIn and Pinterest on a server that has their credentials. The other publishers stay in the package for later.
 
 ## CLI reference
 
@@ -122,7 +122,7 @@ Default compact surface (14 tools): `status`, `command_center_brief`, `upsert_pr
 
 `command_center_brief` is the read-only brief behind the Command Center tab: ranked attention items, each brand's channels and content mix, and upcoming posts. It needs Growth, Agency, or the Brand Command Center add-on, and returns `upgrade_required` with a billing link otherwise. `status` adds `command_center: { entitled, attention_count }`.
 
-`create_draft` accepts `facebook`, `instagram`, and `youtube`, the networks that are live today. Tool results never include `media_path` or server paths; attach media by asset id.
+`create_draft` accepts `facebook`, `instagram`, and `youtube`, the networks that are live today, plus `linkedin` and `pinterest` once they are configured. Tool results never include `media_path` or server paths; attach media by asset id.
 
 `create_draft` and `update_draft` accept `scheduled_at` (ISO time with a UTC offset). The owner approves the time together with the post, and changing it voids the approval.
 
@@ -280,11 +280,32 @@ Off until the server has its own LinkedIn app. Without these settings, LinkedIn 
 - Posts are Public and go out as that person. Up to 3,000 characters, with one JPG, PNG, or GIF image, or one link preview. Company Pages, video, multiple images, and stats are not supported.
 - Logins last about 60 days. LinkedIn gives refresh tokens only to approved partners, so most people reconnect when it ends. PostPath uses a refresh token when there is one.
 
+## Pinterest
+
+Off until the server has its own Pinterest app. Without these settings, Pinterest is not offered in the desk or in MCP.
+
+| Setting | Value |
+| --- | --- |
+| `POSTPATH_PINTEREST_CLIENT_ID` | App ID from the app's page on developers.pinterest.com |
+| `POSTPATH_PINTEREST_CLIENT_SECRET` | App secret key from the same page |
+| `POSTPATH_PINTEREST_REDIRECT_URI` | Optional. Default: `<public base URL>/connect/pinterest/callback`. It must be on this server and end in `/connect/pinterest/callback` or `/oauth/callback`; anything else keeps Pinterest off |
+| `POSTPATH_PINTEREST_API_BASE` | Optional. Default: `https://api.pinterest.com/v5`. Use `https://api-sandbox.pinterest.com/v5` for the sandbox. It must be an https address on `pinterest.com`; anything else keeps Pinterest off |
+
+These replace the older `PINTEREST_APP_ID` / `PINTEREST_APP_SECRET` names.
+
+- PostPath asks for `user_accounts:read,boards:read,pins:read,pins:write`.
+- One sign-in connects one Pinterest account to the one brand it was started from.
+- The owner picks a default board while connecting, and can change it or refresh the list under Socials. A draft can name another board of the same account with `board_id`.
+- The board is saved on each draft and is part of the approval. Changing the default board later does not move a Pin that names a board the account still has.
+- Pins are Public: one image, a title up to 100 characters, a description up to 800, an optional link, and optional alt text. Video, multiple images, and stats are not supported.
+- Logins last 30 days and are renewed with a refresh token, which itself ends after 60 days without use.
+- Sandbox and production logins are not interchangeable. After changing `POSTPATH_PINTEREST_API_BASE`, reconnect each Pinterest account.
+
 ## Pre-publish validation
 
 `src/publish/validate.js` → `validateDraftForPublish(post)` runs inside `publish_post` / `publish_due` before network calls.
 
-Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn 3,000 and Threads/Bluesky/Google Business text caps, LinkedIn single image or link, YouTube/TikTok `media_path`, Instagram/Pinterest https `media_url`, Facebook text or https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
+Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn 3,000 and Threads/Bluesky/Google Business text caps, LinkedIn single image or link, YouTube/TikTok `media_path`, Instagram https `media_url`, Pinterest one image, Facebook text or https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
 
 ## Tests
 

@@ -56,6 +56,18 @@ export function discoveredAccountRows({ network, pages = [], channels = [], memb
       suggested_profile_id: fallbackProfileId || "",
     }));
   }
+  if (network === "pinterest") {
+    return members.map((member) => ({
+      kind: "pinterest_account",
+      platform: "pinterest",
+      account_id: member.pinterest_user_id,
+      pinterest_user_id: member.pinterest_user_id,
+      name: member.account_label,
+      avatar: member.avatar || "",
+      boards: member.boards,
+      suggested_profile_id: fallbackProfileId || "",
+    }));
+  }
   return (channels || []).map((channel) => ({
     kind: "youtube_channel",
     platform: "youtube",
@@ -76,7 +88,7 @@ export function matchConnectedAccounts(accounts, connections) {
     const row = { ...account, platform: account.platform || (account.channel_id ? "youtube" : "facebook") };
     const accountId = socialAccountId(row);
     const holder = accountId && connections.find((item) => item.platform === row.platform && socialAccountId(item) === accountId);
-    if (holder) return { ...row, connected_profile_id: holder.profile_id, suggested_profile_id: holder.profile_id };
+    if (holder) return { ...row, connected_profile_id: holder.profile_id, suggested_profile_id: holder.profile_id, ...(holder.board_id ? { board_id: holder.board_id } : {}) };
     const free = (brand) => brand && !connections.some((item) => item.platform === row.platform && item.profile_id === brand);
     const sibling = connections.find((item) => ["page_id", "instagram_id"].some((key) => row[key] && String(row[key]) === String(item[key] || "")));
     return { ...row, suggested_profile_id: [sibling?.profile_id, row.suggested_profile_id].find(free) || "" };
@@ -94,6 +106,7 @@ export function acceptAllMatches(rows) {
 function inferredLinkPlatform(link) {
   if (link.channel_id) return "youtube";
   if (link.person_urn) return "linkedin";
+  if (link.pinterest_user_id) return "pinterest";
   if (link.instagram_id && !link.facebook) return "instagram";
   return "facebook";
 }
@@ -101,7 +114,7 @@ function inferredLinkPlatform(link) {
 export function assertOneAccountOneBrand(links) {
   const seen = new Map();
   for (const link of links || []) {
-    const accountId = String(link.account_id || link.page_id || link.instagram_id || link.channel_id || link.person_urn || "");
+    const accountId = String(link.account_id || link.page_id || link.instagram_id || link.channel_id || link.person_urn || link.pinterest_user_id || "");
     const platform = String(link.platform || inferredLinkPlatform(link));
     const key = `${platform}:${accountId}`;
     if (!accountId) continue;
@@ -123,7 +136,7 @@ export function filterAccountRows(rows, query) {
 
 export function unresolvedReconnectRows({ discovered, connections }) {
   const mapped = new Set(
-    (connections || []).map((row) => `${row.platform}:${row.page_id || row.instagram_id || row.channel_id || row.person_urn || ""}`),
+    (connections || []).map((row) => `${row.platform}:${row.page_id || row.instagram_id || row.channel_id || row.person_urn || row.pinterest_user_id || ""}`),
   );
   const found = new Set((discovered || []).map((row) => `${row.platform}:${row.account_id}`));
   const added = (discovered || []).filter((row) => !mapped.has(`${row.platform}:${row.account_id}`));

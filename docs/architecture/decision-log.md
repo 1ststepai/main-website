@@ -1141,3 +1141,11 @@
 - **Why:** #158 reached production before a live LinkedIn post was confirmed.
 - **To announce LinkedIn later:** Set the LinkedIn credentials on `mcp.postpath.dev`, publish one real post, then revert this change.
 - **Affected systems:** `postpath/`, `public/postpath/`, `src/partials/postpath-faq.html`, tests. No `packages/social-mcp` change.
+
+## 2026-12-25: PostPath Pinterest connect and Pin publishing
+
+- **Owner / status:** Evan requested it. Locally verified against stubbed Pinterest responses; no live or sandbox Pinterest call yet. Open PR, no merge and no deploy.
+- **Decision:** (1) Pinterest appears in the desk and MCP only when `POSTPATH_PINTEREST_CLIENT_ID` and `POSTPATH_PINTEREST_CLIENT_SECRET` are set. These replace the older `PINTEREST_APP_ID` / `PINTEREST_APP_SECRET` names. (2) A Pinterest sign-in belongs to the brand it was started from, and the server refuses any other. (3) Each draft stores its board, filled from the brand's default, and the board is part of the approval. Changing the default never redirects an approved Pin. If the board is no longer on the account, the draft moves to the new default and needs a new approval. (4) A Pin that may already be live is marked delivery uncertain, never sent again on its own. (5) `POSTPATH_PINTEREST_API_BASE` must be on `pinterest.com`, because the app secret and logins are sent there. (6) `postpath.dev` does not claim Pinterest.
+- **Open question:** Evan's scope list is `user_accounts:read,boards:read,pins:read,pins:write`. Pinterest's API reference also lists `boards:write` for creating Pins. A sandbox Pin has to confirm whether it is needed.
+- **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, MCP), tests.
+- **Rollback:** Unset the two settings to turn Pinterest off, or revert the PR commits.

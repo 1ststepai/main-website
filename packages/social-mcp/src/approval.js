@@ -18,8 +18,10 @@ export function draftContentHash(post) {
     media,
     scheduled_at: post?.schedule_bound ? post?.scheduled_at || "" : "",
     destination: post?.destination || null,
-    // Only when present, so approvals given before links existed stay valid.
+    // Only when present, so approvals given before these fields existed stay valid.
     ...(post?.link_url ? { link_url: post.link_url } : {}),
+    ...(post?.board_id ? { board_id: post.board_id } : {}),
+    ...(post?.alt_text ? { alt_text: post.alt_text } : {}),
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
@@ -99,5 +101,5 @@ export { APPROVAL_TTL_MS };
 export function destinationMatches(post, connection) {
   const locked = post.approval?.destination;
   if (!locked) return true;
-  return ["page_id", "instagram_id", "channel_id", "person_urn"].every((key) => !locked[key] || !connection[key] || String(locked[key]) === String(connection[key]));
+  return ["page_id", "instagram_id", "channel_id", "person_urn", "pinterest_user_id"].every((key) => !locked[key] || !connection[key] || String(locked[key]) === String(connection[key]));
 }

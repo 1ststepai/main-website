@@ -5,7 +5,7 @@ import { readCookie } from "../cookies.js";
 import { logSafe, mcpError } from "../errors.js";
 import { tryOpenBrowser } from "../browserOpen.js";
 import { SOCIAL_CALLBACK_PATHS, isHostedMode, publicBase, socialRedirectUri } from "../publicUrl.js";
-import { authorizationUrl, createPkcePair, exchangeCode, missingProviders, oauthConfig } from "./providers.js";
+import { authorizationUrl, createPkcePair, exchangeCode, keptBoard, missingProviders, oauthConfig } from "./providers.js";
 import { CONNECT_ORDER } from "../home.js";
 import { oauthResultPage } from "../pages.js";
 
@@ -120,6 +120,9 @@ export function createOAuthRuntime({
     if (state.provider === "linkedin") {
       bindOAuthIdentity({ tenantId, provider: "linkedin", accountId: exchanged.platforms.linkedin.record.person_urn });
     }
+    if (state.provider === "pinterest") {
+      bindOAuthIdentity({ tenantId, provider: "pinterest", accountId: exchanged.platforms.pinterest.record.pinterest_user_id });
+    }
   }
 
   async function readMetaUserId(token, fetchImpl) {
@@ -215,6 +218,7 @@ export function createOAuthRuntime({
         {
           profile_id: state.profile_id,
           ...bundle.record,
+          ...keptBoard(bundle.record, store.getConnection(state.profile_id, platform)),
         },
         bundle.secrets,
       );
@@ -241,7 +245,9 @@ export function createOAuthRuntime({
           ? "Facebook & Instagram connected!"
           : state.provider === "linkedin"
             ? "LinkedIn connected!"
-            : "Accounts connected!";
+            : state.provider === "pinterest"
+              ? "Pinterest connected!"
+              : "Accounts connected!";
     return {
       status: 200,
       html: oauthResultPage({

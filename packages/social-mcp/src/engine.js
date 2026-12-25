@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from "node:fs";
-import { assertLinkedInAvailable, linkedinConfigured, livePlatforms } from "./livePlatforms.js";
+import { assertNetworkAvailable, linkedinConfigured, livePlatforms, pinterestConfigured } from "./livePlatforms.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
@@ -8,11 +8,16 @@ import { REJECT_REASONS } from "./brandMemory.js";
 import { createStore, normalizeProfileId, postAssetIds } from "./store.js";
 import { createOAuthRuntime } from "./oauth/server.js";
 import {
+  defaultBoard,
   exchangeGoogleUserToken,
   exchangeLinkedInToken,
   exchangeMetaUserToken,
+  exchangePinterestToken,
   fetchLinkedInProfile,
+  fetchPinterestAccount,
+  keptBoard,
   listMetaPages,
+  listPinterestBoards,
   listYouTubeChannels,
   oauthConfig,
 } from "./oauth/providers.js";
@@ -50,13 +55,14 @@ import { isRetryablePublishFailure } from "./publish/providerError.js";
 import { linkedInSecrets, probeLinkedInToken, publishLinkedInPost } from "./publish/linkedin.js";
 import { publishXPost } from "./publish/x.js";
 import { publishThreadsPost } from "./publish/threads.js";
-import { publishPinterestPin } from "./publish/pinterest.js";
+import { pinBoard, pinterestAccess, pinterestSecrets, probePinterestToken, publishPinterestPin } from "./publish/pinterest.js";
 import { connectBlueskyAccount, publishBlueskyPost } from "./publish/bluesky.js";
 import { publishGoogleBusinessPost } from "./publish/google_business.js";
 import { publishRedditPost } from "./publish/reddit.js";
 import { publishSnapchatScaffold, publishWhatsAppScaffold } from "./publish/restricted.js";
-import { DRAFT_FIELD_LIMITS, YOUTUBE_TITLE_COPY, captionLimit, linkedInAttachmentError, validateDraftForPublish } from "./publish/validate.js";
-import { postedText, textLimit } from "./postView.js";
+import { DRAFT_FIELD_LIMITS, YOUTUBE_TITLE_COPY, captionLimit, descriptionLimit, linkedInAttachmentError, pinterestAttachmentError, validateDraftForPublish } from "./publish/validate.js";
+import { ONE_BRAND_LOGINS, PLATFORM_LABELS } from "./platforms.js";
+import { hasTitle, postedText, textLimit } from "./postView.js";
 import { dropBrandLogo } from "./brandLogo.js";
 import { dropPostThumbnail } from "./postThumbnail.js";
 import { assertProfileAllowed, getLicenseState } from "./license.js";
@@ -95,6 +101,8 @@ const STALE_PUBLISHING_MS = 15 * 60 * 1000;
 /** Waits before each new try when a network is busy or briefly down. After the last one the post is marked failed. */
 const PUBLISH_RETRY_MS = [2, 10, 30].map((minutes) => minutes * 60 * 1000);
 
+const MAX_LISTED_BOARDS = 200;
+
 const POST_STATUSES = ["draft", "scheduled", "publishing", "published", "handed_off", "failed", "on_hold", "delivery_uncertain"];
 
 function optionalMediaPath(value, mediaRoot) {
@@ -105,7 +113,7 @@ function optionalMediaPath(value, mediaRoot) {
 function optionalLinkUrl(platform, value) {
   const text = String(value ?? "").trim();
   if (!text) return null;
-  if (platform !== "linkedin") throw mcpError("invalid_link", "link_url is only for LinkedIn posts. Put the link in the caption instead.");
+  if (!ONE_BRAND_LOGINS[platform]) throw mcpError("invalid_link", "This network takes no separate link. Put it in the caption instead.");
   let url;
   try {
     url = new URL(text);
@@ -113,17 +121,23 @@ function optionalLinkUrl(platform, value) {
     url = null;
   }
   if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password || url.href.length > DRAFT_FIELD_LIMITS.link_url) {
-    throw mcpError("invalid_link", "link_url must be a full web address, for example https://example.com/article.");
+    throw mcpError("invalid_link", "The link must be a full web address, for example https://example.com/article.");
   }
   return url.href;
 }
 
+function optionalAltText(platform, value) {
+  const text = String(value ?? "").replace(/\s+/g, " ").trim().slice(0, DRAFT_FIELD_LIMITS.alt_text);
+  if (text && platform !== "pinterest") throw mcpError("invalid_alt_text", "alt_text is only for Pinterest Pins. Leave it out for this network.");
+  return text || null;
+}
+
 function assertDraftAttachments(post) {
-  const problem = post.platform === "linkedin" ? linkedInAttachmentError(post) : "";
+  const problem = { linkedin: linkedInAttachmentError, pinterest: pinterestAttachmentError }[post.platform]?.(post);
   if (problem) throw mcpError("invalid_attachment", problem);
 }
 
-/** The account a post is approved for. `person_urn` appears only for LinkedIn, so other networks' approvals keep their hash. */
+/** The account a post is approved for. `person_urn` and `pinterest_user_id` appear only for their network, so other networks' approvals keep their hash. */
 function destinationOf(post, connection) {
   if (!connection) return null;
   return {
@@ -132,6 +146,7 @@ function destinationOf(post, connection) {
     instagram_id: connection.instagram_id || null,
     channel_id: connection.channel_id || null,
     ...(connection.person_urn ? { person_urn: connection.person_urn } : {}),
+    ...(connection.pinterest_user_id ? { pinterest_user_id: connection.pinterest_user_id } : {}),
   };
 }
 
@@ -255,14 +270,14 @@ export function createEngine({
     return platform;
   }
 
-  /** One Meta or Google login covers many brands. A LinkedIn login is one person's, for one brand. */
+  /** One Meta or Google login covers many brands. A LinkedIn or Pinterest login is one account, for one brand. */
   function reconnectKey(network, profileId) {
-    return network === "linkedin" ? `linkedin:${profileId}` : network;
+    return ONE_BRAND_LOGINS[network] ? `${network}:${profileId}` : network;
   }
 
   function ensureReconnectDiscovery(platform, profileId) {
     const provider = providerForPlatform(platform);
-    const network = ["youtube", "linkedin"].includes(provider) ? provider : "meta";
+    const network = provider === "youtube" || ONE_BRAND_LOGINS[provider] ? provider : "meta";
     const stateKey = reconnectKey(provider, profileId);
     const existing = store.getReconnectState(stateKey);
     if (existing?.discovery_id && store.getDiscovery(existing.discovery_id)) {
@@ -353,6 +368,13 @@ export function createEngine({
     return { profile };
   }
 
+  /** A Pinterest account can hold thousands of boards, so they are listed only when one brand is asked for. */
+  function listedBoards({ profile_id, platform }, named) {
+    if (platform !== "pinterest") return {};
+    const boards = store.getConnection(profile_id, platform)?.boards || [];
+    return { boards_total: boards.length, ...(named ? { boards: boards.slice(0, MAX_LISTED_BOARDS) } : {}) };
+  }
+
   async function listAccounts(profileId) {
     if (profileId) requireProfile(profileId);
     return {
@@ -360,7 +382,7 @@ export function createEngine({
       profiles: store
         .listProfiles()
         .map((profile) => (profileId && profile.id !== profileId ? profile : { ...profile, brand_brief: store.brandMemory.brief(profile) })),
-      connections: store.listConnections(profileId).map(decorateConnection),
+      connections: store.listConnections(profileId).map((row) => ({ ...decorateConnection(row), ...listedBoards(row, Boolean(profileId)) })),
     };
   }
 
@@ -390,6 +412,14 @@ export function createEngine({
           fetchImpl,
           now: now(),
           onSecrets: (next) => store.updateSecrets(connection.profile_id, "linkedin", next),
+        });
+      } else if (connection.platform === "pinterest") {
+        probe = await probePinterestToken({
+          secrets,
+          oauth: oauthConfig(env, oauth.redirectUri).pinterest,
+          fetchImpl,
+          now: now(),
+          onSecrets: (next) => store.updateSecrets(connection.profile_id, "pinterest", next),
         });
       }
       if (!probe.ok && !probe.transient) {
@@ -453,6 +483,79 @@ export function createEngine({
     return new Date(when).toISOString();
   }
 
+  /** Asks Pinterest for this brand's boards again. The default board stays while the account still has it. */
+  async function readBoards(profileId) {
+    const connection = store.getConnection(profileId, "pinterest");
+    if (!connection) throw mcpError("not_connected", "Connect Pinterest for this brand first.", 409);
+    const config = oauthConfig(env, oauth.redirectUri);
+    let boards;
+    try {
+      const { access_token } = await pinterestAccess({
+        secrets: store.readSecrets(profileId, "pinterest"),
+        oauth: config.pinterest,
+        fetchImpl,
+        now: now(),
+        onSecrets: (next) => store.updateSecrets(profileId, "pinterest", next),
+      });
+      boards = await listPinterestBoards(access_token, config, fetchImpl);
+    } catch (error) {
+      markAuthFailure(profileId, "pinterest", error);
+      throw error.statusCode ? error : mcpError("pinterest_unavailable", "Pinterest could not be reached. Try again in a few minutes.", 502);
+    }
+    const current = store.getConnection(profileId, "pinterest");
+    if (current?.pinterest_user_id !== connection.pinterest_user_id) throw mcpError("post_changed", "The Pinterest account changed meanwhile. Try again.", 409);
+    store.saveBoards(profileId, { boards, ...defaultBoard(boards, current.board_id) });
+    return boards;
+  }
+
+  /** A board of the account this brand has connected. One made on Pinterest after connecting is looked up once. */
+  async function ownBoard(profileId, boardId) {
+    const id = String(boardId);
+    const find = (boards) => (boards || []).find((row) => row.id === id);
+    let board = find(store.getConnection(profileId, "pinterest")?.boards);
+    if (!board && /^\d{1,40}$/.test(id)) board = find(await readBoards(profileId));
+    if (!board) throw mcpError("invalid_board", "That board is not on this brand's Pinterest account.", 400);
+    return { board_id: board.id, board_name: board.name };
+  }
+
+  /** The board a draft names, or else the brand's default. It is saved on the draft, so the owner approves the board too. */
+  async function draftBoard(platform, profileId, boardId) {
+    const wanted = String(boardId ?? "").trim();
+    if (platform !== "pinterest") {
+      if (wanted) throw mcpError("invalid_board", "board_id is only for Pinterest Pins.");
+      return {};
+    }
+    if (wanted) return ownBoard(profileId, wanted);
+    const { board_id = null, board_name = null } = store.getConnection(profileId, "pinterest") || {};
+    return { board_id, board_name };
+  }
+
+  /** Waiting Pins with no board, or one this account does not have, move to the default board. An approved one needs a new approval. */
+  async function moveStrandedPins(profileId) {
+    const connection = store.getConnection(profileId, "pinterest");
+    if (!connection?.board_id || store.getProfile(profileId)?.read_only) return;
+    for (const post of store.listPosts({ profileId })) {
+      if (post.platform !== "pinterest" || post.sample_only || wasRejected(post) || inFlight.has(post.id)) continue;
+      if (!["draft", "scheduled", "failed", "on_hold"].includes(post.status) || connection.boards.some((row) => row.id === post.board_id)) continue;
+      const later = Date.parse(post.scheduled_at || "") > now();
+      await updateDraft({ post_id: post.id, board_id: connection.board_id, ...(later ? { scheduled_at: post.scheduled_at } : {}) });
+    }
+  }
+
+  /** Owner page only. No MCP tool reaches this. Without `board_id` it only reads the boards from Pinterest again. */
+  async function setPinterestBoard({ profile_id, board_id }) {
+    requireWritableProfile(profile_id);
+    if (board_id) {
+      const board = await ownBoard(profile_id, board_id);
+      store.saveBoards(profile_id, { boards: store.getConnection(profile_id, "pinterest").boards, ...board });
+      store.appendAudit({ id: store.newId("aud"), at: new Date(now()).toISOString(), action: "pinterest_board_set", profile_id, platform: "pinterest", detail: board.board_name });
+    } else {
+      await readBoards(profile_id);
+    }
+    await moveStrandedPins(profile_id);
+    return { connection: store.listConnections(profile_id).find((row) => row.platform === "pinterest") };
+  }
+
   async function createDraft(input) {
     const proposedAt = proposedTime(input.scheduled_at);
     const profile = requireWritableProfile(input.profile_id);
@@ -461,6 +564,8 @@ export function createEngine({
     if (!available.includes(platform)) {
       throw mcpError("invalid_platform", `PostPath can draft for ${available.join(", ")} today. More networks are coming.`);
     }
+    const board = await draftBoard(platform, profile.id, input.board_id);
+    const altText = optionalAltText(platform, input.alt_text);
     const stamp = new Date(now()).toISOString();
     const post = {
       id: store.newId("post"),
@@ -468,7 +573,7 @@ export function createEngine({
       platform,
       status: "draft",
       title: String(input.title || "").slice(0, 100),
-      description: String(input.description || "").slice(0, 5000),
+      description: String(input.description || "").slice(0, descriptionLimit(platform)),
       caption: String(input.caption || input.description || "").slice(0, captionLimit(platform)),
       tags: Array.isArray(input.tags) ? input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30) : [],
       privacy_status: normalizePrivacyStatus(platform, input.privacy_status || defaultPrivacyStatus(platform)),
@@ -489,6 +594,8 @@ export function createEngine({
     };
     const linkUrl = optionalLinkUrl(platform, input.link_url);
     if (linkUrl) post.link_url = linkUrl;
+    if (altText) post.alt_text = altText;
+    Object.assign(post, board);
     applyMediaList(post, input.media);
     assertDraftAttachments(post);
     post.content_hash = draftContentHash(post);
@@ -535,6 +642,7 @@ export function createEngine({
       ...(hints.length ? { brand_hints: hints } : {}),
       ...(lacksTitle(post) && !post.sample_only ? { title_note: "YouTube videos need a title. Add one with update_draft before the owner reviews this." } : {}),
       ...(proposedAt ? { schedule_note: `Proposed for ${proposedAt}. Nothing is scheduled until the owner approves it.` } : {}),
+      ...(platform === "pinterest" && !post.board_id && !post.sample_only ? { board_note: "This brand has no default Pinterest board yet. Set board_id with update_draft, or ask the owner to choose a board under Socials, before this can be approved." } : {}),
       visibility: platform === "youtube" ? post.privacy_status : "public",
       ...(platform === "youtube" && post.privacy_status === "private"
         ? { privacy_note: "This YouTube video is Private until you choose Unlisted or Public." }
@@ -562,6 +670,9 @@ export function createEngine({
   }
 
   async function updateDraft(input) {
+    const target = input.board_id === undefined ? null : store.getPost(input.post_id);
+    const board = target ? await draftBoard(target.platform, target.profile_id, input.board_id) : {};
+    // Read after the board lookup, which can take a moment, so nothing saved meanwhile is overwritten.
     const post = store.getPost(input.post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     if (post.sample_only) throw mcpError("sample_only", "This is a Practice post. It stays on this desk and cannot be scheduled or published.", 409);
@@ -573,7 +684,7 @@ export function createEngine({
     const proposedAt = proposedTime(input.scheduled_at);
     const wasApproved = approvalIsValid(post);
     if (wasApproved) post.approved_snapshot = snapshotApprovedPost(post);
-    const changes = input.scheduled_at === undefined ? input : { ...input, scheduled_at: proposedAt };
+    const changes = { ...input, ...(input.scheduled_at === undefined ? {} : { scheduled_at: proposedAt }), board };
     // Tried on a copy first, so a refused change leaves the saved draft and its approval alone.
     const trial = { ...post };
     applyDraftInput(trial, changes);
@@ -604,12 +715,12 @@ export function createEngine({
     const current = postedText(post);
     const next = plain(text);
     if (next === plain(current)) return null;
-    const words = post.platform === "youtube" ? "description" : "caption";
+    const words = hasTitle(post.platform) ? "description" : "caption";
     if (!next) throw invalidEdit("text", `The ${words} is empty. Write something, or discard your edits.`);
     const limit = textLimit(post.platform);
     if (next.length > limit) throw invalidEdit("text", `The ${words} is ${next.length} characters. The limit is ${limit}.`);
     const other = words === "caption" ? "description" : "caption";
-    const copyLimit = DRAFT_FIELD_LIMITS[other];
+    const copyLimit = other === "caption" ? captionLimit(post.platform) : descriptionLimit(post.platform);
     // A draft often holds the same words in both fields. The copy follows, so the old wording is not left behind.
     const copied = String(post[other] || "") === current.slice(0, copyLimit);
     return { [words]: next, ...(copied && post[other] ? { [other]: next.slice(0, copyLimit) } : {}) };
@@ -619,7 +730,8 @@ export function createEngine({
     const plain = (value) => String(value || "").replace(/[\r\n]+/g, "").trim();
     const next = plain(title);
     if (next === plain(post.title)) return null;
-    if (!next) throw invalidEdit("title", "The title is empty. Write one, or discard your edits.");
+    // A Pin can go out without a title.
+    if (!next && post.platform !== "pinterest") throw invalidEdit("title", "The title is empty. Write one, or discard your edits.");
     if (next.length > DRAFT_FIELD_LIMITS.title) throw invalidEdit("title", `The title is ${next.length} characters. The limit is ${DRAFT_FIELD_LIMITS.title}.`);
     return { title: next };
   }
@@ -699,6 +811,9 @@ export function createEngine({
       media_path: post.media_path,
       media_url: post.media_url,
       link_url: post.link_url || null,
+      board_id: post.board_id || null,
+      board_name: post.board_name || null,
+      alt_text: post.alt_text || null,
       media: Array.isArray(post.media) ? [...post.media] : [],
       scheduled_at: post.scheduled_at,
       schedule_bound: post.schedule_bound,
@@ -710,17 +825,19 @@ export function createEngine({
 
   function applyDraftInput(post, input) {
     if (input.title !== undefined) post.title = String(input.title).slice(0, 100);
-    if (input.description !== undefined) post.description = String(input.description).slice(0, 5000);
+    if (input.description !== undefined) post.description = String(input.description).slice(0, descriptionLimit(post.platform));
     if (input.caption !== undefined) post.caption = String(input.caption).slice(0, captionLimit(post.platform));
     const privacy = input.privacy_status !== undefined ? input.privacy_status : post.privacy_status;
     post.privacy_status = normalizePrivacyStatus(post.platform, privacy);
     if (input.media_content_type !== undefined) post.media_content_type = String(input.media_content_type).slice(0, 80);
     if (input.media_url !== undefined) post.media_url = input.media_url ? String(input.media_url).slice(0, 2000) : null;
     if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
-    if (post.platform === "linkedin" && input.media_content_type === undefined && (input.media_url || input.media_path)) {
+    if (ONE_BRAND_LOGINS[post.platform] && input.media_content_type === undefined && (input.media_url || input.media_path)) {
       post.media_content_type = inferDraftMediaType(input);
     }
     if (input.link_url !== undefined) post.link_url = optionalLinkUrl(post.platform, input.link_url);
+    if (input.alt_text !== undefined) post.alt_text = optionalAltText(post.platform, input.alt_text);
+    Object.assign(post, input.board);
     if (input.scheduled_at !== undefined) {
       post.scheduled_at = input.scheduled_at || null;
       post.schedule_bound = Boolean(post.scheduled_at);
@@ -864,6 +981,7 @@ export function createEngine({
     }
     if (decision === "approve" && lacksTitle(post)) throw mcpError("title_required", YOUTUBE_TITLE_COPY, 400);
     const connection = store.getConnection(post.profile_id, post.platform);
+    if (decision === "approve" && post.platform === "pinterest") pinBoard(post, connection);
     post.destination = destinationOf(post, connection);
     // Cleared before hashing: a bound time is part of the hash, and the rejected draft must keep matching it.
     const proposedAt = post.scheduled_at;
@@ -1136,7 +1254,7 @@ export function createEngine({
       return publishThreadsPost({ post, connection, secrets, fetchImpl });
     }
     if (post.platform === "pinterest") {
-      return publishPinterestPin({ post, connection, secrets, fetchImpl });
+      return publishPinterestPin({ post, connection, secrets, oauth: config.pinterest, fetchImpl, now: now(), onSecrets, readImage: readPinImage });
     }
     if (post.platform === "bluesky") {
       return publishBlueskyPost({ post, secrets, fetchImpl, onSecrets });
@@ -1166,6 +1284,12 @@ export function createEngine({
     if (!file) return downloadHttpsMedia(post.media_url, fetchImpl, lookupImpl ? { lookupImpl } : {});
     const bytes = readFileSync(resolveSafeMediaPath(file, mediaRoot));
     return { bytes, mime: sniffMediaMime(bytes) };
+  }
+
+  /** Pinterest fetches an image that is already on the web. An uploaded one is sent to it. */
+  async function readPinImage(post) {
+    const uploaded = post.media?.[0] || ownMediaAssetId(post.media_url) || !post.media_url;
+    return uploaded ? readPostImage(post) : { url: post.media_url };
   }
 
   async function probeQuietly(target) {
@@ -1501,6 +1625,7 @@ export function createEngine({
         row.instagram_id && `instagram:${row.instagram_id}`,
         row.channel_id && `youtube_channel:${row.channel_id}`,
         row.person_urn && `linkedin:${row.person_urn}`,
+        row.pinterest_user_id && `pinterest:${row.pinterest_user_id}`,
       ].filter(Boolean));
     const used = new Set(idsOf(left));
     const providers = new Set(removed.map((row) => providerForPlatform(row.platform)));
@@ -1738,7 +1863,7 @@ export function createEngine({
   async function connectSocials({ profile_id, network } = {}) {
     assertHostedCallbackOrLocal(env);
     if (profile_id) requireProfile(profile_id);
-    if (network === "linkedin") assertLinkedInAvailable(env);
+    assertNetworkAvailable(network, env);
     const id = store.newId("disc");
     store.saveDiscovery({
       id,
@@ -1762,7 +1887,7 @@ export function createEngine({
     assertHostedCallbackOrLocal(env);
     const discovery = store.getDiscovery(discoveryId);
     if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
-    if (provider === "linkedin") assertLinkedInAvailable(env);
+    assertNetworkAvailable(provider, env);
     const profileId = discovery.profile_id || store.listProfiles()[0]?.id;
     if (!profileId) throw mcpError("unknown_profile", "Create a brand before connecting socials.");
     const started = await oauth.beginProvider(profileId, provider, [], {
@@ -1833,8 +1958,16 @@ export function createEngine({
       discovery.accounts = discoveredAccountRows({ network: "linkedin", members: [member], fallbackProfileId: discovery.profile_id });
       discovery.secrets_enc = encryptJson({ member, login: linkedInSecrets(payload, now()) }, "discovery", store.key);
       store.saveDiscovery(discovery);
+    } else if (state.provider === "pinterest") {
+      const payload = await exchangePinterestToken(code, config, fetchImpl);
+      const member = await fetchPinterestAccount(payload.access_token, config, fetchImpl);
+      discovery.status = "discovered";
+      discovery.network = "pinterest";
+      discovery.accounts = discoveredAccountRows({ network: "pinterest", members: [member], fallbackProfileId: discovery.profile_id });
+      discovery.secrets_enc = encryptJson({ member, login: pinterestSecrets(payload, now()) }, "discovery", store.key);
+      store.saveDiscovery(discovery);
     } else {
-      throw mcpError("invalid_provider", "Discovery currently supports Meta, YouTube, and LinkedIn.");
+      throw mcpError("invalid_provider", "Discovery currently supports Meta, YouTube, LinkedIn, and Pinterest.");
     }
     if (discovery.reconnect || state.reconnect) {
       await refreshMappedTokensFromDiscovery(discovery);
@@ -1887,10 +2020,26 @@ export function createEngine({
     }
   }
 
-  function refreshLinkedInConnection(connections, { member, login }) {
-    const connection = connections.find((row) => row.platform === "linkedin" && row.person_urn === member.person_urn);
+  /** The brand connection that already uses the account behind a LinkedIn or Pinterest login. */
+  function holderOf(network, member) {
+    const key = ONE_BRAND_LOGINS[network];
+    return store.listConnections().find((row) => row.platform === network && row[key] === member[key]);
+  }
+
+  async function refreshOneBrandLogin(network, { member, login }) {
+    const connection = holderOf(network, member);
     if (!connection) return;
-    store.saveConnection({ ...connection, status: "connected", status_reason: null, avatar: member.avatar || connection.avatar || "" }, login);
+    store.saveConnection(
+      {
+        ...connection,
+        status: "connected",
+        status_reason: null,
+        avatar: member.avatar || connection.avatar || "",
+        ...(member.boards ? { boards: member.boards, ...keptBoard(member, connection) } : {}),
+      },
+      login,
+    );
+    if (network === "pinterest") await moveStrandedPins(connection.profile_id);
   }
 
   async function refreshMappedTokensFromDiscovery(discovery) {
@@ -1898,10 +2047,10 @@ export function createEngine({
     const connections = store.listConnections();
     if (discovery.network === "meta") refreshMetaConnections(connections, secretsTmp, discovery);
     if (discovery.network === "youtube") refreshYouTubeConnections(connections, secretsTmp);
-    if (discovery.network === "linkedin") refreshLinkedInConnection(connections, secretsTmp);
+    if (ONE_BRAND_LOGINS[discovery.network]) await refreshOneBrandLogin(discovery.network, secretsTmp);
     const unresolved = unresolvedReconnectRows({
       discovered: discovery.accounts || [],
-      connections: store.listConnections().filter((row) => discovery.network !== "linkedin" || row.platform === "linkedin"),
+      connections: store.listConnections().filter((row) => !ONE_BRAND_LOGINS[discovery.network] || row.platform === discovery.network),
     });
     discovery.unresolved = unresolved;
     store.saveDiscovery(discovery);
@@ -1920,9 +2069,10 @@ export function createEngine({
       const channels = (signIn.channels || []).filter((channel) => assigned.some((link) => link.channel_id === channel.channel_id));
       return channels.map((channel) => ({ platform: "youtube", channel_id: channel.channel_id }));
     }
-    if (network === "linkedin") {
-      const { person_urn } = signIn.member;
-      return assigned.some((link) => link.person_urn === person_urn) ? [{ platform: "linkedin", person_urn }] : [];
+    if (ONE_BRAND_LOGINS[network]) {
+      const key = ONE_BRAND_LOGINS[network];
+      const id = signIn.member[key];
+      return assigned.some((link) => link[key] === id) ? [{ platform: network, [key]: id }] : [];
     }
     return (signIn.pages || []).flatMap((page) => {
       const links = assigned.filter((link) => link.page_id === page.id);
@@ -1933,20 +2083,21 @@ export function createEngine({
 
   function claimAccounts(network, signIn, rows) {
     if (typeof bindOAuthIdentity !== "function" || !rows.length) return;
-    const login = { meta: ["meta", signIn.meta_user_id], youtube: ["google", signIn.google_account_id], linkedin: ["linkedin", signIn.member?.person_urn] }[network];
+    const login = { meta: ["meta", signIn.meta_user_id], youtube: ["google", signIn.google_account_id], linkedin: ["linkedin", signIn.member?.person_urn], pinterest: ["pinterest", signIn.member?.pinterest_user_id] }[network];
     const accounts = rows.flatMap((row) => [["page", row.page_id], ["instagram", row.instagram_id], ["youtube_channel", row.channel_id]]);
     for (const [provider, accountId] of [login, ...accounts]) if (accountId) bindOAuthIdentity({ tenantId, provider, accountId });
   }
 
-  /** A LinkedIn login goes to the brand it was started for, or back to the brand that already has this person. */
-  function assertLinkedInBrand(discovery, member, chosen) {
-    const holder = store.listConnections().find((row) => row.platform === "linkedin" && row.person_urn === member.person_urn);
+  /** A LinkedIn or Pinterest login goes to the brand it was started for, or back to the brand that already has this account. */
+  function assertStartedBrand(discovery, member, chosen) {
+    const label = PLATFORM_LABELS[discovery.network];
+    const holder = holderOf(discovery.network, member);
     const allowed = holder?.profile_id || discovery.profile_id;
     for (const link of chosen) {
       if (!link.profile_id || link.profile_id === "unassigned") continue;
       if (allowed && link.profile_id !== allowed) {
         const name = store.getProfile(allowed)?.name || allowed;
-        throw mcpError("brand_mismatch", `This LinkedIn sign-in is for ${name}. To use LinkedIn with another brand, start from that brand.`, 409);
+        throw mcpError("brand_mismatch", `This ${label} sign-in is for ${name}. To use ${label} with another brand, start from that brand.`, 409);
       }
       requireProfile(link.profile_id);
     }
@@ -1959,7 +2110,10 @@ export function createEngine({
     assertOneAccountOneBrand(links);
     const chosen = Array.isArray(links) ? links : [];
     if (!chosen.length) throw mcpError("invalid_request", "Select at least one account to link.");
-    if (discovery.network === "linkedin") assertLinkedInBrand(discovery, secretsTmp.member, chosen);
+    if (ONE_BRAND_LOGINS[discovery.network]) assertStartedBrand(discovery, secretsTmp.member, chosen);
+    if (chosen.some((link) => link.board_id && !secretsTmp.member?.boards?.some((board) => board.id === link.board_id))) {
+      throw mcpError("invalid_board", "That board is not on this Pinterest account.", 400);
+    }
     const claims = accountsToClaim(discovery.network, secretsTmp, chosen);
     try {
       claimAccounts(discovery.network, secretsTmp, claims);
@@ -1971,14 +2125,18 @@ export function createEngine({
     discovery.status = "linked";
     delete discovery.secrets_enc;
     store.saveDiscovery(discovery);
+    if (discovery.network === "pinterest") for (const { profile_id } of chosen) await moveStrandedPins(profile_id);
     const onboarding = await completeMappingOnboarding();
     return { discovery_id, connections: store.listConnections(), profiles: store.listProfiles(), onboarding };
   }
 
   function saveLinkedAccounts(discovery, secretsTmp, chosen) {
-    if (discovery.network === "linkedin") {
-      const link = chosen.find((row) => row.profile_id && row.profile_id !== "unassigned" && row.person_urn === secretsTmp.member.person_urn);
-      if (link) store.saveConnection({ profile_id: link.profile_id, platform: "linkedin", ...secretsTmp.member }, secretsTmp.login);
+    if (ONE_BRAND_LOGINS[discovery.network]) {
+      const { member, login } = secretsTmp;
+      const key = ONE_BRAND_LOGINS[discovery.network];
+      const link = chosen.find((row) => row.profile_id && row.profile_id !== "unassigned" && row[key] === member[key]);
+      const board = link && member.boards ? { ...defaultBoard(member.boards, link.board_id), ...(link.board_id ? {} : keptBoard(member, store.getConnection(link.profile_id, "pinterest"))) } : {};
+      if (link) store.saveConnection({ profile_id: link.profile_id, platform: discovery.network, ...member, ...board }, login);
     }
     if (discovery.network === "meta") {
       const pages = secretsTmp.pages || [];
@@ -2077,10 +2235,10 @@ export function createEngine({
 
   async function startReconnect({ provider, profile_id } = {}) {
     assertHostedCallbackOrLocal(env);
-    if (provider === "linkedin") assertLinkedInAvailable(env);
-    const network = provider === "linkedin" ? "linkedin" : provider === "google" || provider === "youtube" ? "youtube" : "meta";
-    const linkedin = network === "linkedin" ? store.listConnections().filter((row) => row.platform === "linkedin") : [];
-    const signedOut = linkedin.find((row) => row.status !== "connected") || linkedin[0];
+    assertNetworkAvailable(provider, env);
+    const network = ONE_BRAND_LOGINS[provider] ? provider : provider === "google" || provider === "youtube" ? "youtube" : "meta";
+    const logins = ONE_BRAND_LOGINS[network] ? store.listConnections().filter((row) => row.platform === network) : [];
+    const signedOut = logins.find((row) => row.status !== "connected") || logins[0];
     const profileId = store.getProfile(profile_id)?.id || signedOut?.profile_id || store.listProfiles()[0]?.id;
     if (!profileId) throw mcpError("unknown_profile", "Create a brand before reconnecting.");
     const id = store.newId("disc");
@@ -2102,7 +2260,7 @@ export function createEngine({
   }
 
   function heldPostsForProvider(provider) {
-    const platforms = provider === "linkedin" ? ["linkedin"] : provider === "google" || provider === "youtube" ? ["youtube"] : ["facebook", "instagram"];
+    const platforms = ONE_BRAND_LOGINS[provider] ? [provider] : provider === "google" || provider === "youtube" ? ["youtube"] : ["facebook", "instagram"];
     return store.listPosts().filter((post) => platforms.includes(post.platform) && (post.status === "on_hold" || post.status === "failed"));
   }
 
@@ -2136,7 +2294,7 @@ export function createEngine({
       privacy_status: snap.privacy_status,
       media_path: snap.media_path,
       media_url: snap.media_url,
-      ...(snap.link_url || post.link_url ? { link_url: snap.link_url || null } : {}),
+      ...Object.fromEntries(["link_url", "board_id", "board_name", "alt_text"].filter((key) => snap[key] || post[key]).map((key) => [key, snap[key] || null])),
       media: snap.media,
       scheduled_at: snap.scheduled_at,
       schedule_bound: snap.schedule_bound ?? post.schedule_bound,
@@ -2216,6 +2374,7 @@ export function createEngine({
     now,
     baseUrl,
     linkedinConfigured: () => linkedinConfigured(env),
+    pinterestConfigured: () => pinterestConfigured(env),
     commandCenterEntitled,
     publishingPaused,
     /** True while something in this process depends on the engine staying in memory. */
@@ -2226,6 +2385,7 @@ export function createEngine({
     checkAccountHealth,
     connectAccounts,
     connectBluesky,
+    setPinterestBoard,
     createDraft,
     updateDraft,
     ownerEditDraft,

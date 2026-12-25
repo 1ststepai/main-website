@@ -14,6 +14,9 @@ export function contentMediaHash(post) {
     media,
     post?.privacy_status || "",
     ...(post?.link_url ? [post.link_url] : []),
+    // The same image can go to two boards on purpose.
+    ...(post?.board_id ? [`board:${post.board_id}`] : []),
+    ...(post?.alt_text ? [`alt:${post.alt_text}`] : []),
   ].join("\n");
   return createHash("sha256").update(payload).digest("hex");
 }
@@ -24,10 +27,12 @@ export function accountKey(connection, post) {
       connection?.instagram_id ||
       connection?.channel_id ||
       connection?.person_urn ||
+      connection?.pinterest_user_id ||
       post?.destination?.page_id ||
       post?.destination?.instagram_id ||
       post?.destination?.channel_id ||
       post?.destination?.person_urn ||
+      post?.destination?.pinterest_user_id ||
       post?.platform ||
       "",
   );

@@ -93,8 +93,9 @@ import { normalizePrivacyStatus } from "../privacy.js";
 import { awaitsApproval, verifyApprovalToken } from "../approval.js";
 import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
 import { loadPostThumbnail, postThumbnailPath } from "../postThumbnail.js";
-import { linkedinConfigured } from "../livePlatforms.js";
-import { contentType, postLink, postedText } from "../postView.js";
+import { linkedinConfigured, pinterestConfigured } from "../livePlatforms.js";
+import { ONE_BRAND_LOGINS, PLATFORM_LABELS } from "../platforms.js";
+import { contentType, hasTitle, pinDetails, postLink, postedText } from "../postView.js";
 import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
 import {
   assertOwnerBrowserRequest,
@@ -416,13 +417,14 @@ function reviewItem(engine, post) {
     id: post.id,
     profile_id: post.profile_id,
     platform: post.platform,
-    headline: post.platform === "youtube" ? post.title || "" : "",
+    headline: hasTitle(post.platform) ? post.title || "" : "",
     text: postedText(post),
     content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
     scheduled_at: post.scheduled_at,
     privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
     previews,
     link: postLink(post),
+    pin: pinDetails(post),
     connected: Boolean(account),
     account_label: account?.account_label || "",
     publishing_on: engine.publishingEnabled(post.profile_id),
@@ -584,14 +586,14 @@ function oauthReady(values) {
     tiktok: Boolean(values.TIKTOK_CLIENT_KEY && values.TIKTOK_CLIENT_SECRET),
     linkedin: Boolean(values.POSTPATH_LINKEDIN_CLIENT_ID && values.POSTPATH_LINKEDIN_CLIENT_SECRET),
     x: Boolean(values.X_CLIENT_ID && values.X_CLIENT_SECRET),
-    pinterest: Boolean(values.PINTEREST_APP_ID && values.PINTEREST_APP_SECRET),
+    pinterest: Boolean(values.POSTPATH_PINTEREST_CLIENT_ID && values.POSTPATH_PINTEREST_CLIENT_SECRET),
     reddit: Boolean(values.REDDIT_CLIENT_ID && values.REDDIT_CLIENT_SECRET),
     snapchat: Boolean(values.SNAPCHAT_CLIENT_ID && values.SNAPCHAT_CLIENT_SECRET),
   };
 }
 
 function connectProvider(value) {
-  return ["youtube", "linkedin"].includes(value) ? value : "meta";
+  return value === "youtube" || Object.hasOwn(ONE_BRAND_LOGINS, value) ? value : "meta";
 }
 
 function anyOauthReady(ready) {
@@ -1132,6 +1134,8 @@ export function createDeskServer({
       profiles: brandProfiles(engine),
       connections: snap.connections,
       linkedin: engine.linkedinConfigured(),
+      pinterest: engine.pinterestConfigured(),
+      boardsOf: (profileId) => engine.store.getConnection(profileId, "pinterest")?.boards || [],
       pendingItems: queueItems(engine),
       posts: engine.store.listPosts(),
       trial: snap.trial,
@@ -1614,12 +1618,24 @@ export function createDeskServer({
         const scoped = signedInEngine(req, body);
         const profileId = String(body.profile_id || "").trim();
         const platform = String(body.platform || "").trim();
-        if (!profileId || !["facebook", "instagram", "youtube", "linkedin"].includes(platform)) {
+        if (!profileId || !["facebook", "instagram", "youtube", "linkedin", "pinterest"].includes(platform)) {
           throw mcpError("invalid_request", "Choose a brand and a connected account to disconnect.", 400);
         }
         await scoped.disconnectAccount({ profile_id: profileId, platform });
         res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(profileId)}`, ...SECURITY_HEADERS });
         res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/pinterest/board") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
+        const profileId = String(body.profile_id || "").trim();
+        const boardId = String(body.board_id || "").trim();
+        if (body.action !== "refresh" && !boardId) throw mcpError("invalid_request", "Choose a Pinterest board first.", 400);
+        await scoped.setPinterestBoard({ profile_id: profileId, board_id: body.action === "refresh" ? "" : boardId });
+        seeOther(res, `/?tab=socials&brand=${encodeURIComponent(profileId)}`);
         return;
       }
 
@@ -2153,6 +2169,7 @@ export function createDeskServer({
             pinRequired: pinRequired(env),
             setupMessage: setup.public_configured && !setup.ready ? SETUP_INCOMPLETE_COPY : "",
             linkedin: engine.linkedinConfigured(),
+            pinterest: engine.pinterestConfigured(),
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -2173,6 +2190,8 @@ export function createDeskServer({
           links.push({
             page_id: body[`page_id_${i}`],
             person_urn: body[`person_urn_${i}`],
+            pinterest_user_id: body[`pinterest_user_id_${i}`],
+            board_id: body[`board_id_${i}`] || "",
             channel_id: body[`channel_id_${i}`],
             instagram_id: body[`instagram_id_${i}`],
             platform: body[`platform_${i}`],
@@ -2188,7 +2207,7 @@ export function createDeskServer({
           messagePage({
             title: "Accounts connected",
             tone: "success",
-            heading: discovery?.network === "linkedin" ? "LinkedIn connected" : "Facebook, Instagram, or YouTube connected",
+            heading: ONE_BRAND_LOGINS[discovery?.network] ? `${PLATFORM_LABELS[discovery.network]} connected` : "Facebook, Instagram, or YouTube connected",
             body: linked.onboarding?.banner || "Your accounts are saved. Nothing will publish until you approve it.",
             actionHref: "/",
             actionLabel: "Continue to Workspace",
@@ -2508,6 +2527,9 @@ export function createDeskServer({
     assertPublicAuthReady(env);
     if (env.POSTPATH_LINKEDIN_CLIENT_ID && !linkedinConfigured(env)) {
       console.warn("[postpath] LinkedIn stays off: set POSTPATH_LINKEDIN_CLIENT_SECRET too, and make POSTPATH_LINKEDIN_REDIRECT_URI, if set, this server's own callback address.");
+    }
+    if (env.POSTPATH_PINTEREST_CLIENT_ID && !pinterestConfigured(env)) {
+      console.warn("[postpath] Pinterest stays off: set POSTPATH_PINTEREST_CLIENT_SECRET too. If set, POSTPATH_PINTEREST_REDIRECT_URI must be this server's own callback address and POSTPATH_PINTEREST_API_BASE an https address on pinterest.com.");
     }
     if (googleLoginReusesYouTubeClient(env)) {
       console.warn("Google sign-in is off: POSTPATH_GOOGLE_LOGIN_CLIENT_ID is the YouTube client. Create a separate Google client for sign-in.");
