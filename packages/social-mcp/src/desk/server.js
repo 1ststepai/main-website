@@ -534,6 +534,7 @@ export function createDeskServer({
         to: tenant.email,
         subject: template.subject,
         text: template.text,
+        cta: template.cta,
         idempotencyKey: `${tenant.id}:${key}`,
       });
       const reminders = { ...(tenant.trial_reminders_sent || {}), [key]: true };
@@ -1065,6 +1066,7 @@ export function createDeskServer({
             to: issued.email,
             subject: template.subject,
             text: template.text,
+            cta: template.cta,
             idempotencyKey: `magic:${issued.email}:${issued.exp}`,
           });
           if (mailTransportLive(env) && mailed.ok === false) {

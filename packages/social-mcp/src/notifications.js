@@ -223,7 +223,17 @@ function problemEvents(engine, { since, baseUrl }) {
   return [...failed, ...disconnected];
 }
 
-function compose(category, events, baseUrl) {
+function queueCta(baseUrl) {
+  return { label: "Review in Approval Queue", url: `${baseUrl}/owner` };
+}
+
+/** The Command Center is a paid feature, so other plans are not sent to its upgrade offer. */
+function homeCta(engine, baseUrl) {
+  if (engine.commandCenterEntitled()) return { label: "Open Command Center", url: `${baseUrl}/?tab=command-center` };
+  return { label: "Open PostPath", url: `${baseUrl}/owner` };
+}
+
+function compose(category, events, baseUrl, engine) {
   const count = events.length;
   const subjects = {
     approvals: count === 1 ? "A PostPath draft is waiting for your approval" : `${count} PostPath drafts are waiting for your approval`,
@@ -241,7 +251,7 @@ function compose(category, events, baseUrl) {
     "PostPath by 1stStep.ai",
     `Choose which emails you get: ${baseUrl}/?tab=settings`,
   ].join("\n");
-  return { subject: subjects[category], text };
+  return { subject: subjects[category], text, cta: category === "approvals" ? queueCta(baseUrl) : homeCta(engine, baseUrl) };
 }
 
 function recapLines(summary, baseUrl) {
@@ -275,7 +285,7 @@ function recapLines(summary, baseUrl) {
   return lines;
 }
 
-function composeDailyRecap(summary, baseUrl) {
+function composeDailyRecap(summary, baseUrl, engine) {
   const pending = summary.recent_activity.pending_approvals.count;
   const published = summary.recent_activity.published_last_24h.count;
   const problems = summary.alerts.failed_posts.length + summary.alerts.disconnected_accounts.length;
@@ -286,6 +296,7 @@ function composeDailyRecap(summary, baseUrl) {
   return {
     subject: bits.length ? `PostPath daily recap: ${bits.join(", ")}` : "PostPath daily recap",
     text: recapLines(summary, baseUrl).join("\n"),
+    cta: pending ? queueCta(baseUrl) : homeCta(engine, baseUrl),
   };
 }
 
@@ -368,7 +379,7 @@ export async function sendPostNotifications({
       email,
       tenant,
       category,
-      message: compose(category, fresh, baseUrl),
+      message: compose(category, fresh, baseUrl, engine),
       idempotencyKey: `${tenant?.id || "owner"}:${category}:${digest}`,
       next,
       now,
@@ -389,7 +400,7 @@ export async function sendPostNotifications({
           email,
           tenant,
           category: "daily_recap",
-          message: composeDailyRecap(summary, baseUrl),
+          message: composeDailyRecap(summary, baseUrl, engine),
           idempotencyKey: `${tenant?.id || "owner"}:daily_recap:${utcDay}`,
           next,
           now,

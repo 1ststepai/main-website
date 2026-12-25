@@ -255,6 +255,7 @@ export function createMagicLinkStore({ home, key, now = () => Date.now() } = {})
 export function magicLinkEmail({ url, email }) {
   return {
     subject: "Your PostPath sign-in link",
+    cta: { label: "Sign in to PostPath", url },
     text: [
       `Sign in to PostPath with this one-time link:`,
       "",
