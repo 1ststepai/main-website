@@ -457,6 +457,19 @@ function sendText(res, status, text, type = "text/plain; charset=utf-8") {
   res.end(text);
 }
 
+const PUBLIC_STATIC = new Map([
+  ["/workspace.js", "/workspace.js"],
+  ["/robots.txt", "/robots.txt"],
+  ["/favicon.ico", "/favicon.ico"],
+  ["/favicon.svg", "/assets/postpath-favicon.svg"],
+  ["/apple-touch-icon.png", "/assets/postpath-touch-180.png"],
+]);
+
+/** The only files a signed-out visitor may load. A dot in a path proves nothing: approval tokens have one too. */
+function isPublicStatic(req, pathname) {
+  return req.method === "GET" && (PUBLIC_STATIC.has(pathname) || pathname.startsWith("/assets/"));
+}
+
 function serveStatic(urlPath, res, { versioned = false } = {}) {
   const relative = urlPath === "/" ? "/index.html" : urlPath;
   if (relative.includes("..") || relative.includes("\0")) {
@@ -1264,7 +1277,7 @@ export function createDeskServer({
       let deskEngine = rootEngine;
       if (gated) {
         const scoped = requestEngine(req);
-        const publicStatic = url.pathname !== "/" && Boolean(extname(url.pathname)) && !url.pathname.startsWith("/media/");
+        const publicStatic = isPublicStatic(req, url.pathname);
         if (!scoped && !publicStatic && url.pathname !== "/billing/webhook") {
           if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
             sendText(
@@ -1832,7 +1845,7 @@ export function createDeskServer({
       }
 
       if (req.method === "GET" && extname(url.pathname)) {
-        serveStatic(url.pathname, res, { versioned: url.searchParams.has("v") });
+        serveStatic(PUBLIC_STATIC.get(url.pathname) || url.pathname, res, { versioned: url.searchParams.has("v") });
         return;
       }
 
