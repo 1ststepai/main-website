@@ -7,6 +7,7 @@ import { LIVE_PLATFORMS, paths } from "../home.js";
 import { loadOAuthEnvFile } from "../envFile.js";
 import { countToolError } from "./friction.js";
 import { postpathInstructionsForPinState } from "./instructions.js";
+import { assertToolRole, roleMayUseTool } from "../team.js";
 import { PUBLISH_SCOPES, assertTokenScope } from "./scopes.js";
 
 const HINTS = {
@@ -35,10 +36,11 @@ export const DEFAULT_MCP_TOOLS = [
   "refresh_metrics",
 ];
 
-function tool(handler, { auth, scope, onError, roots } = {}) {
+function tool(handler, { auth, name, scope, onError, roots } = {}) {
   return async (args) => {
     try {
       if (scope) assertTokenScope(auth, scope);
+      assertToolRole(auth?.role || "owner", name);
       return formatToolResult(await handler(args), { roots });
     } catch (error) {
       onError?.(error?.code);
@@ -78,6 +80,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   function add(name, description, schema, hints, handler, scope) {
     if (mode !== "full" && !DEFAULT_MCP_TOOLS.includes(name)) return;
+    if (!roleMayUseTool(auth?.role || "owner", name)) return;
     server.registerTool(
       name,
       {
@@ -91,7 +94,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
           openWorldHint: Boolean(hints.openWorldHint),
         },
       },
-      tool(handler, { auth, scope, roots: eng.vaultRoots, onError: (code) => countError(name, code) }),
+      tool(handler, { auth, name, scope, roots: eng.vaultRoots, onError: (code) => countError(name, code) }),
     );
   }
 

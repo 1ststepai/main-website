@@ -890,6 +890,31 @@ td .acct { display: flex; align-items: center; gap: 11px; color: var(--text); fo
   .table-wrap td:nth-child(3) { grid-column: 1; }
 }
 
+/* Team, client links, and the page a client sees. */
+.copy-row + .note { margin-top: 12px; }
+.history .said { margin: 2px 0 8px; color: var(--text); font-size: 0.9rem; overflow-wrap: anywhere; }
+.history .who strong { overflow-wrap: anywhere; }
+.history .act:has(> form + form) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.role-form { display: flex; gap: 8px; }
+.role-form select { min-width: 128px; margin-top: 0; }
+.mono.avatar .icon { width: 18px; height: 18px; }
+.choices legend { margin-bottom: 9px; padding: 0; font-size: 0.875rem; font-weight: 550; }
+#invite form { margin-top: 16px; }
+.client-form { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 14px; align-items: end; margin: 16px 0 10px; }
+.client-changes { display: grid; gap: 16px; padding-top: 18px; border-top: 1px solid var(--line); }
+.client-foot { margin: 0; text-align: center; }
+.pop button .note { margin-left: auto; font-size: 0.78rem; font-weight: 400; }
+.pop button[aria-current] { color: var(--text); opacity: 1; }
+.pop button[aria-current] .icon { color: var(--cyan); }
+.pop p.who { margin: 0; padding-bottom: 4px; }
+
+@media (max-width: 760px) {
+  .client-form { grid-template-columns: 1fr; }
+  .history.team .act:has(> form + form) { gap: 8px; }
+  .settings-nav { width: 100%; }
+  .settings-nav a { flex: 1; justify-content: center; }
+}
+
 @media (max-width: 380px) {
   .dock { flex-wrap: wrap; gap: 4px 10px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
   .dock .quiet { flex: 1 1 100%; order: 1; }

@@ -25,6 +25,7 @@ import {
   verifyOwnerPin,
 } from "../ownerAuth.js";
 import { consentPage, messagePage, workspaceSignInPage } from "../pages.js";
+import { roleCan } from "../team.js";
 import { publicSignupAllowed } from "../tenants.js";
 import { googleLoginConfigured, mailTransportLive } from "../userAuth.js";
 import { assertPinNotLocked, clearPinFailures, recordPinFailure } from "../rateLimit.js";
@@ -204,6 +205,7 @@ async function handleAuthorize(req, res, ctx) {
     resource: ctx.resource,
     state,
     tenant_id: tenant?.id || "owner",
+    ...(tenant?.member_id ? { member_id: tenant.member_id } : {}),
   });
   sendHtml(
     res,
@@ -233,7 +235,7 @@ async function handleDecision(req, res, ctx) {
   }
   const pending = peekConsent(ctx.store, String(body.consent_id || ""));
   if (!pending) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.", req);
-  if (String(pending.tenant_id || "owner") !== String(tenant?.id || "owner")) {
+  if (String(pending.tenant_id || "owner") !== String(tenant?.id || "owner") || String(pending.member_id || "") !== String(tenant?.member_id || "")) {
     return oauthError(res, 403, "forbidden", "This consent belongs to a different workspace.", req);
   }
   if (pinRequired(ctx.env) && !tenant) {
@@ -315,6 +317,15 @@ function unauthorized(res, ctx) {
   );
 }
 
+/** The role is looked up on every call, so an AI stops working the moment the person who connected it loses access. */
+function authenticateRequest(req, { store, resource, runtime }) {
+  const header = String(req.headers.authorization || "");
+  const auth = authenticateBearer(store, header.startsWith("Bearer ") ? header.slice(7).trim() : "", resource);
+  if (!auth?.memberId) return auth && { ...auth, role: "owner" };
+  const member = runtime?.team?.activeMember(auth.tenantId, auth.memberId);
+  return member && roleCan(member.role, "connect_ai") ? { ...auth, role: member.role } : null;
+}
+
 async function handleMcp(req, res, ctx, parsedBody) {
   const origin = req.headers.origin;
   if (!originAllowed(origin, ctx.env, ctx.port)) {
@@ -322,9 +333,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
     return;
   }
   cors(res, origin, ctx.env, ctx.port);
-  const header = String(req.headers.authorization || "");
-  const presented = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-  const auth = presented ? authenticateBearer(ctx.store, presented, ctx.resource) : null;
+  const auth = authenticateRequest(req, ctx);
   if (!auth) return unauthorized(res, ctx);
   pruneSessions();
   const sid = String(req.headers["mcp-session-id"] || "");
@@ -346,6 +355,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
       return;
     }
     session.tokenHash = auth.tokenHash;
+    session.auth.role = auth.role;
     session.lastSeen = Date.now();
     await session.transport.handleRequest(req, res, parsedBody);
     return;
@@ -359,6 +369,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
     sessions.set(transport.sessionId, {
       transport,
       server,
+      auth,
       tokenHash: auth.tokenHash,
       grantId: auth.grantId,
       clientId: auth.clientId,
@@ -419,10 +430,7 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
   if (url.pathname === "/mcp") {
     try {
       const { assertPlanRateLimit } = await import("../rateLimit.js");
-      const presented = String(req.headers.authorization || "").startsWith("Bearer ")
-        ? String(req.headers.authorization).slice(7).trim()
-        : "";
-      const auth = presented ? authenticateBearer(store, presented, ctx.resource) : null;
+      const auth = authenticateRequest(req, ctx);
       const tenantId = auth?.tenantId || ctx.runtime?.tenantFromRequest(req)?.id || "";
       const plan = tenantId && ctx.runtime?.enabled ? ctx.runtime.tenants.getTenant(tenantId)?.plan : "free";
       assertPlanRateLimit(req, { plan: plan || "free", tenantId, kind: "mcp", env });

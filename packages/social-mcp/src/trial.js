@@ -15,6 +15,27 @@ export function brandLimitForPlan(plan) {
   return PLAN_BRAND_LIMITS[key] ?? 1;
 }
 
+/** People who can sign in to one workspace, counting its owner. */
+export const PLAN_SEAT_LIMITS = Object.freeze({
+  trial: 2,
+  free: 1,
+  pro: 2,
+  starter: 2,
+  agency: 10,
+  growth: 10,
+  scale: Infinity,
+});
+
+export function seatLimitForPlan(plan) {
+  const key = String(plan || "free").toLowerCase();
+  return PLAN_SEAT_LIMITS[key] ?? 1;
+}
+
+export function clientLinksIncluded(plan) {
+  const key = String(plan || "").toLowerCase();
+  return key === "agency" || key === "growth" || key === "scale";
+}
+
 export function bccIncluded(plan) {
   const key = String(plan || "").toLowerCase();
   return key === "agency" || key === "growth" || key === "scale";

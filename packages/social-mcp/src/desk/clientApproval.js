@@ -1,0 +1,216 @@
+/**
+ * The only routes a visitor without an account can use to act on a post. They never read or set a cookie, so
+ * being signed in changes nothing here, and a client link opens nothing anywhere else.
+ */
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { REJECT_REASONS } from "../brandMemory.js";
+import { brandLogoUrl, loadBrandLogo, monogramSvg } from "../brandLogo.js";
+import { CLIENT_NOTE_MAX, oneLine } from "../clientLinks.js";
+import { clientApprovalPage, clientNotePage } from "../clientPage.js";
+import { logSafe, mcpError } from "../errors.js";
+import { assertMime } from "../mediaAssets.js";
+import { contentType, isLater, postedText } from "../postView.js";
+import { isHostedMode, publicBase } from "../publicUrl.js";
+import { assertIpLimit } from "../rateLimit.js";
+import { clientLinksIncluded } from "../trial.js";
+
+const PREFIX = "/client-approve";
+const ROUTE = /^\/client-approve\/([A-Za-z0-9_-]{59})(?:\/(logo|media\/(\d{1,2})))?$/;
+const MINUTE = 60_000;
+
+export function isClientApprovalPath(pathname) {
+  return pathname === PREFIX || pathname.startsWith(`${PREFIX}/`);
+}
+
+/** The token is the client's only credential, so it must not reach a log. */
+export function withoutClientToken(pathname) {
+  return isClientApprovalPath(pathname) ? `${PREFIX}/[link]` : pathname;
+}
+
+/** Stricter than the owner check, which also trusts pages on this computer. */
+function assertSameOrigin(req, env, port) {
+  const expected = [publicBase(env, port), ...(isHostedMode(env) ? [] : [`http://${req.headers.host}`])].map((base) => new URL(base).origin);
+  const site = String(req.headers["sec-fetch-site"] || "same-origin");
+  let origin = String(req.headers.origin || "");
+  if (!origin) {
+    try {
+      origin = new URL(String(req.headers.referer || "")).origin;
+    } catch {
+      origin = "";
+    }
+  }
+  if (site !== "same-origin" || !expected.includes(origin)) throw mcpError("forbidden", "This answer did not come from the client page.", 403);
+}
+
+/** Sends a stored file, honoring one byte range. Safari will not play a video without it. */
+function sendFile(req, res, asset, headers) {
+  const { size } = statSync(asset.media_path);
+  const base = { ...headers, "content-type": assertMime(asset.mime), "content-disposition": "inline", "cache-control": "private, no-store", "accept-ranges": "bytes" };
+  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || "")) || [];
+  let start = 0;
+  let end = size - 1;
+  const ranged = Boolean(from || to);
+  if (ranged) {
+    start = from ? Number(from) : Math.max(0, size - Number(to));
+    end = from && to ? Math.min(Number(to), size - 1) : size - 1;
+    if (start > end) {
+      res.writeHead(416, { ...base, "content-range": `bytes */${size}` });
+      res.end();
+      return;
+    }
+  }
+  res.writeHead(ranged ? 206 : 200, { ...base, "content-length": end - start + 1, ...(ranged ? { "content-range": `bytes ${start}-${end}/${size}` } : {}) });
+  createReadStream(asset.media_path, { start, end })
+    .on("error", () => res.destroy())
+    .pipe(res);
+}
+
+export function createClientApprovalRoutes({ links, runtime, env, port, fetchImpl, postAssets, sendApproved, readForm, sendText, securityHeaders, mediaHeaders }) {
+  const HEADERS = { "x-robots-tag": "noindex, nofollow", "cache-control": "no-store" };
+  const sendPage = (res, status, html) => sendText(res, status, html, "text/html; charset=utf-8", HEADERS);
+
+  /** Everything the page may use, or the reason there is nothing to show. The plan is checked now, not only when the link was made. */
+  function open(token) {
+    const link = links.find(token);
+    const tenant = link && runtime.tenants.getTenant(link.tenant_id);
+    if (!tenant) return { state: "missing", code: 404 };
+    const engine = runtime.engineFor(tenant.id);
+    const post = engine.store.getPost(link.post_id);
+    const profile = engine.store.getProfile(link.profile_id);
+    let state = links.status(link, post);
+    if (state === "open" && (!clientLinksIncluded(tenant.plan) || !profile || profile.read_only)) state = "changed";
+    return { state, code: ["approved", "changes"].includes(state) ? 200 : 410, link, engine, post, profile };
+  }
+
+  const viewable = (engine, post) => postAssets(engine, post).filter((asset) => asset.media_path && existsSync(asset.media_path));
+
+  function page(token, { link, engine, post, profile }) {
+    const path = `${PREFIX}/${token}`;
+    const assets = viewable(engine, post);
+    const ownHost = new URL(publicBase(env, port)).host;
+    let external = "";
+    try {
+      const url = new URL(String(post.media_url || ""));
+      if (url.protocol === "https:" && url.host !== ownHost) external = url.toString();
+    } catch {
+      // No link to offer. The page says the media cannot be shown.
+    }
+    const previews = assets.length
+      ? assets.map((asset, index) => ({ url: `${path}/media/${index}`, type: String(asset.mime || "").startsWith("video/") ? "video" : "image" }))
+      : external
+        ? [{ url: external, type: "link" }]
+        : [];
+    const attached = Array.isArray(post.media) && post.media.length ? post.media.length : post.media_url || post.media_path ? 1 : 0;
+    const shown = previews[0]?.type;
+    return clientApprovalPage({
+      path,
+      formKey: links.formKey(link, isLater(post.scheduled_at)),
+      clientName: link.client_name,
+      brandName: profile.name || "this brand",
+      item: {
+        platform: post.platform,
+        headline: post.platform === "youtube" ? post.title || "" : "",
+        text: postedText(post),
+        content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
+        scheduled_at: post.scheduled_at,
+        previews,
+      },
+      expiresAt: link.expires_at,
+      mediaHidden: previews.length < attached,
+    });
+  }
+
+  async function answer(req, res, token) {
+    assertIpLimit(req, "client-answer", 20, MINUTE, env);
+    assertSameOrigin(req, env, port);
+    const body = await readForm(req, 8_000);
+    const found = open(token);
+    const { state, link, engine, post } = found;
+    const decision = body.decision === "approve" ? "approve" : body.decision === "changes" ? "changes" : "";
+    const done = () => {
+      res.writeHead(303, { location: `${PREFIX}/${token}`, ...securityHeaders, ...HEADERS });
+      res.end();
+    };
+    if (["approved", "changes"].includes(state)) {
+      if (decision === link.decision) return done();
+      return sendPage(res, 409, clientNotePage("answered"));
+    }
+    if (state !== "open") return sendPage(res, found.code, clientNotePage(state));
+    if (!decision || !links.formKeyMatches(link, isLater(post.scheduled_at), body.form)) return sendPage(res, 403, clientNotePage("blocked"));
+    const reason = decision === "changes" && Object.hasOwn(REJECT_REASONS, String(body.reason)) ? body.reason : "";
+    const note = decision === "changes" ? oneLine(body.note, CLIENT_NOTE_MAX) : "";
+    // Nothing waits between the checks above and this claim, so no edit or second answer can slip in between.
+    if (!links.claim(link, { decision, reason, note })) return sendPage(res, 409, clientNotePage("answered"));
+    try {
+      await engine.ownerDecide({
+        post_id: post.id,
+        decision: decision === "approve" ? "approve" : "reject",
+        scheduled_at: post.scheduled_at,
+        reason,
+        by: { role: "client", link_id: link.id },
+      });
+    } catch (error) {
+      links.release(link);
+      throw error;
+    }
+    if (decision === "approve") {
+      try {
+        await sendApproved(engine, engine.store.getPost(post.id));
+      } catch (error) {
+        // The approval stands. The team sees the post as approved but not sent, with a button to send it.
+        console.error("[postpath] client approval was saved but not queued", logSafe(error?.code || "error"), logSafe(error?.message));
+      }
+    }
+    return done();
+  }
+
+  async function handle(req, res, url) {
+    const [, token, extra, index] = ROUTE.exec(url.pathname) || [];
+    try {
+      if (!token || !["GET", "POST"].includes(req.method) || (extra && req.method !== "GET")) {
+        sendPage(res, 404, clientNotePage("missing"));
+        return;
+      }
+      if (req.method === "POST") {
+        await answer(req, res, token);
+        return;
+      }
+      assertIpLimit(req, "client-view", 240, MINUTE, env);
+      const found = open(token);
+      if (!extra) {
+        if (found.state === "open") sendPage(res, 200, page(token, found));
+        else sendPage(res, found.code, clientNotePage(found.state));
+        return;
+      }
+      if (found.state !== "open") {
+        sendText(res, 404, "Not found", undefined, HEADERS);
+        return;
+      }
+      const { engine, post, profile } = found;
+      if (extra === "logo") {
+        const connections = engine.store.listConnections(profile.id);
+        const logo = brandLogoUrl(profile, connections) ? await loadBrandLogo({ mediaDir: engine.store.homePaths.mediaDir, profile, connections, fetchImpl }) : null;
+        const bytes = logo ? logo.bytes : Buffer.from(monogramSvg({ name: profile.name }));
+        res.writeHead(200, { ...mediaHeaders, ...HEADERS, "content-type": logo ? logo.mime : "image/svg+xml", "content-length": bytes.length });
+        res.end(bytes);
+        return;
+      }
+      const asset = viewable(engine, post)[Number(index)];
+      if (!asset) {
+        sendText(res, 404, "Not found", undefined, HEADERS);
+        return;
+      }
+      sendFile(req, res, asset, { ...mediaHeaders, ...HEADERS });
+    } catch (error) {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      const status = error?.statusCode || 500;
+      if (status >= 500) console.error("[postpath] client link failed", logSafe(error?.code || "error"), logSafe(error?.message));
+      sendPage(res, status, clientNotePage(status === 429 ? "busy" : status === 403 ? "blocked" : "error"));
+    }
+  }
+
+  return { handle };
+}

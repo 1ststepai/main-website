@@ -186,6 +186,7 @@ export function issueCode(store, consent, scopes) {
       expires_at: Date.now() + CODE_TTL_MS,
       used: false,
       tenant_id: consent.tenant_id || "owner",
+      ...(consent.member_id ? { member_id: consent.member_id } : {}),
     };
   });
   return code;
@@ -244,6 +245,7 @@ export function exchangeCode(store, { code, redirectUri, verifier, resource }) {
       scope: record.scope,
       resource: record.resource,
       tenant_id: record.tenant_id || "owner",
+      ...(record.member_id ? { member_id: record.member_id } : {}),
       revoked: false,
     };
     return issuePair(auth, grantId);
@@ -288,7 +290,19 @@ export function authenticateBearer(store, presented, resource) {
     tokenHash: hash,
     resource: grant.resource,
     tenantId: grant.tenant_id || "owner",
+    memberId: grant.member_id || "",
   };
+}
+
+/** Disconnects every AI a teammate connected, including connections they had started but not finished. */
+export function revokeMemberGrants(store, memberId) {
+  if (!memberId) return;
+  store.withMcpAuth((auth) => {
+    for (const rows of [auth.consents, auth.codes, auth.grants]) {
+      for (const [id, row] of Object.entries(rows)) if (row.member_id === memberId) delete rows[id];
+    }
+    for (const [id, token] of Object.entries(auth.tokens)) if (!auth.grants[token.grant_id]) delete auth.tokens[id];
+  });
 }
 
 export { SCOPES, DEFAULT_SCOPES };

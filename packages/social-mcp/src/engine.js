@@ -568,7 +568,7 @@ export function createEngine({
    * The owner's own edit from the review page or the queue. No MCP tool reaches this. Every field is checked
    * before anything is saved, and the result still needs an approval.
    */
-  async function ownerEditDraft({ post_id, text, title, scheduled_at }) {
+  async function ownerEditDraft({ post_id, text, title, scheduled_at, by = null }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     const words = text === undefined ? null : editedWords(post, text);
@@ -595,7 +595,8 @@ export function createEngine({
     refreshApprovalRemoved(post, wasApproved);
     post.content_hash = draftContentHash(post);
     post.media_hash = contentMediaHash(post);
-    post.owner_saved_hash = post.content_hash;
+    // The owner is not emailed about their own edit, but does hear about one a teammate made.
+    post.owner_saved_hash = by && by.role !== "owner" ? null : post.content_hash;
     store.savePost(post);
     store.appendAudit({
       id: store.newId("aud"),
@@ -604,6 +605,7 @@ export function createEngine({
       profile_id: post.profile_id,
       post_id: post.id,
       detail: changed.join(", "),
+      ...(by ? { by } : {}),
     });
     return { post, changed, ...approvalFields(post) };
   }
@@ -763,7 +765,12 @@ export function createEngine({
     }
   }
 
-  async function ownerDecide({ post_id, decision, scheduled_at, reason }) {
+  /**
+   * `by` records a teammate or client who decided instead of the owner. A client's taste is not the owner's,
+   * so their decisions are never taught to Brand Memory.
+   */
+  async function ownerDecide({ post_id, decision, scheduled_at, reason, by = null }) {
+    const client = by?.role === "client";
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     // An old approval link must never put a sent post back in line to be sent again.
@@ -794,11 +801,12 @@ export function createEngine({
     const hash = draftContentHash(post);
     if (decision === "reject") {
       const why = Object.hasOwn(REJECT_REASONS, String(reason)) ? reason : null;
-      post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString(), ...(why ? { reason: why } : {}) };
+      post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString(), ...(why ? { reason: why } : {}), ...(client ? { by: "client" } : {}) };
       post.status = "draft";
       post.updated_at = post.approval.at;
       store.savePost(post);
-      teachBrandMemory(post, (memory) => memory.recordDecision(post, { decision: "rejected", reason: why, scheduledAt: proposedAt }));
+      if (by) store.appendAudit({ id: store.newId("aud"), at: post.updated_at, action: "draft_rejected", profile_id: post.profile_id, post_id: post.id, by });
+      if (!client) teachBrandMemory(post, (memory) => memory.recordDecision(post, { decision: "rejected", reason: why, scheduledAt: proposedAt }));
       return { post, ...approvalFields(post) };
     }
     if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
@@ -806,6 +814,7 @@ export function createEngine({
       status: "approved",
       content_hash: hash,
       at: new Date(now()).toISOString(),
+      ...(client ? { by: "client" } : {}),
       destination: connection
         ? {
             platform: post.platform,
@@ -826,11 +835,12 @@ export function createEngine({
     store.appendAudit({
       id: store.newId("aud"),
       at: post.updated_at,
-      action: "owner_approved",
+      action: client ? "client_approved" : "owner_approved",
       profile_id: post.profile_id,
       post_id: post.id,
+      ...(by ? { by } : {}),
     });
-    teachBrandMemory(post, (memory) => memory.recordDecision(post, { decision: "approved" }));
+    if (!client) teachBrandMemory(post, (memory) => memory.recordDecision(post, { decision: "approved" }));
     return { post, ...approvalFields(post) };
   }
 
@@ -939,7 +949,7 @@ export function createEngine({
     return { action, content_hash: hash };
   }
 
-  async function ownerApproveAll({ items } = {}) {
+  async function ownerApproveAll({ items, by = null } = {}) {
     const listed = Array.isArray(items) ? items : [];
     if (!listed.length) throw mcpError("invalid_request", "Approve all needs the current pending items and hashes.");
     const approved = [];
@@ -955,7 +965,7 @@ export function createEngine({
           if (draftContentHash(post) !== hash) {
             throw mcpError("approval_void", "This draft changed after the inbox was loaded.", 409);
           }
-          await ownerDecide({ post_id: id, decision: "approve", scheduled_at: post.scheduled_at });
+          await ownerDecide({ post_id: id, decision: "approve", scheduled_at: post.scheduled_at, by });
           approved.push({ kind, id, content_hash: hash });
         } else if (kind === "account_action") {
           await ownerDecideAccountAction({ action_id: id, decision: "approve", content_hash: hash });

@@ -73,6 +73,11 @@ export function assertIpLimit(req, name, limit, windowMs, env = process.env) {
   hit(`${name}:${clientIp(req, env)}`, limit, windowMs);
 }
 
+/** For work one workspace pays for however many addresses it comes from, such as sending invite emails. */
+export function assertWorkspaceLimit(tenantId, name, limit, windowMs) {
+  hit(`${name}:tenant:${tenantId}`, limit, windowMs);
+}
+
 function pinBucketKey(req, env, tenantId) {
   return `pin:${clientIp(req, env)}:${String(tenantId || "owner")}`;
 }
