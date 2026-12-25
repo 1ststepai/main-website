@@ -50,10 +50,11 @@
         <li><strong>Drafts and post content</strong> you or a connected assistant create, including captions, titles, schedule times, and publish status.</li>
         <li><strong>Media metadata</strong> for staged images or video, such as file name, type, size, and storage location. Hosted media bytes are stored so a post can be published through the official API.</li>
         <li><strong>OAuth tokens</strong> for connected social accounts and for MCP client authorization. Tokens are stored encrypted. They are used only to call the official APIs you connected.</li>
-        <li><strong>Brand and account mapping</strong>, including profile names and which Pages, Instagram accounts, or YouTube channels belong to a brand.</li>
+        <li><strong>Brand and account mapping</strong>, including profile names and which Pages, Instagram accounts, YouTube channels, or LinkedIn profiles belong to a brand.</li>
         <li><strong>Audit and approval logs</strong>, including approval-link use, trust-mode changes, publish attempts, and related timestamps.</li>
         <li><strong>Owner session data</strong> needed to keep the approval desk signed in, such as an HttpOnly owner cookie. An optional Owner PIN is stored only as configured for that deployment.</li>
         <li><strong>Google sign-in details</strong>, if you use Continue with Google: your name, email address, and Google account ID. They are used to open your workspace and are kept separate from any YouTube connection.</li>
+        <li><strong>LinkedIn profile details</strong>, if you connect LinkedIn, described <a href="#linkedin">below</a>.</li>
         <li><strong>Account and billing status</strong>, including your sign-in email, your plan, and the Stripe customer and subscription IDs for your workspace. PostPath never receives or stores your card number.</li>
         <li><strong>Teammates and client answers</strong>, described <a href="#team-and-clients">below</a>.</li>
         <li><strong>Brand Memory</strong>, described <a href="#brand-memory">below</a>.</li>
@@ -77,7 +78,7 @@
     <section class="legal-card" id="post-results">
       <h2>Post results</h2>
       <p>After PostPath publishes a post, it reads that post’s counts from Facebook, Instagram, or YouTube: views, people reached, likes or reactions, comments, shares, and saves, when the network provides them. PostPath shows you these counts, your averages, and your best posts, and includes them in the summary your connected AI apps can read.</p>
-      <p>PostPath stores only the numbers, the kind of post, and when it went out. It does not store comments or the names of people who reacted. Counts are checked again at least every 30 days or deleted, and disconnecting an account deletes the counts read from it.</p>
+      <p>PostPath stores only the numbers, the kind of post, and when it went out. It does not store comments or the names of people who reacted. Counts are checked again at least every 30 days or deleted, and disconnecting an account deletes the counts read from it. PostPath does not read counts from LinkedIn.</p>
     </section>
 
     <section class="legal-card" id="team-and-clients">
@@ -112,6 +113,17 @@
         <li>We do not transfer Google user data except to run the YouTube features you connected, to keep the service secure, to comply with law, or with your consent.</li>
         <li>Humans do not read Google user data unless you agree, we must for security or law, or the data is aggregated and de-identified.</li>
       </ul>
+    </section>
+
+    <section class="legal-card" id="linkedin">
+      <h2>LinkedIn</h2>
+      <p>If you connect LinkedIn, PostPath asks LinkedIn for permission to see your basic profile and email address, and to post for you. Only personal profiles can be connected. Company Pages cannot be connected yet.</p>
+      <ul>
+        <li><strong>What PostPath keeps:</strong> your LinkedIn member ID, your name, a link to your profile picture, and the encrypted sign-in token. Your email address is kept only as the account’s label, and only if LinkedIn sends no name.</li>
+        <li><strong>What PostPath does with it:</strong> shows you which profile is connected, checks that the sign-in still works, and publishes the posts you approve, or posts from a brand where the owner turned on Auto-post. Posts are public and appear under your name.</li>
+        <li><strong>What PostPath does not do:</strong> read your LinkedIn messages, connections, or feed, or sell LinkedIn data or use it for advertising.</li>
+      </ul>
+      <p>A LinkedIn sign-in lasts about 60 days, then you connect again. You can disconnect LinkedIn in PostPath, which deletes the saved profile and token for that brand, or remove PostPath in your LinkedIn settings at any time.</p>
     </section>
 
     <section class="legal-card">

@@ -2,7 +2,7 @@
 const PROOF_URL = "https://mcp.postpath.dev/public/proof";
 const PREVIEW_ROWS = 3;
 const TIMEOUT_MS = 8_000;
-const NETWORKS = { facebook: "Facebook", instagram: "Instagram", youtube: "YouTube" };
+const NETWORKS = { facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn" };
 
 export function checkedAgo(value, now = Date.now()) {
   const at = Date.parse(value || "");

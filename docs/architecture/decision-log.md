@@ -1124,3 +1124,12 @@
 - **Decision:** (1) Personal profiles only, with `openid profile email w_member_social`. Company Pages need LinkedIn's reviewed Community Management API and are out of scope. (2) LinkedIn appears in the desk and MCP only when `POSTPATH_LINKEDIN_CLIENT_ID` and `POSTPATH_LINKEDIN_CLIENT_SECRET` are set, so other deployments are unchanged. These replace the older `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` names. (3) A LinkedIn sign-in belongs to the brand it was started from, and the server refuses any other. (4) A post that may already be live is marked delivery uncertain, never sent again on its own. (5) Public marketing copy does not claim LinkedIn until credentials are set and a live test passes.
 - **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, MCP), tests.
 - **Rollback:** Unset the two settings to turn LinkedIn off, or revert the PR commits.
+
+## 2026-12-25: PostPath marketing copy names LinkedIn and the newly shipped features
+
+- **Owner / status:** Evan requested it. Locally verified. Open PR, no merge and no deploy.
+- **Decision:** (1) `postpath.dev` lists Facebook, Instagram, YouTube, and LinkedIn as live. LinkedIn means personal profiles; Company Pages are next (March 2027 target kept, pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are "not available yet". This replaces the January 2027 LinkedIn date. (2) The homepage gains a features section: editing on the Approve screen, client links, Brand Memory results, team seats, Google sign-in, and the proof page. (3) `/privacy` gains a LinkedIn section. (4) Pricing is unchanged; Agency cards now name the white-label client page that already ships.
+- **Release condition:** Point 5 of the LinkedIn Phase 1 entry above still applies: before this copy is published, LinkedIn credentials must be set on `mcp.postpath.dev` and one live post must succeed. Neither could be confirmed from this change.
+- **Known gap:** The demo video still shows three networks.
+- **Affected systems:** `postpath/`, `public/postpath/`, `src/partials/postpath-*`, tests. No `packages/social-mcp` or 1ststep.ai change.
+- **Rollback:** Revert the PR commits.
