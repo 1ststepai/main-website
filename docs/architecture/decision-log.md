@@ -1149,3 +1149,12 @@
 - **Open question:** Evan's scope list is `user_accounts:read,boards:read,pins:read,pins:write`. Pinterest's API reference also lists `boards:write` for creating Pins. A sandbox Pin has to confirm whether it is needed.
 - **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, MCP), tests.
 - **Rollback:** Unset the two settings to turn Pinterest off, or revert the PR commits.
+
+## 2026-12-25: PostPath Command Center engagement dashboard and channel totals
+
+- **Owner / status:** Evan requested it. Locally verified against stubbed Meta and YouTube responses; no live network call yet. Open PR, no merge and no deploy.
+- **Decision:** (1) PostPath reads follower, subscriber, and channel view totals once a day per connected Facebook, Instagram, or YouTube account, with the permissions it already asks for. (2) Networks are never added together. (3) YouTube averages are removed everywhere, including the MCP brief, and replaced with plain totals. (4) With more than one YouTube channel, the All Brands card lists each channel instead of one sum. (5) An unavailable number is stored as null and shown with its reason, never as 0. (6) Daily rows are kept for 30 days, the limit the privacy page already promises. The 90-day range uses each post's current counts. (7) Refresh is for the owner only, with a 10-minute wait per workspace and 1 hour per post. AI tools keep the 6-hour limit.
+- **Why:** The YouTube API Developer Policies do not allow combining data from channels with different owners (III.E.2) or making new metrics from API data (III.E.4.h).
+- **Privacy page:** `/privacy` now covers channel totals and the Pinterest integration. It says Pinterest is offered once Pinterest approves the app, and that PostPath asks for `pins:read` but does not read existing Pins today. Update it if either changes.
+- **Affected systems:** `packages/social-mcp` (analytics, engine, desk, MCP wording), `postpath/privacy/`, `postpath/data-deletion/`, tests.
+- **Rollback:** Revert the PR commits. The two new tables are additive and can stay unused.

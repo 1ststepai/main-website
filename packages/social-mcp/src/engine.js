@@ -3,8 +3,9 @@ import { assertNetworkAvailable, linkedinConfigured, livePlatforms, pinterestCon
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
-import { REFRESH_HOURS, refreshPostMetrics } from "./analytics.js";
+import { REFRESH_HOURS, metricStatuses, refreshPostMetrics } from "./analytics.js";
 import { REJECT_REASONS } from "./brandMemory.js";
+import { refreshChannelMetrics } from "./channelMetrics.js";
 import { createStore, normalizeProfileId, postAssetIds } from "./store.js";
 import { createOAuthRuntime } from "./oauth/server.js";
 import {
@@ -102,6 +103,9 @@ const STALE_PUBLISHING_MS = 15 * 60 * 1000;
 const PUBLISH_RETRY_MS = [2, 10, 30].map((minutes) => minutes * 60 * 1000);
 
 const MAX_LISTED_BOARDS = 200;
+
+const OWNER_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
+const OWNER_REFRESH_POST_MS = 60 * 60 * 1000;
 
 const POST_STATUSES = ["draft", "scheduled", "publishing", "published", "handed_off", "failed", "on_hold", "delivery_uncertain"];
 
@@ -1593,17 +1597,29 @@ export function createEngine({
   let metricsWaiting = 0;
 
   /** One at a time, so a person and the background refresh never read the same post twice. */
-  function refreshMetrics({ profile_id = null, background = false, signal } = {}) {
+  function refreshMetrics({ profile_id = null, background = false, freshMs, signal } = {}) {
     if (profile_id) requireProfile(profile_id);
     metricsWaiting += 1;
     const run = metricsRun
-      .then(() => refreshPostMetrics({ store, oauth: oauthConfig(env, oauth.redirectUri).google, fetchImpl, now, profileId: profile_id, background, signal }))
+      .then(async () => {
+        const run = { store, oauth: oauthConfig(env, oauth.redirectUri).google, fetchImpl, now, profileId: profile_id, background, signal };
+        const { refreshed, waiting, stopped } = await refreshPostMetrics({ ...run, freshMs });
+        await refreshChannelMetrics({ ...run, stopped });
+        return { refreshed, waiting, networks: metricStatuses(store, profile_id) };
+      })
       .finally(() => {
         metricsWaiting -= 1;
       });
     metricsRun = run.catch(() => {});
     return run;
   }
+
+  /** The owner's Refresh button: posts read in the last hour are left alone, and it works once every 10 minutes. */
+  function claimOwnerRefresh() {
+    return store.claimCooldown("owner_metrics_refresh", OWNER_REFRESH_COOLDOWN_MS);
+  }
+
+  const ownerRefresh = ({ signal } = {}) => refreshMetrics({ freshMs: OWNER_REFRESH_POST_MS, signal });
 
   async function refreshMetricsReport({ profile_id } = {}) {
     const result = await refreshMetrics({ profile_id });
@@ -2411,6 +2427,8 @@ export function createEngine({
     deleteProfile,
     refreshMetrics,
     refreshMetricsReport,
+    claimOwnerRefresh,
+    ownerRefresh,
     stageMedia,
     createUploadUrl,
     completeUpload,

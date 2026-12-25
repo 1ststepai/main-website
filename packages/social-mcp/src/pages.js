@@ -284,9 +284,9 @@ function lineup({ posts = [], pendingItems, profileId, excludeId, limit = 3 }) {
 ${rest.length ? `<details class="rest"><summary>Show ${rest.length} more</summary><ol>${rest.map(lineupRow).join("")}</ol></details>` : ""}</div>`;
 }
 
-export const NO_STATS_YET = "Stats populate after posts go live";
+const NO_STATS_YET = "Stats populate after posts go live";
 const RESULT_FORMATS = { video: "Videos", image: "Photos", carousel: "Carousels", text: "Text posts" };
-const shortNumber = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+export const shortNumber = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 /** Only the counts a network really gave us. A missing one is left out, never shown as zero. */
 export function resultFigures({ views, likes, comments }) {
@@ -295,12 +295,12 @@ export function resultFigures({ views, likes, comments }) {
     .map(([word, value]) => ({ label: `${word}${value === 1 ? "" : "s"}`, value: shortNumber.format(value) }));
 }
 
-export const figureLine = (counts) => resultFigures(counts).map(({ label, value }) => `<b>${value}</b> ${label}`).join(" · ");
+const figureLine = (counts) => resultFigures(counts).map(({ label, value }) => `<b>${value}</b> ${label}`).join(" · ");
 
 function networkResult(row) {
   const best = [row.best_format && RESULT_FORMATS[row.best_format], row.best_slot && slotTag(row.best_slot)].filter(Boolean);
-  return `<li><p class="results-net">${brandTile(row.platform, 26)}<strong>${esc(networkName(row.platform))}</strong><span class="note">${row.n} post${row.n === 1 ? "" : "s"}</span></p>
-<dl>${resultFigures(row).map(({ label, value }) => `<div><dd>${value}</dd><dt>${label}</dt></div>`).join("")}</dl>
+  return `<li><p class="results-net">${brandTile(row.platform, 26)}<strong>${esc(networkName(row.platform))}</strong><span class="note">${row.totals ? "Total for" : "Average of"} ${row.n} post${row.n === 1 ? "" : "s"}</span></p>
+<dl>${resultFigures(row.totals || row).map(({ label, value }) => `<div><dd>${value}</dd><dt>${label}</dt></div>`).join("")}</dl>
 ${best.length ? `<p class="note">Best so far: ${best.join(", ")}</p>` : ""}</li>`;
 }
 
@@ -315,7 +315,7 @@ function results(performance, posts, { top = true } = {}) {
   if (!performance) return `<div class="lineup results"><p class="lineup-head">${icon("chart")}<span class="note">${NO_STATS_YET}</span></p></div>`;
   const byId = new Map(posts.map((post) => [post.id, post]));
   const winners = top ? performance.winners.filter((row) => byId.has(row.post_id)) : [];
-  return `<div class="lineup results"><p class="lineup-head">${icon("chart")}<strong>How posts are doing</strong><span class="note">Average per post, last ${WINDOW_DAYS} days</span></p>
+  return `<div class="lineup results"><p class="lineup-head">${icon("chart")}<strong>How posts are doing</strong><span class="note">Last ${WINDOW_DAYS} days</span></p>
 <ul class="results-nets">${performance.networks.map(networkResult).join("")}</ul>
 ${winners.length ? `<p class="results-top">Top posts</p><ol>${winners.map((row) => topPost(row, byId.get(row.post_id))).join("")}</ol>` : ""}</div>`;
 }

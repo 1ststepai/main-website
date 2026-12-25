@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { createPostMetrics, createPostMetricsTables } from "./analytics.js";
+import { METRIC_NETWORKS, accountIdOf, createPostMetrics, createPostMetricsTables } from "./analytics.js";
 import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
@@ -77,6 +77,16 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   /** Changes whenever this store, or another process on the same vault, saves anything. */
   function revision() {
     return `${writes}:${sqlite.prepare("PRAGMA data_version").get().data_version}`;
+  }
+
+  /** True when `name` was last claimed at least `ms` ago. Kept in the vault, so a restart or a second engine cannot skip the wait. */
+  function claimCooldown(name, ms) {
+    const at = now();
+    return (
+      sqlite
+        .prepare("INSERT INTO kv(k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE CAST(kv.v AS INTEGER) <= ?")
+        .run(`cooldown:${name}`, String(at), at - ms).changes > 0
+    );
   }
 
   function reload() {
@@ -218,6 +228,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
       updated_at: stamp,
     };
     persist();
+    if (METRIC_NETWORKS.includes(record.platform)) postMetrics.keepOnlyAccount(record.profile_id, record.platform, accountIdOf(record));
     return publicConnection(db.connections[keyName]);
   }
 
@@ -545,6 +556,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     key,
     homePaths,
     revision,
+    claimCooldown,
     readWorkspace,
     close: () => sqlite.close(),
     listProfiles,

@@ -373,6 +373,12 @@ document.querySelectorAll("img[data-remote-image]").forEach((image) => {
   else image.addEventListener("error", useLink);
 });
 
+/** Small pictures with an icon behind them. A link that no longer has a picture leaves the icon. */
+document.querySelectorAll("img[data-optional]").forEach((image) => {
+  if (image.complete && !image.naturalWidth) image.remove();
+  else image.addEventListener("error", () => image.remove());
+});
+
 const nav = document.querySelector(".nav");
 const currentTab = nav?.querySelector('[aria-current="page"]');
 if (currentTab) nav.scrollLeft = currentTab.offsetLeft - (nav.clientWidth - currentTab.offsetWidth) / 2;

@@ -354,16 +354,16 @@ async function growthWorkspace({ base, runtime }) {
   return { cookie, engine, post, id };
 }
 
-test("Command Center is home for a set-up multi-brand workspace and shows three bands", async () => {
+test("Command Center is home for a set-up multi-brand workspace and shows every band", async () => {
   await withSelfServeDesk({ port: 49921, fetchImpl: googleLoginFetch() }, async (desk) => {
     const { cookie, post } = await growthWorkspace(desk);
     const home = await page(desk.base, "/", cookie).then((res) => res.text());
     assert.match(home, /<h1>Command Center<\/h1>/);
     const html = await page(desk.base, "/?tab=command-center", cookie).then((res) => res.text());
-    for (const band of ["What needs attention today", "Your brands", "Coming up"]) assert.match(html, new RegExp(band));
+    for (const band of ["Needs attention", "Your brands", "Top posts", "Coming up"]) assert.match(html, new RegExp(band));
     assert.match(html, /href="\/\?tab=command-center" aria-current="page"/);
     assert.match(html, /data-utc="/);
-    assert.ok(html.includes(`/owner/review/${post.id}?return=%2F%3Ftab%3Dcommand-center`));
+    assert.ok(html.includes(`/owner/review/${post.id}?return=${encodeURIComponent("/?tab=command-center&range=30d")}`));
     assert.match(html, /Harbor &lt;Fitness&gt;/);
     assert.doesNotMatch(html, /<b>basics|\/approve\/|[Aa]pprove all|href="https:\/\/mcp\.postpath\.test/);
 

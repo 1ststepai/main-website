@@ -411,7 +411,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "refresh_metrics",
-    "Read the latest views, likes, and comments for published Facebook, Instagram, and YouTube posts, and return each brand's averages and best posts. Stats also refresh in the background, so call this only when the user asks for current numbers. It never publishes or changes a post. Compare posts within one network, not across networks.",
+    "Read the latest views, likes, and comments for published Facebook, Instagram, and YouTube posts, and return each brand's best posts, averages for Facebook and Instagram, and plain totals for YouTube. Stats also refresh in the background, so call this only when the user asks for current numbers. It never publishes or changes a post. Compare posts within one network, not across networks, and do not work out averages or rates from YouTube numbers.",
     { profile_id: z.string().min(2).max(64).optional().describe("Refresh one brand, using its id from status. Omit it for every brand.") },
     HINTS.refresh,
     async (args) => eng.refreshMetricsReport(args),
