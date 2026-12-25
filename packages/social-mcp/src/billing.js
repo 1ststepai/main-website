@@ -178,7 +178,7 @@ function checkoutMetadata({ plan, tenantId, includeBcc }) {
   };
 }
 
-export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = false, tenantId, customerId, customerEmail, env = process.env } = {}) {
+export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = false, tenantId, customerId, customerEmail, expiresAt, env = process.env } = {}) {
   const id = normalizeTierId(tier);
   const plan = POSTPATH_TIERS[id] || POSTPATH_TIERS.starter;
   const price = plan.stripe_price_env ? String(env[plan.stripe_price_env] || "").trim() : null;
@@ -204,6 +204,7 @@ export function createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc = 
   };
   // Stripe rejects unknown Checkout parameters with a 400, so only documented ones belong here.
   if (!plan.one_time) draft.subscription_data = { metadata };
+  if (expiresAt) draft.expires_at = Math.floor(expiresAt / 1000);
   if (customerId) draft.customer = customerId;
   else if (customerEmail) draft.customer_email = customerEmail;
   if (!stripeLiveEnabled(env)) {
@@ -289,10 +290,11 @@ export async function createCheckoutSession({
   tenantId,
   customerId,
   customerEmail,
+  expiresAt,
   env = process.env,
   fetchImpl = fetch,
 } = {}) {
-  const prepared = createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc, tenantId, customerId, customerEmail, env });
+  const prepared = createCheckoutSessionDraft({ tier, successUrl, cancelUrl, bcc, tenantId, customerId, customerEmail, expiresAt, env });
   if (!stripeLiveEnabled(env)) return prepared;
   const secret = String(env.STRIPE_SECRET_KEY || "").trim();
   if (!secret) {
@@ -376,7 +378,7 @@ export function verifyStripeWebhookSignature({ payload, header, secret }) {
 }
 
 function checkoutSubscriptionStatus(type, paid, status) {
-  if (type !== "checkout.session.completed") return status;
+  if (!type.startsWith("checkout.session.")) return status;
   if (paid) return "active";
   return status || "incomplete";
 }
@@ -402,6 +404,16 @@ export function canUseCommandCenter(policy, tenantId) {
   if (tenantId === "owner") return true;
   if (!["active", "trialing"].includes(policy?.subscription_status)) return false;
   return Boolean(policy.bcc_enabled) || bccIncluded(policy.plan);
+}
+
+/** Whether Stripe has already told this server about a purchase. Coming back from the payment page proves nothing. */
+export function purchaseIsLive(tenant, tier) {
+  if (!tenant) return false;
+  const id = normalizeTierId(tier);
+  if (id === "founding") return Boolean(tenant.founding_spot);
+  if (id === "brand_command_center") return canUseCommandCenter(tenant, tenant.id);
+  if (!isPaidPlan(tenant.plan) || !["active", "trialing"].includes(tenant.subscription_status)) return false;
+  return id === "free" || STORED_PLAN_TIERS[tenant.plan] === id;
 }
 
 /**
@@ -510,10 +522,11 @@ export function applyStripeEvent(event, tenantBilling = {}, env = process.env) {
 
   if (
     type === "checkout.session.completed" ||
+    type === "checkout.session.async_payment_succeeded" ||
     type === "customer.subscription.created" ||
     type === "customer.subscription.updated"
   ) {
-    const isCheckout = type === "checkout.session.completed";
+    const isCheckout = type.startsWith("checkout.session.");
     const paid = isCheckout ? checkoutSessionPaid(object) : status === "active" || status === "trialing";
     const { mapped, addon, addonOnly } = resolveEntitlement({ object, billing: tenantBilling, env, isCheckout });
     if (addonOnly) {
