@@ -1,5 +1,5 @@
 import { mcpError } from "../errors.js";
-import { normalizeProfileId } from "../store.js";
+import { normalizeProfileId, socialAccountId } from "../store.js";
 
 export function suggestBrandId(name, profiles, fallback) {
   const slug = normalizeProfileId(name);
@@ -53,6 +53,22 @@ export function discoveredAccountRows({ network, pages = [], channels = [], prof
     avatar: channel.avatar || "",
     suggested_profile_id: suggestBrandId(channel.title || channel.account_label, profiles, fallbackProfileId),
   }));
+}
+
+/**
+ * What the workspace already has connected beats any guess from a name or from the brand the link was made for.
+ * A guess is dropped when saving it would replace the account that brand already uses on the same network.
+ */
+export function matchConnectedAccounts(accounts, connections) {
+  return (accounts || []).map((account) => {
+    const row = { ...account, platform: account.platform || (account.channel_id ? "youtube" : "facebook") };
+    const accountId = socialAccountId(row);
+    const holder = accountId && connections.find((item) => item.platform === row.platform && socialAccountId(item) === accountId);
+    if (holder) return { ...row, connected_profile_id: holder.profile_id, suggested_profile_id: holder.profile_id };
+    const free = (brand) => brand && !connections.some((item) => item.platform === row.platform && item.profile_id === brand);
+    const sibling = connections.find((item) => ["page_id", "instagram_id"].some((key) => row[key] && String(row[key]) === String(item[key] || "")));
+    return { ...row, suggested_profile_id: [sibling?.profile_id, row.suggested_profile_id].find(free) || "" };
+  });
 }
 
 export function acceptAllMatches(rows) {
