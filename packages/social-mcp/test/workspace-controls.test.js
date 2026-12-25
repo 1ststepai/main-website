@@ -138,8 +138,9 @@ test("a linked image shows as a thumbnail from PostPath, and falls back to its l
     assert.deepEqual(Buffer.from(await image.arrayBuffer()), Buffer.from(PNG, "base64"));
     await open(src, cookie);
     assert.equal(asked.filter((href) => href.includes("pic.png")).length, 1, "it is fetched once");
-    assert.equal((await open("/media/preview/post_missing", cookie)).status, 404);
-    assert.equal((await open("/media/preview/post_clip", cookie)).status, 404);
+    assert.equal((await open("/media/preview/post_missing", cookie)).status, 204);
+    assert.equal((await open("/media/preview/post_clip", cookie)).status, 204);
+    assert.equal((await open("/media/preview/post_none", cookie)).status, 404);
     assert.equal((await open(src, other.cookie)).status, 404, "another workspace cannot see it");
     assert.notEqual((await open(src)).headers.get("content-type"), "image/png", "nor can someone signed out");
 

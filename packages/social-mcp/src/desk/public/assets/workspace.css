@@ -531,7 +531,8 @@ form[data-editable] { position: relative; }
 html:has(.dock) { scroll-padding-bottom: 110px; }
 
 .queue-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.queue-actions .yes, .queue-actions .glow { flex: 1 1 200px; }
+.queue-actions .yes, .queue-actions .glow { flex: 3 1 200px; }
+.queue-actions.settled .no { flex: 1 1 180px; }
 .empty { display: grid; justify-items: center; padding: 40px 24px; text-align: center; }
 .empty h2 { font-size: 1.3rem; margin: 18px 0 8px; }
 .empty > p { max-width: 32rem; }
@@ -847,6 +848,7 @@ td .acct { display: flex; align-items: center; gap: 11px; color: var(--text); fo
   .top .me > summary { padding: 0 8px; }
   .top .me > summary .name { display: none; }
   .top .switcher { order: 5; flex: 1 1 180px; min-width: 0; }
+  .top:not(.bare) > .btn { order: 5; }
   .top .switcher > summary .name { flex: 1; max-width: none; }
   .top .status-link { order: 6; border: 1px solid var(--line-strong); border-radius: 999px; min-height: 40px; }
   .nav { margin: 0 -16px; padding: 0 16px 12px; }
@@ -859,8 +861,12 @@ td .acct { display: flex; align-items: center; gap: 11px; color: var(--text); fo
   .apps button { flex-direction: row; align-items: center; padding: 12px; }
   .rail > li { gap: 14px; }
   .brand-row .who { flex-basis: calc(100% - 80px); }
+  .post-head { flex-wrap: wrap; }
+  .post-head .who { flex-basis: calc(100% - 66px); }
   .brand-row .trust { width: 100%; justify-content: space-between; }
   .queue-actions .btn, .queue-actions button { flex: 1 1 100%; }
+  .queue-actions.settled .no { flex: 1 1 100%; }
+  .queue-actions.settled .quiet { flex: 1 1 calc(50% - 5px); padding: 0 8px; }
   .history li { align-items: flex-start; flex-wrap: wrap; }
   .chip { min-height: 44px; }
   .dock { bottom: 0; margin: 20px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
@@ -906,6 +912,7 @@ td .acct { display: flex; align-items: center; gap: 11px; color: var(--text); fo
 .copy-row + .note { margin-top: 12px; }
 .history .said { margin: 2px 0 8px; color: var(--text); font-size: 0.9rem; overflow-wrap: anywhere; }
 .history .who strong { overflow-wrap: anywhere; }
+.ai-apps .who :is(strong, .note) { display: block; }
 .history .act:has(> form + form) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .role-form { display: flex; gap: 8px; }
 .role-form select { min-width: 128px; margin-top: 0; }

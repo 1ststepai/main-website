@@ -540,15 +540,21 @@ ${app.id === "cursor" ? `<p><a class="btn no" href="${esc(cursorInstallLink(mcpU
 }
 
 /** Every AI that can still reach this workspace, including ones teammates connected. */
+/** Apps name themselves, such as "Claude Code", so the tile goes by the product in the name. */
+function aiAppTile(name) {
+  const known = AI_GUIDES.find((app) => name.toLowerCase().includes(app.id));
+  return known ? brandTile(known.id, 40) : `<span class="glyph" aria-hidden="true">${icon("ai")}</span>`;
+}
+
 function connectedAppsPanel(apps, done) {
   if (!apps?.length && !done) return "";
   const rows = (apps || []).map(
-    (app) => `<li><span class="glyph" aria-hidden="true">${icon("ai")}</span><div class="who"><strong>${esc(app.name)}</strong><span class="note">${app.connected_by ? `Connected by ${esc(app.connected_by)} · ` : ""}Last active ${whenTag(app.last_used_at)}</span></div>
+    (app) => `<li>${aiAppTile(app.name)}<div class="who"><strong>${esc(app.name)}</strong><span class="note">${app.connected_by ? `Connected by ${esc(app.connected_by)} · ` : ""}Last active ${whenTag(app.last_used_at)}</span></div>
 <div class="act"><form method="post" action="/workspace/ai/disconnect" data-confirm="${esc(`Disconnect ${app.name}? It stops working with PostPath right away. Your drafts and posts stay.`)}"><input type="hidden" name="app_id" value="${esc(app.id)}" /><button class="btn quiet danger" type="submit">Disconnect<span class="sr-only"> ${esc(app.name)}</span></button></form></div></li>`,
   );
   return `<section class="panel reveal" id="connected-apps" style="--i:2"><h2>Connected AI apps</h2>
 ${done ? savedNote("Disconnected. That app can no longer open this workspace.") : ""}
-${rows.length ? `<ul class="history">${rows.join("")}</ul>` : `<p class="note">No AI app is connected right now.</p>`}</section>`;
+${rows.length ? `<ul class="history ai-apps">${rows.join("")}</ul>` : `<p class="note">No AI app is connected right now.</p>`}</section>`;
 }
 
 function aiPanel(mcpUrl, { apps = null, done = "", manage = true } = {}) {

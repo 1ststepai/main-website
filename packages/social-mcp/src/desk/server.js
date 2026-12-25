@@ -2275,7 +2275,9 @@ export function createDeskServer({
         const post = engine.store.getPost(decodeURIComponent(url.pathname.slice("/media/preview/".length)));
         const image = post && (await loadPostThumbnail({ mediaDir: engine.store.homePaths.mediaDir, post, fetchImpl }));
         if (!image) {
-          sendText(res, 404, "Not found");
+          // 204: the post is fine, its link just has no picture to show, and the page falls back to the link.
+          res.writeHead(post ? 204 : 404, SECURITY_HEADERS);
+          res.end();
           return;
         }
         res.writeHead(200, { "content-type": image.mime, "cache-control": "private, max-age=86400", "content-length": image.bytes.length, ...MEDIA_HEADERS });
