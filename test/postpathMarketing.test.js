@@ -135,7 +135,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /<span>10<\/span> Open/);
   assert.match(html, /Founder Brief/);
   assert.match(html, /live Stripe billing/);
-  assert.match(html, /final platform review/);
+  assert.doesNotMatch(html, /final platform review|verification is finalizing/i);
   assert.doesNotMatch(html, /\$29–\$39|\$79–\$99|\$199–\$299|Multiple brands/);
   assert.ok(html.indexOf('id="story"') < html.indexOf('id="pricing"'), "Story must sit above pricing");
   assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="waitlist-section"'), "Pricing must sit above the signup CTA");
@@ -202,7 +202,7 @@ test("PostPath developers page holds parked technical specs", async () => {
   assert.match(html, /Gemini/);
   assert.match(html, /Cursor/);
   assert.match(html, /Codex/);
-  assert.match(html, /final platform review/);
+  assert.doesNotMatch(html, /final platform review|verification is finalizing/i);
   assert.doesNotMatch(html, /owner pilot|Early Access|Join the waitlist/);
   assert.match(html, /LinkedIn personal profiles — January 2027/);
   assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
@@ -298,7 +298,7 @@ test("PostPath docs page holds developer setup details", async () => {
   assert.match(html, /upsert_profile/);
   assert.match(html, /POSTPATH_MCP_TOOLS=full/);
   assert.match(html, /Copy JSON/);
-  assert.match(html, /final platform review/);
+  assert.doesNotMatch(html, /final platform review|verification is finalizing/i);
   assert.match(html, /og:image/);
   assert.match(html, /twitter:card/);
   assert.match(html, /SoftwareApplication/);
@@ -446,7 +446,8 @@ test("PostPath discovery files describe the hosted MCP server and live signup", 
   assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
   assert.match(llms, /https:\/\/postpath\.dev\/terms/);
   assert.match(llms, /Roadmap:/);
-  assert.match(llms, /final platform review/);
+  assert.doesNotMatch(`${llms}${llmsFull}`, /final platform review|verification is finalizing|command\.postpath\.dev/);
+  assert.match(llms, /https:\/\/mcp\.postpath\.dev\/\?tab=command-center/);
   assert.doesNotMatch(llms, /owner pilot|Early Access|checkout opens|Join the waitlist/);
   assert.doesNotMatch(llmsFull, /owner pilot|Early Access|checkout opens|Join the waitlist/);
   assert.match(llms, /LinkedIn personal profiles — January 2027/);

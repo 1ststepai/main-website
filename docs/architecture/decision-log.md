@@ -1013,3 +1013,10 @@
 - **Rationale:** Approval previously recorded consent without publishing, owners had no notice outside the AI chat, and a second Checkout could bill a subscriber twice.
 - **Affected systems:** `packages/social-mcp` (engine, desk server, pages, billing, mailer use, store). No new OAuth scopes, paid APIs, GHL forwarding, or repo creation.
 - **Evidence/dependencies:** `packages/social-mcp/test/launch-audit.test.js` with stubbed Google, Stripe, Resend and Meta; no live Stripe, Resend or Meta call. Live verification of checkout and mail delivery is pending deployment approval. Rollback: revert the PR commits.
+
+## 2026-12-25: PostPath IndexNow key, branded HTML email, 38-second demo, and audit copy fixes
+
+- **Owner / status:** Evan requested all of these in one PR. Locally verified. No merge and no public deploy.
+- **Decision:** (1) Publish the IndexNow key as `public/postpath/2121caed6d5d15e9991f4c2f16278325.txt`, served at the `postpath.dev` root by the existing host rewrite. An IndexNow key is public by design. (2) Every PostPath email keeps its plain text and adds an HTML version whose only links are the caller's button and the Email alert settings footer. (3) Replace the 45-second demo and poster with the 38-second recording, and retime and reorder the three chapters to match it. This supersedes the 45-second demo entries above. (4) Per the founder, PostPath pages and llms files say Facebook, Instagram, and YouTube are live, with no platform review wording. Command Center links point to `https://mcp.postpath.dev/?tab=command-center`, and the public guide names Settings → Email alerts.
+- **Affected systems:** `public/postpath/`, `packages/social-mcp` mail path, `postpath/` pages, `public/assets/postpath/`, tests.
+- **Rollback:** Revert the PR commits.
