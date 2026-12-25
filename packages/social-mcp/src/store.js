@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
 import { paths } from "./home.js";
@@ -509,6 +510,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     exportPublic,
     newId: socialId,
     sqlite,
+    brandMemory: createBrandMemory({ sqlite, now }),
     incrementCounter: (scope, name, period) => incrementCounter(sqlite, scope, name, period),
     readCounter: (scope, name, period) => readCounter(sqlite, scope, name, period),
     assertBrandSlotAvailable,
@@ -543,6 +545,7 @@ function openSqlite(homePaths) {
     value INTEGER NOT NULL,
     PRIMARY KEY (scope, name, period)
   )`);
+  createBrandMemoryTables(sqlite);
   return sqlite;
 }
 

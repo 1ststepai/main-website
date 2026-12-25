@@ -42,7 +42,7 @@ export const NOTIFICATION_PREFS = Object.freeze([
 export const EMAIL_ALERTS_COPY =
   "Your connected AI sees post status live. By default, PostPath only emails you if something fails and sends one daily recap on active days—turn on instant per-post emails below if you want them.";
 
-const NETWORK_NAMES = { facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", x: "X" };
+const NETWORK_NAMES = { facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", x: "X", threads: "Threads", pinterest: "Pinterest", bluesky: "Bluesky", google_business: "Google Business", reddit: "Reddit" };
 const DEFAULT_QUIET_MS = 60_000;
 const RETRY_AFTER_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 5;

@@ -21,6 +21,8 @@ If the workspace has no brand yet, call upsert_profile to create or rename a bra
 
 Call status for a live recap: recent_activity lists drafts waiting for approval and posts published in the last 24 hours, and alerts lists failed posts or accounts that need to be reconnected. When status shows command_center.entitled is true, call command_center_brief for one ranked list of what needs attention across every brand, each brand's content mix, and upcoming posts. If it returns upgrade_required, share its billing_url once and carry on with status and list_posts.
 
+Read \`brand_brief\` from \`list_accounts\` or \`get_posting_permissions\` before calling \`create_draft\`; follow \`owner_rules\` first, then \`observed\` patterns.
+
 To suggest when a post should go out, pass scheduled_at to create_draft with a UTC offset, in the user's time zone. The owner approves the time together with the post. Nothing is scheduled before that approval.
 
 What you can and cannot do: you can read, draft, attach media, and return approval or connect links. ${pinLine} You cannot approve for the owner, raise trust mode, or bypass owner confirmation. If a brand is in Auto-post, publish_post can send with a standard drafts:write token. If a brand is in Review, a publish call is refused until the owner approves; tell the user to open the approval_url from the tool result. Call get_posting_permissions to see pin_required, each brand's trust mode, and whether a draft is approved.

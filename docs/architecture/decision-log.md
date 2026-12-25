@@ -1,5 +1,14 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath learns each brand from the owner's decisions, with no AI model
+
+- **Owner / status:** Requested by Evan. Implemented on `cursor/postpath-brand-memory-8550`. No merge and no public deploy.
+- **Decision:** Add Brand Memory: an editable voice note, up to 5 rules, and patterns counted from the brand's last 50 owner approvals and rejections. It lives in dedicated SQLite tables in each workspace's file, never in the main database blob. Learned rows hold numbers, allowlisted values, and hashtags, never caption text. A pattern becomes a suggestion after 5 decisions with 80% agreement, and only a signed-in owner can pin it. Auto-post brands and practice posts do not teach it. MCP reads `brand_brief` and `brand_hints` and has no way to write memory or change trust. Tool errors are counted separately as `client:tool:code`.
+- **Rationale:** Assistants started every session without knowing what an owner approves. Counting real decisions costs nothing to run, gives the same answer every time, and keeps a draft from planting instructions that a later AI session reads. The main blob is rewritten on each save and profiles are rebuilt on each upsert, so history stored there could be lost.
+- **Affected systems:** `packages/social-mcp` store, engine, desk route `POST /workspace/brand/memory`, brand cards, `/approve/{token}` rejection reasons, MCP tool results and instructions. Prices, OAuth, publishing APIs, and approval rules are unchanged.
+- **Open for Evan:** `postpath/privacy/` lists what PostPath stores and does not mention Brand Memory yet.
+- **Rollback:** Revert this branch. The previous version ignores the three new tables.
+
 ## 2026-12-25: PostPath gets one Brand Command Center for people and AI apps
 
 - **Owner / status:** Requested by Evan. Implemented on `cursor/brand-command-center-f7e1`. No merge and no public deploy.
