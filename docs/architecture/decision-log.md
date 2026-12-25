@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath gets a vector logo, a redesigned workspace, and a one-post review page
+
+- **Owner / status:** Requested by Evan. Implemented on `cursor/postpath-flagship-ui-b9a2`. No merge and no public deploy.
+- **Decision:** Replace the PostPath mark with a vector ribbon P and use the same files on `postpath.dev` and `mcp.postpath.dev`. Rebuild the workspace, sign-in, guide, and review screens on one external stylesheet and script. `/approve/{token}` shows only the post under review. Trust mode moves to each brand's card in Socials. Every post shows its brand logo, content type, and exact date and time, and the queue, Socials, and review page list what is already scheduled for the brand. Brand logos come from an optional https link or the connected account's avatar, and PostPath fetches, checks, stores, and serves them itself.
+- **Rationale:** The review page opened with trust buttons for every brand and repeated the account name and practice notice. Owners with several brands could not see which brand a post belonged to or when it would go out. Serving logos from PostPath keeps the page CSP at `img-src 'self'` and survives expiring avatar links.
+- **Affected systems:** `packages/social-mcp` pages, desk routes (`/brand-logo/{id}`, `POST /workspace/brand/logo`), brand records (`logo_url`), `postpath/` pages and shared partials, PostPath brand assets. MCP tools, billing, OAuth, and approval rules are unchanged. The locked 1stStep.ai logo is unchanged.
+- **Rollback:** Revert this branch. A saved `logo_url` is ignored by the previous version.
+
 ## 2026-12-24: PostPath email defaults stay quiet; connected AI is the live status channel
 
 - **Owner / status:** Requested by Evan for PostPath agencies and solo users. Implemented on `cursor/postpath-quiet-email-recap-3868`. Draft PR only. No merge and no public deploy.
