@@ -766,6 +766,14 @@ dialog .fields { margin-top: 18px; }
 .divider { display: flex; align-items: center; gap: 14px; margin: 22px 0 18px; color: var(--muted); font-size: 0.83rem; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
 .auth-form .note { margin-bottom: 8px; }
+.auth-form details.manual { margin: 14px 0 18px; }
+.auth-form details.manual > summary { padding: 10px 16px; }
+.auth-form details.manual > form { margin-top: 6px; }
+.auth-form .auth-brand { display: none; }
+.auth-links { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.google-link .row { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; margin-top: 12px; }
+.google-link .who p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.google-link .btn { width: auto; flex: none; }
 .guide-hero .hero-in { grid-template-columns: 1fr; }
 .guide-hero .story { min-height: 300px; gap: 40px; border: 0; }
 .guide-hero h1 { max-width: 14em; font-size: clamp(1.8rem, 1.3rem + 2vw, 2.7rem); margin-bottom: 12px; }
@@ -896,10 +904,14 @@ td .acct + .pill { margin-top: 9px; white-space: normal; }
   .auth { padding: 16px; }
   .hero-in { grid-template-columns: 1fr; }
   .auth-form { padding: 30px 24px; }
+  .auth-form .auth-brand { display: inline-flex; margin-bottom: 24px; }
+  .auth .story > .brand { display: none; }
+  .google-link .row { flex-direction: column; align-items: stretch; }
+  .google-link .btn { width: 100%; }
   .story { order: 0; gap: 28px; padding: 28px 24px 30px; border-right: 0; border-bottom: 1px solid var(--line); }
   .story .line { font-size: 1.4rem; margin-bottom: 0; }
   .auth .story ol { display: none; }
-  .auth .story { order: -1; }
+  .auth .story { order: 1; border-top: 1px solid var(--line); border-bottom: 0; }
   .guide-hero .story { min-height: 0; border: 0; }
   .table-wrap { border: 0; background: none; overflow: visible; }
   .table-wrap thead { display: none; }

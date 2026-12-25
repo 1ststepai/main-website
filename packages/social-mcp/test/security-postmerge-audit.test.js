@@ -216,8 +216,7 @@ test("hosted public signup stays closed unless the env flag is set", async () =>
   await withHostedDesk({ port: 49321, oauthPort: 49322 }, async ({ base }) => {
     const page = await fetch(`${base}/workspace`).then((res) => res.text());
     assert.doesNotMatch(page, /Create isolated workspace/);
-    assert.doesNotMatch(page, /Workspace id/);
-    assert.doesNotMatch(page, /Sandbox token/);
+    assert.doesNotMatch(page.replace(/<details class="manual">[\s\S]*?<\/details>/, ""), /Workspace id|Sandbox token/);
     assert.match(page, /New signups are closed right now/);
     assert.doesNotMatch(page, /waitlist/i);
     const closed = await fetch(`${base}/workspace/create`, {
@@ -232,7 +231,7 @@ test("hosted public signup stays closed unless the env flag is set", async () =>
 
   await withHostedDesk({ port: 49323, oauthPort: 49324, envExtra: { POSTPATH_ALLOW_PUBLIC_SIGNUP: "true" } }, async ({ base }) => {
     const page = await fetch(`${base}/workspace`).then((res) => res.text());
-    assert.match(page, /New accounts are created automatically/);
+    assert.match(page, /Signing in creates your free workspace/);
     const created = await fetch(`${base}/workspace/create`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
