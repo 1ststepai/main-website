@@ -139,10 +139,11 @@ function activityHasSignal(summary) {
 }
 
 /**
- * Concise live workspace summary for connected AIs and the daily recap.
+ * Concise live workspace summary for connected AIs and the daily recap. The recap sets `problemsSince`, so a problem
+ * it already reported is not repeated every day until someone fixes it.
  * Never includes server filesystem paths.
  */
-export function workspaceActivitySummary(engine, { now = () => Date.now() } = {}) {
+export function workspaceActivitySummary(engine, { now = () => Date.now(), problemsSince = "" } = {}) {
   const since = new Date(now() - DAY_MS).toISOString();
   const pending = pendingDrafts(engine).map(({ post }) => ({
     id: post.id,
@@ -157,14 +158,14 @@ export function workspaceActivitySummary(engine, { now = () => Date.now() } = {}
     excerpt: excerpt(post),
     published_url: liveUrl(post),
   }));
-  const failed = failedPosts(engine).map((post) => ({
+  const failed = failedPosts(engine).filter((post) => String(post.updated_at || "") >= problemsSince).map((post) => ({
     id: post.id,
     brand: brandName(engine, post.profile_id),
     platform: post.platform,
     excerpt: excerpt(post),
     reason: post.status === "delivery_uncertain" ? `Could not confirm that it went out on ${networkName(post.platform)}.` : plainReason(post),
   }));
-  const disconnected = disconnectedAccounts(engine).map((row) => ({
+  const disconnected = disconnectedAccounts(engine).filter((row) => String(row.status_changed_at || "") >= problemsSince).map((row) => ({
     profile_id: row.profile_id,
     brand: brandName(engine, row.profile_id),
     platform: row.platform,
@@ -189,7 +190,7 @@ function approvalEvents(engine, { since, cutoff }) {
       // The owner just wrote this version, so there is nothing to tell them.
       return at >= since && at <= cutoff && post.owner_saved_hash !== item.content_hash;
     })
-    .map(({ item, post }) => ({ key: `approval:${post.id}:${item.content_hash}`, lines: [headline(engine, post)] }));
+    .map(({ item, post }) => ({ key: `approval:${post.id}:${item.content_hash}`, brand: brandName(engine, post.profile_id), lines: [headline(engine, post)] }));
 }
 
 function publishedEvents(engine, { since }) {
@@ -198,7 +199,7 @@ function publishedEvents(engine, { since }) {
     if (post.status === "handed_off") lines.push(`Sent to ${networkName(post.platform)} as a draft. Open the ${networkName(post.platform)} app to finish it.`);
     else if (post.platform === "youtube" && post.privacy_status !== "public") lines.push("It is not public yet. Change its visibility in YouTube Studio when you are ready.");
     lines.push(post.published_url ? `View it: ${post.published_url}` : `Open ${networkName(post.platform)} to see it.`);
-    return { key: `published:${post.id}`, lines };
+    return { key: `published:${post.id}`, brand: brandName(engine, post.profile_id), lines };
   });
 }
 
@@ -210,6 +211,7 @@ function problemEvents(engine, { since, baseUrl }) {
       const uncertain = post.status === "delivery_uncertain";
       return {
         key: `failed:${post.id}:${post.updated_at}`,
+        brand: brandName(engine, post.profile_id),
         lines: [
           headline(engine, post),
           uncertain
@@ -227,7 +229,7 @@ function problemEvents(engine, { since, baseUrl }) {
       const lines = [`${networkName(row.platform)}${row.account_label ? ` (${row.account_label})` : ""} needs to be reconnected.`];
       if (held) lines.push(`${held} scheduled post${held === 1 ? " is" : "s are"} on hold until you do.`);
       lines.push(`Reconnect: ${baseUrl}/?tab=socials`);
-      return { key: `reconnect:${row.profile_id}:${row.platform}:${row.status_changed_at}`, lines };
+      return { key: `reconnect:${row.profile_id}:${row.platform}:${row.status_changed_at}`, brand: brandName(engine, row.profile_id), network: networkName(row.platform), lines };
     });
   return [...failed, ...disconnected];
 }
@@ -242,13 +244,25 @@ function homeCta(engine, baseUrl) {
   return { label: "Open PostPath", url: `${baseUrl}/owner` };
 }
 
-function compose(category, events, baseUrl, engine) {
+/** A brand name is free text, so it is kept to one short line before it goes into a subject. */
+function subjectName(name) {
+  const line = String(name).replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
+  return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
+}
+
+function subjectFor(category, events) {
   const count = events.length;
-  const subjects = {
-    approvals: count === 1 ? "A PostPath draft is waiting for your approval" : `${count} PostPath drafts are waiting for your approval`,
-    published: count === 1 ? "Your post is published" : `${count} posts are published`,
-    problems: count === 1 ? "Action needed: PostPath could not post" : `Action needed: ${count} PostPath problems`,
-  };
+  const brands = [...new Set(events.map((event) => event.brand))];
+  const [{ network }] = events;
+  const what = {
+    approvals: count === 1 ? "a post needs your approval" : `${count} posts need your approval`,
+    published: count === 1 ? "your post is live" : `${count} posts are live`,
+    problems: count > 1 ? `${count} posting problems need you` : network ? `reconnect ${network} to keep posting` : "a post did not go out",
+  }[category];
+  return `${brands.length === 1 ? subjectName(brands[0]) : `${brands.length} brands`}: ${what}`;
+}
+
+function compose(category, events, baseUrl, engine) {
   const intro = {
     approvals: ["Nothing goes live until you approve it.", `Review and approve: ${baseUrl}/owner`, ""],
     published: [],
@@ -260,7 +274,7 @@ function compose(category, events, baseUrl, engine) {
     "PostPath by 1stStep.ai",
     `Choose which emails you get: ${baseUrl}/?tab=settings`,
   ].join("\n");
-  return { subject: subjects[category], text, cta: category === "approvals" ? queueCta(baseUrl) : homeCta(engine, baseUrl) };
+  return { subject: subjectFor(category, events), text, cta: category === "approvals" ? queueCta(baseUrl) : homeCta(engine, baseUrl) };
 }
 
 function recapLines(summary, baseUrl) {
@@ -401,7 +415,7 @@ export async function sendPostNotifications({
     const nowMs = now();
     const lastAt = next.last_daily_recap_at ? Date.parse(next.last_daily_recap_at) : 0;
     if (recapDue({ nowMs, startedAt: Date.parse(startedAt), lastAt })) {
-      const summary = workspaceActivitySummary(engine, { now });
+      const summary = workspaceActivitySummary(engine, { now, problemsSince: next.last_daily_recap_at || new Date(nowMs - DAY_MS).toISOString() });
       if (activityHasSignal(summary)) {
         const utcDay = new Date(nowMs).toISOString().slice(0, 10);
         const sent = await deliver({

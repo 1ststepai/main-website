@@ -160,7 +160,7 @@ test("approving publishes, emails the owner once per event, and honours the sett
     await loop.runPublishDue();
     assert.equal(mail.length, 1, "one approval email, not one per tick");
     assert.equal(mail[0].to[0], "maker@example.com");
-    assert.match(mail[0].subject, /waiting for your approval/);
+    assert.equal(mail[0].subject, "Acme: a post needs your approval");
     assert.match(mail[0].text, /Acme on Instagram: "Fresh beans today"/);
     assert.match(mail[0].text, /https:\/\/mcp\.postpath\.test\/owner/);
     assert.match(mail[0].text, /\?tab=settings/);
@@ -173,7 +173,7 @@ test("approving publishes, emails the owner once per event, and honours the sett
     await waitFor(() => engine.store.getPost(first.post.id).status === "published");
     await loop.runPublishDue();
     await waitFor(() => mail.length === 2);
-    assert.match(mail[1].subject, /published/);
+    assert.equal(mail[1].subject, "Acme: your post is live");
     assert.match(mail[1].text, /https:\/\/www\.instagram\.com\/p\/abc\//);
 
     const stale = await ownerForm(base, review, cookie, { decision: "approve" });
@@ -187,7 +187,7 @@ test("approving publishes, emails the owner once per event, and honours the sett
     await ownerForm(base, second.approval_url.replace(PUBLIC_ORIGIN, ""), cookie, { decision: "approve" });
     await waitFor(() => engine.store.getPost(second.post.id).status === "failed");
     await loop.runPublishDue();
-    const failure = mail.find((message) => /could not post/.test(message.subject));
+    const failure = mail.find((message) => message.subject === "Acme: a post did not go out");
     assert.ok(failure, "failure email");
     assert.match(failure.text, /Why: /);
     assert.match(failure.text, /try again: https:\/\/mcp\.postpath\.test\/owner/);
