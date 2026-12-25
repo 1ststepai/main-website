@@ -43,8 +43,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /data-demo-play/);
   assert.match(html, /data-demo-replay/);
   assert.match(html, /data-demo-fullscreen/);
-  assert.match(html, /45-second demo · sample brands inside PostPath/);
-  assert.match(html, /PostPath · 45-sec walkthrough/);
+  assert.match(html, /38-second demo · sample brands inside PostPath/);
+  assert.match(html, /PostPath · 38-sec walkthrough/);
   assert.match(html, /Draft in your AI/);
   assert.match(html, /Claude, Cursor, ChatGPT, Grok, or Gemini writes the post/);
   assert.match(html, /Approve every post/);
@@ -357,7 +357,7 @@ test("PostPath product demo video and poster remain published as assets", async 
   assert.equal(await exists("public/assets/postpath/postpath-demo-poster.webp"), true);
   const mp4 = await readFile(new URL("public/assets/postpath/postpath-demo.mp4", root));
   const poster = await readFile(new URL("public/assets/postpath/postpath-demo-poster.webp", root));
-  assert.ok(mp4.length > 5_000_000, "demo MP4 should be the approved 45-second recording");
+  assert.ok(mp4.length > 5_000_000, "demo MP4 should be the approved 38-second recording");
   assert.equal(poster.subarray(0, 4).toString("ascii"), "RIFF");
   assert.equal(poster.subarray(8, 12).toString("ascii"), "WEBP");
 });
