@@ -150,6 +150,34 @@ The owner can fix the caption (title and description for YouTube) and change the
 
 The runtime keeps at most 50 workspace engines in memory. Set `POSTPATH_MAX_ENGINES` to change it.
 
+## Team
+
+Hosted workspaces only. An owner invites people by email in **Settings → Team**. The invite goes out through Resend, works once, and expires after 7 days.
+
+| Role | Can do |
+| --- | --- |
+| `owner` | Everything, including billing, brands, accounts, the team, and client links |
+| `editor` | Draft, edit, reschedule, and connect an AI. Cannot approve or publish |
+| `approver` | Review, edit, approve, and reject drafts, and see Command Center. Cannot change billing, brands, or accounts |
+
+- Seats: Free 1, Starter 2, Growth 10, Agency unlimited. The person who created the workspace, each member, and each pending invite use one seat.
+- The seat count is checked when you invite and again when the person joins. After a downgrade, the members who joined first keep their seats and the rest are paused.
+- PostPath reads the role again on every request, so a change or removal applies at once. Routes a role is not listed for are refused.
+- An editor's AI cannot connect accounts, change brands, publish, or read Command Center. If the owner turned on Auto-post for a brand, drafts for that brand still follow that setting.
+- The person who created the workspace cannot be removed.
+
+## Client approval links
+
+Growth and Agency owners can open a draft, choose **Send to a client**, and get a link such as `/client-approve/{token}`. The client needs no account.
+
+- The page shows one post: brand logo, platform, caption, media, and scheduled time. The client can approve it or request changes, with an optional reason and a one-line note.
+- **A client's approval counts as the approval.** The post is scheduled, or published if it has no time, with no further step from the owner.
+- A link lasts 7 days by default. It stops working when it expires, when the owner revokes it, when the post is edited, or after one answer.
+- PostPath stores only a keyed hash of the token, so the link is shown once. Create a new one if you lose it.
+- The client page never reads or sets a sign-in cookie, and the token opens no other route.
+- Owners see answers in the Approval Queue. The note is never put on the post, so an AI app cannot read it.
+- PostPath does not email the owner when a client answers.
+
 ## Brand Memory
 
 Each brand has a voice note, up to 5 rules, and patterns PostPath counts from the owner's own approvals and rejections. The owner edits all of it under **Brand Memory** on the brand's card in Socials.

@@ -8,6 +8,16 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-25: PostPath gets team roles, enforced seats, and client approval links without a login
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-client-approval-team-seats-e918`. No merge and no public deploy.
+- **Decision:** (1) Workspaces have `owner`, `editor`, and `approver` roles, with email invites that work once and last 7 days. Seats are 1 / 2 / 10 / unlimited for Free, Starter, Growth, and Agency, and pending invites count. (2) Members can reach only the routes listed for their role, and the role is read again on every request. (3) Growth and Agency owners can create `/client-approve/{token}` links for one version of one post. A client's approval schedules or publishes the post with no further owner step. (4) Tokens are stored only as keyed hashes. (5) Public pages list seats and client links again, which replaces item (8) of the P0 audit entry below.
+- **Rationale:** Agencies need client sign-off without giving clients an account. Binding a link to a hash of the post means a client can never approve words they did not see. A client's note stays off the post so an outsider's text cannot reach an AI session.
+- **Affected systems:** `packages/social-mcp` tenants, runtime, sessions, desk routes and pages, engine approval history, billing seat limits, MCP sign-in and tool access; a new `client-links.sqlite` file and new registry fields per install; `postpath/` home, pricing, FAQ, privacy, and terms; `llms.txt` files. Prices, OAuth scopes, and publishing APIs are unchanged.
+- **Open for Evan:** Review the new "Teammates and clients" section and the Resend sentence in `/privacy`, and the approval sentence in `/terms`. Decide whether owners should get an email when a client answers; none is sent today.
+- **Evidence:** `packages/social-mcp/test/team.test.js`, `client-links.test.js`, and `test/postpathMarketing.test.js`, with stubbed Google, Resend, and Meta, and a local browser run at desktop and phone widths. No live email or post was sent.
+- **Rollback:** Revert the PR commits. The previous version ignores the new fields and `client_links` table. Members lose access until the change is restored, and open client links stop working.
+
 ## 2026-12-25: PostPath reads how published posts did and shows it to owners and their AI apps
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-post-metrics-0c36`. No merge and no public deploy.
@@ -246,6 +256,14 @@
 - **Rationale:** First-time visitors need the whole product in one glance. Developers and AI search still need the technical facts, just not in the conversion path.
 - **Affected systems:** `postpath/index.html`, `postpath/developers/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `vercel.json`, `vite.config.js`, `public/postpath/llms.txt`, `public/postpath/llms-full.txt`, `public/postpath/sitemap.xml`, `test/postpathMarketing.test.js`.
 - **Rollback:** Revert this branch. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-24: Homepage becomes a two-path journey
+
+- **Owner / status:** Requested homepage conversion rewrite for `www.1ststep.ai`. Local implementation only. No merge and no public deploy.
+- **Decision:** Replace the long portfolio tour with a two-path first screen: business owners book through the existing `/book/` calendar, and learners go to `/course/`. Put the Universal Relocations story immediately below the hero using only facts already on the homepage. Collapse services into Audit, Build, and Automate lanes. Remove DaySetGo and Lyons Life from the homepage. Keep privacy, terms, FAQ, course, booking, and the Facebook URL, which returned 200 rather than 400. Add the existing `partners.1ststep.ai` footer link. Leave SEO title, description, canonical, OG tags, and JSON-LD unchanged.
+- **Rationale:** The previous homepage asked visitors to scroll through seven projects and six services before the next step was obvious.
+- **Affected systems:** `index.html`, `src/home-v3.css`, `src/home-v3.js`, homepage tests.
+- **Rollback:** Revert this branch. Production stays on the current homepage until a later approved deploy.
 
 ## 2026-12-23: PostPath landing uses plain-English copy for business owners
 

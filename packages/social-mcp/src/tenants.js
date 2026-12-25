@@ -331,6 +331,17 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     };
   }
 
+  function readRegistry() {
+    registry = loadJson(registryPath(root), emptyRegistry);
+    return registry;
+  }
+
+  function withRegistry(mutator) {
+    const result = mutator(readRegistry());
+    persistRegistry();
+    return result;
+  }
+
   function readMcpAuth() {
     controlAuth = { ...emptyMcpAuth(), ...loadJson(controlAuthPath(root), emptyMcpAuth) };
     return controlAuth;
@@ -363,17 +374,22 @@ export function createTenantRuntime({ home, env = process.env, now = () => Date.
     publicTenant,
     ensureOwnerTenant,
     tenantHome: (id) => tenantHome(root, id),
+    readRegistry,
+    withRegistry,
     readMcpAuth,
     withMcpAuth,
   };
 }
 
-export function issueTenantSession(key, { tenantId, pinOk = true, pinFp = "" } = {}) {
+export function issueTenantSession(key, { tenantId, pinOk = true, pinFp = "", memberId = "", identity = "" } = {}) {
   const payload = {
     v: 1,
     tenant_id: tenantId,
     pin_ok: Boolean(pinOk),
     pin_fp: String(pinFp || ""),
+    ...(memberId ? { member_id: String(memberId) } : {}),
+    // Set only after Google or an email link proved the address, never from what a workspace says its email is.
+    ...(identity ? { identity: String(identity) } : {}),
     exp: Date.now() + SESSION_TTL_MS,
     nonce: randomBytes(8).toString("hex"),
   };

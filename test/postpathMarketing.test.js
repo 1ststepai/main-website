@@ -646,17 +646,24 @@ test("IndexNow key file is published at the postpath.dev root", async () => {
   }
 });
 
-test("no public PostPath page or plan card promises seats or client approval links", async () => {
-  const files = [
-    "postpath/index.html",
-    "postpath/pricing/index.html",
-    "src/partials/postpath-faq.html",
-    "public/postpath/llms.txt",
-    "public/postpath/llms-full.txt",
-    "packages/social-mcp/src/pages.js",
-    "packages/social-mcp/src/billing.js",
-  ];
-  for (const file of files) assert.doesNotMatch(await source(file), /\bseats?\b|client approval link/i, file);
+test("advertised seats and client approval links match what PostPath enforces", async () => {
+  const { POSTPATH_TIERS } = await import("../packages/social-mcp/src/billing.js");
+  const { clientLinksIncluded, seatLimitForPlan } = await import("../packages/social-mcp/src/trial.js");
+  const planIds = { free: "free", starter: "pro", growth: "agency", agency: "scale" };
+  for (const [id, plan] of Object.entries(planIds)) {
+    const seats = seatLimitForPlan(plan);
+    assert.equal(POSTPATH_TIERS[id].seat_limit, seats, id);
+    const words = Number.isFinite(seats) ? `${seats} seat${seats === 1 ? "" : "s"}` : "Unlimited seats";
+    for (const file of ["postpath/index.html", "postpath/pricing/index.html"]) {
+      const card = (await source(file)).match(new RegExp(`<article[^>]*data-plan="${id}"[\\s\\S]*?</article>`))?.[0] || "";
+      assert.deepEqual(card.match(/<li>[^<]*seats?<\/li>/g), [`<li>${words}</li>`], `${file} ${id}`);
+      assert.equal(card.includes("<li>Zero-login client approval links</li>"), clientLinksIncluded(plan), `${file} ${id}`);
+    }
+  }
+  const faq = "1 brand and 1 seat";
+  for (const file of ["postpath/index.html", "postpath/pricing/index.html", "src/partials/postpath-faq.html", "public/postpath/llms-full.txt"]) {
+    assert.ok((await source(file)).includes(faq), file);
+  }
 });
 
 test("advertised brand limits match the limits PostPath enforces", async () => {
@@ -689,7 +696,7 @@ test("PostPath privacy names Stripe, Resend, and what Brand Memory keeps", async
   const html = await source("postpath/privacy/index.html");
   assert.match(html, /<strong>Stripe<\/strong> handles checkout, subscriptions/);
   assert.match(html, /never receives or stores your card number/);
-  assert.match(html, /<strong>Resend<\/strong> delivers sign-in links, trial reminders, and alert emails/);
+  assert.match(html, /<strong>Resend<\/strong> delivers sign-in links, team invites, trial reminders, and alert emails/);
   assert.match(html, /last 50 approvals and rejections/);
   assert.match(html, /never copies your caption text/);
   assert.match(html, /whether you edited the draft before approving it/);

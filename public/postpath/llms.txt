@@ -73,16 +73,18 @@ The local package still contains publisher modules for other networks. Those pat
 - Any later edit voids that approval.
 - Assistants cannot self-approve.
 - Trust mode cannot be raised by the assistant.
+- The owner can invite teammates as Owner, Editor, or Approver. Only Owners and Approvers can approve.
+- On Growth and Agency, the owner can send a client a private link to approve one post without a PostPath login. It expires, can be revoked, and stops working if the post is edited.
 - Each draft stores a `profile_id`. Publish loads only that brand’s mapped account.
 
 ## Pricing
 
 Start free with 1 brand. Paid plans use live Stripe billing at the listed monthly prices.
 
-- Free: $0/mo, 1 brand, owner approval on every post, Approval Queue, Brand Memory
-- Starter: $29/mo, up to 3 brands, Approval Queue, Brand Memory. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
-- Growth: $89/mo, up to 15 client brands, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
-- Agency: $199/mo, up to 50 client brands, custom over 50 brands, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+- Free: $0/mo, 1 brand, 1 seat, owner approval on every post, Approval Queue, Brand Memory
+- Starter: $29/mo, up to 3 brands, 2 seats, Approval Queue, Brand Memory. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
+- Growth: $89/mo, up to 15 client brands, 10 seats, zero-login client approval links, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+- Agency: $199/mo, up to 50 client brands, custom over 50 brands, unlimited seats, zero-login client approval links, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 - Done-For-You Founding Spots: 10 numbered spots at $250 one-time. Evan connects 3 brands and writes the Founder Brief.
 
 Brand Command Center at https://mcp.postpath.dev/?tab=command-center is included on Growth and Agency, and is an optional +$29/mo add-on on Starter.
@@ -93,7 +95,7 @@ Available in the product:
 - Hosted Streamable HTTP MCP and local stdio MCP
 - OAuth 2.1 with dynamic client registration and PKCE
 - Brand profiles, Meta and YouTube discovery, media upload
-- Drafts, owner approval links, per-brand Auto-post, scheduling, official-API publishing
+- Drafts, owner approval links, team seats and roles, client approval links, per-brand Auto-post, scheduling, official-API publishing
 
 Roadmap:
 - Unified comment and DM inbox over MCP

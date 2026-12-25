@@ -63,13 +63,18 @@ Local mode: run the PostPath package, open the desk, and add the `postpath` stdi
 Social tokens are stored as AES-256-GCM envelopes. Local vault: `~/.social-mcp`. Marketing site does not receive social tokens.
 Revoke PostPath in Meta or Google account settings, or email evan@1ststep.ai for deletion. This server does not currently expose an OAuth revoke endpoint.
 
+## Team seats and client approval links
+
+An owner invites teammates by email. Owner: everything, including billing, brands, accounts, and the team. Editor: writes, edits, and reschedules drafts and connects an AI, but cannot approve or publish. Approver: reviews, edits, approves, and rejects drafts and sees Command Center.
+On Growth and Agency, an owner can send a client a private link to one post. The client approves it or asks for changes with no PostPath login. The link expires (7 days by default), can be revoked, and stops working if the post is edited. Assistants cannot create, open, or answer client links through MCP.
+
 ## Pricing
 
 Start free with 1 brand. Paid plans use live Stripe billing at the listed monthly prices.
-Free $0/mo — 1 brand, Approval Queue, Brand Memory.
-Starter $29/mo — up to 3 brands, Approval Queue, Brand Memory. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
-Growth $89/mo — up to 15 client brands, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
-Agency $199/mo — up to 50 client brands, custom over 50, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+Free $0/mo — 1 brand, 1 seat, Approval Queue, Brand Memory.
+Starter $29/mo — up to 3 brands, 2 seats, Approval Queue, Brand Memory. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
+Growth $89/mo — up to 15 client brands, 10 seats, zero-login client approval links, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+Agency $199/mo — up to 50 client brands, custom over 50, unlimited seats, zero-login client approval links, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 Done-For-You Founding Spots — 10 numbered spots at $250 one-time. Evan connects 3 brands and writes the Founder Brief.
 
 ## Brand Command Center
@@ -98,4 +103,4 @@ How do I delete my data or revoke access?
 Open the data deletion page, or email evan@1ststep.ai. You can also revoke PostPath in Meta or Google account settings.
 
 How does pricing work?
-Free is $0/mo for 1 brand. Starter is $29/mo for up to 3 brands, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands. Agency is $199/mo for up to 50 client brands. Growth and Agency include Brand Command Center, and every plan has the Approval Queue and Brand Memory. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. Start free with 1 brand. Paid plans use live Stripe billing.
+Free is $0/mo for 1 brand and 1 seat. Starter is $29/mo for up to 3 brands and 2 seats, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands and 10 seats. Agency is $199/mo for up to 50 client brands and unlimited seats. Growth and Agency include Brand Command Center and client approval links that need no PostPath login, and every plan has the Approval Queue and Brand Memory. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. Start free with 1 brand. Paid plans use live Stripe billing.

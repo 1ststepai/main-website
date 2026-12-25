@@ -14,6 +14,7 @@ import { handleRemoteMcp } from "../mcp/http.js";
 import {
   approvalPage,
   beginnerGuidePage,
+  clientLinkReadyPage,
   billingCancelPage,
   billingSuccessPage,
   billingUnavailablePage,
@@ -29,7 +30,11 @@ import {
   workspaceSignInPage,
 } from "../pages.js";
 import { SETUP_INCOMPLETE_COPY, connectionsSetupState, publicErrorPayload } from "../p0/index.js";
+import { clientVersion, createClientLinkStore } from "../clientLinks.js";
 import { createRuntime } from "../runtime.js";
+import { memberMayRequest, roleCan, roleLabel } from "../team.js";
+import { createClientApprovalRoutes, isClientApprovalPath, withoutClientToken } from "./clientApproval.js";
+import { createTeamRoutes } from "./teamRoutes.js";
 import { OWNER_TENANT_ID, clearTenantCookieHeader, publicSignupAllowed } from "../tenants.js";
 import {
   createMagicLinkStore,
@@ -56,19 +61,20 @@ import {
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
 import { commandCenterBody, commandCenterPreview } from "../commandCenterPage.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
-import { bccIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
+import { bccIncluded, clientLinksIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
 import {
   assertIpLimit,
   assertPinNotLocked,
   assertPlanRateLimit,
+  assertWorkspaceLimit,
   clearPinFailures,
   normalizeEmail,
   recordPinFailure,
 } from "../rateLimit.js";
 import { assertPublicHttpsUrl, uploadTokenTenantId, verifyMediaQuery } from "../mediaAssets.js";
 import { normalizePrivacyStatus } from "../privacy.js";
-import { verifyApprovalToken } from "../approval.js";
+import { awaitsApproval, verifyApprovalToken } from "../approval.js";
 import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
 import { contentType, postedText } from "../postView.js";
 import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
@@ -182,6 +188,7 @@ function requireSocialOauthSession(req, tenantId) {
   if (tenantId && tenant.id !== tenantId) {
     throw mcpError("forbidden", "This connection attempt belongs to a different workspace.", 403);
   }
+  if (!roleCan(tenant.role, "manage")) throw mcpError("role_forbidden", "Only the workspace owner can connect accounts.", 403);
 }
 
 function localOwnerBrowser(req, env) {
@@ -239,8 +246,13 @@ function appendCookie(res, cookie) {
   else res.setHeader("set-cookie", [existing, cookie]);
 }
 
-function attachIdentitySession(res, tenantId) {
-  deskRuntimeRef.attachTenantCookie(res, tenantId);
+function attachIdentitySession(res, { tenantId, memberId = "", identity = "" }) {
+  deskRuntimeRef.attachTenantCookie(res, tenantId, { memberId, identity });
+  if (memberId) {
+    // The owner cookie carries no role, so a teammate never holds one, not even left over from another workspace.
+    appendCookie(res, clearOwnerCookieHeader({ secure: isHostedMode(envRef) }));
+    return;
+  }
   const engine = deskRuntimeRef.engineFor(tenantId);
   appendCookie(
     res,
@@ -297,8 +309,12 @@ function returnToCommandCenter(res, returnTo, state) {
   res.end();
 }
 
-function outcomeCopy(outcome, post) {
+function outcomeCopy(outcome, post, { manage = true } = {}) {
   const network = networkName(post.platform);
+  if (!manage && ["not_connected", "payment_due"].includes(outcome.state)) {
+    const why = outcome.state === "not_connected" ? `${network} is not connected for this brand` : "publishing is paused for this workspace";
+    return { title: "Approved", heading: "Approved", body: `Approved, but ${why}. Ask the workspace owner to fix it and send the post.`, tone: "problem" };
+  }
   const bodies = {
     practice: "This is a Practice post, so nothing was sent anywhere.",
     not_connected: `Approved, but ${network} is not connected for this brand. Connect it, then press Publish now in your Queue.`,
@@ -313,7 +329,7 @@ function outcomeCopy(outcome, post) {
 
 /** Path for logging and error rendering. Never throws, even on a malformed request target. */
 function requestPathname(req) {
-  return String(req.url || "/").split("?")[0];
+  return withoutClientToken(String(req.url || "/").split("?")[0]);
 }
 
 function slugifyBrand(name) {
@@ -346,13 +362,15 @@ function hasLiveSubscription(tenant) {
   );
 }
 
-/** Same-origin preview links for stored assets; anything else is offered as a plain link. */
-function mediaPreviews(engine, post) {
+function postAssets(engine, post) {
   const ids = Array.isArray(post.media) && post.media.length ? post.media : [];
   const own = /\/media\/assets\/([^/?#]+)/.exec(String(post.media_url || ""))?.[1];
-  const assets = (ids.length ? ids : own ? [decodeURIComponent(own)] : [])
-    .map((id) => engine.store.getAsset(id))
-    .filter(Boolean);
+  return (ids.length ? ids : own ? [decodeURIComponent(own)] : []).map((id) => engine.store.getAsset(id)).filter(Boolean);
+}
+
+/** Same-origin preview links for stored assets; anything else is offered as a plain link. */
+function mediaPreviews(engine, post) {
+  const assets = postAssets(engine, post);
   if (assets.length) {
     return assets.map((asset) => ({
       url: `/media/assets/${encodeURIComponent(asset.id)}`,
@@ -429,6 +447,7 @@ async function readCheckoutBody(req) {
 }
 
 function attachOwnerCookie(res, engine, env, session, req) {
+  if (deskRuntimeRef?.tenantFromRequest(req)?.member_id) return;
   const opts = ownerSessionOpts(req, engine, env);
   res.setHeader(
     "set-cookie",
@@ -452,6 +471,7 @@ function freshApprovePath(engine, post, params = {}) {
 
 function reviewPageHtml(req, engine, env, post, view = {}) {
   return approvalPage({
+    access: view.access,
     post,
     item: reviewItem(engine, post),
     pinRequired: pinRequired(env),
@@ -484,12 +504,13 @@ function ownerInboxPayload(engine) {
   };
 }
 
-function sendText(res, status, text, type = "text/plain; charset=utf-8") {
+function sendText(res, status, text, type = "text/plain; charset=utf-8", extraHeaders = {}) {
   res.writeHead(status, {
     "content-type": type,
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(text),
     ...SECURITY_HEADERS,
+    ...extraHeaders,
   });
   res.end(text);
 }
@@ -568,12 +589,86 @@ export function createDeskServer({
   const homePaths = rootEngine.store.homePaths;
   const mailer = createMailer({ env, fetchImpl });
   const magicLinks = createMagicLinkStore({ home: homePaths.root, key: rootEngine.store.key });
+  const clientLinks = deskRuntime.enabled ? createClientLinkStore({ home: homePaths.root, key: rootEngine.store.key }) : null;
+  const clientRoutes = clientLinks
+    ? createClientApprovalRoutes({
+        links: clientLinks,
+        runtime: deskRuntime,
+        env,
+        port,
+        fetchImpl,
+        postAssets,
+        sendApproved,
+        readForm,
+        sendText,
+        securityHeaders: SECURITY_HEADERS,
+        mediaHeaders: MEDIA_HEADERS,
+      })
+    : null;
+  const teamRoutes = deskRuntime.enabled
+    ? createTeamRoutes({ runtime: deskRuntime, env, port, mailer, attachIdentitySession, readForm, sendText, securityHeaders: SECURITY_HEADERS, teamPage })
+    : null;
 
   function requestEngine(req) {
     if (!deskRuntime.enabled) return rootEngine;
     const tenant = deskRuntime.tenantFromRequest(req);
     if (!tenant) return null;
     return deskRuntime.engineFor(tenant.id);
+  }
+
+  /** Who is looking, so pages offer only what this person can do. The routes enforce the same rules on their own. */
+  function viewer(req) {
+    const session = deskRuntime.enabled ? deskRuntime.tenantFromRequest(req) : null;
+    const role = session?.role || "owner";
+    return {
+      role,
+      roleLabel: roleLabel(role),
+      manage: roleCan(role, "manage"),
+      approve: roleCan(role, "approve"),
+      connectAi: roleCan(role, "connect_ai"),
+      commandCenter: roleCan(role, "command_center"),
+      member: Boolean(session?.member_id),
+      email: session?.member_email || "",
+      identity: session?.identity || "",
+      workspaces: session?.identity
+        ? deskRuntime.team.workspacesFor(session.identity).map((row) => ({ ...row, current: row.tenant_id === session.id }))
+        : [],
+    };
+  }
+
+  /** Kept with an approval or edit when someone other than the primary owner made it. */
+  function actedBy(req) {
+    const session = deskRuntime.enabled ? deskRuntime.tenantFromRequest(req) : null;
+    return session?.member_id ? { role: session.role, member_id: session.member_id } : null;
+  }
+
+  function teamPage(req, extra) {
+    return workspaceView(requestEngine(req), new URL("/?tab=team", publicBase(env, port)), { access: viewer(req), ...extra });
+  }
+
+  /** Google or an email link proved this address. A teammate lands in the workspace they were invited to. */
+  function signInByEmail(res, { email, name, next }) {
+    const target = deskRuntime.team
+      ? deskRuntime.team.resolveSignIn({ email, name, next })
+      : { tenantId: resolveWorkspaceForEmail({ tenants: deskRuntime.tenants, env, email, name }).id };
+    attachIdentitySession(res, target);
+  }
+
+  /** A link's row as a page needs it. The token is never here: it was only shown once. */
+  function clientLinkView(engine, link) {
+    const post = engine.store.getPost(link.post_id);
+    return { ...link, state: clientLinks.status(link, post), post };
+  }
+
+  function clientLinkPanel(engine, post, access) {
+    const tenant = clientLinks ? deskRuntime.tenants.getTenant(engine.tenantId) : null;
+    if (!tenant || tenant.sandbox || !access.manage || post.sample_only) return null;
+    return {
+      included: clientLinksIncluded(tenant.plan),
+      version: clientVersion(post),
+      waiting: awaitsApproval(post) && !engine.store.getProfile(post.profile_id)?.read_only,
+      links: clientLinks.forPost(tenant.id, post.id).map((link) => clientLinkView(engine, link)),
+    };
   }
 
   async function sendDueTrialReminders(tenant) {
@@ -655,6 +750,7 @@ export function createDeskServer({
     if (dueInFlight) return;
     dueInFlight = true;
     try {
+      clientLinks?.purge();
       if (deskRuntime.enabled) {
         for (const tenant of deskRuntime.tenants.listTenants()) {
           // One broken workspace must not stop publishing or email for the others.
@@ -791,9 +887,12 @@ export function createDeskServer({
 
   function workspaceTab(engine, url, extra) {
     if (url.pathname === "/owner") return "queue";
-    const asked = url.searchParams.get("tab") || extra.tab;
-    if (asked) return String(asked);
-    return commandCenterIsHome(engine) ? "command-center" : "start";
+    const { access } = extra;
+    const asked = String(url.searchParams.get("tab") || extra.tab || "");
+    const home = access.commandCenter && commandCenterIsHome(engine) ? "command-center" : access.manage ? "start" : "queue";
+    if (access.manage) return asked || home;
+    const allowed = { queue: true, guide: true, ai: access.connectAi, "command-center": access.commandCenter && engine.commandCenterEntitled() };
+    return allowed[asked] ? asked : home;
   }
 
   /** Built from the cached brief alone, so opening it does not re-read the vault for every brand or post. */
@@ -817,7 +916,7 @@ export function createDeskServer({
       ...accountView(engine.tenantId),
       commandCenter: {
         entitled: true,
-        body: commandCenterBody({ brief, brands: frame.brands, reviewed: url.searchParams.get("reviewed") || "" }),
+        body: commandCenterBody({ brief, brands: frame.brands, reviewed: url.searchParams.get("reviewed") || "", access: extra.access }),
       },
       ...extra,
     });
@@ -826,6 +925,26 @@ export function createDeskServer({
   function commandCenterOffer(tenantId) {
     const tenant = deskRuntime.tenants.getTenant(tenantId);
     return commandCenterPreview({ plan: tenant?.plan, status: tenant?.subscription_status, subscribed: hasLiveSubscription(tenant), addonUnpaid: Boolean(tenant?.bcc_subscription_id) });
+  }
+
+  /** Client answers matter most once a draft has left the queue, so they are listed apart from it. */
+  function clientLinkOverview(engine, access) {
+    if (!clientLinks) return null;
+    const waiting = {};
+    for (const link of clientLinks.openLinks(engine.tenantId)) {
+      if (clientLinks.status(link, engine.store.getPost(link.post_id)) === "open") (waiting[link.post_id] ||= []).push(link);
+    }
+    const replies = clientLinks.replies(engine.tenantId).map((link) => {
+      const row = clientLinkView(engine, link);
+      return { ...row, review_url: row.state === "changes" && row.post?.approval?.status === "rejected" ? freshApprovePath(engine, row.post) : "" };
+    });
+    const tenant = deskRuntime.tenants.getTenant(engine.tenantId);
+    return { waiting, replies, included: !tenant.sandbox && access.manage && clientLinksIncluded(tenant.plan) };
+  }
+
+  function teamView(engine, extra) {
+    if (!deskRuntime.team || !extra.access.manage || deskRuntime.tenants.getTenant(engine.tenantId)?.sandbox) return null;
+    return deskRuntime.team.view(engine.tenantId);
   }
 
   function workspaceView(engine, url, extra = {}) {
@@ -848,6 +967,9 @@ export function createDeskServer({
       selectedBrandId: String(url.searchParams.get("brand") || extra.selectedBrandId || ""),
       ...accountView(engine.tenantId),
       saved: url.searchParams.get("saved") === "1",
+      team: teamView(engine, extra),
+      teamDone: url.searchParams.get("done") || "",
+      clientLinks: tab === "queue" ? clientLinkOverview(engine, extra.access) : null,
       memoryOf: (profile) => engine.store.brandMemory.view(profile),
       memoryDone: url.searchParams.get("memory") || "",
       ...extra,
@@ -901,6 +1023,8 @@ export function createDeskServer({
             "Disallow: /auth/",
             "Disallow: /connect/",
             "Disallow: /approve/",
+            "Disallow: /client-approve/",
+            "Disallow: /team/",
             "Disallow: /billing/",
             "Disallow: /api/",
             "Disallow: /mcp",
@@ -911,6 +1035,17 @@ export function createDeskServer({
           ].join("\n"),
         );
         return;
+      }
+
+      // Before anything that reads a session: a client link opens one post and never touches a workspace route.
+      if (clientRoutes && isClientApprovalPath(url.pathname)) {
+        await clientRoutes.handle(req, res, url);
+        return;
+      }
+
+      const member = deskRuntime.enabled ? deskRuntime.tenantFromRequest(req) : null;
+      if (member && !memberMayRequest(member.role, req.method, url.pathname)) {
+        throw mcpError("role_forbidden", `Your role in this workspace is ${roleLabel(member.role)}, which cannot do that. Ask the workspace owner.`, 403);
       }
 
       if (url.pathname.startsWith("/api/")) {
@@ -1077,7 +1212,7 @@ export function createDeskServer({
       if (req.method === "GET" && (url.pathname === "/guide" || url.pathname === "/start")) {
         const signedIn = Boolean(deskRuntime.tenantFromRequest(req) || (!deskRuntime.enabled && !pinRequired(env)));
         const scoped = signedIn ? requestEngine(req) : null;
-        sendText(res, 200, scoped ? workspaceView(scoped, url, { tab: "guide" }) : beginnerGuidePage({ signedIn }), "text/html; charset=utf-8");
+        sendText(res, 200, scoped ? workspaceView(scoped, url, { tab: "guide", access: viewer(req) }) : beginnerGuidePage({ signedIn }), "text/html; charset=utf-8");
         return;
       }
 
@@ -1134,13 +1269,7 @@ export function createDeskServer({
             port,
             fetchImpl,
           });
-          const tenant = resolveWorkspaceForEmail({
-            tenants: deskRuntime.tenants,
-            env,
-            email: profile.email,
-            name: profile.name,
-          });
-          attachIdentitySession(res, tenant.id);
+          signInByEmail(res, { email: profile.email, name: profile.name, next: signedInRedirect(state.next) });
           res.writeHead(302, { location: signedInRedirect(state.next), ...SECURITY_HEADERS });
           res.end();
         } catch (error) {
@@ -1191,13 +1320,7 @@ export function createDeskServer({
       if (req.method === "GET" && url.pathname === "/auth/email/callback") {
         try {
           const consumed = magicLinks.consume(url.searchParams.get("token"));
-          const tenant = resolveWorkspaceForEmail({
-            tenants: deskRuntime.tenants,
-            env,
-            email: consumed.email,
-            name: consumed.email.split("@")[0],
-          });
-          attachIdentitySession(res, tenant.id);
+          signInByEmail(res, { email: consumed.email, name: consumed.email.split("@")[0], next: signedInRedirect(consumed.next) });
           res.writeHead(302, { location: signedInRedirect(consumed.next), ...SECURITY_HEADERS });
           res.end();
         } catch (error) {
@@ -1210,6 +1333,8 @@ export function createDeskServer({
         }
         return;
       }
+
+      if (teamRoutes && (await teamRoutes.handle(req, res, url))) return;
 
       if (req.method === "POST" && url.pathname === "/workspace/session") {
         const body = await readForm(req);
@@ -1246,6 +1371,7 @@ export function createDeskServer({
               res,
               200,
               workspaceView(scoped, new URL("/?tab=socials", publicBase(env, port)), {
+                access: viewer(req),
                 error: error.message,
                 brandLimitHit: true,
               }),
@@ -1420,7 +1546,7 @@ export function createDeskServer({
             localOwnerBrowser(req, env),
         );
         if (signedIn && url.pathname === "/owner" && !url.searchParams.get("next")) {
-          sendText(res, 200, workspaceView(engine, url, ownerPageState(req, engine, env)), "text/html; charset=utf-8");
+          sendText(res, 200, workspaceView(engine, url, { access: viewer(req), ...ownerPageState(req, engine, env) }), "text/html; charset=utf-8");
           return;
         }
         const next = safeOwnerReturnPath(url.searchParams.get("next") || "/owner");
@@ -1443,7 +1569,8 @@ export function createDeskServer({
           res.end();
           return;
         }
-        const returnTo = commandCenterReturn(url.searchParams.get("return")) || COMMAND_CENTER_PATH;
+        const fallback = viewer(req).commandCenter ? COMMAND_CENTER_PATH : "";
+        const returnTo = commandCenterReturn(url.searchParams.get("return")) || fallback;
         const post = engine.store.getPost(decodeURIComponent(url.pathname.slice("/owner/review/".length)));
         if (!post) throw mcpError("not_found", "Post not found.", 404);
         res.writeHead(302, { location: freshApprovePath(engine, post, { return: returnTo }), "cache-control": "no-store", ...SECURITY_HEADERS });
@@ -1461,7 +1588,7 @@ export function createDeskServer({
         const ownerUrl = new URL(url);
         ownerUrl.pathname = "/";
         ownerUrl.search = `?tab=socials&brand=${encodeURIComponent(body.profile_id || "")}`;
-        sendText(res, 200, workspaceView(engine, ownerUrl, { ownerSignedIn: true }), "text/html; charset=utf-8");
+        sendText(res, 200, workspaceView(engine, ownerUrl, { access: viewer(req), ownerSignedIn: true }), "text/html; charset=utf-8");
         return;
       }
 
@@ -1482,7 +1609,9 @@ export function createDeskServer({
         const body = await readForm(req);
         const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
-        const result = await engine.ownerApproveAll({ items: listedApprovalItems(body) });
+        const { manage } = viewer(req);
+        const listed = listedApprovalItems(body).filter((item) => manage || item.kind !== "account_action");
+        const result = await engine.ownerApproveAll({ items: listed, by: actedBy(req) });
         const outcomes = [];
         for (const item of result.approved) {
           if (item.kind !== "post") continue;
@@ -1502,8 +1631,8 @@ export function createDeskServer({
             body: [
               skipped ? `${result.skipped.length} item(s) changed and were not approved.` : "Those drafts are approved.",
               outcomes.some((outcome) => outcome.state === "sending") ? "Posts without a later time are being sent now." : "",
-              outcomes.some((outcome) => outcome.state === "payment_due") ? "Publishing is paused until you update your payment in Billing." : "",
-              waiting ? `${waiting} need${waiting === 1 ? "s" : ""} a connected account first. Connect it, then press Publish now in your Queue.` : "",
+              outcomes.some((outcome) => outcome.state === "payment_due") ? (manage ? "Publishing is paused until you update your payment in Billing." : "Publishing is paused for this workspace. Ask its owner.") : "",
+              waiting ? `${waiting} need${waiting === 1 ? "s" : ""} a connected account first. ${manage ? "Connect it, then press Publish now in your Queue." : "Ask the workspace owner to connect it."}` : "",
             ].filter(Boolean).join(" "),
             actionHref: "/owner",
             actionLabel: "Back to Queue",
@@ -1566,7 +1695,13 @@ export function createDeskServer({
           sendText(res, 200, alreadySentPage(post, commandCenterReturn(url.searchParams.get("return"))), "text/html; charset=utf-8");
           return;
         }
-        const view = { returnTo: commandCenterReturn(url.searchParams.get("return")), saved: url.searchParams.get("saved") === "1" };
+        const access = viewer(req);
+        const view = {
+          access,
+          clientLinks: clientLinkPanel(engine, post, access),
+          returnTo: commandCenterReturn(url.searchParams.get("return")),
+          saved: url.searchParams.get("saved") === "1",
+        };
         sendText(res, 200, reviewPageHtml(req, engine, env, post, view), "text/html; charset=utf-8");
         return;
       }
@@ -1579,9 +1714,13 @@ export function createDeskServer({
         const saving = ["save", "save_approve"].includes(body.decision);
         if (!saving) verifyApprovalToken(token, engine.store.key);
         const returnTo = commandCenterReturn(url.searchParams.get("return"));
+        const access = viewer(req);
+        if (body.decision !== "save" && !access.approve) {
+          throw mcpError("role_forbidden", "Your role can edit drafts, not approve or reject them. Ask an Owner or Approver.", 403);
+        }
         /** Nothing was saved, so the page comes back with the owner's words still in it. */
         const sendBack = (status, error, view = {}) =>
-          sendText(res, status, reviewPageHtml(req, engine, env, engine.store.getPost(payload.post_id), { returnTo, error, draft: body, ...view }), "text/html; charset=utf-8");
+          sendText(res, status, reviewPageHtml(req, engine, env, engine.store.getPost(payload.post_id), { access, returnTo, error, draft: body, ...view }), "text/html; charset=utf-8");
         let session;
         try {
           session = ownerActionSession(req, engine, body);
@@ -1611,7 +1750,7 @@ export function createDeskServer({
         let current = post;
         if (body.decision !== "reject") {
           try {
-            ({ post: current } = await engine.ownerEditDraft({ post_id: post.id, ...submittedEdits(body) }));
+            ({ post: current } = await engine.ownerEditDraft({ post_id: post.id, ...submittedEdits(body), by: actedBy(req) }));
           } catch (error) {
             if (error.code !== "invalid_edit") throw error;
             sendBack(400, error.message, { ...signedIn, invalid: error.field });
@@ -1625,7 +1764,7 @@ export function createDeskServer({
           return;
         }
         const decision = body.decision === "reject" ? "reject" : "approve";
-        await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason });
+        await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason, by: actedBy(req) });
         const outcome = decision === "approve" ? await sendApproved(engine, engine.store.getPost(post.id)) : { state: "rejected" };
         if (returnTo) {
           returnToCommandCenter(res, returnTo, outcome.state);
@@ -1633,9 +1772,52 @@ export function createDeskServer({
         }
         const copy =
           decision === "approve"
-            ? outcomeCopy(outcome, post)
+            ? outcomeCopy(outcome, post, access)
             : { title: "Rejected", heading: "Rejected", body: "This draft was rejected. Nothing was published." };
         sendText(res, 200, messagePage({ ...copy, actionHref: "/owner", actionLabel: "Back to Queue" }), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (clientLinks && req.method === "POST" && url.pathname === "/owner/client-link") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        ownerActionSession(req, engine, body);
+        const session = deskRuntime.tenantFromRequest(req);
+        const tenant = deskRuntime.tenants.getTenant(engine.tenantId);
+        if (!roleCan(session?.role, "manage") || tenant.sandbox) throw mcpError("role_forbidden", "Only the workspace owner can send client links.", 403);
+        if (!clientLinksIncluded(tenant.plan)) throw mcpError("upgrade_required", "Client approval links come with the Growth and Agency plans. You can upgrade in Billing.", 403);
+        assertWorkspaceLimit(tenant.id, "client-link", 200, 60 * 60 * 1000);
+        const post = engine.store.getPost(body.post_id);
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        engine.store.assertProfileWritable(post.profile_id);
+        if (body.version !== clientVersion(post)) throw mcpError("approval_void", "This draft changed after you opened the page. Review it again, then create the link.", 409);
+        const created = clientLinks.create({ tenantId: tenant.id, post, days: body.days, clientName: body.client_name, createdBy: session.member_id || "owner" });
+        const at = new Date().toISOString();
+        engine.store.appendAudit({ id: engine.store.newId("aud"), at, action: "client_link_created", profile_id: post.profile_id, post_id: post.id, by: { role: "owner", link_id: created.link.id } });
+        sendText(
+          res,
+          200,
+          clientLinkReadyPage({
+            url: `${publicBase(env, port)}/client-approve/${created.token}`,
+            link: created.link,
+            brandName: engine.store.getProfile(post.profile_id)?.name || "this brand",
+            backHref: freshApprovePath(engine, post),
+          }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (clientLinks && req.method === "POST" && url.pathname === "/owner/client-link/revoke") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        ownerActionSession(req, engine, body);
+        if (!roleCan(deskRuntime.tenantFromRequest(req)?.role, "manage")) throw mcpError("role_forbidden", "Only the workspace owner can turn off client links.", 403);
+        const link = clientLinks.revoke({ tenantId: engine.tenantId, id: body.link_id });
+        const post = engine.store.getPost(link.post_id);
+        engine.store.appendAudit({ id: engine.store.newId("aud"), at: new Date().toISOString(), action: "client_link_revoked", profile_id: link.profile_id, post_id: link.post_id, by: { role: "owner", link_id: link.id } });
+        res.writeHead(303, { location: post ? `${freshApprovePath(engine, post)}#client-links` : "/owner", "cache-control": "no-store", ...SECURITY_HEADERS });
+        res.end();
         return;
       }
 
@@ -1889,7 +2071,7 @@ export function createDeskServer({
 
       if (req.method === "POST" && url.pathname === "/api/oauth-config") {
         const tenant = deskRuntime.tenantFromRequest(req);
-        if (deskRuntime.enabled && tenant?.id !== OWNER_TENANT_ID) {
+        if (deskRuntime.enabled && (tenant?.id !== OWNER_TENANT_ID || tenant.member_id)) {
           throw mcpError("forbidden", "Only the server owner can change app credentials.", 403);
         }
         if (pinRequired(env) && !currentOwnerSession(req, rootEngine.store.key, env, ownerSessionOpts(req, rootEngine, env))) {
@@ -1955,7 +2137,7 @@ export function createDeskServer({
       }
 
       if (req.method === "GET" && url.pathname === "/") {
-        sendText(res, 200, workspaceView(engine, url, ownerPageState(req, engine, env)), "text/html; charset=utf-8");
+        sendText(res, 200, workspaceView(engine, url, { access: viewer(req), ...ownerPageState(req, engine, env) }), "text/html; charset=utf-8");
         return;
       }
 
@@ -2046,6 +2228,7 @@ export function createDeskServer({
     metricsStop.abort();
     await metricsRun;
     await new Promise((resolve) => server.close(() => resolve()));
+    clientLinks?.close();
     await deskRuntime.stop();
   }
 
