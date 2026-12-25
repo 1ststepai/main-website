@@ -195,7 +195,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
       (row) => row.platform === record.platform && row.profile_id !== record.profile_id && socialAccountId(row) === accountId,
     );
     if (!holder) return;
-    const kind = { facebook: "Facebook Page", instagram: "Instagram account", youtube: "YouTube channel" }[record.platform];
+    const kind = { facebook: "Facebook Page", instagram: "Instagram account", youtube: "YouTube channel", linkedin: "LinkedIn profile" }[record.platform];
     throw mcpError("account_already_linked", `That ${kind} is already linked to another brand.`, 409);
   }
 
@@ -657,11 +657,11 @@ function readCounter(sqlite, scope, name, period) {
 
 /** The id of the account a connection or discovered row stands for, not of the Page or Instagram account tied to it. */
 export function socialAccountId(row) {
-  return String({ facebook: row.page_id, instagram: row.instagram_id, youtube: row.channel_id }[row.platform] || "");
+  return String({ facebook: row.page_id, instagram: row.instagram_id, youtube: row.channel_id, linkedin: row.person_urn }[row.platform] || "");
 }
 
 function assertReplacementAllowed(existing, next, nowMs) {
-  const fields = ["page_id", "instagram_id", "channel_id"];
+  const fields = ["page_id", "instagram_id", "channel_id", "person_urn"];
   for (const field of fields) {
     const before = existing[field] ? String(existing[field]) : "";
     const after = next[field] ? String(next[field]) : "";

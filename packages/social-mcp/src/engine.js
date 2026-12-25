@@ -1,5 +1,5 @@
-import { realpathSync } from "node:fs";
-import { LIVE_PLATFORMS } from "./home.js";
+import { readFileSync, realpathSync } from "node:fs";
+import { assertLinkedInAvailable, linkedinConfigured, livePlatforms } from "./livePlatforms.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
@@ -9,7 +9,9 @@ import { createStore, normalizeProfileId, postAssetIds } from "./store.js";
 import { createOAuthRuntime } from "./oauth/server.js";
 import {
   exchangeGoogleUserToken,
+  exchangeLinkedInToken,
   exchangeMetaUserToken,
+  fetchLinkedInProfile,
   listMetaPages,
   listYouTubeChannels,
   oauthConfig,
@@ -26,12 +28,14 @@ import {
   assertMediaSignature,
   assertMediaSignatureFile,
   assertPublicHttpsUrl,
+  downloadHttpsMedia,
   downloadHttpsMediaToFile,
   publicAsset,
   unlinkQuietly,
   withMediaImportSlot,
   safeMediaName,
   signUploadToken,
+  sniffMediaMime,
   storedMediaName,
   signedMediaUrl,
   validateCarousel,
@@ -43,7 +47,7 @@ import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { publishTikTokInboxFromFile } from "./publish/tiktok.js";
 import { publishMetaReel } from "./publish/meta.js";
 import { isRetryablePublishFailure } from "./publish/providerError.js";
-import { publishLinkedInText } from "./publish/linkedin.js";
+import { linkedInSecrets, probeLinkedInToken, publishLinkedInPost } from "./publish/linkedin.js";
 import { publishXPost } from "./publish/x.js";
 import { publishThreadsPost } from "./publish/threads.js";
 import { publishPinterestPin } from "./publish/pinterest.js";
@@ -51,7 +55,7 @@ import { connectBlueskyAccount, publishBlueskyPost } from "./publish/bluesky.js"
 import { publishGoogleBusinessPost } from "./publish/google_business.js";
 import { publishRedditPost } from "./publish/reddit.js";
 import { publishSnapchatScaffold, publishWhatsAppScaffold } from "./publish/restricted.js";
-import { DRAFT_FIELD_LIMITS, YOUTUBE_TITLE_COPY, validateDraftForPublish } from "./publish/validate.js";
+import { DRAFT_FIELD_LIMITS, YOUTUBE_TITLE_COPY, captionLimit, linkedInAttachmentError, validateDraftForPublish } from "./publish/validate.js";
 import { postedText, textLimit } from "./postView.js";
 import { dropBrandLogo } from "./brandLogo.js";
 import { dropPostThumbnail } from "./postThumbnail.js";
@@ -96,6 +100,39 @@ const POST_STATUSES = ["draft", "scheduled", "publishing", "published", "handed_
 function optionalMediaPath(value, mediaRoot) {
   if (value === undefined || value === null || value === "") return null;
   return resolveSafeMediaPath(String(value), mediaRoot);
+}
+
+function optionalLinkUrl(platform, value) {
+  const text = String(value ?? "").trim();
+  if (!text) return null;
+  if (platform !== "linkedin") throw mcpError("invalid_link", "link_url is only for LinkedIn posts. Put the link in the caption instead.");
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    url = null;
+  }
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password || url.href.length > DRAFT_FIELD_LIMITS.link_url) {
+    throw mcpError("invalid_link", "link_url must be a full web address, for example https://example.com/article.");
+  }
+  return url.href;
+}
+
+function assertDraftAttachments(post) {
+  const problem = post.platform === "linkedin" ? linkedInAttachmentError(post) : "";
+  if (problem) throw mcpError("invalid_attachment", problem);
+}
+
+/** The account a post is approved for. `person_urn` appears only for LinkedIn, so other networks' approvals keep their hash. */
+function destinationOf(post, connection) {
+  if (!connection) return null;
+  return {
+    platform: post.platform,
+    page_id: connection.page_id || null,
+    instagram_id: connection.instagram_id || null,
+    channel_id: connection.channel_id || null,
+    ...(connection.person_urn ? { person_urn: connection.person_urn } : {}),
+  };
 }
 
 function inferDraftMediaType(input) {
@@ -194,7 +231,7 @@ export function createEngine({
       public_base_url: baseUrl(),
       mcp_url: `${baseUrl()}/mcp`,
       pin_required: pinRequired(env),
-      platforms: LIVE_PLATFORMS,
+      platforms: livePlatforms(env),
       trial: typeof getTrialState === "function" ? getTrialState() : null,
       notices: store.listNotices(),
       onboarding: deskOnboarding(),
@@ -218,9 +255,16 @@ export function createEngine({
     return platform;
   }
 
+  /** One Meta or Google login covers many brands. A LinkedIn login is one person's, for one brand. */
+  function reconnectKey(network, profileId) {
+    return network === "linkedin" ? `linkedin:${profileId}` : network;
+  }
+
   function ensureReconnectDiscovery(platform, profileId) {
     const provider = providerForPlatform(platform);
-    const existing = store.getReconnectState(provider);
+    const network = ["youtube", "linkedin"].includes(provider) ? provider : "meta";
+    const stateKey = reconnectKey(provider, profileId);
+    const existing = store.getReconnectState(stateKey);
     if (existing?.discovery_id && store.getDiscovery(existing.discovery_id)) {
       return `${baseUrl()}/connect/${existing.discovery_id}?reconnect=1`;
     }
@@ -228,12 +272,12 @@ export function createEngine({
     store.saveDiscovery({
       id,
       profile_id: profileId || null,
-      network: provider === "youtube" ? "youtube" : "meta",
+      network,
       status: "pending",
       reconnect: true,
       created_at: new Date(now()).toISOString(),
     });
-    store.saveReconnectState(provider, { discovery_id: id, at: new Date(now()).toISOString() });
+    store.saveReconnectState(stateKey, { discovery_id: id, at: new Date(now()).toISOString() });
     return `${baseUrl()}/connect/${id}?reconnect=1`;
   }
 
@@ -339,6 +383,14 @@ export function createEngine({
         probe = await probeMetaToken({ token: secrets?.page_access_token, fetchImpl });
       } else if (connection.platform === "youtube") {
         probe = await probeYouTubeToken({ secrets, oauth: oauthConfig(env, oauth.redirectUri).google, fetchImpl });
+      } else if (connection.platform === "linkedin") {
+        probe = await probeLinkedInToken({
+          secrets,
+          oauth: oauthConfig(env, oauth.redirectUri).linkedin,
+          fetchImpl,
+          now: now(),
+          onSecrets: (next) => store.updateSecrets(connection.profile_id, "linkedin", next),
+        });
       }
       if (!probe.ok && !probe.transient) {
         store.markConnectionStatus(connection.profile_id, connection.platform, {
@@ -405,8 +457,9 @@ export function createEngine({
     const proposedAt = proposedTime(input.scheduled_at);
     const profile = requireWritableProfile(input.profile_id);
     const platform = String(input.platform || "");
-    if (!LIVE_PLATFORMS.includes(platform)) {
-      throw mcpError("invalid_platform", `PostPath can draft for ${LIVE_PLATFORMS.join(", ")} today. More networks are coming.`);
+    const available = livePlatforms(env);
+    if (!available.includes(platform)) {
+      throw mcpError("invalid_platform", `PostPath can draft for ${available.join(", ")} today. More networks are coming.`);
     }
     const stamp = new Date(now()).toISOString();
     const post = {
@@ -416,7 +469,7 @@ export function createEngine({
       status: "draft",
       title: String(input.title || "").slice(0, 100),
       description: String(input.description || "").slice(0, 5000),
-      caption: String(input.caption || input.description || "").slice(0, 2200),
+      caption: String(input.caption || input.description || "").slice(0, captionLimit(platform)),
       tags: Array.isArray(input.tags) ? input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30) : [],
       privacy_status: normalizePrivacyStatus(platform, input.privacy_status || defaultPrivacyStatus(platform)),
       media_path: optionalMediaPath(input.media_path, mediaRoot),
@@ -434,7 +487,10 @@ export function createEngine({
       created_at: stamp,
       updated_at: stamp,
     };
+    const linkUrl = optionalLinkUrl(platform, input.link_url);
+    if (linkUrl) post.link_url = linkUrl;
     applyMediaList(post, input.media);
+    assertDraftAttachments(post);
     post.content_hash = draftContentHash(post);
     post.media_hash = contentMediaHash(post);
     const autoKey = `${profile.id}:${post.content_hash}:${post.media_hash}`;
@@ -517,7 +573,12 @@ export function createEngine({
     const proposedAt = proposedTime(input.scheduled_at);
     const wasApproved = approvalIsValid(post);
     if (wasApproved) post.approved_snapshot = snapshotApprovedPost(post);
-    applyDraftInput(post, input.scheduled_at === undefined ? input : { ...input, scheduled_at: proposedAt });
+    const changes = input.scheduled_at === undefined ? input : { ...input, scheduled_at: proposedAt };
+    // Tried on a copy first, so a refused change leaves the saved draft and its approval alone.
+    const trial = { ...post };
+    applyDraftInput(trial, changes);
+    assertDraftAttachments(trial);
+    applyDraftInput(post, changes);
     post.approval = null;
     post.destination = null;
     if (post.status === "scheduled") {
@@ -637,6 +698,7 @@ export function createEngine({
       privacy_status: post.privacy_status,
       media_path: post.media_path,
       media_url: post.media_url,
+      link_url: post.link_url || null,
       media: Array.isArray(post.media) ? [...post.media] : [],
       scheduled_at: post.scheduled_at,
       schedule_bound: post.schedule_bound,
@@ -649,12 +711,16 @@ export function createEngine({
   function applyDraftInput(post, input) {
     if (input.title !== undefined) post.title = String(input.title).slice(0, 100);
     if (input.description !== undefined) post.description = String(input.description).slice(0, 5000);
-    if (input.caption !== undefined) post.caption = String(input.caption).slice(0, 2200);
+    if (input.caption !== undefined) post.caption = String(input.caption).slice(0, captionLimit(post.platform));
     const privacy = input.privacy_status !== undefined ? input.privacy_status : post.privacy_status;
     post.privacy_status = normalizePrivacyStatus(post.platform, privacy);
     if (input.media_content_type !== undefined) post.media_content_type = String(input.media_content_type).slice(0, 80);
     if (input.media_url !== undefined) post.media_url = input.media_url ? String(input.media_url).slice(0, 2000) : null;
     if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
+    if (post.platform === "linkedin" && input.media_content_type === undefined && (input.media_url || input.media_path)) {
+      post.media_content_type = inferDraftMediaType(input);
+    }
+    if (input.link_url !== undefined) post.link_url = optionalLinkUrl(post.platform, input.link_url);
     if (input.scheduled_at !== undefined) {
       post.scheduled_at = input.scheduled_at || null;
       post.schedule_bound = Boolean(post.scheduled_at);
@@ -798,14 +864,7 @@ export function createEngine({
     }
     if (decision === "approve" && lacksTitle(post)) throw mcpError("title_required", YOUTUBE_TITLE_COPY, 400);
     const connection = store.getConnection(post.profile_id, post.platform);
-    post.destination = connection
-      ? {
-          platform: post.platform,
-          page_id: connection.page_id || null,
-          instagram_id: connection.instagram_id || null,
-          channel_id: connection.channel_id || null,
-        }
-      : null;
+    post.destination = destinationOf(post, connection);
     // Cleared before hashing: a bound time is part of the hash, and the rejected draft must keep matching it.
     const proposedAt = post.scheduled_at;
     if (decision === "reject") post.scheduled_at = null;
@@ -826,14 +885,7 @@ export function createEngine({
       content_hash: hash,
       at: new Date(now()).toISOString(),
       ...(client ? { by: "client" } : {}),
-      destination: connection
-        ? {
-            platform: post.platform,
-            page_id: connection.page_id || null,
-            instagram_id: connection.instagram_id || null,
-            channel_id: connection.channel_id || null,
-          }
-        : null,
+      destination: destinationOf(post, connection),
     };
     if (scheduled_at) {
       const when = Date.parse(String(scheduled_at));
@@ -1075,7 +1127,7 @@ export function createEngine({
       });
     }
     if (post.platform === "linkedin") {
-      return publishLinkedInText({ post, connection, secrets, oauth: config.linkedin, fetchImpl, onSecrets });
+      return publishLinkedInPost({ post, connection, secrets, oauth: config.linkedin, fetchImpl, now: now(), onSecrets, readImage: readPostImage });
     }
     if (post.platform === "x") {
       return publishXPost({ post, secrets, oauth: config.x, fetchImpl, onSecrets });
@@ -1105,6 +1157,15 @@ export function createEngine({
     if (post.platform === "snapchat") return publishSnapchatScaffold();
     if (post.platform === "whatsapp") return publishWhatsAppScaffold();
     throw mcpError("unsupported_platform", "Platform is not supported yet.");
+  }
+
+  /** The attached image itself, for a network that takes an upload instead of a link. */
+  async function readPostImage(post) {
+    const asset = store.getAsset(post.media?.[0] || ownMediaAssetId(post.media_url));
+    const file = asset?.media_path || post.media_path;
+    if (!file) return downloadHttpsMedia(post.media_url, fetchImpl, lookupImpl ? { lookupImpl } : {});
+    const bytes = readFileSync(resolveSafeMediaPath(file, mediaRoot));
+    return { bytes, mime: sniffMediaMime(bytes) };
   }
 
   async function probeQuietly(target) {
@@ -1439,6 +1500,7 @@ export function createEngine({
         row.page_id && `page:${row.page_id}`,
         row.instagram_id && `instagram:${row.instagram_id}`,
         row.channel_id && `youtube_channel:${row.channel_id}`,
+        row.person_urn && `linkedin:${row.person_urn}`,
       ].filter(Boolean));
     const used = new Set(idsOf(left));
     const providers = new Set(removed.map((row) => providerForPlatform(row.platform)));
@@ -1676,6 +1738,7 @@ export function createEngine({
   async function connectSocials({ profile_id, network } = {}) {
     assertHostedCallbackOrLocal(env);
     if (profile_id) requireProfile(profile_id);
+    if (network === "linkedin") assertLinkedInAvailable(env);
     const id = store.newId("disc");
     store.saveDiscovery({
       id,
@@ -1699,6 +1762,7 @@ export function createEngine({
     assertHostedCallbackOrLocal(env);
     const discovery = store.getDiscovery(discoveryId);
     if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
+    if (provider === "linkedin") assertLinkedInAvailable(env);
     const profileId = discovery.profile_id || store.listProfiles()[0]?.id;
     if (!profileId) throw mcpError("unknown_profile", "Create a brand before connecting socials.");
     const started = await oauth.beginProvider(profileId, provider, [], {
@@ -1761,8 +1825,16 @@ export function createEngine({
         store.key,
       );
       store.saveDiscovery(discovery);
+    } else if (state.provider === "linkedin") {
+      const payload = await exchangeLinkedInToken(code, config, fetchImpl);
+      const member = await fetchLinkedInProfile(payload.access_token, fetchImpl);
+      discovery.status = "discovered";
+      discovery.network = "linkedin";
+      discovery.accounts = discoveredAccountRows({ network: "linkedin", members: [member], fallbackProfileId: discovery.profile_id });
+      discovery.secrets_enc = encryptJson({ member, login: linkedInSecrets(payload, now()) }, "discovery", store.key);
+      store.saveDiscovery(discovery);
     } else {
-      throw mcpError("invalid_provider", "Discovery currently supports Meta and YouTube.");
+      throw mcpError("invalid_provider", "Discovery currently supports Meta, YouTube, and LinkedIn.");
     }
     if (discovery.reconnect || state.reconnect) {
       await refreshMappedTokensFromDiscovery(discovery);
@@ -1815,18 +1887,25 @@ export function createEngine({
     }
   }
 
+  function refreshLinkedInConnection(connections, { member, login }) {
+    const connection = connections.find((row) => row.platform === "linkedin" && row.person_urn === member.person_urn);
+    if (!connection) return;
+    store.saveConnection({ ...connection, status: "connected", status_reason: null, avatar: member.avatar || connection.avatar || "" }, login);
+  }
+
   async function refreshMappedTokensFromDiscovery(discovery) {
     const secretsTmp = decryptJson(discovery.secrets_enc, "discovery", store.key);
     const connections = store.listConnections();
     if (discovery.network === "meta") refreshMetaConnections(connections, secretsTmp, discovery);
     if (discovery.network === "youtube") refreshYouTubeConnections(connections, secretsTmp);
+    if (discovery.network === "linkedin") refreshLinkedInConnection(connections, secretsTmp);
     const unresolved = unresolvedReconnectRows({
       discovered: discovery.accounts || [],
-      connections: store.listConnections(),
+      connections: store.listConnections().filter((row) => discovery.network !== "linkedin" || row.platform === "linkedin"),
     });
     discovery.unresolved = unresolved;
     store.saveDiscovery(discovery);
-    store.saveReconnectState(discovery.network === "youtube" ? "youtube" : "meta", {
+    store.saveReconnectState(reconnectKey(discovery.network, discovery.profile_id), {
       discovery_id: discovery.id,
       refreshed_at: new Date(now()).toISOString(),
       unresolved,
@@ -1841,6 +1920,10 @@ export function createEngine({
       const channels = (signIn.channels || []).filter((channel) => assigned.some((link) => link.channel_id === channel.channel_id));
       return channels.map((channel) => ({ platform: "youtube", channel_id: channel.channel_id }));
     }
+    if (network === "linkedin") {
+      const { person_urn } = signIn.member;
+      return assigned.some((link) => link.person_urn === person_urn) ? [{ platform: "linkedin", person_urn }] : [];
+    }
     return (signIn.pages || []).flatMap((page) => {
       const links = assigned.filter((link) => link.page_id === page.id);
       const instagram = links.some((link) => link.instagram || link.platform === "instagram");
@@ -1850,9 +1933,23 @@ export function createEngine({
 
   function claimAccounts(network, signIn, rows) {
     if (typeof bindOAuthIdentity !== "function" || !rows.length) return;
-    const login = network === "meta" ? ["meta", signIn.meta_user_id] : ["google", signIn.google_account_id];
+    const login = { meta: ["meta", signIn.meta_user_id], youtube: ["google", signIn.google_account_id], linkedin: ["linkedin", signIn.member?.person_urn] }[network];
     const accounts = rows.flatMap((row) => [["page", row.page_id], ["instagram", row.instagram_id], ["youtube_channel", row.channel_id]]);
     for (const [provider, accountId] of [login, ...accounts]) if (accountId) bindOAuthIdentity({ tenantId, provider, accountId });
+  }
+
+  /** A LinkedIn login goes to the brand it was started for, or back to the brand that already has this person. */
+  function assertLinkedInBrand(discovery, member, chosen) {
+    const holder = store.listConnections().find((row) => row.platform === "linkedin" && row.person_urn === member.person_urn);
+    const allowed = holder?.profile_id || discovery.profile_id;
+    for (const link of chosen) {
+      if (!link.profile_id || link.profile_id === "unassigned") continue;
+      if (allowed && link.profile_id !== allowed) {
+        const name = store.getProfile(allowed)?.name || allowed;
+        throw mcpError("brand_mismatch", `This LinkedIn sign-in is for ${name}. To use LinkedIn with another brand, start from that brand.`, 409);
+      }
+      requireProfile(link.profile_id);
+    }
   }
 
   async function linkDiscoveredAccounts({ discovery_id, links }) {
@@ -1862,6 +1959,7 @@ export function createEngine({
     assertOneAccountOneBrand(links);
     const chosen = Array.isArray(links) ? links : [];
     if (!chosen.length) throw mcpError("invalid_request", "Select at least one account to link.");
+    if (discovery.network === "linkedin") assertLinkedInBrand(discovery, secretsTmp.member, chosen);
     const claims = accountsToClaim(discovery.network, secretsTmp, chosen);
     try {
       claimAccounts(discovery.network, secretsTmp, claims);
@@ -1878,6 +1976,10 @@ export function createEngine({
   }
 
   function saveLinkedAccounts(discovery, secretsTmp, chosen) {
+    if (discovery.network === "linkedin") {
+      const link = chosen.find((row) => row.profile_id && row.profile_id !== "unassigned" && row.person_urn === secretsTmp.member.person_urn);
+      if (link) store.saveConnection({ profile_id: link.profile_id, platform: "linkedin", ...secretsTmp.member }, secretsTmp.login);
+    }
     if (discovery.network === "meta") {
       const pages = secretsTmp.pages || [];
       for (const link of chosen) {
@@ -1956,7 +2058,7 @@ export function createEngine({
     });
     if (!store.getOnboarding().practice_created) {
       for (const profile of store.listProfiles()) {
-        const connection = store.listConnections(profile.id).find((row) => LIVE_PLATFORMS.includes(row.platform));
+        const connection = store.listConnections(profile.id).find((row) => livePlatforms(env).includes(row.platform));
         if (!connection) continue;
         await createDraft({
           profile_id: profile.id,
@@ -1973,10 +2075,13 @@ export function createEngine({
     };
   }
 
-  async function startReconnect({ provider } = {}) {
+  async function startReconnect({ provider, profile_id } = {}) {
     assertHostedCallbackOrLocal(env);
-    const network = provider === "google" || provider === "youtube" ? "youtube" : "meta";
-    const profileId = store.listProfiles()[0]?.id;
+    if (provider === "linkedin") assertLinkedInAvailable(env);
+    const network = provider === "linkedin" ? "linkedin" : provider === "google" || provider === "youtube" ? "youtube" : "meta";
+    const linkedin = network === "linkedin" ? store.listConnections().filter((row) => row.platform === "linkedin") : [];
+    const signedOut = linkedin.find((row) => row.status !== "connected") || linkedin[0];
+    const profileId = store.getProfile(profile_id)?.id || signedOut?.profile_id || store.listProfiles()[0]?.id;
     if (!profileId) throw mcpError("unknown_profile", "Create a brand before reconnecting.");
     const id = store.newId("disc");
     store.saveDiscovery({
@@ -1987,17 +2092,17 @@ export function createEngine({
       reconnect: true,
       created_at: new Date(now()).toISOString(),
     });
-    store.saveReconnectState(network, { discovery_id: id, at: new Date(now()).toISOString() });
+    store.saveReconnectState(reconnectKey(network, profileId), { discovery_id: id, at: new Date(now()).toISOString() });
     return {
       discovery_id: id,
       connect_url: `${baseUrl()}/connect/${id}?reconnect=1`,
       reconnect_url: `${baseUrl()}/connect/${id}?reconnect=1`,
-      action: network === "youtube" ? "Reconnect Google" : "Reconnect Meta",
+      action: reconnectActionCopy(network),
     };
   }
 
   function heldPostsForProvider(provider) {
-    const platforms = provider === "google" || provider === "youtube" ? ["youtube"] : ["facebook", "instagram"];
+    const platforms = provider === "linkedin" ? ["linkedin"] : provider === "google" || provider === "youtube" ? ["youtube"] : ["facebook", "instagram"];
     return store.listPosts().filter((post) => platforms.includes(post.platform) && (post.status === "on_hold" || post.status === "failed"));
   }
 
@@ -2031,6 +2136,7 @@ export function createEngine({
       privacy_status: snap.privacy_status,
       media_path: snap.media_path,
       media_url: snap.media_url,
+      ...(snap.link_url || post.link_url ? { link_url: snap.link_url || null } : {}),
       media: snap.media,
       scheduled_at: snap.scheduled_at,
       schedule_bound: snap.schedule_bound ?? post.schedule_bound,
@@ -2109,6 +2215,7 @@ export function createEngine({
     tenantId,
     now,
     baseUrl,
+    linkedinConfigured: () => linkedinConfigured(env),
     commandCenterEntitled,
     publishingPaused,
     /** True while something in this process depends on the engine staying in memory. */

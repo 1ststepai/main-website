@@ -3,7 +3,9 @@ import { z } from "zod";
 import { buildCommandCenterBrief, commandCenterUpgrade } from "../commandCenter.js";
 import { createEngine } from "../engine.js";
 import { formatToolError, formatToolResult, mcpError } from "../errors.js";
-import { LIVE_PLATFORMS, paths } from "../home.js";
+import { paths } from "../home.js";
+import { linkedinConfigured, livePlatforms } from "../livePlatforms.js";
+import { DRAFT_FIELD_LIMITS, captionLimit } from "../publish/validate.js";
 import { loadOAuthEnvFile } from "../envFile.js";
 import { countToolError } from "./friction.js";
 import { postpathInstructionsForPinState } from "./instructions.js";
@@ -57,6 +59,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   if (!engine) loadOAuthEnvFile(paths(), env);
   const eng = engine || createEngine({ env });
   const mode = mcpToolMode(env);
+  const linkedin = linkedinConfigured(env);
   const server = new McpServer(
     { name: "postpath", version: "0.1.0" },
     { instructions: postpathInstructionsForPinState(env) },
@@ -152,7 +155,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "check_account_health",
-    "Check Meta and YouTube logins. Expired logins become needs_reconnect.",
+    `Check Meta${linkedin ? ", YouTube, and LinkedIn" : " and YouTube"} logins. Expired logins become needs_reconnect.`,
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.checkAccountHealth(args),
@@ -164,7 +167,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "Return a clickable connect_url. The owner signs in once and maps every discovered account.",
     {
       profile_id: z.string().min(2).max(64).optional(),
-      network: z.enum(["meta", "youtube"]).optional(),
+      network: z.enum(linkedin ? ["meta", "youtube", "linkedin"] : ["meta", "youtube"]).optional(),
     },
     HINTS.connect,
     async (args) => eng.connectSocials(args),
@@ -247,12 +250,28 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "drafts:write",
   );
 
+  // LinkedIn allows longer text than the others, so the schema takes its limit and this holds the rest to theirs.
+  const captionMax = captionLimit(linkedin ? "linkedin" : "");
+  function assertCaptionFits(caption, platform) {
+    const limit = captionLimit(platform);
+    if (caption && caption.length > limit) throw mcpError("invalid_input", `Captions on this network can be up to ${limit} characters.`);
+  }
+  const linkField = linkedin
+    ? {
+        link_url: z
+          .string()
+          .max(DRAFT_FIELD_LIMITS.link_url)
+          .optional()
+          .describe("LinkedIn only: a web address to attach as a link preview. title is its headline. Cannot be combined with an image. Send an empty string to remove it."),
+      }
+    : {};
+
   const draftFields = {
     profile_id: z.string().min(2).max(64),
-    platform: z.enum(LIVE_PLATFORMS),
+    platform: z.enum(livePlatforms(env)),
     title: z.string().max(100).optional(),
     description: z.string().max(5000).optional(),
-    caption: z.string().max(2200).optional(),
+    caption: z.string().max(captionMax).optional(),
     tags: z.array(z.string().max(40)).max(30).optional(),
     privacy_status: z.enum(["private", "unlisted", "public"]).optional(),
     media_path: z.string().optional(),
@@ -265,14 +284,18 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       .optional()
       .describe("Proposed publish time as an ISO time with a UTC offset. The owner approves the time together with the post, and nothing is scheduled before that."),
     idempotency_key: z.string().min(4).max(120).optional(),
+    ...linkField,
   };
 
   add(
     "create_draft",
-    "Create a draft. Facebook and Instagram are always Public. Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.",
+    `Create a draft. Facebook${linkedin ? ", Instagram, and LinkedIn" : " and Instagram"} are always Public. Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
     draftFields,
     HINTS.write,
-    async (args) => eng.createDraft(args),
+    async (args) => {
+      assertCaptionFits(args.caption, args.platform);
+      return eng.createDraft(args);
+    },
     "drafts:write",
   );
 
@@ -283,7 +306,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       post_id: z.string().min(8),
       title: z.string().max(100).optional(),
       description: z.string().max(5000).optional(),
-      caption: z.string().max(2200).optional(),
+      caption: z.string().max(captionMax).optional(),
       tags: z.array(z.string().max(40)).max(30).optional(),
       privacy_status: z.enum(["private", "unlisted", "public"]).optional(),
       media_path: z.string().optional(),
@@ -291,9 +314,13 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       media_content_type: z.string().optional(),
       media: z.array(z.string().min(4).max(80)).max(10).optional(),
       scheduled_at: z.string().max(40).optional().describe("New proposed publish time as an ISO time with a UTC offset."),
+      ...linkField,
     },
     HINTS.write,
-    async (args) => eng.updateDraft(args),
+    async (args) => {
+      assertCaptionFits(args.caption, eng.store.getPost(args.post_id)?.platform);
+      return eng.updateDraft(args);
+    },
     "drafts:write",
   );
 

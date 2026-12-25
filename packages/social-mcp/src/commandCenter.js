@@ -21,7 +21,7 @@ const MAX_DAYS = 30;
 const MAX_ATTENTION = 10;
 const MAX_UPCOMING = 25;
 const EXCERPT_CHARS = 80;
-const NETWORKS = ["facebook", "instagram", "youtube"];
+const NETWORKS = ["facebook", "instagram", "youtube", "linkedin"];
 const OPEN = new Set(["draft", "scheduled", "publishing", "failed", "on_hold", "delivery_uncertain"]);
 
 export const COMMAND_CENTER_PATH = "/?tab=command-center";
@@ -146,7 +146,7 @@ function resolveBrand(brands, wanted) {
   throw mcpError("unknown_profile", `No brand matches "${clip(text, 64)}". Brands in this workspace: ${names || "none yet"}.`, 404);
 }
 
-const providerOf = (platform) => (platform === "youtube" ? "youtube" : "meta");
+const providerOf = (platform) => (["youtube", "linkedin"].includes(platform) ? platform : "meta");
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const iso = (ms) => (ms === null ? null : new Date(ms).toISOString());
 const link = (label, url) => ({ type: "link", label, url });
@@ -175,7 +175,7 @@ function reconnectItems({ brand, posts, connectionOf, base }) {
       detail: held ? `${plural(held, "post")} waiting until you sign in again.` : "New posts cannot go out until you sign in again.",
       count: held,
       due_at: null,
-      action: link("Reconnect", `${base}/reconnect/${provider}`),
+      action: link("Reconnect", `${base}/reconnect/${provider}${provider === "linkedin" ? `?brand=${encodeURIComponent(brand.id)}` : ""}`),
       next_tool: { name: "connect_socials", arguments: { profile_id: brand.id, network: provider } },
     });
   });
@@ -336,7 +336,7 @@ function rankAttention(contexts) {
   ];
 }
 
-function brandSummary({ brand, posts, actions, connectionOf, performance, now }) {
+function brandSummary({ brand, posts, actions, connectionOf, performance, now, showLinkedIn }) {
   const mix = groupBy(
     posts.filter((row) => row.sent !== null || row.needs_approval || row.status === "scheduled"),
     (row) => row.type.label,
@@ -350,7 +350,7 @@ function brandSummary({ brand, posts, actions, connectionOf, performance, now })
     voice: brand.voice,
     trust: brand.trust_mode === "review" ? "Review" : "Auto-post",
     read_only: brand.read_only,
-    channels: NETWORKS.map((platform) => ({
+    channels: NETWORKS.filter((platform) => platform !== "linkedin" || showLinkedIn || connectionOf(platform)).map((platform) => ({
       platform,
       status: connectionOf(platform)?.status || "not_connected",
       account: connectionOf(platform)?.account || null,
@@ -400,6 +400,7 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
     performance: performanceBrief(engine.store.postMetrics.summary(brand.id)),
     base,
     now,
+    showLinkedIn: engine.linkedinConfigured(),
   }));
   const attention = rankAttention(contexts);
   const upcoming = contexts

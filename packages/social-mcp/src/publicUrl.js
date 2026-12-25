@@ -63,6 +63,20 @@ export function socialRedirectUri(env = process.env, oauthPort = Number(env.SOCI
   return `http://127.0.0.1:${oauthPort}/oauth/callback`;
 }
 
+export const LINKEDIN_CALLBACK_PATH = "/connect/linkedin/callback";
+export const SOCIAL_CALLBACK_PATHS = ["/oauth/callback", LINKEDIN_CALLBACK_PATH];
+
+/**
+ * Where LinkedIn sends people back. An override must be one of this server's own callback addresses: anywhere
+ * else the sign-in could never finish. "" means it is not, so LinkedIn counts as not configured.
+ */
+export function linkedinRedirectUri(env = process.env, sharedRedirectUri = socialRedirectUri(env)) {
+  const { origin } = new URL(sharedRedirectUri || socialRedirectUri(env));
+  const wanted = String(env.POSTPATH_LINKEDIN_REDIRECT_URI || "").trim();
+  if (!wanted) return `${origin}${LINKEDIN_CALLBACK_PATH}`;
+  return SOCIAL_CALLBACK_PATHS.some((path) => wanted === `${origin}${path}`) ? wanted : "";
+}
+
 export function bindHost(env = process.env) {
   if (isHostedMode(env)) {
     const host = String(env.POSTPATH_BIND_HOST || "0.0.0.0").trim();

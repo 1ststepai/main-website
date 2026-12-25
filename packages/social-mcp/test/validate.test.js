@@ -171,10 +171,10 @@ test("snapchat / whatsapp: hard API-restricted errors", () => {
 
 test("warnings vs errors: over draft caption ceiling still ok when platform allows publish", () => {
   const result = validateDraftForPublish({
-    platform: "linkedin",
+    platform: "facebook",
     caption: "c".repeat(DRAFT_FIELD_LIMITS.caption + 1),
   });
-  // LinkedIn publish cap is 3000; draft caption ceiling warning fires, no hard error.
+  // Facebook allows far more than 2200; the draft caption ceiling warning fires, no hard error.
   assert.equal(result.ok, true);
   assert.equal(result.errors.length, 0);
   assert.match(result.warnings.join(" "), /2200/);

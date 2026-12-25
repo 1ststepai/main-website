@@ -6,6 +6,7 @@ const FIELDS = [
   ["title", "title"],
   ["description", "description"],
   ["media_url", "link"],
+  ["link_url", "link preview"],
   ["media_path", "media"],
   ["media", "media"],
   ["platform", "account"],

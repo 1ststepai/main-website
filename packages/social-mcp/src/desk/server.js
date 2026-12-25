@@ -9,7 +9,7 @@ import { installCursorMcp, readCursorMcpStatus } from "../cursorConfig.js";
 import { openDesktopApp } from "../openApp.js";
 import { logSafe, mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
-import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
+import { SOCIAL_CALLBACK_PATHS, allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { disconnectApp, listConnectedApps } from "../mcp/auth.js";
 import { closeGrantSessions, handleRemoteMcp } from "../mcp/http.js";
 import {
@@ -93,7 +93,8 @@ import { normalizePrivacyStatus } from "../privacy.js";
 import { awaitsApproval, verifyApprovalToken } from "../approval.js";
 import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
 import { loadPostThumbnail, postThumbnailPath } from "../postThumbnail.js";
-import { contentType, postedText } from "../postView.js";
+import { linkedinConfigured } from "../livePlatforms.js";
+import { contentType, postLink, postedText } from "../postView.js";
 import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
 import {
   assertOwnerBrowserRequest,
@@ -421,6 +422,7 @@ function reviewItem(engine, post) {
     scheduled_at: post.scheduled_at,
     privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
     previews,
+    link: postLink(post),
     connected: Boolean(account),
     account_label: account?.account_label || "",
     publishing_on: engine.publishingEnabled(post.profile_id),
@@ -580,12 +582,16 @@ function oauthReady(values) {
     google: Boolean(values.GOOGLE_OAUTH_CLIENT_ID && values.GOOGLE_OAUTH_CLIENT_SECRET),
     meta: Boolean(values.META_APP_ID && values.META_APP_SECRET),
     tiktok: Boolean(values.TIKTOK_CLIENT_KEY && values.TIKTOK_CLIENT_SECRET),
-    linkedin: Boolean(values.LINKEDIN_CLIENT_ID && values.LINKEDIN_CLIENT_SECRET),
+    linkedin: Boolean(values.POSTPATH_LINKEDIN_CLIENT_ID && values.POSTPATH_LINKEDIN_CLIENT_SECRET),
     x: Boolean(values.X_CLIENT_ID && values.X_CLIENT_SECRET),
     pinterest: Boolean(values.PINTEREST_APP_ID && values.PINTEREST_APP_SECRET),
     reddit: Boolean(values.REDDIT_CLIENT_ID && values.REDDIT_CLIENT_SECRET),
     snapchat: Boolean(values.SNAPCHAT_CLIENT_ID && values.SNAPCHAT_CLIENT_SECRET),
   };
+}
+
+function connectProvider(value) {
+  return ["youtube", "linkedin"].includes(value) ? value : "meta";
 }
 
 function anyOauthReady(ready) {
@@ -1102,6 +1108,7 @@ export function createDeskServer({
       commandCenter: { entitled, body: tab === "command-center" ? commandCenterOffer(engine.tenantId) : "" },
       profiles: brandProfiles(engine),
       connections: snap.connections,
+      linkedin: engine.linkedinConfigured(),
       pendingItems: queueItems(engine),
       posts: engine.store.listPosts(),
       trial: snap.trial,
@@ -1324,7 +1331,7 @@ export function createDeskServer({
         return;
       }
 
-      if (url.pathname === "/oauth/callback") {
+      if (SOCIAL_CALLBACK_PATHS.includes(url.pathname)) {
         const callbackUrl = new URL(req.url || "/", `${publicBase(env, port)}`);
         let scoped = requestEngine(req) || engine;
         let stateTenant = "";
@@ -1584,7 +1591,7 @@ export function createDeskServer({
         const scoped = signedInEngine(req, body);
         const profileId = String(body.profile_id || "").trim();
         const platform = String(body.platform || "").trim();
-        if (!profileId || !["facebook", "instagram", "youtube"].includes(platform)) {
+        if (!profileId || !["facebook", "instagram", "youtube", "linkedin"].includes(platform)) {
           throw mcpError("invalid_request", "Choose a brand and a connected account to disconnect.", 400);
         }
         await scoped.disconnectAccount({ profile_id: profileId, platform });
@@ -2043,8 +2050,8 @@ export function createDeskServer({
       }
 
       if (req.method === "GET" && url.pathname.startsWith("/reconnect/")) {
-        const provider = url.pathname.endsWith("/youtube") || url.pathname.endsWith("/google") ? "youtube" : "meta";
-        const started = await engine.startReconnect({ provider });
+        const provider = url.pathname.endsWith("/google") ? "youtube" : connectProvider(url.pathname.split("/").pop());
+        const started = await engine.startReconnect({ provider, profile_id: url.searchParams.get("brand") });
         res.writeHead(302, { location: started.connect_url, ...SECURITY_HEADERS });
         res.end();
         return;
@@ -2090,7 +2097,7 @@ export function createDeskServer({
       }
 
       if (req.method === "GET" && url.pathname === "/connect/start") {
-        const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
+        const provider = connectProvider(url.searchParams.get("provider"));
         if (!engine.store.listProfiles().length) {
           await engine.upsertProfile({ id: "brand", name: "My brand" });
         }
@@ -2104,7 +2111,7 @@ export function createDeskServer({
 
       if (req.method === "GET" && url.pathname.startsWith("/connect/") && url.pathname.endsWith("/start")) {
         const id = url.pathname.split("/")[2];
-        const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
+        const provider = connectProvider(url.searchParams.get("provider"));
         const started = await engine.startDiscoveryOAuth(id, provider);
         const connect = engine.oauth.startConnect(new URL(started.url).searchParams.get("state"));
         res.writeHead(302, { location: connect.location, "set-cookie": connect.cookie, ...SECURITY_HEADERS });
@@ -2125,6 +2132,7 @@ export function createDeskServer({
             profiles: engine.store.listProfiles(),
             pinRequired: pinRequired(env),
             setupMessage: setup.public_configured && !setup.ready ? SETUP_INCOMPLETE_COPY : "",
+            linkedin: engine.linkedinConfigured(),
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -2144,6 +2152,7 @@ export function createDeskServer({
           if (!body[`pick_${i}`]) continue;
           links.push({
             page_id: body[`page_id_${i}`],
+            person_urn: body[`person_urn_${i}`],
             channel_id: body[`channel_id_${i}`],
             instagram_id: body[`instagram_id_${i}`],
             platform: body[`platform_${i}`],
@@ -2159,14 +2168,13 @@ export function createDeskServer({
           messagePage({
             title: "Accounts connected",
             tone: "success",
-            heading: "Facebook, Instagram, or YouTube connected",
+            heading: discovery?.network === "linkedin" ? "LinkedIn connected" : "Facebook, Instagram, or YouTube connected",
             body: linked.onboarding?.banner || "Your accounts are saved. Nothing will publish until you approve it.",
             actionHref: "/",
             actionLabel: "Continue to Workspace",
           }),
           "text/html; charset=utf-8",
         );
-        void discovery;
         return;
       }
 
@@ -2478,6 +2486,9 @@ export function createDeskServer({
 
   async function start({ open = true } = {}) {
     assertPublicAuthReady(env);
+    if (env.POSTPATH_LINKEDIN_CLIENT_ID && !linkedinConfigured(env)) {
+      console.warn("[postpath] LinkedIn stays off: set POSTPATH_LINKEDIN_CLIENT_SECRET too, and make POSTPATH_LINKEDIN_REDIRECT_URI, if set, this server's own callback address.");
+    }
     if (googleLoginReusesYouTubeClient(env)) {
       console.warn("Google sign-in is off: POSTPATH_GOOGLE_LOGIN_CLIENT_ID is the YouTube client. Create a separate Google client for sign-in.");
     }

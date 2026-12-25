@@ -30,6 +30,7 @@ export function translateProviderError(error, { platform } = {}) {
   if (
     code === "meta_auth_failed" ||
     code === "youtube_auth_failed" ||
+    code === "linkedin_auth_failed" ||
     code === "needs_reconnect" ||
     Number(providerCode) === 190 ||
     combined.includes("oauth exception") ||

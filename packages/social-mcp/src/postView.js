@@ -1,6 +1,6 @@
 /** Presentation facts about a post, shared by the queue, brand cards, and the review page. */
 
-import { DRAFT_FIELD_LIMITS, PLATFORM_TEXT_LIMITS } from "./publish/validate.js";
+import { DRAFT_FIELD_LIMITS, PLATFORM_TEXT_LIMITS, captionLimit } from "./publish/validate.js";
 
 export const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -25,6 +25,7 @@ export function contentType(post) {
     return declared === "short" || /#shorts?\b/i.test(words) ? { id: "short", label: "YouTube Short" } : { id: "video", label: "YouTube video" };
   }
   if (count > 1 || declared === "carousel") return { id: "carousel", label: "Carousel" };
+  if (post.link_url) return { id: "link", label: "Link post" };
   if (!count && !post.media_url && !post.media_path) return { id: "text", label: "Text post" };
   const kind = mediaKind(post);
   if (kind === "video") return { id: "video", label: "Video / Reel" };
@@ -38,9 +39,15 @@ export function postedText(post) {
   return String(text || "");
 }
 
+/** The link card a post carries, with the same title its network is sent. */
+export function postLink(post) {
+  if (!post.link_url) return null;
+  return { url: post.link_url, title: String(post.title || "").trim() || new URL(post.link_url).hostname.replace(/^www\./, "") };
+}
+
 /** The most text a post can hold: what its network accepts, or what the draft field that carries it can store. */
 export function textLimit(platform) {
-  const field = platform === "youtube" ? DRAFT_FIELD_LIMITS.description : DRAFT_FIELD_LIMITS.caption;
+  const field = platform === "youtube" ? DRAFT_FIELD_LIMITS.description : captionLimit(platform);
   return Math.min(PLATFORM_TEXT_LIMITS[platform] ?? field, field);
 }
 

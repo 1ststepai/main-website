@@ -14,7 +14,7 @@ export function suggestBrandId(name, profiles, fallback) {
   return fallback || "";
 }
 
-export function discoveredAccountRows({ network, pages = [], channels = [], profiles = [], fallbackProfileId = "" }) {
+export function discoveredAccountRows({ network, pages = [], channels = [], members = [], profiles = [], fallbackProfileId = "" }) {
   if (network === "meta") {
     const rows = [];
     for (const page of pages) {
@@ -43,6 +43,18 @@ export function discoveredAccountRows({ network, pages = [], channels = [], prof
       }
     }
     return rows;
+  }
+  if (network === "linkedin") {
+    // A person's name says nothing about the brand, so only the brand they started from is suggested.
+    return members.map((member) => ({
+      kind: "linkedin_profile",
+      platform: "linkedin",
+      account_id: member.person_urn,
+      person_urn: member.person_urn,
+      name: member.account_label,
+      avatar: member.avatar || "",
+      suggested_profile_id: fallbackProfileId || "",
+    }));
   }
   return (channels || []).map((channel) => ({
     kind: "youtube_channel",
@@ -81,6 +93,7 @@ export function acceptAllMatches(rows) {
 
 function inferredLinkPlatform(link) {
   if (link.channel_id) return "youtube";
+  if (link.person_urn) return "linkedin";
   if (link.instagram_id && !link.facebook) return "instagram";
   return "facebook";
 }
@@ -88,7 +101,7 @@ function inferredLinkPlatform(link) {
 export function assertOneAccountOneBrand(links) {
   const seen = new Map();
   for (const link of links || []) {
-    const accountId = String(link.account_id || link.page_id || link.instagram_id || link.channel_id || "");
+    const accountId = String(link.account_id || link.page_id || link.instagram_id || link.channel_id || link.person_urn || "");
     const platform = String(link.platform || inferredLinkPlatform(link));
     const key = `${platform}:${accountId}`;
     if (!accountId) continue;
@@ -110,7 +123,7 @@ export function filterAccountRows(rows, query) {
 
 export function unresolvedReconnectRows({ discovered, connections }) {
   const mapped = new Set(
-    (connections || []).map((row) => `${row.platform}:${row.page_id || row.instagram_id || row.channel_id || ""}`),
+    (connections || []).map((row) => `${row.platform}:${row.page_id || row.instagram_id || row.channel_id || row.person_urn || ""}`),
   );
   const found = new Set((discovered || []).map((row) => `${row.platform}:${row.account_id}`));
   const added = (discovered || []).filter((row) => !mapped.has(`${row.platform}:${row.account_id}`));

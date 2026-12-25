@@ -9,6 +9,7 @@ export function platformLabel(platform) {
   if (key === "facebook" || key === "instagram" || key === "meta" || key === "threads") return "Meta";
   if (key === "youtube" || key === "google" || key === "google_business") return "Google";
   if (key === "x") return "X";
+  if (key === "linkedin") return "LinkedIn";
   if (!key) return "this network";
   return key.charAt(0).toUpperCase() + key.slice(1);
 }
