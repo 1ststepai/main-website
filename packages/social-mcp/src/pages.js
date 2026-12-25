@@ -1,4 +1,9 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { POSTPATH_TIERS } from "./billing.js";
+import { GOOGLE_G, MARK_SVG, QUEUE_EMPTY_ART, brandTile, icon } from "./icons.js";
 import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, networkName, plainReason } from "./notifications.js";
+import { contentType, isLater, upcomingPosts } from "./postView.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 
 export function esc(value) {
@@ -34,127 +39,66 @@ export const EVERYDAY_PROMPTS = [
 export const LIVE_NETWORKS_NOTE = "Facebook, Instagram, and YouTube are live today.";
 export const ROADMAP_NOTE = "More platforms (LinkedIn, X, TikTok, Pinterest, and more) are coming soon.";
 
-const STYLE = `
-:root{--midnight:#07080D;--panel:#10182B;--panel-2:#151E33;--line:rgba(148,163,184,.18);--text:#F8FAFC;--muted:#94A3B8;--electric:#3B82F6;--ok:#34D399;--cloud:#F8FAFC}
-*{box-sizing:border-box}
-html,body{margin:0;min-height:100%}
-body{min-height:100vh;background:#07080D;color:var(--text);font:16px/1.55 Inter,"Segoe UI",sans-serif}
-.bg{position:fixed;inset:0;background:radial-gradient(ellipse 80% 55% at 15% -10%,rgba(59,130,246,.22),transparent 55%),radial-gradient(ellipse 60% 45% at 90% 10%,rgba(139,92,246,.14),transparent 50%),linear-gradient(165deg,#10182B 0%,#07080D 48%,#0b1220 100%);pointer-events:none}
-.wrap{position:relative;z-index:1;width:min(1120px,calc(100% - 2rem));margin:0 auto;padding:1.25rem 0 3.5rem}
-.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:10px 0 18px}
-.brand{display:flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;font-weight:700}
-.brand img{width:32px;height:32px;border-radius:8px}
-.brand span{color:#93c5fd;font-weight:600}
-.brand-copy{display:flex;flex-direction:column;line-height:1.1}
-.brand-copy em{color:#94a3b8;font-style:normal;font-size:.75rem;font-weight:500}
-.plan{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:#dbeafe;font-size:.78rem;font-weight:600;letter-spacing:.02em}
-.nav{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.nav form,.nav form button{margin:0}
-.nav a,.nav button{color:#cbd5e1;text-decoration:none;background:transparent;border:0;font:inherit;padding:8px 10px;border-radius:10px;cursor:pointer}
-.nav a[aria-current=page],.nav a:hover,.nav button:hover{background:rgba(59,130,246,.14);color:#fff}
-.signout{color:#94a3b8}
-.account{color:#94a3b8;font-size:.85rem;padding-left:8px;overflow-wrap:anywhere}
-.history li{margin:0 0 14px}
-.history form{display:inline}
-.check-row{display:flex;gap:10px;align-items:center;min-height:44px;margin:0}
-main.card, .panel, .spotlight, .connect-card, .queue-card, .prompt-card{border:1px solid var(--line);border-radius:18px;background:rgba(16,24,43,.92);box-shadow:0 18px 50px rgba(0,0,0,.28)}
-main.card{position:relative;z-index:1;max-width:520px;margin:8vh auto;padding:32px 28px}
-.hero-copy{max-width:40rem}
-h1{font-size:clamp(1.6rem,3vw,2.15rem);margin:0 0 8px;letter-spacing:-.03em;line-height:1.15}
-h2{font-size:1.15rem;margin:0 0 8px}
-p,li,label{color:#cbd5e1}
-a{color:#93c5fd}
-.lede{font-size:1.05rem;margin:0 0 18px}
-label{display:block;margin:12px 0 6px;font-size:.92rem}
-input[type=email],input[type=password],input[type=text],input[type=search],select,textarea{width:100%;margin-top:6px;padding:12px 12px;border-radius:12px;border:1px solid var(--line);background:#0b1220;color:var(--text)}
-button,.btn{font:inherit;border-radius:12px;padding:12px 16px;border:0;cursor:pointer;margin:8px 8px 0 0;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px}
-.yes,.btn.yes,.btn.primary{background:#3b82f6;color:#eff6ff;font-weight:700}
-.no,.btn.no,.btn.ghost{background:transparent;color:#f8fafc;border:1px solid rgba(148,163,184,.4)}
-.btn.big{width:100%;max-width:360px;font-size:1.02rem}
-.google{width:100%;background:#fff;color:#111827;font-weight:700;margin:8px 0 0;border-radius:12px}
-.stack{display:grid;gap:10px;margin-top:8px}
-.note{color:var(--muted);font-size:.92rem}
-.error{color:#fecaca}
-.ok{color:#bbf7d0}
-.divider{display:flex;align-items:center;gap:10px;margin:18px 0 8px;color:var(--muted);font-size:.85rem}
-.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
-.step{padding:12px;border-radius:14px;border:1px solid var(--line);background:rgba(15,23,42,.7)}
-.step.done{border-color:rgba(52,211,153,.35)}
-.step.active{border-color:rgba(59,130,246,.7);box-shadow:0 0 0 1px rgba(59,130,246,.25)}
-.step strong{display:block;color:#fff}
-.step span{color:var(--muted);font-size:.88rem}
-.check{color:var(--ok);font-weight:700;margin-right:6px}
-.spotlight,.panel,.prompt-card{padding:22px;margin:14px 0}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.connect-card,.queue-card{padding:18px}
-.pill{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:.78rem;font-weight:700}
-.pill.on{background:rgba(52,211,153,.16);color:#6ee7b7}
-.pill.off{background:rgba(148,163,184,.14);color:#cbd5e1}
-.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
-.tabs button{margin:0;background:transparent;border:1px solid var(--line);color:#cbd5e1}
-.tabs button[aria-selected=true]{background:#3b82f6;color:#fff;border-color:#3b82f6}
-.copy-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.copy-row code,.prompt-text{flex:1 1 14rem;min-width:0;padding:12px;border-radius:12px;background:#0b1220;border:1px solid var(--line);color:#dbeafe;white-space:pre-wrap;word-break:break-word}
-details.setup,details.manual{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
-details summary{cursor:pointer;color:#93c5fd}
-.trust{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px}
-.trust form{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.brand-switch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
-.brand-switch a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);color:#dbeafe;text-decoration:none}
-.brand-switch a[aria-current=page]{background:#3b82f6;color:#fff;border-color:#3b82f6}
-.brand-badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:rgba(59,130,246,.18);color:#dbeafe;font-weight:700}
-.quiet-foot{margin-top:28px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
-.quiet-foot a{color:#94a3b8}
-.install-steps{margin:8px 0 14px;padding-left:1.2rem}
-.install-steps li{margin:0 0 8px}
-.queue-actions{display:flex;flex-wrap:wrap;gap:8px}
-.thumb{width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin:8px 0}
-table{width:100%;border-collapse:collapse;margin:12px 0}
-th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
-.welcome-steps{display:grid;gap:10px;margin:18px 0}
-.welcome-steps div{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(15,23,42,.65)}
-@media (max-width:800px){
-  .steps,.grid{grid-template-columns:1fr}
-  .top{align-items:flex-start}
-  .nav{width:100%}
-  .nav a,.nav button{padding:8px 8px;font-size:.92rem}
-  main.card{margin:4vh auto;padding:24px 18px}
-  .btn.big{max-width:none}
-  .steps{grid-template-columns:1fr}
+const readPublic = (name) => readFileSync(new URL(`./desk/public/${name}`, import.meta.url));
+const ASSET_VERSION = createHash("sha256").update(readPublic("workspace.css")).update(readPublic("workspace.js")).digest("hex").slice(0, 10);
+
+const MARK_IMG = '<img src="/assets/postpath-mark.svg" width="34" height="34" alt="" />';
+
+function brandLockup(href = "https://postpath.dev/", { className = "", mark = MARK_IMG } = {}) {
+  return `<a class="brand${className ? ` ${className}` : ""}" href="${esc(href)}">${mark}<span class="brand-copy"><span class="wordmark">Post<span>Path</span></span><em>by 1stStep.ai</em></span></a>`;
 }
+
+export function htmlShell(title, body, { wide = false, home = "/" } = {}) {
+  const main = wide ? body : `<main class="card reveal">${brandLockup(home)}${body}</main>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#060913"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script></body></html>`;
+}
+
+/** The OAuth callback runs under a sandboxed CSP that blocks every external file, so it carries its own styles. */
+const CALLBACK_STYLE = `
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(50% 40% at 20% 10%,rgba(34,211,238,.12),transparent 70%),radial-gradient(50% 45% at 85% 12%,rgba(139,92,246,.16),transparent 70%),#060913;color:#cbd5e1;font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:min(480px,100%);padding:32px;border:1px solid rgba(148,163,184,.16);border-radius:18px;background:rgba(15,23,42,.72);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 30px 70px -30px #000}
+.brand{display:inline-flex;align-items:center;gap:11px;margin-bottom:26px;color:#fff;text-decoration:none}
+.brand-copy{display:flex;flex-direction:column;line-height:1.08}
+.wordmark{font-size:1.22rem;font-weight:800;letter-spacing:-.03em}
+.wordmark span{background:linear-gradient(96deg,#22d3ee,#3b82f6 45%,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand em{margin-top:3px;color:#94a3b8;font-style:normal;font-size:.7rem}
+h1{margin:0 0 10px;color:#f8fafc;font-size:1.6rem;line-height:1.2;letter-spacing:-.03em}
+p{margin:0 0 22px;overflow-wrap:anywhere}
+.btn{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:11px;background:linear-gradient(180deg,#3b7bf0,#2563eb);color:#fff;font-weight:600;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.btn:focus-visible,.brand:focus-visible{outline:2px solid #7dd3fc;outline-offset:3px}
+.mark{display:grid;place-items:center;width:60px;height:60px;margin:0 0 20px;border-radius:50%;color:#fde68a;border:1px solid rgba(251,191,36,.4);background:rgba(251,191,36,.1)}
+.mark.good{color:#fff;border:0;background:radial-gradient(circle at 30% 20%,#34d399,#0e7490);box-shadow:0 0 0 8px rgba(52,211,153,.1),0 0 44px -6px rgba(52,211,153,.75);animation:pop .55s cubic-bezier(.34,1.56,.64,1)}
+.mark svg{width:30px;height:30px}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mark.good{animation:none}}
 `;
 
-function brandLockup(href = "https://postpath.dev/") {
-  return `<a class="brand" href="${esc(href)}"><img src="/assets/postpath-mark.svg" width="32" height="32" alt="" /><span class="brand-copy"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span></a>`;
-}
-
-export function htmlShell(title, body, { wide = false } = {}) {
-  const main = wide ? `<div class="wrap">${body}</div>` : `<main class="card">${body}</main>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-mark.svg" type="image/svg+xml"><style>${STYLE}</style></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js"></script></body></html>`;
-}
-
 function callbackShell(title, body) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${STYLE}</style></head><body><div class="bg" aria-hidden="true"></div><main class="card"><p class="brand"><strong>Post<span>Path</span></strong></p>${body}</main></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>${CALLBACK_STYLE}</style></head><body><main>${brandLockup("/", { mark: MARK_SVG })}${body}</main></body></html>`;
 }
 
-export function messagePage({ title, heading, body, actionHref = "/", actionLabel = "Back to PostPath", extra = "" } = {}) {
+const TONE_MARK = {
+  success: `<div class="mark-ok">${icon("check")}</div>`,
+  problem: `<div class="mark-stop">${icon("alert")}</div>`,
+};
+
+export function messagePage({ title, heading, body, actionHref = "/", actionLabel = "Back to PostPath", extra = "", tone = "" } = {}) {
   return htmlShell(
     title || heading || "PostPath",
-    `${brandLockup("/")}
-<h1>${esc(heading || title || "PostPath")}</h1>
+    `${TONE_MARK[tone] || ""}<h1>${esc(heading || title || "PostPath")}</h1>
 <p>${esc(body || "")}</p>
 ${extra}
-<p><a class="btn yes big" href="${esc(actionHref)}">${esc(actionLabel)}</a></p>`,
+<p><a class="btn yes big block" href="${esc(actionHref)}">${esc(actionLabel)}</a></p>`,
   );
 }
 
 export function oauthResultPage({ ok = true, heading, body } = {}) {
   return callbackShell(
     heading || (ok ? "Connected" : "Connection problem"),
-    `<h1>${esc(heading || (ok ? "Connected" : "Connection problem"))}</h1>
+    `<div class="mark${ok ? " good" : ""}">${icon(ok ? "check" : "alert")}</div><h1>${esc(heading || (ok ? "Connected" : "Connection problem"))}</h1>
 <p>${esc(body || "")}</p>
-<p><a class="btn yes big" href="/">Continue to Workspace</a></p>`,
+<a class="btn" href="/">Continue to Workspace</a>`,
   );
 }
 
@@ -168,85 +112,200 @@ function planLabel(trial) {
   return "Free";
 }
 
-function connectionFor(connections, platform) {
-  return (connections || []).find((row) => row.platform === platform && (!row.status || row.status === "connected"));
+const isConnected = (row) => !row.status || row.status === "connected";
+
+/** connected, broken (needs reconnecting), or none, for one network of one brand. */
+function networkState(connections, platform) {
+  const rows = (connections || []).filter((row) => row.platform === platform);
+  const live = rows.find(isConnected);
+  const row = live || rows[0] || null;
+  return { platform, row, state: live ? "connected" : row ? "broken" : "none", label: row?.account_label || "" };
 }
 
 function liveNetworkState(connections) {
-  const facebook = connectionFor(connections, "facebook");
-  const instagram = connectionFor(connections, "instagram");
-  const youtube = connectionFor(connections, "youtube");
+  const facebook = networkState(connections, "facebook");
+  const instagram = networkState(connections, "instagram");
+  const youtube = networkState(connections, "youtube");
+  const all = [facebook, instagram, youtube];
   return {
     facebook,
     instagram,
     youtube,
-    metaConnected: Boolean(facebook || instagram),
-    youtubeConnected: Boolean(youtube),
-    any: Boolean(facebook || instagram || youtube),
+    metaConnected: facebook.state === "connected" || instagram.state === "connected",
+    youtubeConnected: youtube.state === "connected",
+    any: all.some((row) => row.state === "connected"),
+    connected: all.filter((row) => row.state === "connected").length,
+    broken: all.filter((row) => row.state === "broken").length,
   };
+}
+
+function brandScope(connections, brand) {
+  return brand ? (connections || []).filter((row) => !row.profile_id || row.profile_id === brand.id) : connections || [];
+}
+
+function copyButton(target, label, className = "yes") {
+  return `<button type="button" class="btn ${className} copy-btn" data-copy-target="${esc(target)}">${icon("copy", "icon-copy")}${icon("check", "icon-check")}<span data-copy-label>${esc(label)}</span></button>`;
 }
 
 function promptCard(id, label, text) {
   return `<article class="prompt-card">
-<strong>${esc(label)}</strong>
+<h3>${esc(label)}</h3>
 <p class="prompt-text" id="${esc(id)}">${esc(text)}</p>
-<p><button type="button" class="btn yes copy-btn" data-copy-target="${esc(id)}">Copy</button></p>
+${copyButton(id, "Copy prompt", "no")}
 </article>`;
 }
 
-function guideBlocks() {
+function guideBlocks({ networksNote = true } = {}) {
   return `<section class="panel" id="guide">
 <h2>Beginner guide</h2>
-<p>Three short steps. You do not need any technical setup.</p>
-<div class="welcome-steps">
-<div><strong>1. Sign in and connect Facebook, Instagram, or YouTube.</strong><p class="note">Use the Connect buttons. PostPath never asks for your social passwords.</p></div>
-<div><strong>2. Paste one link into your AI app.</strong><p class="note">Copy the PostPath link, open Connectors in Grok Bot, Claude, Cursor, or ChatGPT, and paste it. Sign in with the same Google account or email you used here.</p></div>
-<div><strong>3. Paste this prompt into your AI and approve your first post.</strong><p class="note">Your AI writes a draft. Nothing goes live until you tap Approve.</p></div>
-</div>
+<p class="note">Three short steps. You do not need any technical setup.</p>
+<ol class="how">
+<li><span class="num" aria-hidden="true">1</span><div><h3>Sign in and connect Facebook, Instagram, or YouTube.</h3><p class="note">Use the Connect buttons. PostPath never asks for your social passwords.</p></div></li>
+<li><span class="num" aria-hidden="true">2</span><div><h3>Paste one link into your AI app.</h3><p class="note">Copy the PostPath link, open Connectors in Grok Bot, Claude, Cursor, or ChatGPT, and paste it. Sign in with the same Google account or email you used here.</p></div></li>
+<li><span class="num" aria-hidden="true">3</span><div><h3>Paste this prompt into your AI and approve your first post.</h3><p class="note">Your AI writes a draft. Nothing goes live until you tap Approve.</p></div></li>
+</ol>
 ${promptCard("starter-prompt", "Starter Setup Prompt", STARTER_SETUP_PROMPT)}
-<div class="grid">
+</section>
+<section class="stack">
+<div><h2>Everyday prompts</h2><p class="note">Copy one into your AI whenever you need it.</p></div>
+<div class="prompts">
 ${EVERYDAY_PROMPTS.map((row) => promptCard(`prompt-${row.id}`, row.label, row.text)).join("")}
 </div>
-<p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>
-<p class="note">${esc(EMAIL_ALERTS_COPY)}</p>
+${networksNote ? `<p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>` : ""}
+<p class="note">Your connected AI sees post status live. By default, PostPath only emails you if something fails and sends one daily recap on active days.</p>
 </section>`;
 }
 
 export function beginnerGuidePage({ signedIn = false } = {}) {
   return htmlShell(
     "PostPath beginner guide",
-    `${brandLockup(signedIn ? "/" : "https://postpath.dev/")}
-<p class="plan">${signedIn ? "Signed in" : "Quick start"}</p>
-<h1>How to use PostPath</h1>
+    `<main class="wrap stack">
+<section class="hero-card guide-hero reveal"><div class="hero-in"><div class="story">
+${brandLockup(signedIn ? "/" : "https://postpath.dev/", { className: "large" })}
+<div><h1>How to use PostPath</h1>
 <p class="lede">Ask AI to write a post. You tap Approve. Facebook, Instagram, and YouTube are live today.</p>
+<div class="actions"><a class="btn glow" href="${signedIn ? "/" : "https://mcp.postpath.dev/workspace"}">${signedIn ? "Back to workspace" : "Sign in to PostPath"}${icon("arrow")}</a>
+<a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></div></div>
+</div></div></section>
 ${guideBlocks()}
-<p><a class="btn yes" href="${signedIn ? "/" : "https://mcp.postpath.dev/workspace"}">${signedIn ? "Back to workspace" : "Sign in to PostPath"}</a>
-<a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></p>`,
+</main>`,
     { wide: true },
   );
 }
 
-function formatWhen(value) {
+/** Exact date and time. workspace.js rewrites it in the viewer's own time zone. */
+function whenTag(value) {
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return "";
-  return `${at.toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" })} UTC`;
+  const part = (options) => at.toLocaleString("en-US", { timeZone: "UTC", ...options });
+  const year = at.getUTCFullYear() === new Date().getUTCFullYear() ? {} : { year: "numeric" };
+  return `<time datetime="${at.toISOString()}" data-local-time>${part({ weekday: "short", month: "short", day: "numeric", ...year })} · ${part({ hour: "numeric", minute: "2-digit" })} UTC</time>`;
 }
 
-function workspaceNav(tab, { userEmail = "", showSettings = false } = {}) {
-  const items = [
-    ["start", "/", "Get Started"],
-    ["socials", "/?tab=socials", "Socials"],
-    ["ai", "/?tab=ai", "Connect AI"],
-    ["queue", "/owner", "Approval Queue"],
-    ["billing", "/?tab=billing", "Billing"],
-    ...(showSettings ? [["settings", "/?tab=settings", "Email alerts"]] : []),
-  ];
+function brandAvatar(profile, size = "") {
+  return profile?.logo_path
+    ? `<span class="mono logo ${size}"><img src="${esc(profile.logo_path)}" alt="" /></span>`
+    : `<span class="mono ${size}" aria-hidden="true">${initial(brandName(profile))}</span>`;
+}
+
+/** Brand logo with the network it posts to pinned on the corner. */
+function brandOnNetwork(profile, platform, size = "xl") {
+  return `<span class="pair">${brandAvatar(profile, size)}${brandTile(platform, 22)}</span>`;
+}
+
+const TYPE_ICONS = { video: "video", short: "short", photo: "image", carousel: "layers", text: "text", media: "image" };
+
+function typePill(type, extra = "") {
+  return `<span class="pill type type-${type.id}">${icon(TYPE_ICONS[type.id] || "text")}${esc(type.label)}${extra}</span>`;
+}
+
+function postSummary(post) {
+  return (post.platform === "youtube" && post.title) || post.caption || post.title || post.description || "";
+}
+
+function lineupRow(post) {
+  return `<li>${brandTile(post.platform, 26)}<div class="who"><strong>${whenTag(post.scheduled_at)}</strong><span class="text">${esc(postSummary(post))}</span></div>${typePill(contentType(post))}</li>`;
+}
+
+/** What is already going out for a brand: how many, which types, and exactly when. */
+function lineup(list, { limit = 3 } = {}) {
+  if (!list.length) return `<div class="lineup"><p class="lineup-head">${icon("calendar")}<strong>Nothing scheduled yet</strong></p></div>`;
+  const counts = new Map();
+  for (const post of list) {
+    const { label } = contentType(post);
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  const types = [...counts].map(([label, count]) => `${count} × ${esc(label)}`).join(", ");
+  const rest = list.slice(limit);
+  return `<div class="lineup"><p class="lineup-head">${icon("calendar")}<strong>${list.length} already scheduled</strong><span class="note">${types}</span></p>
+<ol>${list.slice(0, limit).map(lineupRow).join("")}</ol>
+${rest.length ? `<details class="rest"><summary>Show ${rest.length} more</summary><ol>${rest.map(lineupRow).join("")}</ol></details>` : ""}</div>`;
+}
+
+const TABS = {
+  start: ["/", "Get Started", "start"],
+  socials: ["/?tab=socials", "Socials", "socials"],
+  ai: ["/?tab=ai", "Connect AI", "ai"],
+  queue: ["/owner", "Approval Queue", "queue"],
+  billing: ["/?tab=billing", "Billing", "billing"],
+  settings: ["/?tab=settings", "Email alerts", "settings"],
+  guide: ["/guide", "Guide", "guide"],
+};
+
+function withBrand(href, brandId) {
+  return brandId ? `${href}${href.includes("?") ? "&" : "?"}brand=${encodeURIComponent(brandId)}` : href;
+}
+
+function workspaceNav(tab, { showSettings = false, pendingCount = 0, brandId = "" } = {}) {
   return `<nav class="nav" aria-label="Workspace">
-${items.map(([id, href, label]) => `<a href="${href}"${tab === id ? ' aria-current="page"' : ""}>${label}</a>`).join("")}
-<a href="/guide">Guide</a>
-${userEmail ? `<span class="account" title="Signed in as">${esc(userEmail)}</span>` : ""}
-<form method="post" action="/workspace/logout" style="display:inline"><button class="signout" type="submit">Sign out</button></form>
+${Object.entries(TABS)
+  .filter(([id]) => id !== "settings" || showSettings)
+  .map(([id, [href, label, glyph]]) => {
+    const count = id === "queue" && pendingCount ? `<span class="count">${pendingCount}<span class="sr-only"> waiting</span></span>` : "";
+    return `<a href="${id === "guide" ? href : withBrand(href, brandId)}"${tab === id ? ' aria-current="page"' : ""}>${icon(glyph)}${label}${count}</a>`;
+  })
+  .join("\n")}
 </nav>`;
+}
+
+function initial(name) {
+  return esc([...String(name || "?").trim()][0] || "?");
+}
+
+function brandSwitcher({ profiles, selected, tab }) {
+  if (!profiles?.length) return `<a class="btn no" href="/">${icon("plus")}Create a brand</a>`;
+  const base = tab === "start" || !TABS[tab] || tab === "guide" ? "/" : TABS[tab][0];
+  return `<details class="menu switcher">
+<summary aria-label="Brand: ${esc(brandName(selected))}. Switch brand">${brandAvatar(selected, "lg")}<span class="name">${esc(brandName(selected))}</span>${icon("chevron")}</summary>
+<div class="pop"><nav class="brand-switch" aria-label="Brands">
+${profiles
+  .map((profile) => {
+    const current = selected?.id === profile.id;
+    return `<a href="${withBrand(base, profile.id)}"${current ? ' aria-current="true"' : ""}>${brandAvatar(profile)}${esc(brandName(profile))}${current ? icon("check") : ""}</a>`;
+  })
+  .join("")}
+</nav><hr><a class="add" href="#add-brand" data-open-dialog="add-brand">${icon("plus")}Add brand</a></div>
+</details>`;
+}
+
+function accountMenu({ userEmail, showSettings }) {
+  return `<details class="menu me">
+<summary aria-label="Account${userEmail ? `: ${esc(userEmail)}` : ""}"><span class="mono lg avatar">${initial(userEmail || "P")}</span><span class="name">${esc(userEmail ? userEmail.split("@")[0] : "Account")}</span>${icon("chevron")}</summary>
+<div class="pop right">
+${userEmail ? `<div class="who">Signed in as <span class="account" title="Signed in as">${esc(userEmail)}</span></div><hr>` : ""}
+${showSettings ? `<a href="/?tab=settings">${icon("settings")}Email alerts</a>` : ""}
+<a href="/?tab=billing">${icon("billing")}Billing</a>
+<form method="post" action="/workspace/logout"><button class="signout" type="submit">${icon("signout")}Sign out</button></form>
+</div></details>`;
+}
+
+function statusLink(live, brandId) {
+  const [tone, short, long] = live.broken
+    ? ["warn", "Reconnect", " needed"]
+    : live.connected
+      ? ["on", `${live.connected} connected`, ""]
+      : ["", "Not connected", ""];
+  return `<a class="status-link" href="${withBrand("/?tab=socials", brandId)}" title="Social account status"><span class="dot ${tone}"></span><span>${short}${long ? `<span class="long">${long}</span>` : ""}</span></a>`;
 }
 
 function progressBar({ socialsDone, aiDone, approveDone, active }) {
@@ -259,7 +318,7 @@ function progressBar({ socialsDone, aiDone, approveDone, active }) {
 ${steps
   .map((step) => {
     const state = step.done ? "done" : active === step.id ? "active" : "";
-    return `<li class="step ${state}"><strong>${step.done ? '<span class="check">✓</span>' : `${step.id}. `}${esc(step.title)}</strong><span>${step.done ? "Done" : active === step.id ? "You are here" : "Next"}</span></li>`;
+    return `<li class="step ${state}"${state === "active" ? ' aria-current="step"' : ""}><span class="num" aria-hidden="true">${step.done ? icon("check") : step.id}</span><span><strong>${esc(step.title)}</strong><small>${step.done ? "Done" : active === step.id ? "You are here" : "Next"}</small></span></li>`;
   })
   .join("")}
 </ol>`;
@@ -279,53 +338,52 @@ function brandLimit(trial) {
   return Number(trial.max_brands) || 1;
 }
 
-function upgradeHref(trial) {
+function recommendedTier(trial) {
   const plan = String(trial?.plan || "free").toLowerCase();
-  if (plan === "scale") return "/?tab=billing";
-  if (plan === "agency" || plan === "growth") return "/billing/checkout?tier=agency";
-  if (plan === "pro" || plan === "starter" || plan === "trial") return "/billing/checkout?tier=growth";
-  return "/billing/checkout?tier=starter";
+  if (plan === "scale") return "";
+  if (plan === "agency" || plan === "growth") return "agency";
+  if (plan === "pro" || plan === "starter" || plan === "trial") return "growth";
+  return "starter";
 }
 
-function brandSwitcher(profiles, selected) {
-  if (!profiles?.length) return "";
-  return `<nav class="brand-switch" aria-label="Brands">
-${profiles
-  .map((profile) => {
-    const current = selected?.id === profile.id;
-    return `<a href="/?tab=socials&brand=${encodeURIComponent(profile.id)}"${current ? ' aria-current="page"' : ""}>${esc(brandName(profile))}</a>`;
-  })
-  .join("")}
-</nav>`;
+function upgradeHref(trial) {
+  const tier = recommendedTier(trial);
+  return tier ? `/billing/checkout?tier=${tier}` : "/?tab=billing";
 }
 
-function addBrandPanel({ profiles, trial, subscribed = false, brandLimitHit = false } = {}) {
-  const count = (profiles || []).length;
-  const limit = brandLimit(trial);
-  const atCap = count >= limit;
-  if (!count) {
-    return `<form method="post" action="/workspace/brand">
-<label>What's your brand or business name? <input name="name" type="text" autocomplete="organization" required maxlength="80" placeholder="Northside Coffee" /></label>
+function firstBrandForm() {
+  return `<form method="post" action="/workspace/brand">
+<div class="fields"><label>What's your brand or business name? <input name="name" type="text" autocomplete="organization" required maxlength="80" placeholder="Northside Coffee" /></label>
 <label>Short description or voice note (optional) <textarea name="voice" maxlength="280" rows="3" placeholder="Warm, local, and short."></textarea></label>
-<p><button class="btn yes big" type="submit">Create Brand</button></p>
+<div><button class="btn yes big" type="submit">Create Brand</button></div></div>
 </form>`;
-  }
-  if (atCap || brandLimitHit) {
-    const canUpgrade = planLabel(trial) !== "Agency";
-    return `<div class="panel" id="add-brand">
-<p>This workspace is using ${count} of ${limit} brand${limit === 1 ? "" : "s"} on the ${esc(planLabel(trial))} plan.</p>
-${canUpgrade ? `<p><a class="btn yes" href="${esc(upgradeHref(trial))}">Upgrade to add another brand</a></p>` : `<p class="note">Agency is the highest plan. Manage billing if you need a custom brand count.</p>`}
-${subscribed && canUpgrade ? `<p><a class="btn no" href="/billing/portal">Manage billing</a></p>` : ""}
-</div>`;
-  }
-  return `<details class="setup" id="add-brand">
-<summary>+ Add brand</summary>
+}
+
+function addBrandDialog({ profiles, trial, subscribed = false, brandLimitHit = false } = {}) {
+  const count = (profiles || []).length;
+  if (!count) return "";
+  const limit = brandLimit(trial);
+  const full = count >= limit || brandLimitHit;
+  const canUpgrade = planLabel(trial) !== "Agency";
+  const content = full
+    ? `<p>This workspace is using ${count} of ${limit} brand${limit === 1 ? "" : "s"} on the ${esc(planLabel(trial))} plan.</p>
+${canUpgrade ? "" : `<p class="note">Agency is the highest plan. Manage billing if you need a custom brand count.</p>`}
+<div class="actions">${canUpgrade ? `<a class="btn yes" href="${esc(upgradeHref(trial))}">Upgrade to add another brand</a>` : ""}
+${subscribed ? `<a class="btn no" href="/billing/portal">Manage billing</a>` : ""}</div>`
+    : `<p class="note">Each brand keeps its own social accounts and drafts. You are using ${count} of ${limit}.</p>
 <form method="post" action="/workspace/brand">
-<label>Brand or business name <input name="name" type="text" autocomplete="organization" required maxlength="80" placeholder="Harbor Fitness" /></label>
+<div class="fields"><label>Brand or business name <input name="name" type="text" autocomplete="organization" required maxlength="80" placeholder="Harbor Fitness" /></label>
 <label>Short description or voice note (optional) <textarea name="voice" maxlength="280" rows="3" placeholder="Friendly coach, plain language."></textarea></label>
-<p><button class="btn yes" type="submit">Add brand</button></p>
-</form>
-</details>`;
+<div><button class="btn yes block" type="submit">Add brand</button></div></div>
+</form>`;
+  return `<dialog id="add-brand" aria-labelledby="add-brand-title"${brandLimitHit ? " data-open" : ""}>
+<div class="dialog-head"><h2 id="add-brand-title">${full ? "Brand limit reached" : "Add a brand"}</h2><a class="btn icon-btn" href="#" data-close-dialog aria-label="Close">${icon("close")}</a></div>
+${content}
+</dialog>`;
+}
+
+function addBrandButton() {
+  return `<a class="btn no" href="#add-brand" data-open-dialog="add-brand">+ Add brand</a>`;
 }
 
 function connectConfirmAttrs({ brandCount, brand, platform }) {
@@ -339,193 +397,355 @@ function disconnectForm({ brand, platform, label }) {
   return `<form method="post" action="/workspace/disconnect" data-confirm="${esc(`Are you sure you want to disconnect ${label} from ${name}?`)}">
 <input type="hidden" name="profile_id" value="${esc(brand.id)}" />
 <input type="hidden" name="platform" value="${esc(platform)}" />
-<p><button class="btn no" type="submit">Disconnect ${esc(label)}</button></p>
+<button class="btn quiet danger" type="submit">Disconnect ${esc(label)}</button>
 </form>`;
 }
 
+const STATE_PILLS = {
+  connected: '<span class="pill on"><span class="dot on"></span>Connected</span>',
+  broken: '<span class="pill warn"><span class="dot warn"></span>Needs reconnect</span>',
+  none: '<span class="pill">Not connected</span>',
+};
+
+function accountRow({ platform, state, label }, empty) {
+  return `<li>${brandTile(platform, 40)}<div class="who"><strong>${esc(networkName(platform))}</strong><span>${esc(label || empty)}</span></div>${STATE_PILLS[state]}</li>`;
+}
+
 function socialCards(connections, { setupBlocked = false, brand = null, brandCount = 1 } = {}) {
-  const scoped = brand ? (connections || []).filter((row) => !row.profile_id || row.profile_id === brand.id) : connections;
-  const state = liveNetworkState(scoped);
+  const state = liveNetworkState(brandScope(connections, brand));
   const name = brandName(brand);
   const brandQuery = brand?.id ? `&brand=${encodeURIComponent(brand.id)}` : "";
-  const metaStatus = state.metaConnected ? "Connected" : "Not connected";
-  const ytStatus = state.youtubeConnected ? "Connected" : "Not connected";
-  const metaDetail = [state.facebook?.account_label && `Facebook: ${state.facebook.account_label}`, state.instagram?.account_label && `Instagram: ${state.instagram.account_label}`]
-    .filter(Boolean)
-    .join(" · ");
-  const metaAction = state.metaConnected ? "Reconnect Facebook &amp; Instagram" : "Connect Facebook &amp; Instagram";
-  const ytAction = state.youtubeConnected ? "Reconnect YouTube" : "Connect YouTube";
+  const verb = (rows) => (rows.some((row) => row.state !== "none") ? "Reconnect" : "Connect");
+  const card = ({ provider, platform, title, about, rows, connected }) => `<article class="connect-card item">
+<h2>${esc(title)}</h2>
+<p class="note">${esc(about)}</p>
+<ul class="accounts grow">${rows}</ul>
+<div class="actions"><a class="btn ${connected ? "no" : "yes"}" href="/connect/start?provider=${provider}${brandQuery}"${connectConfirmAttrs({ brandCount, brand, platform: title })}>${verb(platform)} ${esc(title)} to ${esc(name)}</a>
+${connected && brand ? disconnectForm({ brand, platform: provider === "meta" ? "facebook" : "youtube", label: title }) : ""}</div>
+</article>`;
   return `<div class="grid">
-<article class="connect-card">
-<div class="pill ${state.metaConnected ? "on" : "off"}">${metaStatus}</div>
-<h2>Facebook &amp; Instagram</h2>
-<p><span class="brand-badge">${esc(name)}</span></p>
-<p>${esc(metaDetail || `Connect the Facebook Page and Instagram account for ${name}.`)}</p>
-<p><a class="btn yes" href="/connect/start?provider=meta${brandQuery}"${connectConfirmAttrs({ brandCount, brand, platform: "Facebook & Instagram" })}>${metaAction} to ${esc(name)}</a></p>
-${state.metaConnected && brand ? disconnectForm({ brand, platform: "facebook", label: "Facebook & Instagram" }) : ""}
-</article>
-<article class="connect-card">
-<div class="pill ${state.youtubeConnected ? "on" : "off"}">${ytStatus}</div>
-<h2>YouTube</h2>
-<p><span class="brand-badge">${esc(name)}</span></p>
-<p>${esc(state.youtube?.account_label || `Connect the YouTube channel for ${name}.`)}</p>
-<p><a class="btn yes" href="/connect/start?provider=youtube${brandQuery}"${connectConfirmAttrs({ brandCount, brand, platform: "YouTube" })}>${ytAction} to ${esc(name)}</a></p>
-${state.youtubeConnected && brand ? disconnectForm({ brand, platform: "youtube", label: "YouTube" }) : ""}
-</article>
+${card({
+  provider: "meta",
+  platform: [state.facebook, state.instagram],
+  title: "Facebook & Instagram",
+  about: `One Meta sign-in connects the Facebook Page and Instagram account for ${name}.`,
+  rows: accountRow(state.facebook, "No Page connected yet") + accountRow(state.instagram, "No account connected yet"),
+  connected: state.metaConnected,
+})}
+${card({
+  provider: "youtube",
+  platform: [state.youtube],
+  title: "YouTube",
+  about: `Connect the YouTube channel for ${name}. Uploads stay private unless the draft says otherwise.`,
+  rows: accountRow(state.youtube, "No channel connected yet"),
+  connected: state.youtubeConnected,
+})}
 </div>
-<p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>
-${setupBlocked ? `<p class="error">PostPath isn't finished setting up connections yet. Try again later.</p>` : ""}`;
+${setupBlocked ? `<p class="error">PostPath isn't finished setting up connections yet. Try again later.</p>` : ""}
+<p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>`;
 }
+
+const AI_APPS = [
+  { id: "claude", name: "Claude" },
+  { id: "cursor", name: "Cursor" },
+  { id: "grok", name: "Grok Bot" },
+  { id: "chatgpt", name: "ChatGPT" },
+];
 
 function aiPanel(mcpUrl) {
   const url = mcpUrl || "https://mcp.postpath.dev/mcp";
   const signIn = "Sign in with the same Google account or email you used here. No API keys needed.";
-  return `<section class="panel" id="connect-ai">
-<h2>Connect your AI assistant</h2>
-<p>Pick the app you already use. Copy the PostPath link, paste it in that app, then copy the starter prompt.</p>
-<div class="copy-row"><code id="mcp-url">${esc(url)}</code><button type="button" class="btn yes copy-btn" data-copy-target="mcp-url">Copy Link</button></div>
-<p><button type="button" class="btn yes copy-btn" data-copy-target="starter-prompt-ai">Copy Starter Prompt</button></p>
-<p class="prompt-text" id="starter-prompt-ai">${esc(STARTER_SETUP_PROMPT)}</p>
-<div class="tabs" role="tablist">
-<button type="button" data-client-tab="grok" aria-selected="true">Grok Bot</button>
-<button type="button" data-client-tab="claude" aria-selected="false">Claude</button>
-<button type="button" data-client-tab="chatgpt" aria-selected="false">ChatGPT</button>
-<button type="button" data-client-tab="cursor" aria-selected="false">Cursor</button>
+  return `<header class="page-head reveal"><div><h1>Connect your AI assistant</h1><p>Use the AI app you already have. It writes drafts, and you approve them here.</p></div></header>
+<section class="panel reveal" id="connect-ai" style="--i:1">
+<ol class="rail">
+<li><span class="num" aria-hidden="true">1</span><div><h2>Copy your PostPath link</h2><p class="note">This one link connects any of the apps below.</p>
+<div class="copy-row"><code id="mcp-url">${esc(url)}</code>${copyButton("mcp-url", "Copy Link")}</div></div></li>
+<li><span class="num" aria-hidden="true">2</span><div><h2>Paste it into your AI app</h2><p class="note">Pick your app to see where the link goes.</p>
+<div class="apps" role="tablist" aria-label="AI apps">
+${AI_APPS.map((app, index) => `<button type="button" role="tab" id="app-${app.id}" aria-controls="steps-${app.id}" data-client-tab="${app.id}" aria-selected="${index === 0}">${brandTile(app.id, 40)}${app.name}</button>`).join("\n")}
 </div>
-<div data-client-panel="grok"><ol class="install-steps"><li>Open Grok Bot and go to Connectors.</li><li>Paste the PostPath link you copied.</li><li>${esc(signIn)}</li></ol></div>
-<div data-client-panel="claude" hidden><ol class="install-steps"><li>Open Claude and go to Connectors.</li><li>Paste the PostPath link you copied.</li><li>${esc(signIn)}</li></ol></div>
-<div data-client-panel="chatgpt" hidden><ol class="install-steps"><li>Open ChatGPT and go to Connectors.</li><li>Paste the PostPath link you copied.</li><li>${esc(signIn)}</li></ol></div>
-<div data-client-panel="cursor" hidden><ol class="install-steps"><li>Open Cursor and go to Connectors.</li><li>Paste the PostPath link you copied.</li><li>${esc(signIn)}</li></ol></div>
+${AI_APPS.map((app, index) => `<div role="tabpanel" id="steps-${app.id}" aria-labelledby="app-${app.id}" data-client-panel="${app.id}"${index === 0 ? "" : " hidden"}><ol class="install-steps"><li>Open ${app.name} and go to Connectors.</li><li>Paste the PostPath link you copied.</li><li>${esc(signIn)}</li></ol></div>`).join("\n")}
+</div></li>
+<li><span class="num" aria-hidden="true">3</span><div><h2>Send the starter prompt</h2><p class="note">Your AI checks your accounts, asks what to share, and saves one draft for you.</p>
+<p class="prompt-text" id="starter-prompt-ai">${esc(STARTER_SETUP_PROMPT)}</p>
+${copyButton("starter-prompt-ai", "Copy Starter Prompt")}</div></li>
+</ol>
 <details class="manual"><summary>Need manual JSON or CLI setup?</summary>
 <p class="note">Most people only need the copy buttons. If your AI asks for a config file, paste this:</p>
 <pre class="prompt-text" id="mcp-json">{ "mcpServers": { "postpath": { "url": "${esc(url)}" } } }</pre>
-<p><button type="button" class="btn no copy-btn" data-copy-target="mcp-json">Copy JSON</button></p>
+<div>${copyButton("mcp-json", "Copy JSON", "no")}</div>
 </details>
 </section>`;
 }
 
-function queueCards(items, profiles) {
-  const names = new Map((profiles || []).map((profile) => [profile.id, profile.name || profile.id]));
+function mediaItem(item, index, total) {
+  if (item.type === "link") {
+    return `<div class="frame plain">${icon("image")}<a href="${esc(item.url)}" rel="noopener" target="_blank">Open the attached image or video</a></div>`;
+  }
+  const count = total > 1 ? `<span class="pill more">${index + 1} of ${total}</span>` : "";
+  return `<div class="frame">${
+    item.type === "video"
+      ? `<video src="${esc(item.url)}" controls preload="metadata"></video>`
+      : `<img src="${esc(item.url)}" alt="${total > 1 ? `Image ${index + 1} of ${total}` : "Image attached to this post"}" />`
+  }${count}</div>`;
+}
+
+function mediaFrame(previews = []) {
+  if (!previews.length) return "";
+  const items = previews.map((item, index) => mediaItem(item, index, previews.length)).join("");
+  return previews.length > 1 ? `<div class="slides" tabindex="0" role="group" aria-label="Carousel, ${previews.length} items">${items}</div>` : items;
+}
+
+/** The post laid out the way its network shows it: YouTube and Instagram lead with media, Facebook with text. */
+function postPreview(item, profile) {
+  const brand = brandName(profile);
+  const network = networkName(item.platform) || item.platform || "Post";
+  const account = item.account_label && item.account_label !== brand ? ` · ${item.account_label}` : "";
+  const type = item.content_type || contentType(item);
+  const media = mediaFrame(item.previews);
+  const text = item.text ?? item.title ?? "";
+  const words = `${item.headline ? `<p class="headline">${esc(item.headline)}</p>` : ""}${text ? `<p class="caption${media ? "" : " only"}">${esc(text)}</p>` : ""}`;
+  return `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brand)}</strong><span>${esc(network)}${esc(account)}</span></div>${typePill(type)}</div>
+${item.platform === "facebook" ? `${words}${media}` : `${media}${words}`}`;
+}
+
+function scheduleRow(item) {
+  return `<p class="when">${icon(isLater(item.scheduled_at) ? "calendar" : "send")}<span>${isLater(item.scheduled_at) ? `Scheduled: ${whenTag(item.scheduled_at)}` : "Publishes right after you tap Approve"}</span></p>`;
+}
+
+/** Conditions the owner has to know before approving. Each one appears once. */
+function reviewFacts(item, profile) {
+  const brand = brandName(profile);
+  const network = networkName(item.platform) || item.platform;
+  const facts = [
+    item.sample_only ? `<li>${icon("shield")}Practice post. Approving still won't publish.</li>` : "",
+    item.connected === false && !item.sample_only ? `<li class="warn">${icon("alert")}${esc(network)} is not connected for ${esc(brand)}</li>` : "",
+    item.publishing_on === false && !item.sample_only ? `<li class="warn">${icon("alert")}Publishing is currently off for ${esc(brand)}. Approving turns it on.</li>` : "",
+    item.platform === "youtube" ? `<li>${icon("eye")}YouTube visibility: ${esc(item.privacy_status || "private")}</li>` : "",
+  ].join("");
+  return facts ? `<ul class="facts">${facts}</ul>` : "";
+}
+
+function approvePath(approvalUrl) {
+  try {
+    const { pathname } = new URL(approvalUrl, "https://postpath.invalid");
+    return pathname.startsWith("/approve/") ? pathname : "";
+  } catch {
+    return "";
+  }
+}
+
+function postQueueCard(item, profile, { ownerSignedIn, scheduled }) {
+  const brand = brandName(profile);
+  const verb = isLater(item.scheduled_at) ? "Schedule" : "Publish";
+  // One-click approval only when the card already shows everything the review page would.
+  const direct = ownerSignedIn && item.connected && !item.changed && !item.sample_only ? approvePath(item.approval_url) : "";
+  return `${postPreview(item, profile)}
+<div class="card-foot">
+${scheduleRow(item)}
+${scheduled.length ? `<p class="note">${scheduled.length} already scheduled for this brand. Next: ${whenTag(scheduled[0].scheduled_at)}</p>` : ""}
+${item.changed ? `<ul class="facts"><li class="warn">${icon("alert")}This draft changed after you approved it</li></ul>` : ""}
+${reviewFacts(item, profile)}
+<div class="queue-actions">${
+    direct
+      ? `<button class="btn glow" type="submit" formaction="${esc(direct)}" name="decision" value="approve" data-busy-label="${verb === "Schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb} to ${esc(brand)}</span></button><a class="btn no" href="${esc(item.approval_url)}">Review</a>`
+      : `<a class="btn yes" href="${esc(item.approval_url || "/owner")}">Review &amp; approve for ${esc(brand)}</a>`
+  }</div></div>`;
+}
+
+function queueCards(items, profiles, { ownerSignedIn = false, posts = [] } = {}) {
+  const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
   if (!items?.length) {
-    return `<div class="panel">
+    return `<section class="panel empty reveal" style="--i:1">
+${QUEUE_EMPTY_ART}
+<h2>All caught up — ask your AI to draft your next post</h2>
 <p>Your AI drafts posts and puts them here. Nothing goes live until you click Approve.</p>
 ${promptCard("starter-prompt-queue", "Copy starter prompt", "Draft a short post for my brand and save it to PostPath for my approval")}
-</div>`;
+</section>`;
   }
   const cards = items
     .map((item, index) => {
-      const brand = names.get(item.profile_id) || item.profile_id || "Brand";
-      const approveHref = item.approval_url || "/owner";
-      const platform = networkName(item.platform) || item.platform || "Post";
-      return `<article class="queue-card">
+      const profile = brands.get(item.profile_id) || { id: item.profile_id || "Brand" };
+      const content =
+        item.kind === "post"
+          ? postQueueCard(item, profile, { ownerSignedIn, scheduled: upcomingPosts({ posts, pendingItems: items, profileId: item.profile_id, excludeId: item.id }) })
+          : `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brandName(profile))}</strong><span>${esc(networkName(item.platform) || item.platform || "Account")}</span></div><span class="pill info">Account change</span></div>
+<p class="caption">${esc(item.title || "")}</p>
+<div class="card-foot"><ul class="facts"><li>${icon("shield")}Waiting for your review. Use Approve all to accept it.</li></ul></div>`;
+      return `<article class="queue-card item reveal" style="--i:${Math.min(index + 1, 8)}">
 <input type="hidden" name="kind_${index}" value="${esc(item.kind)}" />
 <input type="hidden" name="id_${index}" value="${esc(item.id)}" />
 <input type="hidden" name="hash_${index}" value="${esc(item.content_hash)}" />
-<p><span class="brand-badge">${esc(brand)}</span> <span class="pill off">${esc(platform)}</span></p>
-<p>${esc(item.title || "")}</p>
-${item.kind === "post" ? `<div class="queue-actions"><a class="btn yes" href="${esc(approveHref)}">Review &amp; approve for ${esc(brand)}</a></div>` : `<p class="note">Account change waiting for your review.</p><p><a class="btn yes" href="/owner">Review</a></p>`}
+${content}
 </article>`;
     })
     .join("");
-  return `<p>Your AI drafts posts and puts them here. Nothing goes live until you click Approve.</p>
-<form method="post" action="/owner/approve-all">
+  return `<form method="post" action="/owner/approve-all">
 <input type="hidden" name="item_count" value="${items.length}" />
-<div class="grid">${cards}</div>
-<p><button class="btn no" type="submit">Approve all &amp; publish</button></p>
-<p class="note">Each card names the brand. Check the brand before you approve.</p>
+<div class="section-head"><p class="note">Showing drafts for every brand. Check the brand before you approve.</p>
+<button class="btn no" type="submit" data-busy-label="Approving">${icon("check")}<span data-label>Approve all &amp; publish</span></button></div>
+<div class="posts${items.length === 1 ? " single" : ""}">${cards}</div>
 </form>`;
 }
 
-function trustControls(profiles) {
+/** Brands in the queue at a glance: everything already going out, before the owner adds more. */
+function scheduledOverview({ profiles, posts, pendingItems }) {
+  const waiting = new Set((pendingItems || []).map((item) => item.profile_id));
   const rows = (profiles || [])
-    .map((profile) => {
-      const mode = profile.trust_mode === "review" || !profile.trust_mode ? "review" : "auto_post";
-      const name = brandName(profile);
-      const autoConfirm =
-        mode === "auto_post"
-          ? ""
-          : ` data-confirm="${esc(`Warning: turning on Auto-post lets your AI publish to ${name} without waiting for your click.`)}"`;
-      return `<form method="post" action="/owner/trust">
+    .map((profile) => ({ profile, list: upcomingPosts({ posts, pendingItems, profileId: profile.id }) }))
+    .filter(({ profile, list }) => list.length || waiting.has(profile.id));
+  if (!rows.some(({ list }) => list.length)) return "";
+  return `<section class="stack tight reveal" style="--i:1"><h2>Already scheduled</h2>
+<div class="lineups${rows.length === 1 ? " single" : ""}">${rows
+    .map(({ profile, list }) => `<article class="lineup-card item"><div class="lineup-brand">${brandAvatar(profile, "lg")}<h3>${esc(brandName(profile))}</h3></div>${lineup(list, { limit: 2 })}</article>`)
+    .join("")}</div></section>`;
+}
+
+function trustControl(profile) {
+  const review = profile.trust_mode === "review" || !profile.trust_mode;
+  const name = brandName(profile);
+  const autoConfirm = review ? ` data-confirm="${esc(`Warning: turning on Auto-post lets your AI publish to ${name} without waiting for your click.`)}"` : "";
+  return `<form class="trust" method="post" action="/owner/trust">
 <input type="hidden" name="profile_id" value="${esc(profile.id)}" />
-<span>${esc(name)}</span>
-<button class="${mode === "review" ? "yes" : "no"}" name="mode" value="review">Review</button>
-<button class="${mode === "auto_post" ? "yes" : "no"}" name="mode" value="auto_post"${autoConfirm}>Auto-post</button>
+<span class="note">Trust mode</span>
+<span class="seg" role="group" aria-label="Trust mode for ${esc(name)}"><button type="submit" name="mode" value="review" aria-pressed="${review}">Review</button><button type="submit" name="mode" value="auto_post" aria-pressed="${!review}"${autoConfirm}>Auto-post</button></span>
 </form>`;
+}
+
+function brandCard(profile, { connections, posts, pendingItems }) {
+  const live = liveNetworkState(brandScope(connections, profile));
+  const accounts = live.connected ? `${live.connected} account${live.connected === 1 ? "" : "s"} connected` : "No accounts connected";
+  return `<section class="panel brand-card reveal" style="--i:1">
+<div class="brand-row">${brandAvatar(profile, "xxl")}<div class="who"><h2>${esc(brandName(profile))}</h2><span class="note">${accounts}</span></div>${trustControl(profile)}</div>
+<p class="note">Review means every post needs your approval. Auto-post lets a connected assistant publish for that brand with its normal draft permission. Assistants cannot change this setting.</p>
+${lineup(upcomingPosts({ posts, pendingItems, profileId: profile.id }))}
+<details class="setup"><summary>${icon("image")}Brand logo</summary>
+<form method="post" action="/workspace/brand/logo"><input type="hidden" name="profile_id" value="${esc(profile.id)}" />
+<label>Link to a logo image (optional) <input name="logo_url" type="url" inputmode="url" maxlength="2000" pattern="https://.*" placeholder="https://yourbrand.com/logo.png" value="${esc(profile.logo_url || "")}" /></label>
+<p class="note">Leave this empty to use the picture from your connected Page or channel.</p>
+<button class="btn no" type="submit">Save logo</button></form></details>
+</section>`;
+}
+
+function otherBrands(profiles, selected, { connections, posts, pendingItems }) {
+  const rest = (profiles || []).filter((profile) => profile.id !== selected?.id);
+  if (!rest.length) return "";
+  return `<section class="stack tight reveal" style="--i:3"><h2>Your other brands</h2><div class="grid">${rest
+    .map((profile) => {
+      const networks = ["facebook", "instagram", "youtube"].filter((platform) => networkState(brandScope(connections, profile), platform).state === "connected");
+      return `<article class="panel item brand-card"><div class="brand-row">${brandAvatar(profile, "xl")}<div class="who"><h3>${esc(brandName(profile))}</h3><span class="nets">${networks.map((platform) => brandTile(platform, 20)).join("") || '<span class="note">No accounts connected</span>'}</span></div><a class="btn quiet" href="/?tab=socials&brand=${encodeURIComponent(profile.id)}">Manage</a></div>
+${trustControl(profile)}
+${lineup(upcomingPosts({ posts, pendingItems, profileId: profile.id }), { limit: 2 })}</article>`;
     })
-    .join("");
-  return rows
-    ? `<div class="trust"><strong>Trust</strong>${rows}</div><p class="note">Auto-post lets a connected assistant publish for that brand with its normal draft permission. Review still needs your approval on this page. Assistants cannot change this setting.</p>`
-    : "";
+    .join("")}</div></section>`;
+}
+
+const TIER_CARDS = [
+  { id: "free", plan: "Free", about: "For trying PostPath with one brand.", features: ["1 brand", "1 seat", "You approve every post"] },
+  { id: "starter", plan: "Starter", about: "For a business with a few brands.", features: ["Up to 3 brands", "2 seats", "Scheduling", "Brand Command Center for +$29/mo"] },
+  { id: "growth", plan: "Growth", about: "For teams running client brands.", features: ["Up to 15 client brands", "10 seats", "Client approval links", "Brand Command Center included"] },
+  { id: "agency", plan: "Agency", about: "For agencies with many clients.", features: ["Up to 50 client brands", "Unlimited seats", "Custom over 50 brands", "Brand Command Center included"] },
+];
+
+function planAction(tier, { plan, subscribed, recommended }) {
+  const isCurrent = tier.plan === plan;
+  const style = isCurrent || recommended === tier.id ? "yes" : "no";
+  if (subscribed) {
+    if (isCurrent) return `<a class="btn yes" href="/billing/portal">Manage billing</a>`;
+    if (tier.id === "free" || plan === "Agency") return "";
+    return `<a class="btn ${style}" href="/billing/portal">Switch to ${tier.plan}</a>`;
+  }
+  if (tier.id === "free") return isCurrent ? `<span class="held">Your current plan</span>` : "";
+  if (plan === "Agency") return isCurrent ? `<span class="held">Your current plan</span>` : "";
+  const verb = plan === "Free" || plan === "Trial" ? "Upgrade to" : isCurrent ? "Subscribe to" : "Switch to";
+  return `<a class="btn ${recommended === tier.id ? "yes" : "no"}" href="/billing/checkout?tier=${tier.id}">${verb} ${tier.plan}</a>`;
 }
 
 function billingPanel(trial, { subscribed = false } = {}) {
   const plan = planLabel(trial);
-  const onAgency = plan === "Agency";
-  const actions = onAgency
-    ? subscribed
-      ? `<a class="btn yes" href="/billing/portal">Manage billing</a>`
-      : `<p class="note">You are on the Agency plan.</p>`
-    : subscribed
-      ? `<a class="btn yes" href="/billing/portal">Manage billing</a>`
-      : `<a class="btn yes" href="/billing/checkout?tier=starter">Upgrade to Starter</a>
-<a class="btn no" href="/billing/checkout?tier=growth">Upgrade to Growth</a>
-<a class="btn no" href="/billing/checkout?tier=agency">Upgrade to Agency</a>`;
-  return `<section class="panel">
-<h2>Billing</h2>
-<p>You are on the <strong>${esc(plan)}</strong> plan.</p>
-<p class="note">Free is $0. Starter is $29/mo. Growth is $89/mo. Agency is $199/mo. Brand Command Center is an optional +$29/mo add-on.</p>
-<p>
-${actions}
-</p>
-</section>`;
+  const recommended = recommendedTier(trial);
+  const cards = TIER_CARDS.map((tier, index) => {
+    const isCurrent = tier.plan === plan;
+    const isRecommended = recommended === tier.id;
+    const flag = isCurrent ? '<span class="pill on">Current plan</span>' : isRecommended ? '<span class="pill info">Recommended</span>' : "";
+    return `<article class="plan-card item reveal${isCurrent ? " current" : isRecommended ? " recommended" : ""}" style="--i:${index + 1}">
+<div class="flag">${flag}</div>
+<h2>${tier.plan}</h2>
+<p class="price">$${POSTPATH_TIERS[tier.id].price_usd}<small>/mo</small></p>
+<p class="note">${esc(tier.about)}</p>
+<ul class="ticks">${tier.features.map((text) => `<li>${icon("check")}${esc(text)}</li>`).join("")}</ul>
+${planAction(tier, { plan, subscribed, recommended })}
+</article>`;
+  }).join("");
+  return `<header class="page-head reveal"><div><h1>Billing</h1><p>You are on the <strong>${esc(plan)}</strong> plan.${subscribed ? " Change your plan, card, or invoices in the billing portal." : ""}</p></div>${subscribed && !TIER_CARDS.some((tier) => tier.plan === plan) ? `<a class="btn yes" href="/billing/portal">Manage billing</a>` : ""}</header>
+<section class="plans" aria-label="Plans">${cards}</section>
+<p class="note">Prices are in US dollars and billed monthly. Brand Command Center is an optional +$29/mo add-on on Starter.</p>`;
 }
+
+const ALERT_ICONS = { problems: "alert", daily_recap: "recap", approvals: "queue", published: "send" };
 
 function settingsPanel(notifications, saved) {
+  const head = (text) => `<header class="page-head reveal"><div><h1>Email alerts</h1><p>${text}</p></div></header>`;
   if (!notifications) {
-    return `<section class="panel"><h1>Email alerts</h1><p>Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.</p></section>`;
+    return head("Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.");
   }
-  return `<section class="panel">
-<h1>Email alerts</h1>
-<p>We send these to <strong>${esc(notifications.email)}</strong>, whichever AI app wrote the post.</p>
-<p>${esc(EMAIL_ALERTS_COPY)}</p>
-${saved ? `<p class="ok" role="status">Saved.</p>` : ""}
+  return `${head(`We send these to <strong>${esc(notifications.email)}</strong>, whichever AI app wrote the post.`)}
+<p class="lead-note">${esc(EMAIL_ALERTS_COPY)}</p>
+${saved ? `<p class="ok" role="status">${icon("check")}Saved.</p>` : ""}
 <form method="post" action="/workspace/notifications">
-${NOTIFICATION_PREFS.map(({ key, label }) => `<label class="check-row"><input type="checkbox" name="${key}" value="1"${notifications.prefs[key] ? " checked" : ""} /> ${esc(label)}</label>`).join("")}
-<p><button class="btn yes" type="submit">Save</button></p>
-</form>
-</section>`;
+<div class="alerts">
+${NOTIFICATION_PREFS.map(
+  ({ key, title, detail, recommended }, index) => `<label class="alert-row item reveal" style="--i:${index + 1}"><span class="glyph">${icon(ALERT_ICONS[key] || "settings")}</span><span class="copy"><span class="title">${esc(title)}<span class="badge${recommended ? " rec" : ""}">${recommended ? "Recommended" : "Opt-in"}</span></span><span class="sub">${esc(detail)}</span></span><input type="checkbox" role="switch" name="${key}" value="1"${notifications.prefs[key] ? " checked" : ""} /></label>`,
+).join("\n")}
+</div>
+<div class="save-bar"><button class="btn yes" type="submit" data-busy-label="Saving"><span data-label>Save changes</span></button></div>
+</form>`;
 }
 
-function historyRow(post, { brand, connected }) {
+function historyRow(post, { profile, connected }) {
+  const brand = brandName(profile);
   const network = networkName(post.platform);
   const publishButton = (label) =>
-    `<form method="post" action="/owner/publish"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn yes" type="submit">${label} to ${esc(brand)}</button></form>`;
-  const reconnect = `<a class="btn yes" href="/?tab=socials">Reconnect ${esc(network)}</a>`;
+    `<form method="post" action="/owner/publish"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn no" type="submit" data-busy-label="Sending"><span data-label>${label} to ${esc(brand)}</span></button></form>`;
+  const reconnect = `<a class="btn no" href="/?tab=socials">Reconnect ${esc(network)}</a>`;
   const retry = (label) => (connected ? publishButton(label) : reconnect);
+  let tone = "";
   let status = "";
   let action = "";
+  let when = "";
   if (post.status === "published") {
+    tone = "on";
     status = "Published";
-    if (/^https:\/\//i.test(post.published_url || "")) action = `<a href="${esc(post.published_url)}" rel="noopener" target="_blank">View post</a>`;
+    when = post.published_at;
+    if (/^https:\/\//i.test(post.published_url || "")) action = `<a class="btn quiet" href="${esc(post.published_url)}" rel="noopener" target="_blank">View post</a>`;
   } else if (post.status === "handed_off") {
+    tone = "info";
     status = `Sent to ${network} as a draft. Finish it in the ${network} app.`;
   } else if (post.status === "publishing") {
+    tone = "info";
     status = "Sending now";
   } else if (post.status === "scheduled") {
-    status = post.scheduled_at && Date.parse(post.scheduled_at) <= Date.now() ? "Sending now" : `Scheduled for ${formatWhen(post.scheduled_at)}`;
+    tone = "info";
+    const waiting = isLater(post.scheduled_at) || !post.scheduled_at;
+    status = waiting ? "Scheduled" : "Sending now";
+    when = waiting ? post.scheduled_at : "";
   } else if (post.status === "failed") {
+    tone = "bad";
     status = `Did not publish. ${plainReason(post)}`;
     action = retry("Try again");
   } else if (post.status === "on_hold") {
+    tone = "warn";
     status = `On hold until ${network} is reconnected.`;
     action = retry("Publish now");
   } else if (post.status === "delivery_uncertain") {
+    tone = "warn";
     status = `We could not confirm it went out. Check ${network} before sending it again.`;
   } else {
     status = "Approved, not sent yet.";
     action = retry("Publish now");
   }
-  return `<li><strong>${esc(brand)} · ${esc(network)}</strong><br>${esc(post.caption || post.title || post.description || "")}<br><span class="note">${esc(status)}</span> ${action}</li>`;
+  const label = `${esc(status)}${when ? ` ${whenTag(when)}` : ""}`;
+  return `<li>${brandOnNetwork(profile, post.platform, "lg")}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}</div>${action ? `<div class="act">${action}</div>` : ""}</li>`;
 }
 
 function postHistory({ posts, pendingItems, profiles, connections }) {
@@ -536,10 +756,8 @@ function postHistory({ posts, pendingItems, profiles, connections }) {
     .slice(0, 15)
     .map((post) =>
       historyRow(post, {
-        brand: (profiles || []).find((profile) => profile.id === post.profile_id)?.name || post.profile_id,
-        connected: (connections || []).some(
-          (row) => row.profile_id === post.profile_id && row.platform === post.platform && (!row.status || row.status === "connected"),
-        ),
+        profile: (profiles || []).find((profile) => profile.id === post.profile_id) || { id: post.profile_id },
+        connected: (connections || []).some((row) => row.profile_id === post.profile_id && row.platform === post.platform && isConnected(row)),
       }),
     )
     .join("");
@@ -547,17 +765,19 @@ function postHistory({ posts, pendingItems, profiles, connections }) {
 }
 
 function developerPanel({ mcpUrl, tenantId, profiles }) {
-  return `<details class="setup" open>
-<summary>Advanced / Developer</summary>
-<p class="note">These details are for setup help. Everyday posting does not need them.</p>
-<p>PostPath link: <code>${esc(mcpUrl || "https://mcp.postpath.dev/mcp")}</code></p>
+  const url = esc(mcpUrl || "https://mcp.postpath.dev/mcp");
+  return `<header class="page-head"><div><h1>Advanced / Developer</h1><p>These details are for setup help. Everyday posting does not need them.</p></div></header>
+<section class="panel">
+<p>PostPath link: <code>${url}</code></p>
 ${tenantId ? `<p>Workspace: <code>${esc(tenantId)}</code></p>` : ""}
 <p>Brands: ${esc((profiles || []).map((profile) => profile.name || profile.id).join(", ") || "None yet")}</p>
 <details class="manual"><summary>Need manual JSON or CLI setup?</summary>
-<pre class="prompt-text">{ "mcpServers": { "postpath": { "url": "${esc(mcpUrl || "https://mcp.postpath.dev/mcp")}" } } }</pre>
+<pre class="prompt-text">{ "mcpServers": { "postpath": { "url": "${url}" } } }</pre>
 </details>
-</details>`;
+</section>`;
 }
+
+const TAB_ALIASES = { channels: "socials" };
 
 export function workspacePage({
   tab = "start",
@@ -577,38 +797,51 @@ export function workspacePage({
   saved = false,
   selectedBrandId = "",
   brandLimitHit = false,
+  ownerSignedIn = false,
 } = {}) {
   const brand = selectedBrand(profiles, selectedBrandId);
   const brandCount = (profiles || []).length;
-  const live = liveNetworkState(brand ? (connections || []).filter((row) => !row.profile_id || row.profile_id === brand.id) : connections);
+  const chosenBrandId = brand && brand.id === selectedBrandId ? brand.id : "";
+  const live = liveNetworkState(brandScope(connections, brand));
   const socialsDone = live.any;
   const hasDraft = (pendingItems || []).some((item) => item.kind === "post") || (posts || []).some((post) => !post.sample_only && post.status === "draft");
   const approveDone = (posts || []).some((post) => !post.sample_only && ["approved", "scheduled", "published"].includes(post.status));
   const aiDone = socialsDone && (hasDraft || approveDone);
   const active = !profiles.length || !socialsDone ? 1 : !aiDone ? 2 : 3;
-  const currentTab = ["start", "socials", "ai", "queue", "billing", "developer", "guide", "settings"].includes(tab) ? tab : "start";
+  const wanted = TAB_ALIASES[tab] || tab;
+  const currentTab = TABS[wanted] || wanted === "developer" ? wanted : "start";
   const connectMeta = brand
     ? `<a class="btn yes big" href="/connect/start?provider=meta&brand=${encodeURIComponent(brand.id)}"${connectConfirmAttrs({ brandCount, brand, platform: "Facebook & Instagram" })}>Connect Facebook &amp; Instagram to ${esc(brandName(brand))}</a>`
-    : `<a class="btn yes big" href="/connect/start?provider=meta">Connect Facebook &amp; Instagram</a>`;
+    : "";
 
+  const spotlightCard = (step, title, text, action) =>
+    `<section class="spotlight reveal" style="--i:1"><p class="eyebrow">Step ${step} of 3</p><h1>${title}</h1><p>${text}</p>${action}</section>`;
   let spotlight = "";
   if (!profiles.length) {
-    spotlight = `<section class="spotlight"><p class="note">Step 1 of 3</p><h2>Create your first brand</h2><p>Tell PostPath the business name this workspace is for. Then you can connect Facebook, Instagram, or YouTube.</p>${addBrandPanel({ profiles, trial, subscribed })}</section>`;
+    spotlight = spotlightCard(1, "Create your first brand", "Tell PostPath the business name this workspace is for. Then you can connect Facebook, Instagram, or YouTube.", firstBrandForm());
   } else if (!socialsDone) {
-    spotlight = `<section class="spotlight"><p class="note">Step 1 of 3</p><h2>Connect your socials</h2><p>Connect Facebook, Instagram, or YouTube for <strong>${esc(brandName(brand))}</strong>. After you sign in, PostPath finds the Pages and channels you manage.</p><p>${connectMeta}</p></section>`;
+    spotlight = spotlightCard(1, "Connect your socials", `Connect Facebook, Instagram, or YouTube for <strong>${esc(brandName(brand))}</strong>. After you sign in, PostPath finds the Pages and channels you manage.`, `<div class="actions">${connectMeta}</div>`);
   } else if (!aiDone) {
-    spotlight = `<section class="spotlight"><p class="note">Step 2 of 3</p><h2>Connect your AI</h2><p>Copy the PostPath link into Grok Bot, Claude, Cursor, or ChatGPT. Then paste the starter prompt.</p><p><a class="btn yes big" href="/?tab=ai">Copy Link</a></p></section>`;
+    spotlight = spotlightCard(2, "Connect your AI", "Copy the PostPath link into Grok Bot, Claude, Cursor, or ChatGPT. Then paste the starter prompt.", `<div class="actions"><a class="btn yes big" href="/?tab=ai">Copy Link${icon("arrow")}</a></div>`);
   } else {
-    spotlight = `<section class="spotlight"><p class="note">Step 3 of 3</p><h2>Approve your first post</h2><p>Your AI drafts posts and puts them in the Approval Queue. Nothing goes live until you click Approve.</p><p><a class="btn yes big" href="/owner">Open Approval Queue</a></p></section>`;
+    spotlight = spotlightCard(3, approveDone ? "Keep posts moving" : "Approve your first post", "Your AI drafts posts and puts them in the Approval Queue. Nothing goes live until you click Approve.", `<div class="actions"><a class="btn glow big" href="/owner">Open Approval Queue${icon("arrow")}</a></div>`);
   }
 
   let body = "";
   if (currentTab === "socials") {
-    body = `<section class="panel"><h1>Socials</h1><p>Connect the accounts this brand posts to.</p>${brandSwitcher(profiles, brand)}${brand ? `<p>Current brand: <span class="brand-badge">${esc(brandName(brand))}</span></p>` : ""}${addBrandPanel({ profiles, trial, subscribed, brandLimitHit })}${brand ? socialCards(connections, { setupBlocked, brand, brandCount }) : ""}</section>`;
+    body = `<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
+${brand ? brandCard(brand, { connections, posts, pendingItems }) : ""}
+<section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
+${otherBrands(profiles, brand, { connections, posts, pendingItems })}`;
   } else if (currentTab === "ai") {
     body = aiPanel(mcpUrl);
   } else if (currentTab === "queue") {
-    body = `<section class="panel"><h1>Pending approvals</h1>${error ? `<p class="error">${esc(error)}</p>` : ""}${trustControls(profiles)}${queueCards(pendingItems, profiles)}<details class="setup"><summary>Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve, raise trust, or publish without you.</p><p><a class="btn yes" href="/?tab=socials">Connect socials</a></p></details></section>${postHistory({ posts, pendingItems, profiles, connections })}`;
+    body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>Your AI drafts posts and puts them here. Nothing goes live until you click Approve.</p></div></header>
+${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+${scheduledOverview({ profiles, posts, pendingItems })}
+${queueCards(pendingItems, profiles, { ownerSignedIn, posts })}
+${postHistory({ posts, pendingItems, profiles, connections })}
+<details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve, raise trust, or publish without you. To change a brand's trust mode, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`;
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed });
   } else if (currentTab === "settings") {
@@ -616,22 +849,29 @@ export function workspacePage({
   } else if (currentTab === "developer") {
     body = developerPanel({ mcpUrl, tenantId, profiles });
   } else if (currentTab === "guide") {
-    body = guideBlocks();
+    body = `<header class="page-head reveal"><div><h1>How to use PostPath</h1><p>Ask AI to write a post. You tap Approve. Facebook, Instagram, and YouTube are live today.</p></div><a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></header>
+${guideBlocks()}`;
   } else {
     body = `${progressBar({ socialsDone, aiDone, approveDone, active })}
 ${spotlight}
-${profiles.length ? socialCards(connections, { setupBlocked, brand, brandCount }) : ""}
-${profiles.length ? addBrandPanel({ profiles, trial, subscribed, brandLimitHit }) : ""}
-${guideBlocks()}`;
+${profiles.length ? `<section class="stack reveal" style="--i:2"><div class="section-head"><h2>Accounts for ${esc(brandName(brand))}</h2>${addBrandButton()}</div>${socialCards(connections, { setupBlocked, brand, brandCount })}</section>` : ""}
+${guideBlocks({ networksNote: !profiles.length })}`;
   }
 
+  const showSettings = Boolean(userEmail || notifications);
+  const label = TABS[currentTab]?.[1] || "Developer details";
   return htmlShell(
-    "PostPath workspace",
-    `<header class="top">${brandLockup("/")}<span class="plan">${esc(planLabel(trial))}</span>${workspaceNav(currentTab, { userEmail, showSettings: Boolean(userEmail || notifications) })}</header>
-${upgraded ? `<section class="panel"><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><p><a class="btn yes" href="/">Continue setup</a></p></section>` : ""}
-${error && currentTab !== "queue" ? `<p class="error">${esc(error)}</p>` : ""}
+    `${label} · PostPath workspace`,
+    `<a class="skip" href="#main">Skip to content</a>
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab })}${profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(planLabel(trial))}</span>${accountMenu({ userEmail, showSettings })}</div>
+${workspaceNav(currentTab, { showSettings, pendingCount: (pendingItems || []).length, brandId: chosenBrandId })}</div></header>
+<main class="wrap" id="main"><div class="stack">
+${upgraded ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}
+${error && currentTab !== "queue" ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${body}
-<p class="quiet-foot"><a href="/?tab=developer">Developer details</a></p>`,
+</div>
+<footer class="quiet-foot"><span>PostPath by 1stStep.ai</span><a href="/?tab=developer">Developer details</a></footer></main>
+${addBrandDialog({ profiles, trial, subscribed, brandLimitHit })}`,
     { wide: true },
   );
 }
@@ -645,7 +885,7 @@ export function workspaceSignInPage({
 } = {}) {
   const safeNext = workspaceReturnPath(next);
   const google = googleEnabled
-    ? `<a class="btn google" href="/auth/google?next=${encodeURIComponent(safeNext)}">Continue with Google</a>`
+    ? `<a class="btn google" href="/auth/google?next=${encodeURIComponent(safeNext)}">${GOOGLE_G}Continue with Google</a>`
     : `<p class="note">Google sign-in is not configured on this server yet.</p>`;
   const mailHelp = mailEnabled
     ? `<p class="note">We’ll email a one-time sign-in link. It expires in 15 minutes.</p>`
@@ -655,39 +895,42 @@ export function workspaceSignInPage({
     : `<p class="note">Public signups open soon — join the waitlist at <a href="https://postpath.dev/#waitlist">postpath.dev</a>.</p>`;
   return htmlShell(
     "Sign in to PostPath",
-    `${brandLockup()}
+    `<main class="auth"><div class="hero-card reveal"><div class="hero-in">
+<section class="auth-form">
 <h1>Sign in to PostPath</h1>
-<p>Ask AI to write a post. You tap Approve. Facebook, Instagram, and YouTube are live today.</p>
-<div class="welcome-steps">
-<div><strong>1. Sign in</strong><p class="note">Use the same Google account or email you will use in your AI app.</p></div>
-<div><strong>2. Connect Facebook, Instagram, or YouTube</strong></div>
-<div><strong>3. Copy one prompt into your AI and approve the draft</strong></div>
-</div>
-${error ? `<p class="error">${esc(error)}</p>` : ""}
-<div class="stack">${google}</div>
-<div class="divider">or email</div>
+<p>Use the same Google account or email you will use in your AI app.</p>
+${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+${google}
+<div class="divider">or use your email</div>
 <form method="post" action="/auth/email">
 <input type="hidden" name="next" value="${esc(safeNext)}" />
-<label>Email <input name="email" type="email" autocomplete="email" required /></label>
-<p><button class="yes" type="submit">Email me a sign-in link</button></p>
+<div class="fields"><label>Email <input name="email" type="email" autocomplete="email" placeholder="you@company.com" required /></label>
+<button class="btn no big block" type="submit" data-busy-label="Sending">${icon("mail")}<span data-label>Email me a sign-in link</span></button></div>
 </form>
 ${mailHelp}
 ${waitlist}
-<p class="note"><a href="/guide">Read the beginner guide</a></p>`,
+<p class="note"><a href="/guide">Read the beginner guide</a></p>
+</section>
+<section class="story">${brandLockup("https://postpath.dev/", { className: "large" })}
+<div><p class="line">Ask AI to write a post.<br>You tap Approve.</p>
+<ol><li><span class="num" aria-hidden="true">1</span>Sign in to your workspace</li><li><span class="num" aria-hidden="true">2</span>Connect Facebook, Instagram, or YouTube</li><li><span class="num" aria-hidden="true">3</span>Copy one prompt into your AI and approve the draft</li></ol></div>
+</section>
+</div></div></main>`,
+    { wide: true },
   );
 }
 
 export function sandboxSignInPage({ error = "" } = {}) {
   return htmlShell(
     "Reviewer sandbox",
-    `${brandLockup()}
-<h1>Reviewer sandbox</h1>
+    `<h1>Reviewer sandbox</h1>
 <p>This isolated workspace is only for Meta and Google reviewers.</p>
-${error ? `<p class="error">${esc(error)}</p>` : ""}
-<form method="post" action="/sandbox">
+${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+<form method="post" action="/sandbox"><div class="fields">
 <label>Sandbox token <input type="password" name="sandbox_token" required autocomplete="off" /></label>
-<p><button class="yes" type="submit">Open reviewer sandbox</button></p>
-</form>`,
+<button class="yes big" type="submit">Open reviewer sandbox</button>
+</div></form>`,
+    { home: "https://postpath.dev/" },
   );
 }
 
@@ -695,16 +938,16 @@ export function legacyPinSignInPage({ next = "/workspace", error = "" } = {}) {
   const safeNext = workspaceReturnPath(next);
   return htmlShell(
     "Legacy workspace sign-in",
-    `${brandLockup()}
-<h1>Legacy workspace sign-in</h1>
+    `<h1>Legacy workspace sign-in</h1>
 <p>Use this only if you still have a workspace PIN from an earlier PostPath invite.</p>
-${error ? `<p class="error">${esc(error)}</p>` : ""}
+${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 <form method="post" action="/workspace/session">
 <input type="hidden" name="next" value="${esc(safeNext)}" />
-<label>Workspace id <input name="tenant_id" placeholder="owner" /></label>
+<div class="fields"><label>Workspace id <input name="tenant_id" placeholder="owner" /></label>
 <label>PIN <input type="password" name="pin" required /></label>
-<p><button class="yes" type="submit">Open workspace</button></p>
+<button class="yes big" type="submit">Open workspace</button></div>
 </form>`,
+    { home: "https://postpath.dev/" },
   );
 }
 
@@ -714,7 +957,8 @@ export function magicLinkSentPage({ mailEnabled = false } = {}) {
     : "Email delivery is not configured, so no message was sent. Use Continue with Google, or ask the operator to configure mail delivery.";
   return htmlShell(
     "Check your email",
-    `${brandLockup()}<h1>Check your email</h1><p>${esc(detail)}</p><p><a class="btn yes" href="/workspace">Back to sign in</a></p>`,
+    `<h1>Check your email</h1><p>${esc(detail)}</p><p><a class="btn yes big block" href="/workspace">Back to sign in</a></p>`,
+    { home: "https://postpath.dev/" },
   );
 }
 
@@ -722,7 +966,7 @@ function ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) {
   if (ownerSignedIn) return "";
   if (pinRequired) return `<label>Owner PIN <input type="password" name="owner_pin" required /></label>`;
   if (needsOwnerConfirm) {
-    return `<label class="card"><input type="checkbox" name="owner_confirm" value="1" required /> I am the PostPath owner on this browser</label>`;
+    return `<label class="confirm-row"><input type="checkbox" name="owner_confirm" value="1" required /> I am the PostPath owner on this browser</label>`;
   }
   return "";
 }
@@ -739,16 +983,15 @@ export function consentPage(consent, client, { pinRequired = false, sessionAuthe
   }
   return htmlShell(
     "Connect your AI to PostPath",
-    `${brandLockup("/")}
-<h1>Connect your AI</h1>
+    `<h1>Connect your AI</h1>
 <p><strong>${esc(client.client_name || "Your AI app")}</strong> wants to connect to PostPath.</p>
 <p>It can draft posts and save them for you. It cannot publish anything until you tap Approve.</p>
 <p class="note">After you decide, PostPath will return to <strong>${esc(redirectHost || "the app you started from")}</strong>.</p>
 <form method="post" action="/oauth/authorize/decision">
 <input type="hidden" name="consent_id" value="${esc(consent.id)}" />
 ${hiddenScopes}
-${sessionAuthenticated ? `<p>This browser is signed in to PostPath. Approve this connection to continue.</p>` : pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p>Approving lets the assistant draft. Publishing still waits for your approval unless you later turn on Auto-post for a brand.</p>`}
-<p><button class="yes big" name="decision" value="approve">Approve</button><button class="no big" name="decision" value="deny">Cancel</button></p>
+<div class="fields">${sessionAuthenticated ? `<p class="note">This browser is signed in to PostPath. Approve this connection to continue.</p>` : pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p class="note">Approving lets the assistant draft. Publishing still waits for your approval unless you later turn on Auto-post for a brand.</p>`}
+<div class="actions"><button class="yes big" name="decision" value="approve">Approve</button><button class="no big" name="decision" value="deny"${sessionAuthenticated ? "" : " formnovalidate"}>Cancel</button></div></div>
 </form>`,
   );
 }
@@ -757,110 +1000,69 @@ export function ownerSignInPage({ pinRequired = false, next = "/", csrf = "", er
   const safeNext = safeOwnerReturnPath(next);
   return htmlShell(
     "Owner sign-in",
-    `${brandLockup("/")}
-<h1>Confirm it's you</h1>
+    `<h1>Confirm it's you</h1>
 <p>This step stays in your browser. Your AI cannot approve posts or change who can publish.</p>
-${error ? `<p class="error">${esc(error)}</p>` : ""}
+${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 <form method="post" action="/owner/session">
 <input type="hidden" name="next" value="${esc(safeNext)}" />
 <input type="hidden" name="csrf" value="${esc(csrf)}" />
-${pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<label><input type="checkbox" name="owner_confirm" value="1" required /> I am the PostPath owner on this browser</label>`}
-<p><button class="yes" type="submit">Continue</button></p>
+<div class="fields">${ownerGateFields({ pinRequired, needsOwnerConfirm: true })}
+<button class="yes big" type="submit">Continue</button></div>
 </form>`,
   );
 }
 
-export function ownerInboxPage({
-  profiles = [],
-  items = [],
-  pinRequired = false,
-  ownerSignedIn = false,
-  needsOwnerConfirm = false,
-  error = "",
-  connections = [],
-  trial = null,
-  mcpUrl = "",
-  tenantId = "",
-} = {}) {
-  void pinRequired;
-  void ownerSignedIn;
-  void needsOwnerConfirm;
-  return workspacePage({
-    tab: "queue",
-    profiles,
-    items,
-    pendingItems: items,
-    connections,
-    trial,
-    mcpUrl,
-    tenantId,
-    error,
-  });
+export function ownerInboxPage({ profiles = [], items = [], ownerSignedIn = false, error = "", connections = [], trial = null, mcpUrl = "", tenantId = "" } = {}) {
+  return workspacePage({ tab: "queue", profiles, pendingItems: items, ownerSignedIn, connections, trial, mcpUrl, tenantId, error });
 }
 
-function approvalRemovedCard(post, token) {
+function approvalRemovedCard(post) {
   if (!post.approval_removed) return "";
   const diffs = (post.approval_diff || [])
     .map((row) => `<p>${esc(row.field)}: ${esc(row.from)} → ${esc(row.to)}</p>`)
     .join("");
-  return `<div class="panel"><strong>This draft changed after you approved it</strong><p>${esc(post.approval_diff_summary || "A field changed after approval.")}</p>${diffs}<form method="post" action="/approve/${encodeURIComponent(token)}"><button class="yes" name="decision" value="approve">Approve again</button></form><form method="post" action="/posts/${esc(post.id)}/restore"><button class="no" type="submit">Restore approved version</button></form></div>`;
+  return `<section class="panel changed"><h2>This draft changed after you approved it</h2><p>${esc(post.approval_diff_summary || "A field changed after approval.")}</p>${diffs}<form method="post" action="/posts/${esc(post.id)}/restore"><button class="no" type="submit">Restore approved version</button></form></section>`;
 }
 
 export function approvalPage({
   post,
-  connections,
+  item,
   pinRequired,
   token,
   error,
   ownerSignedIn = false,
   needsOwnerConfirm = false,
   profiles = [],
+  posts = [],
   pendingItems = [],
-  privacyStatus = "",
-  previews = [],
-  publishingOn = true,
 }) {
-  const brand = (profiles || []).find((profile) => profile.id === post.profile_id);
-  const later = Boolean(post.scheduled_at) && Date.parse(post.scheduled_at) > Date.now();
-  const media = previews
-    .map((item) =>
-      item.type === "video"
-        ? `<video class="thumb" src="${esc(item.url)}" controls preload="metadata"></video>`
-        : item.type === "image"
-          ? `<img class="thumb" src="${esc(item.url)}" alt="Image attached to this post" />`
-          : `<p><a href="${esc(item.url)}" rel="noopener" target="_blank">Open the attached image or video</a></p>`,
-    )
-    .join("");
-  const accounts = (connections || []).map((row) => `${esc(row.account_label || row.platform)}`).join(", ") || "No connected account for this brand yet.";
+  const profile = (profiles || []).find((row) => row.id === post.profile_id) || { id: post.profile_id };
+  const name = brandName(profile);
+  const later = isLater(item.scheduled_at);
+  const action = item.sample_only
+    ? "Approve practice post"
+    : `Approve ${item.changed ? "again " : ""}&amp; ${later ? "Schedule" : "Publish"} to ${esc(name)}`;
   return htmlShell(
-    "Approve post",
-    `${brandLockup("/")}
-${trustControls(profiles)}
-<p><a href="/owner">Back to Queue</a></p>
-<h1>Review this post</h1>
-<p>Nothing goes live until you tap Approve.</p>
-${error ? `<p class="error">${esc(error)}</p>` : ""}
-<div class="panel">
-<p><span class="pill off">${esc(brand?.name || post.profile_id)}</span> <span class="pill off">${esc(networkName(post.platform))}</span></p>
-<p>${esc(post.caption || post.description || post.title || "")}</p>
-${media}
-<p>Publish this post to <strong>${esc(brand?.name || post.profile_id)}</strong> on <strong>${esc(networkName(post.platform))}${accounts !== "No connected account for this brand yet." ? ` / ${accounts}` : ""}</strong>.</p>
-<p class="note">Accounts: ${accounts}</p>
-${post.platform === "youtube" ? `<p class="note">YouTube visibility: ${esc(privacyStatus || post.privacy_status || "private")}</p>` : ""}
-<p class="note">${esc(later ? `Scheduled for ${formatWhen(post.scheduled_at)}` : "Goes out right after you approve")}</p>
-${publishingOn || post.sample_only ? "" : `<p class="note">Publishing is currently off for ${esc(brand?.name || post.profile_id)}. Approving turns it on.</p>`}
-</div>
-${approvalRemovedCard(post, token)}
-${post.sample_only ? `<p>Practice post. Approving still won't publish.</p>` : ""}
-<form method="post" action="/approve/${encodeURIComponent(token)}">
-${ownerSignedIn ? `<p>This browser is signed in as the PostPath owner.</p>` : pinRequired ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : needsOwnerConfirm ? ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm }) : `<p>Confirm below as the owner.</p>`}
-<p>
-<button class="yes big" name="decision" value="approve">${post.sample_only ? "Approve (still won't publish)" : later ? `Approve &amp; Schedule to ${esc(brand?.name || post.profile_id)}` : `Approve &amp; Publish to ${esc(brand?.name || post.profile_id)}`}</button>
+    "Review this post · PostPath",
+    `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup("/")}<span class="spacer"></span><a class="btn quiet" href="/owner">${icon("back")}Back to Queue</a></div></div></header>
+<main class="wrap narrow"><div class="stack">
+<h1 class="reveal">Review this post</h1>
+${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+${approvalRemovedCard(post)}
+<div class="review">
+<article class="queue-card item reveal" style="--i:1">${postPreview(item, profile)}</article>
+<section class="panel decide reveal" style="--i:2">
+${scheduleRow(item)}
+${reviewFacts(item, profile)}
+<form method="post" action="/approve/${encodeURIComponent(token)}"><div class="fields">
+${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
+<button class="glow big" name="decision" value="approve" data-busy-label="${item.sample_only ? "Approving" : later ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>${action}</span></button>
 <button class="no big" name="decision" value="reject">Reject</button>
-</p>
-</form>
-<p class="note">Need changes? Ask your AI to edit the draft, then review it again. Any edit asks for a new approval.</p>
-<p><a class="btn no" href="/owner">Back to Queue</a></p>`,
+</div></form>
+<p class="note">${ownerSignedIn ? "You are signed in as the PostPath owner. " : ""}Need changes? Ask your AI to edit the draft. Any edit asks for a new approval.</p>
+<div class="lineup-side"><h2>Coming up for ${esc(name)}</h2>${lineup(upcomingPosts({ posts, pendingItems, profileId: post.profile_id, excludeId: post.id }))}</div>
+</section>
+</div></div></main>`,
     { wide: true },
   );
 }
@@ -876,9 +1078,7 @@ export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = 
     });
   }
   const accounts = discovery?.accounts || [];
-  const profileOptions = [`<option value="unassigned">Unassigned</option>`]
-    .concat((profiles || []).map((profile) => `<option value="${esc(profile.id)}">${esc(profile.name || profile.id)}</option>`))
-    .join("");
+  const choices = [{ id: "unassigned", name: "Unassigned" }, ...(profiles || [])];
   const rows = accounts
     .map((account, index) => {
       const suggested = account.suggested_profile_id || "unassigned";
@@ -888,37 +1088,45 @@ export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = 
       const platform = account.platform || (account.channel_id ? "youtube" : "facebook");
       const accountKey = account.account_id || account.page_id || account.channel_id || "";
       const rowKey = `${account.name} ${platform} ${accountKey}`;
+      // connect.js reads the first option as the suggested brand.
+      const options = [choices.find((row) => row.id === suggested) || { id: suggested }, ...choices.filter((row) => row.id !== suggested)]
+        .map((row, position) => `<option value="${esc(row.id)}"${position === 0 ? " selected" : ""}>${esc(row.name || row.id)}</option>`)
+        .join("");
       return `<tr data-account-row="${esc(rowKey)}">
-<td>${account.avatar ? `<img src="${esc(account.avatar)}" alt="" width="32" height="32" />` : ""} ${esc(account.name)}</td>
-<td>${esc(platform === "facebook" ? "Facebook" : platform === "instagram" ? "Instagram" : platform === "youtube" ? "YouTube" : platform)}</td>
-<td><select name="profile_id_${index}"><option value="${esc(suggested)}" selected>${esc(suggested === "unassigned" ? "Unassigned" : suggested)}</option>${profileOptions}</select></td>
-<td><input type="checkbox" name="pick_${index}" value="1" checked /></td>
+<td><span class="acct">${brandTile(platform, 34)}${esc(account.name)}</span>
 <input type="hidden" name="platform_${index}" value="${esc(platform)}" />
 <input type="hidden" name="instagram_id_${index}" value="${esc(account.instagram_id || "")}" />
 ${platform === "facebook" ? `<input type="hidden" name="facebook_${index}" value="1" />` : ""}
 ${platform === "instagram" ? `<input type="hidden" name="instagram_${index}" value="1" />` : ""}
-${idField}
+${idField}</td>
+<td>${esc(networkName(platform) || platform)}</td>
+<td><select name="profile_id_${index}" aria-label="Brand for ${esc(account.name)}">${options}</select></td>
+<td><input type="checkbox" name="pick_${index}" value="1" checked aria-label="Include ${esc(account.name)}" /></td>
 </tr>`;
     })
     .join("");
   const unresolved = discovery?.unresolved ? `<p>Some accounts changed. Review the new or missing accounts below.</p>` : "";
   const start =
     discovery?.status === "discovered" || discovery?.status === "linked"
-      ? `${unresolved}<p><label>Search accounts <input id="account-filter" type="search" /></label></p>
+      ? `${unresolved}<section class="panel"><label>Search accounts <input id="account-filter" type="search" /></label>
 <form method="post" action="/connect/${esc(discovery.id)}/link"${(profiles || []).length > 1 ? ` data-confirm="${esc("Check that each account is mapped to the right brand before saving.")}"` : ""}>
-<table>
+<div class="table-wrap"><table>
 <thead><tr><th>Account</th><th>Platform</th><th>Brand</th><th>Include</th></tr></thead>
 <tbody>${rows || `<tr><td colspan="4">No accounts were found.</td></tr>`}</tbody>
-</table>
-${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
-<p><button class="no" type="button" id="accept-matches">Accept all matches</button>
-<button class="yes" type="submit">Save mapping</button></p></form>
+</table></div>
+<div class="fields">${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
+<div class="actions"><button class="yes" type="submit">Save mapping</button>
+<button class="no" type="button" id="accept-matches">Accept all matches</button></div></div></form></section>
 <script src="/connect.js"></script>`
-      : `<p>Connect Facebook, Instagram, or YouTube. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
-<p><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Facebook &amp; Instagram</a>
-<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></p>
+      : `<section class="panel"><p>Connect Facebook, Instagram, or YouTube. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
+<div class="actions"><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Facebook &amp; Instagram</a>
+<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a></div></section>
 <p class="note">${esc(LIVE_NETWORKS_NOTE)} ${esc(ROADMAP_NOTE)}</p>`;
-  return htmlShell("Connect socials", `${brandLockup("/")}<h1>Connect your socials</h1>${start}<p><a href="/">Back to workspace</a></p>`, { wide: true });
+  return htmlShell(
+    "Connect socials",
+    `<main class="wrap"><div class="simple-top">${brandLockup("/")}<a class="btn no" href="/">Back to workspace</a></div><div class="stack"><header class="page-head"><div><h1>Connect your socials</h1><p>Match each account to the brand that should post to it.</p></div></header>${start}</div></main>`,
+    { wide: true },
+  );
 }
 
 export function billingSuccessPage() {
@@ -928,6 +1136,7 @@ export function billingSuccessPage() {
     body: "Your plan is ready. Continue setup to connect Facebook, Instagram, or YouTube and approve your first post.",
     actionHref: "/",
     actionLabel: "Continue setup",
+    tone: "success",
   });
 }
 

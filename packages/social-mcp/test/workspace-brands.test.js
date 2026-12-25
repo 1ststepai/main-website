@@ -98,7 +98,8 @@ test("single-brand connect and approve stay click-through, with the brand named 
   });
   assert.match(queue, /Review &amp; approve for Acme Coffee/);
   assert.doesNotMatch(queue, /data-confirm="Publish this post/);
-  assert.match(queue, /Warning: turning on Auto-post lets your AI publish to Acme Coffee without waiting for your click/);
+  assert.match(html, /Warning: turning on Auto-post lets your AI publish to Acme Coffee without waiting for your click/);
+  assert.doesNotMatch(queue, /action="\/owner\/trust"/);
 });
 
 test("MCP status and desk status omit server filesystem paths", async () => {

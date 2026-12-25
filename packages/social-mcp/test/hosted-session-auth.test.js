@@ -333,5 +333,13 @@ test("hosted desk fails closed without a PIN and owner pages require the PIN", a
       });
       assert.equal(crossSite.status, 403);
     }
+
+    const crossSiteLogo = await fetch(`${base}/workspace/brand/logo`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example", cookie: workspace },
+      body: new URLSearchParams({ profile_id: "acme", logo_url: "https://93.184.216.34/logo.png" }),
+      redirect: "manual",
+    });
+    assert.equal(crossSiteLogo.status, 403);
   });
 });
