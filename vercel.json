@@ -32,6 +32,36 @@
       "destination": "/postpath/server.json"
     },
     {
+      "source": "/about",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/about/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/pricing",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/pricing/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/guide",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
+      "source": "/guide/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/:path*"
@@ -67,6 +97,36 @@
       "destination": "/postpath/server.json"
     },
     {
+      "source": "/about",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/about/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/pricing",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/pricing/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/guide",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
+      "source": "/guide/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/:path*"
@@ -100,6 +160,36 @@
       "source": "/server.json",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/server.json"
+    },
+    {
+      "source": "/about",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/about/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/about/index.html"
+    },
+    {
+      "source": "/pricing",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/pricing/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/pricing/index.html"
+    },
+    {
+      "source": "/guide",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/guide/index.html"
+    },
+    {
+      "source": "/guide/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/guide/index.html"
     },
     {
       "source": "/:path*",
@@ -121,6 +211,26 @@
     {"source": "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "destination": "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/index.html"},
 
     {
+      "source": "/developers",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/developers/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
       "source": "/docs",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/docs/index.html"
@@ -139,6 +249,16 @@
       "source": "/postpath/docs/",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/docs/index.html"
+    },
+    {
+      "source": "/data-deletion",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/data-deletion/index.html"
+    },
+    {
+      "source": "/data-deletion/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/data-deletion/index.html"
     },
     {
       "source": "/privacy",
@@ -161,6 +281,36 @@
       "destination": "/postpath/terms/index.html"
     },
     {
+      "source": "/data-deletion",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/data-deletion/index.html"
+    },
+    {
+      "source": "/data-deletion/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/data-deletion/index.html"
+    },
+    {
+      "source": "/developers",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/developers/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
       "source": "/docs",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/docs/index.html"
@@ -199,6 +349,36 @@
       "source": "/terms/",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/terms/index.html"
+    },
+    {
+      "source": "/data-deletion",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/data-deletion/index.html"
+    },
+    {
+      "source": "/data-deletion/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/data-deletion/index.html"
+    },
+    {
+      "source": "/developers",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/developers/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
+    },
+    {
+      "source": "/postpath/developers/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/developers/index.html"
     },
     {
       "source": "/docs",
@@ -224,10 +404,20 @@
     { "source": "/postpath/", "destination": "/postpath/index.html" },
     { "source": "/postpath/docs", "destination": "/postpath/docs/index.html" },
     { "source": "/postpath/docs/", "destination": "/postpath/docs/index.html" },
+    { "source": "/postpath/developers", "destination": "/postpath/developers/index.html" },
+    { "source": "/postpath/developers/", "destination": "/postpath/developers/index.html" },
     { "source": "/postpath/privacy", "destination": "/postpath/privacy/index.html" },
     { "source": "/postpath/privacy/", "destination": "/postpath/privacy/index.html" },
     { "source": "/postpath/terms", "destination": "/postpath/terms/index.html" },
     { "source": "/postpath/terms/", "destination": "/postpath/terms/index.html" },
+    { "source": "/postpath/data-deletion", "destination": "/postpath/data-deletion/index.html" },
+    { "source": "/postpath/data-deletion/", "destination": "/postpath/data-deletion/index.html" },
+    { "source": "/postpath/about", "destination": "/postpath/about/index.html" },
+    { "source": "/postpath/about/", "destination": "/postpath/about/index.html" },
+    { "source": "/postpath/pricing", "destination": "/postpath/pricing/index.html" },
+    { "source": "/postpath/pricing/", "destination": "/postpath/pricing/index.html" },
+    { "source": "/postpath/guide", "destination": "/postpath/guide/index.html" },
+    { "source": "/postpath/guide/", "destination": "/postpath/guide/index.html" },
     { "source": "/card", "destination": "/card/index.html" },
     { "source": "/card/", "destination": "/card/index.html" },
     { "source": "/os", "destination": "/os/index.html" },

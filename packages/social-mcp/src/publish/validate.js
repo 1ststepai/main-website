@@ -63,6 +63,11 @@ function requireMediaPath(post, errors, platformLabel) {
   }
 }
 
+/** Any sign of media, so a post that lost its image is stopped instead of going out as bare text. */
+export function hasMedia(post) {
+  return hasNonEmpty(post?.media_url) || hasNonEmpty(post?.media_path) || Boolean(post?.media?.length);
+}
+
 function requireText(post, errors, platformLabel) {
   if (!primaryText(post)) {
     push(errors, `${platformLabel} posts need caption or description text.`);
@@ -141,7 +146,8 @@ export function validateDraftForPublish(post) {
       break;
 
     case "facebook":
-      requireHttpsMediaUrl(post, errors, "Facebook");
+      if (hasMedia(post)) requireHttpsMediaUrl(post, errors, "Facebook");
+      else requireText(post, errors, "Facebook");
       warnIfOver(warnings, "Facebook caption", primaryText(post), PLATFORM_TEXT_LIMITS.facebook);
       break;
 

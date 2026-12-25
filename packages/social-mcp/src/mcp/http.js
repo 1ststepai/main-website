@@ -13,20 +13,47 @@ import {
   registerClient,
   resolveClient,
   rotateRefresh,
+  peekConsent,
   takeConsent,
   validVerifier,
 } from "./auth.js";
 import { mcpResourceUrl, originAllowed, publicBase } from "../publicUrl.js";
 import {
   assertOwnerBrowserRequest,
-  ownerSessionCookie,
   pinRequired,
   unauthorizedMessage,
   verifyOwnerPin,
 } from "../ownerAuth.js";
-import { consentPage } from "../pages.js";
+import { consentPage, messagePage, workspaceSignInPage } from "../pages.js";
+import { publicSignupAllowed } from "../tenants.js";
+import { googleLoginConfigured, mailTransportLive } from "../userAuth.js";
+import { assertPinNotLocked, clearPinFailures, recordPinFailure } from "../rateLimit.js";
 
 const sessions = new Map();
+const SESSION_IDLE_MS = 30 * 60 * 1000;
+const SESSION_MAX = 200;
+
+function pruneSessions(now = Date.now()) {
+  for (const [sid, session] of sessions) {
+    if (now - (session.lastSeen || 0) > SESSION_IDLE_MS) {
+      session.transport.close?.();
+      sessions.delete(sid);
+    }
+  }
+  while (sessions.size > SESSION_MAX) {
+    const oldest = [...sessions.entries()].sort((a, b) => (a[1].lastSeen || 0) - (b[1].lastSeen || 0))[0];
+    if (!oldest) break;
+    oldest[1].transport.close?.();
+    sessions.delete(oldest[0]);
+  }
+}
+
+const SECURITY_HEADERS = {
+  "x-frame-options": "DENY",
+  "x-content-type-options": "nosniff",
+  // same-origin keeps Referer/Origin on PostPath form POSTs; no-referrer made Chrome send Origin: null.
+  "referrer-policy": "same-origin",
+};
 
 function sendJson(res, status, payload, extra = {}) {
   const body = JSON.stringify(payload);
@@ -34,6 +61,7 @@ function sendJson(res, status, payload, extra = {}) {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(body),
+    ...SECURITY_HEADERS,
     ...extra,
   });
   res.end(body);
@@ -44,6 +72,7 @@ function sendHtml(res, status, html) {
     "content-type": "text/html; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(html),
+    ...SECURITY_HEADERS,
   });
   res.end(html);
 }
@@ -64,8 +93,10 @@ async function readBody(req, limit = 1_000_000) {
   for await (const chunk of req) {
     size += chunk.length;
     if (size > limit) {
-      const error = new Error("Request body is too large.");
+      const error = new Error("This upload is too large to paste into chat. Use upload_media to get a signed upload link.");
       error.statusCode = 413;
+      error.code = "payload_too_large";
+      error.next_action = "Call upload_media with filename, mime, and size. Do not paste the file as base64.";
       throw error;
     }
     chunks.push(chunk);
@@ -86,7 +117,18 @@ function formOrJson(text, type) {
   return body;
 }
 
-function oauthError(res, status, code, description) {
+function oauthError(res, status, code, description, req) {
+  if (req && String(req.headers.accept || "").includes("text/html")) {
+    const html = messagePage({
+      title: "Could not connect your AI",
+      heading: "Could not connect your AI",
+      body: description || "Start the connection again from your AI app.",
+      actionHref: "/",
+      actionLabel: "Back to PostPath",
+    });
+    sendHtml(res, status, html);
+    return;
+  }
   sendJson(res, status, { error: code, error_description: description });
 }
 
@@ -129,15 +171,29 @@ async function handleAuthorize(req, res, ctx) {
   } catch {
     client = null;
   }
-  if (!client) return oauthError(res, 400, "invalid_client", "Unknown client. Register it first, or use an https client metadata document.");
-  if (url.searchParams.get("response_type") !== "code") return oauthError(res, 400, "unsupported_response_type", "Only authorization code is supported.");
+  if (!client) return oauthError(res, 400, "invalid_client", "Unknown client. Register it first, or use an https client metadata document.", req);
+  if (url.searchParams.get("response_type") !== "code") return oauthError(res, 400, "unsupported_response_type", "Only authorization code is supported.", req);
   if (method !== "S256" || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) {
-    return oauthError(res, 400, "invalid_request", "PKCE S256 is required.");
+    return oauthError(res, 400, "invalid_request", "PKCE S256 is required.", req);
   }
   if (!redirectAllowed(redirectUri, client.redirect_uris)) {
-    return oauthError(res, 400, "invalid_request", "redirect_uri is not allowed for this client.");
+    return oauthError(res, 400, "invalid_request", "redirect_uri is not allowed for this client.", req);
   }
-  if (resource !== ctx.resource) return oauthError(res, 400, "invalid_target", "resource must be this PostPath MCP endpoint.");
+  if (resource !== ctx.resource) return oauthError(res, 400, "invalid_target", "resource must be this PostPath MCP endpoint.", req);
+  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  if (ctx.runtime?.enabled && !tenant) {
+    sendHtml(
+      res,
+      200,
+      workspaceSignInPage({
+        next: `${url.pathname}${url.search}`,
+        allowPublicSignup: publicSignupAllowed(ctx.env),
+        googleEnabled: googleLoginConfigured(ctx.env),
+        mailEnabled: mailTransportLive(ctx.env),
+      }),
+    );
+    return;
+  }
   const requested = normalizeScopes(url.searchParams.get("scope") || client.scope || DEFAULT_SCOPES.join(" "));
   const consent = createConsent(ctx.store, {
     client_id: client.client_id,
@@ -147,42 +203,75 @@ async function handleAuthorize(req, res, ctx) {
     code_challenge: challenge,
     resource: ctx.resource,
     state,
+    tenant_id: tenant?.id || "owner",
   });
-  sendHtml(res, 200, consentPage(consent, client, { pinRequired: pinRequired(ctx.env) }));
+  sendHtml(
+    res,
+    200,
+    consentPage(consent, client, {
+      pinRequired: pinRequired(ctx.env) && !tenant,
+      sessionAuthenticated: Boolean(tenant),
+    }),
+  );
 }
 
-function ownerDecisionCookie(ctx) {
-  return ownerSessionCookie(ctx.store.key, ctx.env, { pinOk: true });
+function consentPinOk(ctx, tenant, pin) {
+  if (tenant?.id && tenant.id !== "owner") return ctx.runtime.tenants.verifyTenantPin(tenant.id, pin);
+  return verifyOwnerPin(pin, ctx.env);
 }
 
 async function handleDecision(req, res, ctx) {
   try {
     assertOwnerBrowserRequest(req, { env: ctx.env, port: ctx.port });
   } catch (error) {
-    return oauthError(res, error.statusCode || 403, error.code || "forbidden", error.message);
+    return oauthError(res, error.statusCode || 403, error.code || "forbidden", error.message, req);
   }
   const body = formOrJson(await readBody(req), req.headers["content-type"]);
-  if (pinRequired(ctx.env) && !verifyOwnerPin(body.owner_pin, ctx.env)) {
-    return oauthError(res, 401, "owner_auth", "Owner PIN required.");
+  const tenant = ctx.runtime?.enabled ? ctx.runtime.tenantFromRequest(req) : { id: "owner" };
+  if (ctx.runtime?.enabled && !tenant) {
+    return oauthError(res, 401, "owner_auth", "Sign in to your PostPath workspace first.", req);
+  }
+  const pending = peekConsent(ctx.store, String(body.consent_id || ""));
+  if (!pending) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.", req);
+  if (String(pending.tenant_id || "owner") !== String(tenant?.id || "owner")) {
+    return oauthError(res, 403, "forbidden", "This consent belongs to a different workspace.", req);
+  }
+  if (pinRequired(ctx.env) && !tenant) {
+    const tenantId = "owner";
+    try {
+      assertPinNotLocked(req, Date.now(), ctx.env, tenantId);
+    } catch (error) {
+      return oauthError(res, error.statusCode || 429, error.code || "pin_locked", error.message, req);
+    }
+    if (!consentPinOk(ctx, tenant, body.owner_pin)) {
+      if (body.owner_pin) recordPinFailure(req, Date.now(), ctx.env, tenantId);
+      return oauthError(res, 401, "owner_auth", "Owner PIN required.", req);
+    }
+    clearPinFailures(req, ctx.env, tenantId);
+  } else if (pinRequired(ctx.env) && tenant && !tenant.pin_ok && body.owner_pin) {
+    const tenantId = tenant.id || "owner";
+    if (!consentPinOk(ctx, tenant, body.owner_pin)) {
+      return oauthError(res, 401, "owner_auth", "Owner PIN required.", req);
+    }
+    void tenantId;
   }
   const scopes = normalizeScopes([].concat(body.scope || []));
   const consent = takeConsent(ctx.store, String(body.consent_id || ""));
-  if (!consent) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.");
+  if (!consent) return oauthError(res, 400, "invalid_request", "This approval expired. Start the connection again.", req);
   const back = new URL(consent.redirect_uri);
-  const cookie = ownerDecisionCookie(ctx);
   if (body.decision !== "approve") {
     back.searchParams.set("error", "access_denied");
     back.searchParams.set("state", consent.state || "");
-    res.writeHead(302, { location: back.toString(), "set-cookie": cookie });
+    res.writeHead(302, { location: back.toString(), ...SECURITY_HEADERS });
     res.end();
     return;
   }
   const granted = scopes.filter((scope) => consent.requested_scopes.includes(scope));
-  if (!granted.length) return oauthError(res, 400, "invalid_scope", "Tick at least one scope.");
+  if (!granted.length) return oauthError(res, 400, "invalid_scope", "Tick at least one scope.", req);
   const code = issueCode(ctx.store, consent, granted);
   back.searchParams.set("code", code);
   if (consent.state) back.searchParams.set("state", consent.state);
-  res.writeHead(302, { location: back.toString(), "set-cookie": cookie });
+  res.writeHead(302, { location: back.toString(), ...SECURITY_HEADERS });
   res.end();
 }
 
@@ -237,6 +326,7 @@ async function handleMcp(req, res, ctx, parsedBody) {
   const presented = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   const auth = presented ? authenticateBearer(ctx.store, presented, ctx.resource) : null;
   if (!auth) return unauthorized(res, ctx);
+  pruneSessions();
   const sid = String(req.headers["mcp-session-id"] || "");
   if (sid) {
     const session = sessions.get(sid);
@@ -251,12 +341,18 @@ async function handleMcp(req, res, ctx, parsedBody) {
       sendJson(res, 403, { error: "forbidden", message: "This session belongs to a different token." });
       return;
     }
+    if ((session.tenantId || "owner") !== (auth.tenantId || "owner")) {
+      sendJson(res, 403, { error: "forbidden", message: "This session belongs to a different workspace." });
+      return;
+    }
     session.tokenHash = auth.tokenHash;
+    session.lastSeen = Date.now();
     await session.transport.handleRequest(req, res, parsedBody);
     return;
   }
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => randomUUID() });
-  const { server } = createSocialMcpServer({ engine: ctx.engine, auth });
+  const engine = ctx.runtime?.enabled ? ctx.runtime.engineFor(auth.tenantId || "owner") : ctx.engine;
+  const { server } = createSocialMcpServer({ engine, auth, env: ctx.env });
   await server.connect(transport);
   await transport.handleRequest(req, res, parsedBody);
   if (transport.sessionId) {
@@ -266,15 +362,17 @@ async function handleMcp(req, res, ctx, parsedBody) {
       tokenHash: auth.tokenHash,
       grantId: auth.grantId,
       clientId: auth.clientId,
+      tenantId: auth.tenantId || "owner",
+      lastSeen: Date.now(),
     });
     transport.onclose = () => sessions.delete(transport.sessionId);
   }
 }
 
-export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl = fetch }) {
-  const store = engine.store;
+export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl = fetch, runtime }) {
+  const store = runtime?.enabled ? runtime.mcpStore() : engine.store;
   const base = publicBase(env, port);
-  const ctx = { engine, store, env, port, base, resource: mcpResourceUrl(env, port), fetchImpl };
+  const ctx = { engine, store, env, port, base, resource: mcpResourceUrl(env, port), fetchImpl, runtime };
   const url = new URL(req.url || "/", base);
   const origin = req.headers.origin;
   if (req.method === "OPTIONS" && (url.pathname === "/mcp" || url.pathname.startsWith("/oauth/") || url.pathname.startsWith("/.well-known/"))) {
@@ -295,6 +393,8 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
   }
   if (url.pathname === "/oauth/register" && req.method === "POST") {
     try {
+      const { assertIpLimit } = await import("../rateLimit.js");
+      assertIpLimit(req, "oauth-register", 10, 60 * 60 * 1000);
       const body = JSON.parse(await readBody(req));
       sendJson(res, 201, registerClient(store, body));
     } catch (error) {
@@ -311,17 +411,36 @@ export async function handleRemoteMcp(req, res, { engine, env, port, fetchImpl =
     return true;
   }
   if (url.pathname === "/oauth/token" && req.method === "POST") {
+    const { assertIpLimit } = await import("../rateLimit.js");
+    assertIpLimit(req, "oauth-token", 30, 60 * 1000);
     await handleToken(req, res, ctx);
     return true;
   }
   if (url.pathname === "/mcp") {
+    try {
+      const { assertPlanRateLimit } = await import("../rateLimit.js");
+      const presented = String(req.headers.authorization || "").startsWith("Bearer ")
+        ? String(req.headers.authorization).slice(7).trim()
+        : "";
+      const auth = presented ? authenticateBearer(store, presented, ctx.resource) : null;
+      const tenantId = auth?.tenantId || ctx.runtime?.tenantFromRequest(req)?.id || "";
+      const plan = tenantId && ctx.runtime?.enabled ? ctx.runtime.tenants.getTenant(tenantId)?.plan : "free";
+      assertPlanRateLimit(req, { plan: plan || "free", tenantId, kind: "mcp", env });
+    } catch (error) {
+      sendJson(res, error.statusCode || 429, { error: error.code || "rate_limited", message: error.message });
+      return true;
+    }
     let parsed;
     if (req.method === "POST") {
       try {
         const text = await readBody(req);
         parsed = text ? JSON.parse(text) : undefined;
       } catch {
-        sendJson(res, 400, { error: "invalid_json", message: "MCP request body must be JSON." });
+        sendJson(res, 400, {
+          error: "invalid_json",
+          message: "The request was not valid. If you were sending a video, use upload_media instead of pasting the file.",
+          next_action: "Call upload_media with filename, mime, and size, then PUT the file to upload_url.",
+        });
         return true;
       }
     }

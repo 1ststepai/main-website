@@ -58,6 +58,9 @@ test("approving a coerced Instagram draft does not hit the private publish trap"
       if (String(url).includes("/media_publish")) {
         return { ok: true, text: async () => JSON.stringify({ id: "ig_pub_1" }) };
       }
+      if (String(url).includes("fields=status_code")) {
+        return { ok: true, text: async () => JSON.stringify({ status_code: "FINISHED" }) };
+      }
       return { ok: true, text: async () => JSON.stringify({ id: "ig_container_1" }) };
     },
   });
@@ -174,9 +177,10 @@ test("owner trust toggle stays owner-only and MCP cannot escalate", async () => 
     });
     const approvePath = new URL(created.approval_url).pathname;
     const page = await fetch(`http://127.0.0.1:48321${approvePath}`).then((res) => res.text());
-    assert.match(page, /Auto-post/);
-    assert.match(page, /Review/);
-    assert.ok(page.indexOf("Trust") < page.indexOf("Review this post"));
+    assert.match(page, /Review this post/);
+    assert.doesNotMatch(page, /owner\/trust|Auto-post/, "trust mode is set per brand in Socials, not while reviewing one post");
+    const socials = await fetch("http://127.0.0.1:48321/?tab=socials&brand=skillsprout").then((res) => res.text());
+    assert.match(socials, /action="\/owner\/trust"/);
 
     const raised = await fetch("http://127.0.0.1:48321/owner/trust", {
       method: "POST",
@@ -184,6 +188,11 @@ test("owner trust toggle stays owner-only and MCP cannot escalate", async () => 
       body: new URLSearchParams({ profile_id: "skillsprout", mode: "auto_post" }),
     });
     assert.equal(raised.status, 200);
+    const raisedHtml = await raised.text();
+    assert.match(raisedHtml, /name="mode" value="auto_post" aria-pressed="true"/);
+    assert.match(raisedHtml, /Auto-post lets a connected assistant publish/);
+    assert.doesNotMatch(raisedHtml, /postpath\.local/);
+    assert.doesNotMatch(raisedHtml, /http:\/\/postpath/);
     assert.equal(engine.store.getProfile("skillsprout").trust_mode, "full_auto_post");
 
     const bearer = await fetch("http://127.0.0.1:48321/owner/trust", {

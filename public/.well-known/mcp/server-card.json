@@ -1,5 +1,5 @@
 {
-  "name": "PostPath",
+  "name": "dev.postpath/postpath",
   "title": "PostPath by 1stStep.ai",
   "description": "MCP-first social publishing. An AI assistant drafts, the owner approves, and official APIs publish.",
   "version": "0.1.0",
@@ -11,15 +11,13 @@
   },
   "transport": {
     "type": "streamable-http",
-    "url": "https://mcp.postpath.dev/mcp",
-    "liveFallbackUrl": "https://postpath-mcp.1ststep.ai/mcp"
+    "url": "https://mcp.postpath.dev/mcp"
   },
   "authentication": {
     "type": "oauth2.1",
     "authorizationServer": "https://mcp.postpath.dev",
     "resourceMetadata": "https://mcp.postpath.dev/.well-known/oauth-protected-resource",
     "authorizationServerMetadata": "https://mcp.postpath.dev/.well-known/oauth-authorization-server",
-    "liveFallbackAuthorizationServer": "https://postpath-mcp.1ststep.ai",
     "dynamicClientRegistration": true,
     "pkce": "S256"
   },
@@ -39,27 +37,21 @@
   ],
   "tools": [
     "status",
-    "get_posting_permissions",
+    "command_center_brief",
     "upsert_profile",
     "list_accounts",
     "connect_socials",
-    "connect_accounts",
-    "connect_bluesky",
-    "stage_media",
-    "create_upload_url",
-    "import_media",
+    "upload_media",
     "create_draft",
     "update_draft",
     "request_approval",
     "schedule_post",
-    "cancel_scheduled_post",
     "publish_post",
-    "publish_due",
     "list_posts",
-    "get_post_status"
+    "get_posting_permissions",
+    "refresh_metrics"
   ],
   "roadmap": [
-    "MCP-native analytics",
     "Unified comment and DM inbox",
     "Keyword-triggered comment-to-DM flows"
   ]

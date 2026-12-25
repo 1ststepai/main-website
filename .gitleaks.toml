@@ -1,0 +1,23 @@
+# Gitleaks configuration for 1stStep.ai.
+# Extends the default ruleset and ignores only documented dummy fixtures,
+# public RFC test vectors, and placeholder tokens used in tests and docs.
+title = "1stStep.ai gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented test fixtures and public placeholders"
+regexTarget = "secret"
+regexes = [
+  '''^YOUR_BRAND_TOKEN$''',
+  '''^dXNlcjpwYXNz$''',
+  '''^0123456789abcdef0123456789abcdef$''',
+  '''^abcdef0123456789abcdef0123456789$''',
+  '''^GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ$''',
+  '''^ANTHROPIC_API_KEY=$''',
+  '''^abc123def456ghi789$''',
+  '''^smcp_enc_v1\.x\.y\.z$''',
+  '''^test-idempotency-2026-07-22$''',
+  '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlc2ln$''',
+]

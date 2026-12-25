@@ -22,6 +22,7 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
     SOCIAL_MCP_DESK_PORT: "47981",
     SOCIAL_MCP_OAUTH_PORT: "47982",
     POSTPATH_NO_BROWSER: "1",
+    POSTPATH_OWNER_PIN: "owner-pin-47981",
   };
   const engine = createEngine({ home, env });
   const desk = createDeskServer({ engine, env, port: 47981 });
@@ -38,8 +39,8 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
     const denied = await fetch("http://127.0.0.1:47981/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     assert.equal(denied.status, 401);
     const body = await denied.json();
-    assert.equal(body.pin_required, false);
-    assert.doesNotMatch(body.message, /PIN required|owner PIN is required/i);
+    assert.equal(body.pin_required, true);
+    assert.match(body.message, /PIN|owner/i);
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });
@@ -49,6 +50,8 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
 test("PIN copy stays honest when pin_required is false", () => {
   assert.equal(pinRequired({}), false);
   const text = postpathInstructions({});
+  assert.match(text, /Default MCP tools \(14\)/);
+  assert.match(text, /upsert_profile/);
   assert.match(text, /No owner PIN is configured/);
   assert.doesNotMatch(text, /with their owner PIN/);
   const withPin = postpathInstructions({ POSTPATH_OWNER_PIN: "1234" });
@@ -63,7 +66,7 @@ test("approval links are content-hash bound and assistants cannot self-approve",
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const created = await engine.createDraft({
       profile_id: "acme",
-      platform: "x",
+      platform: "facebook",
       caption: "Hello from PostPath",
     });
     assert.ok(created.approval_url.includes("/approve/"));
@@ -126,6 +129,7 @@ test("upload url, import, stage_media, and carousel media arrays", async () => {
       headers: { get: () => "image/png" },
       arrayBuffer: async () => png,
     }),
+    lookupImpl: async () => [{ address: "1.1.1.1", family: 4 }],
   });
   const desk = createDeskServer({ engine, env, port: 47951 });
   try {
@@ -163,9 +167,11 @@ test("every MCP tool exposes explicit annotation booleans", async () => {
   const tools = server._registeredTools || server.registeredTools || {};
   const names = Object.keys(tools);
   assert.ok(names.includes("connect_socials"));
-  assert.ok(names.includes("create_upload_url"));
-  assert.ok(names.includes("import_media"));
-  assert.ok(names.includes("get_posting_permissions"));
+  assert.ok(names.includes("upload_media"));
+  assert.ok(names.includes("upsert_profile"));
+  assert.ok(names.includes("list_posts"));
+  assert.equal(names.includes("stage_media"), false);
+  assert.equal(names.length, 14);
   for (const name of names) {
     const annotations = tools[name]?.annotations || {};
     assert.equal(typeof annotations.readOnlyHint, "boolean", name);

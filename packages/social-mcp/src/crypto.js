@@ -76,7 +76,7 @@ export function decryptJson(envelope, purpose, key) {
     throw mcpError("vault_decrypt_failed", "Stored credentials could not be decrypted.", 503);
   }
   try {
-    const decipher = createDecipheriv("aes-256-gcm", key, iv);
+    const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
     decipher.setAAD(aad(purpose));
     decipher.setAuthTag(tag);
     const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
@@ -89,7 +89,7 @@ export function decryptJson(envelope, purpose, key) {
 
 export function signState(payload, key) {
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const signature = createHmac("sha256", key).update(body).digest("base64url");
+  const signature = createHmac("sha256", key).update(`oauth-state:${body}`).digest("base64url");
   return `${body}.${signature}`;
 }
 
@@ -98,7 +98,7 @@ export function verifyState(token, key) {
   if (!body || !signature || extra) {
     throw mcpError("invalid_state", "The connection attempt is not valid.");
   }
-  const expected = createHmac("sha256", key).update(body).digest("base64url");
+  const expected = createHmac("sha256", key).update(`oauth-state:${body}`).digest("base64url");
   const left = Buffer.from(signature);
   const right = Buffer.from(expected);
   if (left.length !== right.length || !timingSafeEqual(left, right)) {

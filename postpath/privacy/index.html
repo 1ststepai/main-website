@@ -13,11 +13,12 @@
   <meta property="og:url" content="https://postpath.dev/privacy" />
   <meta name="robots" content="index,follow" />
   <title>Privacy Policy | PostPath by 1stStep.ai</title>
-  <link rel="icon" href="/assets/postpath/postpath-mark-512.png" type="image/png" />
-  <link rel="apple-touch-icon" href="/assets/postpath/postpath-mark-512.png" />
+  <link rel="icon" href="/assets/postpath/postpath-favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/assets/postpath/postpath-favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/postpath/postpath-touch-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/postpath/postpath.css" />
   <meta name="firststep-no-motion" content="1" />
 </head>
@@ -27,12 +28,12 @@
   <main id="main" class="legal-main wrap">
     <p class="eyebrow">Legal</p>
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: December 19, 2026</p>
+    <p class="updated">Last updated: December 25, 2026</p>
     <p class="legal-lede">This policy covers PostPath, the MCP social publishing product operated with 1stStep.ai. It describes what the hosted service and local desk process, and how you stay in control.</p>
 
     <section class="legal-card">
       <h2>Who operates PostPath</h2>
-      <p>PostPath is operated by <strong>Pancis Financial Consulting LLC</strong>, which operates 1stStep.ai and PostPath, from Morris Plains, NJ. Contact: <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>
+      <p>PostPath is a registered alternate name of <strong>Pancis Financial Consulting LLC</strong>, which operates 1stStep.ai and PostPath, from Morris Plains, NJ. Contact: <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>
       <p>The public marketing site at <a href="https://postpath.dev/">https://postpath.dev/</a> does not receive social-network tokens. Hosted PostPath MCP and the local desk are separate from that marketing site.</p>
     </section>
 
@@ -52,9 +53,29 @@
         <li><strong>Brand and account mapping</strong>, including profile names and which Pages, Instagram accounts, or YouTube channels belong to a brand.</li>
         <li><strong>Audit and approval logs</strong>, including approval-link use, trust-mode changes, publish attempts, and related timestamps.</li>
         <li><strong>Owner session data</strong> needed to keep the approval desk signed in, such as an HttpOnly owner cookie. An optional Owner PIN is stored only as configured for that deployment.</li>
+        <li><strong>Account and billing status</strong>, including your sign-in email, your plan, and the Stripe customer and subscription IDs for your workspace. PostPath never receives or stores your card number.</li>
+        <li><strong>Brand Memory</strong>, described <a href="#brand-memory">below</a>.</li>
+        <li><strong>Post results</strong>, described <a href="#post-results">below</a>.</li>
         <li><strong>Support email</strong> if you write to <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</li>
       </ul>
       <p>The marketing site may record anonymous product analytics events such as page views. Those events are not used to collect social tokens or draft text.</p>
+    </section>
+
+    <section class="legal-card" id="brand-memory">
+      <h2>Brand Memory</h2>
+      <p>Brand Memory helps a connected assistant draft in the style you approve. For each brand it keeps:</p>
+      <ul>
+        <li>The voice note and rules you type yourself.</li>
+        <li>Counts and fixed labels from your last 50 approvals and rejections: post length, number of hashtags, whether there was an emoji, media type, weekday and hour, the decision, the rejection reason you picked, and whether you edited the draft before approving it.</li>
+        <li>The hashtags used in those posts.</li>
+      </ul>
+      <p>Brand Memory never copies your caption text, and no AI model is used to build it. AI apps you connect can read a short summary of it, but they cannot change it. You can pause it or reset it from the brand’s card in Socials.</p>
+    </section>
+
+    <section class="legal-card" id="post-results">
+      <h2>Post results</h2>
+      <p>After PostPath publishes a post, it reads that post’s counts from Facebook, Instagram, or YouTube: views, people reached, likes or reactions, comments, shares, and saves, when the network provides them. PostPath shows you these counts, your averages, and your best posts, and includes them in the summary your connected AI apps can read.</p>
+      <p>PostPath stores only the numbers, the kind of post, and when it went out. It does not store comments or the names of people who reacted. Counts are checked again at least every 30 days or deleted, and disconnecting an account deletes the counts read from it.</p>
     </section>
 
     <section class="legal-card">
@@ -69,6 +90,18 @@
       <p>PostPath does not sell user data. It does not use connected social content to build advertising profiles.</p>
     </section>
 
+    <section class="legal-card" id="google-limited-use">
+      <h2>Google and YouTube Limited Use</h2>
+      <p>PostPath’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+      <p>If you connect YouTube, PostPath uses Google user data only to provide and improve the posting features you asked for: connecting your channel, staging media, drafting, scheduling, publishing, and showing you how your published videos did through the official YouTube API.</p>
+      <ul>
+        <li>We do not sell Google user data.</li>
+        <li>We do not use Google user data for advertising.</li>
+        <li>We do not transfer Google user data except to run the YouTube features you connected, to keep the service secure, to comply with law, or with your consent.</li>
+        <li>Humans do not read Google user data unless you agree, we must for security or law, or the data is aggregated and de-identified.</li>
+      </ul>
+    </section>
+
     <section class="legal-card">
       <h2>Review mode and Auto-post</h2>
       <p>New brands start in <strong>Review</strong>. In Review, an assistant can draft and request approval, and publishing waits for the owner. Approval links are bound to the draft content hash; a later edit voids that approval.</p>
@@ -78,13 +111,19 @@
     <section class="legal-card">
       <h2>Hosted service and local desk</h2>
       <p>Hosted PostPath stores the vault, drafts, media, OAuth tokens, and audit logs on the hosted PostPath service so MCP clients can reach it over HTTPS. Local self-host keeps the desk, encrypted vault, and MCP server on your machine.</p>
-      <p>Service providers that help operate the hosted product, such as hosting and storage, may process data only to run PostPath. Platform companies receive the content you publish through their official APIs, under those platforms’ own terms.</p>
+      <p id="service-providers">These service providers process data only to run PostPath:</p>
+      <ul>
+        <li><strong>Stripe</strong> handles checkout, subscriptions, invoices, and the Billing Portal. You give your card details to Stripe, not to PostPath. See the <a href="https://stripe.com/privacy">Stripe Privacy Policy</a>.</li>
+        <li><strong>Resend</strong> delivers sign-in links, trial reminders, and alert emails. It receives your email address and the message, which can include a brand name and a short excerpt of a post. See the <a href="https://resend.com/legal/privacy-policy">Resend Privacy Policy</a>.</li>
+        <li><strong>Hosting and storage</strong> providers run the hosted service.</li>
+      </ul>
+      <p>Platform companies receive the content you publish through their official APIs, under those platforms’ own terms.</p>
     </section>
 
     <section class="legal-card">
       <h2>Revoking tokens and deleting data</h2>
       <p>You can disconnect a social account in PostPath, revoke PostPath’s access in the social network’s own security settings, and revoke an MCP client grant from the owner or OAuth flow where that control is offered.</p>
-      <p>To request deletion of hosted PostPath data, or to ask what is stored for your brands, email <a href="mailto:evan@1ststep.ai?subject=PostPath%20data%20deletion">evan@1ststep.ai</a>. Include the brand names and the email or account you used to connect. We will delete or return hosted drafts, media, tokens, and related logs unless we must keep a limited record for security, abuse prevention, or law.</p>
+      <p>To request deletion of hosted PostPath data, or to ask what is stored for your brands, use the <a href="/postpath/data-deletion/">data deletion page</a> or email <a href="mailto:evan@1ststep.ai?subject=PostPath%20data%20deletion">evan@1ststep.ai</a>. Include the brand names and the email or account you used to connect. We will delete or return hosted drafts, media, tokens, and related logs unless we must keep a limited record for security, abuse prevention, or law.</p>
       <p>Local-desk data lives on your machine. Deleting the local vault removes that copy.</p>
     </section>
 

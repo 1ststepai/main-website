@@ -24,14 +24,17 @@ const THREADS_GRAPH = "https://graph.threads.net/v1.0";
 export const YOUTUBE_SCOPES = [
   "https://www.googleapis.com/auth/youtube.upload",
   "https://www.googleapis.com/auth/youtube.readonly",
+  "openid",
 ];
 
 export const GBP_SCOPES = [
   "https://www.googleapis.com/auth/business.manage",
   "https://www.googleapis.com/auth/userinfo.email",
+  "openid",
 ];
 
 export const META_SCOPES = [
+  "public_profile",
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_posts",
@@ -137,7 +140,7 @@ export function authorizationUrl(provider, { state, config, pkce }) {
       scope: YOUTUBE_SCOPES.join(" "),
       access_type: "offline",
       prompt: "consent",
-      include_granted_scopes: "true",
+      include_granted_scopes: "false",
       state,
     })}`;
   }
@@ -644,7 +647,7 @@ export async function exchangeCode(provider, { code, config, fetchImpl = fetch, 
 }
 
 export async function listYouTubeChannels(accessToken, fetchImpl = fetch) {
-  const response = await fetchImpl("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
+  const response = await fetchImpl("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&maxResults=50", {
     headers: { authorization: `Bearer ${accessToken}` },
   });
   const payload = await readJson(response);
@@ -655,6 +658,7 @@ export async function listYouTubeChannels(accessToken, fetchImpl = fetch) {
       channel_id: String(channel.id).slice(0, 80),
       account_label: String(channel.snippet?.customUrl || channel.snippet?.title || channel.id).slice(0, 120),
       title: String(channel.snippet?.title || channel.id).slice(0, 120),
+      avatar: String(channel.snippet?.thumbnails?.default?.url || channel.snippet?.thumbnails?.medium?.url || "").slice(0, 500),
     }));
 }
 
@@ -680,7 +684,7 @@ export async function listMetaPages(accessToken, fetchImpl = fetch) {
 
 async function fetchMetaPages(accessToken, fetchImpl) {
   const response = await fetchImpl(
-    `${META_GRAPH}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}`,
+    `${META_GRAPH}/me/accounts?fields=id,name,access_token,picture{url},instagram_business_account{id,username,profile_picture_url}`,
     { headers: { authorization: `Bearer ${accessToken}` } },
   );
   const payload = await readJson(response);
@@ -695,6 +699,8 @@ async function fetchMetaPages(accessToken, fetchImpl) {
       instagram_username: page.instagram_business_account?.username
         ? String(page.instagram_business_account.username).replace(/^@/, "").slice(0, 80)
         : "",
+      avatar: String(page.picture?.data?.url || page.picture?.url || "").slice(0, 500),
+      instagram_avatar: String(page.instagram_business_account?.profile_picture_url || "").slice(0, 500),
     }));
 }
 

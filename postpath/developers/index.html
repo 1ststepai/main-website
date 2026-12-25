@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07080D" />
+  <meta name="robots" content="index, follow" />
+  <meta name="description" content="PostPath developer specs for the MCP server for Instagram, Facebook, and YouTube: OAuth 2.1, official API connections, brand isolation, supported AI clients, and operating limits. Start free with 1 brand." />
+  <link rel="canonical" href="https://postpath.dev/developers" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="PostPath for developers — MCP, OAuth, and operating limits" />
+  <meta property="og:url" content="https://postpath.dev/developers" />
+  <meta property="og:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
+  <title>PostPath for developers — MCP, OAuth, and operating limits</title>
+  <link rel="icon" href="/assets/postpath/postpath-favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/assets/postpath/postpath-favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/postpath/postpath-touch-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/postpath/postpath.css" />
+  <meta name="firststep-no-motion" content="1" />
+  <link rel="alternate" type="text/markdown" href="/postpath/llms.txt" title="PostPath LLM Documentation" />
+  <link rel="alternate" type="text/markdown" href="/postpath/llms-full.txt" title="PostPath full LLM documentation" />
+  <link rel="alternate" type="application/json" href="/.well-known/mcp/server-card.json" title="PostPath MCP Server Card" />
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"TechArticle","headline":"PostPath for developers","description":"MCP server setup, OAuth 2.1, official API connections, brand isolation, supported AI clients, and operating limits.","url":"https://postpath.dev/developers","author":{"@type":"Organization","name":"1stStep.ai"}}
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="bg" aria-hidden="true"><div class="bg-grid"></div></div>
+
+  <header class="nav" id="top">
+    <div class="nav-in">
+      <a class="brand" href="https://postpath.dev/" aria-label="PostPath home">
+        <img src="/assets/postpath/postpath-mark.svg" width="512" height="512" alt="" />
+        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
+      </a>
+      <div class="menu open" id="site-menu">
+        <nav class="links" aria-label="Primary">
+          <a href="/postpath/" data-home-link>Home</a>
+          <a href="/postpath/about/" data-about-link>About</a>
+          <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
+          <a href="/docs" data-docs-link>MCP docs</a>
+        </nav>
+        <div class="nav-actions">
+          <a class="btn tiny" href="https://mcp.postpath.dev/workspace" data-cta="Start free with 1 brand" data-placement="developers-nav">Start free with 1 brand</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap docs-main developers-main">
+    <p class="eyebrow">For developers</p>
+    <h1>MCP setup, official connections, and operating limits</h1>
+    <p class="hero-lede">An AI client drafts. Every draft waits in your approval inbox until you approve. Per-brand Auto-post stays off until the owner opts in. Delivery uses official Facebook Pages, Instagram, and YouTube connections.</p>
+
+    <section class="section" id="mcp">
+      <h2 class="section-title">MCP server setup</h2>
+      <p>Canonical Streamable HTTP URL:</p>
+      <div class="mcp-url">
+        <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
+        <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
+      </div>
+      <p class="fine">Live hosted MCP URL: https://mcp.postpath.dev/mcp. Unauthenticated requests return 401 until the client completes OAuth. Local stdio MCP remains available from the PostPath package.</p>
+      <p>Copyable client configs live in the <a href="/docs" data-docs-link>MCP docs</a>. Machine-readable notes: <a href="https://postpath.dev/llms.txt">llms.txt</a> and <a href="https://postpath.dev/llms-full.txt">llms-full.txt</a>.</p>
+    </section>
+
+    <section class="section" id="tools">
+      <h2 class="section-title">MCP tools</h2>
+      <p>The default hosted MCP surface is 14 tools. A new workspace creates its first brand with <code>upsert_profile</code>. Hosted MCP tools can check status, list brands, save a draft, request approval, schedule, and publish after owner approval or per-brand Auto-post. <code>refresh_metrics</code> reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>.</p>
+      <!--postpath:mcp-tools-->
+    </section>
+
+    <section class="section" id="oauth">
+      <h2 class="section-title">OAuth and official API connections</h2>
+      <p>MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration. Social tokens are stored as AES-256-GCM envelopes. PostPath is built for official Facebook Pages, Instagram, and YouTube APIs. There is no shared social password and no browser automation. This server does not currently expose an OAuth revoke endpoint. Revoke PostPath in Meta or Google account settings, or email <a href="mailto:evan@1ststep.ai">evan@1ststep.ai</a>.</p>
+    </section>
+
+    <section class="section" id="isolation">
+      <h2 class="section-title">Brand-isolation architecture</h2>
+      <p>Each draft stores a per-brand <code>profile_id</code>. Publish uses only that brand’s mapped Page, Instagram account, or YouTube channel. A draft for Northside Coffee stays off Harbor Fitness. Owner approval is bound to brand, platform, copy, media, and revision hash. Any later edit voids that approval. Assistants cannot self-approve or raise trust mode. Default trust mode is review. Only the owner can turn on per-brand Auto-post.</p>
+    </section>
+
+    <section class="section" id="clients">
+      <h2 class="section-title">Supported AI clients</h2>
+      <div class="client-logo-row">
+        <span><img src="/assets/postpath/mcp/claude.svg" width="22" height="22" alt="" /> Claude</span>
+        <span><img src="/assets/postpath/mcp/openai.svg" width="22" height="22" alt="" /> ChatGPT</span>
+        <span><img src="/assets/postpath/mcp/grok.svg" width="22" height="22" alt="Grok" aria-label="Grok" /> Grok</span>
+        <span><img src="/assets/postpath/mcp/gemini.svg" width="22" height="22" alt="Gemini" aria-label="Gemini" /> Gemini</span>
+        <span><img src="/assets/postpath/mcp/cursor.svg" width="22" height="22" alt="" /> Cursor</span>
+        <span>Codex and other MCP clients</span>
+      </div>
+    </section>
+
+    <section class="section" id="limits">
+      <h2 class="section-title">Operating limits</h2>
+      <ul class="limit-list">
+        <li>Start free with 1 brand. Public signup and live Stripe billing are open.</li>
+        <li>Facebook, Instagram, and YouTube are live today. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.</li>
+        <li>Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM.</li>
+        <li>The marketing site does not receive social tokens.</li>
+        <li>Platform developer approval can still block posting on some networks.</li>
+        <li>Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click) is included on Growth ($89) and Agency ($199), and is an optional +$29/mo add-on on Starter ($29). See <a href="https://mcp.postpath.dev/?tab=command-center">Brand Command Center</a>.</li>
+      </ul>
+    </section>
+
+    <section class="section faq" id="faq" aria-labelledby="faq-title">
+      <h2 class="section-title" id="faq-title">FAQ</h2>
+      <!--postpath:faq-->
+    </section>
+  </main>
+
+  <!--postpath:site-footer-->
+  <script type="module" src="/src/analytics.js"></script>
+  <script type="module" src="/postpath/postpath.js"></script>
+</body>
+</html>

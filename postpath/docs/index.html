@@ -4,16 +4,33 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0B1020" />
-  <meta name="description" content="PostPath MCP docs: social media MCP server setup, OAuth 2.1, PKCE, and tools for Claude, ChatGPT, Grok, Gemini, and Cursor. Early Access while public onboarding stays in owner pilot." />
+  <meta name="description" content="PostPath docs for the MCP server for Instagram, Facebook, and YouTube: setup, OAuth 2.1, PKCE, and tools for Claude, ChatGPT, Grok, Gemini, and Cursor. Start free with 1 brand." />
   <link rel="canonical" href="https://postpath.dev/docs" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="PostPath Docs — MCP setup" />
+  <meta property="og:title" content="PostPath Docs — MCP server for Instagram, Facebook, and YouTube" />
+  <meta property="og:description" content="Connect the PostPath MCP server for Instagram, Facebook, and YouTube. OAuth 2.1 with PKCE. Start free with 1 brand." />
   <meta property="og:url" content="https://postpath.dev/docs" />
-  <title>PostPath Docs — MCP, OAuth 2.1, and client setup</title>
-  <link rel="icon" href="/assets/postpath/postpath-mark-512.png" type="image/png" />
+  <meta property="og:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="PostPath Docs — MCP setup" />
+  <meta name="twitter:description" content="MCP server for Instagram, Facebook, and YouTube. Copy one link into Claude, ChatGPT, Grok, or Cursor." />
+  <meta name="twitter:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
+  <title>PostPath Docs — MCP server for Instagram, Facebook, and YouTube</title>
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"PostPath is an MCP server for Instagram, Facebook, and YouTube. An AI assistant drafts. The owner approves.","url":"https://postpath.dev/docs"}
+  </script>
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"HowTo","name":"Connect PostPath in an AI client","description":"Copy one MCP link, sign in, then let the assistant draft while you approve.","step":[{"@type":"HowToStep","position":1,"name":"Copy the PostPath link","text":"Copy https://mcp.postpath.dev/mcp."},{"@type":"HowToStep","position":2,"name":"Paste it into your AI app","text":"Open Connectors in Claude, ChatGPT, Grok Bot, or Cursor and paste the link."},{"@type":"HowToStep","position":3,"name":"Sign in","text":"Sign in with the same Google account or email you used for PostPath."}]}
+  </script>
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is the PostPath MCP URL?","acceptedAnswer":{"@type":"Answer","text":"The canonical Streamable HTTP URL is https://mcp.postpath.dev/mcp. Unauthenticated requests return 401 until the client completes OAuth."}}]}
+  </script>
+  <link rel="icon" href="/assets/postpath/postpath-favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/assets/postpath/postpath-favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="/assets/postpath/postpath-touch-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/postpath/postpath.css" />
   <meta name="firststep-no-motion" content="1" />
   <link rel="alternate" type="text/markdown" href="/postpath/llms.txt" title="PostPath LLM Documentation" />
@@ -31,7 +48,7 @@
   <header class="nav" id="top">
     <div class="nav-in">
       <a class="brand" href="https://postpath.dev/" aria-label="PostPath home">
-        <img src="/assets/postpath/postpath-mark-3d.png" width="512" height="512" alt="" />
+        <img src="/assets/postpath/postpath-mark.svg" width="512" height="512" alt="" />
         <span class="brand-text">
           <strong>Post<span>Path</span></strong>
           <em>by 1stStep.ai</em>
@@ -49,11 +66,12 @@
       <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
           <a href="/postpath/" data-home-link>Home</a>
-          <a href="/postpath/#pricing" data-home-link data-home-hash="#pricing">Pricing</a>
+          <a href="/postpath/about/" data-about-link>About</a>
+          <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
           <a href="/docs" data-docs-link>Docs</a>
         </nav>
         <div class="nav-actions">
-          <a class="btn tiny" href="/postpath/#waitlist" data-home-link data-home-hash="#waitlist" data-cta="Join Early Access" data-placement="docs-nav">Join Early Access</a>
+          <a class="btn tiny" href="https://mcp.postpath.dev/workspace" data-cta="Start free with 1 brand" data-placement="docs-nav">Start free with 1 brand</a>
         </div>
       </div>
     </div>
@@ -63,12 +81,13 @@
     <div id="human-view">
       <p class="eyebrow">Developer docs</p>
       <h1>Connect PostPath in any AI client</h1>
-      <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft while you approve. Built for official Meta (Facebook Pages and Instagram) and YouTube APIs, currently in owner pilot and Meta App Review, with LinkedIn and TikTok on the early-access roadmap. Public self-serve onboarding is not open yet.</p>
+      <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft while you approve. Drafts wait in your approval inbox by default. Auto-post is optional per brand after the owner opts in. Facebook, Instagram, and YouTube are live. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.</p>
+      <p>The default hosted MCP surface is 14 tools. Create or rename a brand with <code>upsert_profile</code>. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>. <code>refresh_metrics</code> reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them.</p>
       <div class="mcp-url">
         <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
         <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
       </div>
-      <p class="fine">Until mcp.postpath.dev serves HTTPS, the live host is https://postpath-mcp.1ststep.ai/mcp.</p>
+      <p class="fine">Live hosted MCP URL: https://mcp.postpath.dev/mcp. Unauthenticated requests return 401 until the client completes OAuth.</p>
 
       <section class="section" id="oauth">
         <h2 class="section-title">OAuth 2.1 and PKCE</h2>
@@ -77,34 +96,9 @@
 
       <section class="section" id="tools">
         <h2 class="section-title">MCP tools</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Tool</th><th>Purpose</th></tr>
-            </thead>
-            <tbody>
-              <tr><th>status</th><td>Read connector status</td></tr>
-              <tr><th>get_posting_permissions</th><td>See review, hold, or auto-post</td></tr>
-              <tr><th>upsert_profile</th><td>Create or update a brand profile</td></tr>
-              <tr><th>list_accounts</th><td>List connected social accounts</td></tr>
-              <tr><th>connect_socials</th><td>Start Meta or Google discovery</td></tr>
-              <tr><th>connect_accounts</th><td>Map discovered accounts to brands</td></tr>
-              <tr><th>connect_bluesky</th><td>Connect a Bluesky account</td></tr>
-              <tr><th>stage_media</th><td>Stage local media</td></tr>
-              <tr><th>create_upload_url</th><td>Create a short-lived upload URL</td></tr>
-              <tr><th>import_media</th><td>Import media from a URL</td></tr>
-              <tr><th>create_draft</th><td>Save a draft post</td></tr>
-              <tr><th>update_draft</th><td>Edit a draft and void prior approval</td></tr>
-              <tr><th>request_approval</th><td>Create a 1-click owner approval link</td></tr>
-              <tr><th>schedule_post</th><td>Schedule an approved post</td></tr>
-              <tr><th>cancel_scheduled_post</th><td>Cancel a scheduled post</td></tr>
-              <tr><th>publish_post</th><td>Publish through official APIs</td></tr>
-              <tr><th>publish_due</th><td>Publish due scheduled posts</td></tr>
-              <tr><th>list_posts</th><td>List drafts and posts</td></tr>
-              <tr><th>get_post_status</th><td>Read one post status</td></tr>
-            </tbody>
-          </table>
-        </div>
+        <p>Default compact tools. Start a new workspace with <code>upsert_profile</code>, then connect accounts and draft.</p>
+        <!--postpath:mcp-tools-->
+        <p class="fine">Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>.</p>
       </section>
 
       <section class="section" id="clients">
@@ -123,7 +117,7 @@
     <section class="agent-view" id="agent-view" hidden>
       <p class="eyebrow">Agent spec</p>
       <h2>PostPath machine-readable setup</h2>
-      <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Live fallback until that host serves HTTPS: <code>https://postpath-mcp.1ststep.ai/mcp</code>.</p>
+      <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Default surface: 14 tools, including <code>upsert_profile</code> and <code>upload_media</code>. Advanced tools: <code>POSTPATH_MCP_TOOLS=full</code>.</p>
       <ul class="checks">
         <li><a href="https://postpath.dev/llms.txt">https://postpath.dev/llms.txt</a> · preview <a href="/postpath/llms.txt">/postpath/llms.txt</a></li>
         <li><a href="https://postpath.dev/llms-full.txt">https://postpath.dev/llms-full.txt</a> · preview <a href="/postpath/llms-full.txt">/postpath/llms-full.txt</a></li>
@@ -133,13 +127,13 @@
       <h2>OAuth 2.1</h2>
       <p>Authorization code with PKCE S256 and dynamic client registration. Unauthenticated MCP calls return 401. Assistants cannot approve posts or raise trust mode.</p>
       <h2>MCP tools</h2>
-      <p><code>status</code>, <code>get_posting_permissions</code>, <code>upsert_profile</code>, <code>list_accounts</code>, <code>connect_socials</code>, <code>connect_accounts</code>, <code>connect_bluesky</code>, <code>stage_media</code>, <code>create_upload_url</code>, <code>import_media</code>, <code>create_draft</code>, <code>update_draft</code>, <code>request_approval</code>, <code>schedule_post</code>, <code>cancel_scheduled_post</code>, <code>publish_post</code>, <code>publish_due</code>, <code>list_posts</code>, <code>get_post_status</code></p>
+      <p><code>status</code>, <code>command_center_brief</code>, <code>upsert_profile</code>, <code>list_accounts</code>, <code>connect_socials</code>, <code>upload_media</code>, <code>create_draft</code>, <code>update_draft</code>, <code>request_approval</code>, <code>schedule_post</code>, <code>publish_post</code>, <code>list_posts</code>, <code>get_posting_permissions</code></p>
     </section>
   </main>
 
   <footer class="footer wrap">
     <a class="brand" href="https://postpath.dev/">
-      <img src="/assets/postpath/postpath-mark-3d.png" width="30" height="30" alt="" />
+      <img src="/assets/postpath/postpath-mark.svg" width="30" height="30" alt="" />
       <span class="brand-text">
         <strong>Post<span>Path</span></strong>
         <em>by 1stStep.ai</em>
@@ -147,8 +141,11 @@
     </a>
     <div class="footer-links">
       <a href="/postpath/" data-home-link>Home</a>
+      <a href="/postpath/about/" data-about-link>About</a>
+      <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
       <a href="/docs" data-docs-link>Docs</a>
       <a href="/postpath/privacy/">Privacy</a>
+      <a href="/postpath/data-deletion/">Data deletion</a>
       <a href="/postpath/terms/">Terms</a>
       <a href="https://www.1ststep.ai/">1stStep.ai</a>
     </div>

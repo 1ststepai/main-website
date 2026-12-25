@@ -1,26 +1,89 @@
 import { createServer } from "node:http";
-import { readFileSync, existsSync } from "node:fs";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createReadStream, readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_DESK_PORT } from "../home.js";
 import { loadOAuthEnvFile, publicOAuthConfig, saveOAuthEnvFile, parseEnvFile } from "../envFile.js";
 import { installCursorMcp, readCursorMcpStatus } from "../cursorConfig.js";
 import { openDesktopApp } from "../openApp.js";
-import { mcpError } from "../errors.js";
+import { logSafe, mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
 import { handleRemoteMcp } from "../mcp/http.js";
-import { approvalPage, connectPage, htmlShell, ownerInboxPage, ownerSignInPage } from "../pages.js";
+import {
+  approvalPage,
+  beginnerGuidePage,
+  billingCancelPage,
+  billingSuccessPage,
+  billingUnavailablePage,
+  connectPage,
+  esc,
+  htmlShell,
+  legacyPinSignInPage,
+  magicLinkSentPage,
+  messagePage,
+  ownerSignInPage,
+  sandboxSignInPage,
+  workspacePage,
+  workspaceSignInPage,
+} from "../pages.js";
+import { SETUP_INCOMPLETE_COPY, connectionsSetupState, publicErrorPayload } from "../p0/index.js";
+import { createRuntime } from "../runtime.js";
+import { OWNER_TENANT_ID, clearTenantCookieHeader, publicSignupAllowed } from "../tenants.js";
+import {
+  createMagicLinkStore,
+  exchangeGoogleLogin,
+  googleLoginConfigured,
+  magicLinkEmail,
+  mailTransportLive,
+  readLoginNonce,
+  readLoginState,
+  resolveWorkspaceForEmail,
+  startGoogleLogin,
+} from "../userAuth.js";
+import {
+  applyStripeEvent,
+  cancelIncludedAddon,
+  checkoutPathForPlan,
+  createCheckoutSession,
+  createPortalSession,
+  intendedPlanNext,
+  normalizeTierId,
+  safeStripeRedirectUrl,
+  verifyStripeWebhookSignature,
+} from "../billing.js";
+import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
+import { commandCenterBody, commandCenterPreview } from "../commandCenterPage.js";
+import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
+import { bccIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
+import { createMailer, trialReminderTemplate } from "../mailer.js";
+import {
+  assertIpLimit,
+  assertPinNotLocked,
+  assertPlanRateLimit,
+  clearPinFailures,
+  normalizeEmail,
+  recordPinFailure,
+} from "../rateLimit.js";
+import { assertPublicHttpsUrl, uploadTokenTenantId, verifyMediaQuery } from "../mediaAssets.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { verifyApprovalToken } from "../approval.js";
+import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
+import { contentType, postedText } from "../postView.js";
+import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
 import {
   assertOwnerBrowserRequest,
   assertOwnerSession,
+  assertPublicAuthReady,
+  clearOwnerCookieHeader,
   currentOwnerSession,
   issueOwnerCsrf,
+  ownerPinFingerprint,
   ownerSessionCookie,
   pinRequired,
   safeOwnerReturnPath,
+  workspaceReturnPath,
   verifyOwnerCsrf,
 } from "../ownerAuth.js";
 
@@ -32,12 +95,24 @@ const CONTENT_TYPES = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
 };
 
 function assertLocalHost(req, port, env) {
   if (!allowedHost(req.headers.host, env, port)) {
     throw mcpError("forbidden", isHostedMode(env) ? "Host is not allowed for this PostPath endpoint." : "Desk is local-only.", 403);
   }
+}
+
+async function readRaw(req, limit = 1_000_000) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw mcpError("payload_too_large", "Request body is too large.", 413);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 async function readForm(req, limit = 64_000) {
@@ -74,14 +149,39 @@ async function readJson(req, limit = 64_000) {
   }
 }
 
-function sendJson(res, status, payload) {
+const SECURITY_HEADERS = {
+  "x-frame-options": "DENY",
+  "x-content-type-options": "nosniff",
+  // same-origin keeps Referer/Origin on PostPath form POSTs; no-referrer made Chrome send Origin: null.
+  "referrer-policy": "same-origin",
+  "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
+};
+
+const MEDIA_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "content-security-policy": "default-src 'none'; sandbox",
+  "referrer-policy": "no-referrer",
+};
+
+function sendJson(res, status, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(body),
+    ...SECURITY_HEADERS,
+    ...extraHeaders,
   });
   res.end(body);
+}
+
+function requireSocialOauthSession(req, tenantId) {
+  if (!deskRuntimeRef?.enabled && !isHostedMode(envRef) && !pinRequired(envRef)) return;
+  const tenant = deskRuntimeRef?.tenantFromRequest(req);
+  if (!tenant) throw mcpError("owner_auth_required", "Sign in to your workspace before connecting social accounts.", 401);
+  if (tenantId && tenant.id !== tenantId) {
+    throw mcpError("forbidden", "This connection attempt belongs to a different workspace.", 403);
+  }
 }
 
 function localOwnerBrowser(req, env) {
@@ -90,23 +190,278 @@ function localOwnerBrowser(req, env) {
   return host.startsWith("127.0.0.1:") || host.startsWith("localhost:");
 }
 
+function pinFingerprintFor(engine, tenantId) {
+  if (deskRuntimeRef?.pinFingerprint) return deskRuntimeRef.pinFingerprint(tenantId || engine.tenantId || "owner");
+  const material = envRef.POSTPATH_OWNER_PIN_HASH || envRef.POSTPATH_OWNER_PIN || "";
+  return ownerPinFingerprint(engine.store.key, material);
+}
+
+let deskRuntimeRef = null;
+let envRef = process.env;
+
+function ownerSessionOpts(req, engine, env) {
+  const tenant = deskRuntimeRef?.tenantFromRequest(req);
+  const tenantId = tenant?.id || engine.tenantId || "owner";
+  return { tenantId, pinFp: pinFingerprintFor(engine, tenantId) };
+}
+
+function tenantSessionAuthenticated(req) {
+  const tenant = deskRuntimeRef?.tenantFromRequest(req);
+  return Boolean(tenant?.pin_ok);
+}
+
 function ownerPageState(req, engine, env) {
-  const ownerSignedIn = Boolean(currentOwnerSession(req, engine.store.key, env) || localOwnerBrowser(req, env));
+  const ownerSignedIn = Boolean(
+    currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) ||
+      tenantSessionAuthenticated(req) ||
+      localOwnerBrowser(req, env),
+  );
   return {
     ownerSignedIn,
     needsOwnerConfirm: isHostedMode(env) && !pinRequired(env) && !ownerSignedIn,
   };
 }
 
-function attachOwnerCookie(res, engine, env, session) {
+function loginPageOpts(next, error = "") {
+  return {
+    next,
+    error,
+    allowPublicSignup: publicSignupAllowed(envRef),
+    googleEnabled: googleLoginConfigured(envRef),
+    mailEnabled: mailTransportLive(envRef),
+  };
+}
+
+function appendCookie(res, cookie) {
+  const existing = res.getHeader("set-cookie");
+  if (!existing) res.setHeader("set-cookie", cookie);
+  else if (Array.isArray(existing)) res.setHeader("set-cookie", [...existing, cookie]);
+  else res.setHeader("set-cookie", [existing, cookie]);
+}
+
+function attachIdentitySession(res, tenantId) {
+  deskRuntimeRef.attachTenantCookie(res, tenantId);
+  const engine = deskRuntimeRef.engineFor(tenantId);
+  appendCookie(
+    res,
+    ownerSessionCookie(engine.store.key, envRef, {
+      pinOk: true,
+      tenantId,
+      pinFp: deskRuntimeRef.pinFingerprint(tenantId),
+    }),
+  );
+}
+
+function signedInRedirect(next) {
+  const path = workspaceReturnPath(next || "/");
+  return path === "/workspace" ? "/" : path;
+}
+
+function planIntentFromUrl(url) {
+  const plan = url.searchParams.get("plan") || "";
+  const bcc = url.searchParams.get("bcc") === "1";
+  if (plan) return checkoutPathForPlan(plan, bcc);
+  return url.searchParams.get("next") || "";
+}
+
+function loginNextFromRequest(url, fallback = "/workspace") {
+  return workspaceReturnPath(planIntentFromUrl(url) || fallback);
+}
+
+function wantsJson(req) {
+  return String(req.headers.accept || "").includes("application/json");
+}
+
+function wantsHtmlPage(req) {
+  return String(req.headers.accept || "").includes("text/html");
+}
+
+function alreadySentPage(post, returnTo = "") {
+  return messagePage({
+    ...outcomeCopy({ state: "unchanged" }, post),
+    title: "Already sent",
+    heading: "Already sent",
+    actionHref: returnTo || "/owner",
+    actionLabel: returnTo ? "Back to Command Center" : "Back to Queue",
+  });
+}
+
+/** Only the Command Center asks to be returned to. Anything else keeps the normal result page. */
+function commandCenterReturn(value) {
+  const path = safeOwnerReturnPath(value);
+  return path === COMMAND_CENTER_PATH || path.startsWith(`${COMMAND_CENTER_PATH}&`) ? path : "";
+}
+
+function returnToCommandCenter(res, returnTo, state) {
+  res.writeHead(303, { location: `${returnTo}&reviewed=${encodeURIComponent(state)}`, ...SECURITY_HEADERS });
+  res.end();
+}
+
+function outcomeCopy(outcome, post) {
+  const network = networkName(post.platform);
+  const bodies = {
+    practice: "This is a Practice post, so nothing was sent anywhere.",
+    not_connected: `Approved, but ${network} is not connected for this brand. Connect it, then press Publish now in your Queue.`,
+    scheduled: `It will go to ${network} at the scheduled time.`,
+    sending: `It is being sent to ${network} now. Your Queue shows the result in about a minute.`,
+    unchanged: "This post was already sent. Your Queue shows the result.",
+    payment_due: "Approved, but publishing is paused because your last payment did not go through. Update your payment in Billing, then press Publish now in your Queue.",
+  };
+  const heading = outcome.state === "scheduled" ? "Approved and scheduled" : outcome.state === "sending" ? "Approved — sending now" : "Approved";
+  return { title: heading, heading, body: bodies[outcome.state], tone: ["not_connected", "payment_due"].includes(outcome.state) ? "problem" : "success" };
+}
+
+/** Path for logging and error rendering. Never throws, even on a malformed request target. */
+function requestPathname(req) {
+  return String(req.url || "/").split("?")[0];
+}
+
+function slugifyBrand(name) {
+  return (
+    String(name || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 64) || "brand"
+  );
+}
+
+function uniqueBrandId(engine, name) {
+  const base = slugifyBrand(name);
+  if (!engine.store.getProfile(base)) return base;
+  for (let i = 2; i < 100; i += 1) {
+    const id = `${base.slice(0, 60)}-${i}`;
+    if (!engine.store.getProfile(id)) return id;
+  }
+  return `${base.slice(0, 48)}-${Date.now().toString(36)}`;
+}
+
+/** A second Checkout would bill the workspace twice, so plan changes go through the portal. */
+function hasLiveSubscription(tenant) {
+  return Boolean(
+    tenant?.stripe_customer_id &&
+      isPaidPlan(tenant.plan) &&
+      ["active", "trialing", "past_due"].includes(tenant.subscription_status),
+  );
+}
+
+/** Same-origin preview links for stored assets; anything else is offered as a plain link. */
+function mediaPreviews(engine, post) {
+  const ids = Array.isArray(post.media) && post.media.length ? post.media : [];
+  const own = /\/media\/assets\/([^/?#]+)/.exec(String(post.media_url || ""))?.[1];
+  const assets = (ids.length ? ids : own ? [decodeURIComponent(own)] : [])
+    .map((id) => engine.store.getAsset(id))
+    .filter(Boolean);
+  if (assets.length) {
+    return assets.map((asset) => ({
+      url: `/media/assets/${encodeURIComponent(asset.id)}`,
+      type: String(asset.mime || "").startsWith("video/") ? "video" : "image",
+    }));
+  }
+  return /^https:\/\//i.test(String(post.media_url || "")) ? [{ url: post.media_url, type: "link" }] : [];
+}
+
+/** Everything the owner must see before approving, so a queue card and the review page show the same post. */
+function reviewItem(engine, post) {
+  const account = engine.store
+    .listConnections(post.profile_id)
+    .find((row) => row.platform === post.platform && (!row.status || row.status === "connected"));
+  const previews = mediaPreviews(engine, post);
+  const shown = previews[0]?.type;
+  return {
+    id: post.id,
+    profile_id: post.profile_id,
+    platform: post.platform,
+    headline: post.platform === "youtube" ? post.title || "" : "",
+    text: postedText(post),
+    content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
+    scheduled_at: post.scheduled_at,
+    privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
+    previews,
+    connected: Boolean(account),
+    account_label: account?.account_label || "",
+    publishing_on: engine.publishingEnabled(post.profile_id),
+    changed: Boolean(post.approval_removed),
+    sample_only: Boolean(post.sample_only),
+    editable:
+      !post.sample_only &&
+      !engine.store.getProfile(post.profile_id)?.read_only &&
+      ["draft", "scheduled", "failed", "on_hold"].includes(post.status),
+  };
+}
+
+const REVIEW_DECISIONS = ["approve", "reject", "save", "save_approve"];
+
+/** What the owner changed on the page. Without JavaScript the picker stays in UTC, as its label says. */
+function submittedEdits(body) {
+  const edits = {};
+  if (typeof body.text === "string") edits.text = body.text;
+  if (typeof body.title === "string") edits.title = body.title;
+  if (body.when === "now") edits.scheduled_at = null;
+  if (body.when === "later") edits.scheduled_at = body.utc_at || (body.local_time ? `${body.local_time}Z` : "");
+  return edits;
+}
+
+function queueItems(engine) {
+  return engine.listPendingApprovals().items.map((item) => {
+    const post = item.kind === "post" ? engine.store.getPost(item.id) : null;
+    return post ? { ...item, ...reviewItem(engine, post) } : item;
+  });
+}
+
+function brandProfiles(engine) {
+  const connections = engine.store.listConnections();
+  return engine.store.listProfiles().map((profile) => ({ ...profile, logo_path: brandLogoPath(profile, connections) }));
+}
+
+function redirectSeeOther(res, location) {
+  const target = location === "/" ? "/" : safeStripeRedirectUrl(location);
+  res.writeHead(303, { location: target, ...SECURITY_HEADERS });
+  res.end();
+}
+
+async function readCheckoutBody(req) {
+  if (req.method !== "POST") return {};
+  const contentType = String(req.headers["content-type"] || "");
+  if (contentType.includes("application/json")) return readJson(req);
+  return readForm(req);
+}
+
+function attachOwnerCookie(res, engine, env, session, req) {
+  const opts = ownerSessionOpts(req, engine, env);
   res.setHeader(
     "set-cookie",
-    ownerSessionCookie(engine.store.key, env, { pinOk: Boolean(session.pin_ok || session.local || session.hosted || !pinRequired(env)) }),
+    ownerSessionCookie(engine.store.key, env, {
+      pinOk: Boolean(session.pin_ok || session.local || session.hosted || !pinRequired(env)),
+      tenantId: opts.tenantId,
+      pinFp: opts.pinFp,
+    }),
   );
 }
 
 function ownerConfirmFlag(body) {
   return body?.owner_confirm === "1" || body?.owner_confirm === "on" || body?.owner_confirm === true;
+}
+
+/** The path always carries a link for the version on screen, so approving works after any earlier edit. */
+function freshApprovePath(engine, post, params = {}) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value)).toString();
+  return `${new URL(engine.approvalFields(post).approval_url).pathname}${query ? `?${query}` : ""}`;
+}
+
+function reviewPageHtml(req, engine, env, post, view = {}) {
+  return approvalPage({
+    post,
+    item: reviewItem(engine, post),
+    pinRequired: pinRequired(env),
+    token: decodeURIComponent(freshApprovePath(engine, post).slice("/approve/".length)),
+    profiles: brandProfiles(engine),
+    posts: engine.store.listPosts(),
+    pendingItems: engine.listPendingApprovals().items,
+    ...ownerPageState(req, engine, env),
+    ...view,
+  });
 }
 
 function listedApprovalItems(body) {
@@ -134,11 +489,25 @@ function sendText(res, status, text, type = "text/plain; charset=utf-8") {
     "content-type": type,
     "cache-control": "no-store",
     "content-length": Buffer.byteLength(text),
+    ...SECURITY_HEADERS,
   });
   res.end(text);
 }
 
-function serveStatic(urlPath, res) {
+const PUBLIC_STATIC = new Map([
+  ["/workspace.js", "/workspace.js"],
+  ["/robots.txt", "/robots.txt"],
+  ["/favicon.ico", "/favicon.ico"],
+  ["/favicon.svg", "/assets/postpath-favicon.svg"],
+  ["/apple-touch-icon.png", "/assets/postpath-touch-180.png"],
+]);
+
+/** The only files a signed-out visitor may load. A dot in a path proves nothing: approval tokens have one too. */
+function isPublicStatic(req, pathname) {
+  return req.method === "GET" && (PUBLIC_STATIC.has(pathname) || pathname.startsWith("/assets/"));
+}
+
+function serveStatic(urlPath, res, { versioned = false } = {}) {
   const relative = urlPath === "/" ? "/index.html" : urlPath;
   if (relative.includes("..") || relative.includes("\0")) {
     sendText(res, 400, "Bad path");
@@ -151,7 +520,8 @@ function serveStatic(urlPath, res) {
   }
   const type = CONTENT_TYPES[extname(file)] || "application/octet-stream";
   const body = readFileSync(file);
-  res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
+  const cacheControl = versioned || relative.startsWith("/assets/fonts/") ? "public, max-age=31536000, immutable" : relative.startsWith("/assets/") ? "public, max-age=3600" : "no-store";
+  res.writeHead(200, { "content-type": type, "cache-control": cacheControl, ...SECURITY_HEADERS });
   res.end(body);
 }
 
@@ -178,21 +548,173 @@ function resolveDueIntervalMs(env) {
   return 30_000;
 }
 
-export function createDeskServer({ engine, env = process.env, port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT) }) {
-  const homePaths = engine.store.homePaths;
+/** 0 turns the background stats refresh off. */
+function resolveMetricsIntervalMs(env) {
+  const raw = Number(env.SOCIAL_MCP_METRICS_INTERVAL_MS || NaN);
+  if (raw === 0) return 0;
+  return raw >= 60_000 ? Math.floor(raw) : 15 * 60_000;
+}
+
+export function createDeskServer({
+  engine: rootEngine,
+  env = process.env,
+  port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT),
+  runtime,
+  fetchImpl = fetch,
+} = {}) {
+  const deskRuntime = runtime || createRuntime({ home: rootEngine.store.homePaths.root, env, engine: rootEngine, fetchImpl });
+  deskRuntimeRef = deskRuntime;
+  envRef = env;
+  const homePaths = rootEngine.store.homePaths;
+  const mailer = createMailer({ env, fetchImpl });
+  const magicLinks = createMagicLinkStore({ home: homePaths.root, key: rootEngine.store.key });
+
+  function requestEngine(req) {
+    if (!deskRuntime.enabled) return rootEngine;
+    const tenant = deskRuntime.tenantFromRequest(req);
+    if (!tenant) return null;
+    return deskRuntime.engineFor(tenant.id);
+  }
+
+  async function sendDueTrialReminders(tenant) {
+    if (!tenant || tenant.kind === "owner") return [];
+    const due = dueReminderKeys(tenant);
+    const sent = [];
+    for (const key of due) {
+      const day = Number(String(key).replace("day", ""));
+      const template = trialReminderTemplate({
+        day,
+        tenant,
+        upgradeUrl: `${publicBase(env, port)}/billing/checkout?tier=pro`,
+      });
+      await mailer.send({
+        to: tenant.email,
+        subject: template.subject,
+        text: template.text,
+        cta: template.cta,
+        idempotencyKey: `${tenant.id}:${key}`,
+      });
+      const reminders = { ...(tenant.trial_reminders_sent || {}), [key]: true };
+      tenant = deskRuntime.tenants.updateTenant(tenant.id, { trial_reminders_sent: reminders });
+      sent.push(key);
+    }
+    return sent;
+  }
+
+  function verifyRequestPin(req, pin) {
+    const tenant = deskRuntime.tenantFromRequest(req);
+    if (tenant && tenant.id !== OWNER_TENANT_ID) {
+      return deskRuntime.tenants.verifyTenantPin(tenant.id, pin);
+    }
+    return undefined;
+  }
+
+  function ownerActionSession(req, engine, body) {
+    const opts = ownerSessionOpts(req, engine, env);
+    const existing = currentOwnerSession(req, engine.store.key, env, opts);
+    if (existing) return existing;
+    if (tenantSessionAuthenticated(req)) {
+      return { pin_ok: true, tenant_id: opts.tenantId, hosted: true };
+    }
+    const pin = body?.owner_pin || body?.pin || "";
+    if (pinRequired(env)) assertPinNotLocked(req, Date.now(), env, opts.tenantId);
+    try {
+      const session = assertOwnerSession(req, {
+        key: engine.store.key,
+        env,
+        pin: body.owner_pin,
+        confirm: ownerConfirmFlag(body),
+        verifyPin: verifyRequestPin(req, body.owner_pin) === undefined ? undefined : (value) => verifyRequestPin(req, value),
+        ...opts,
+      });
+      if (pinRequired(env) && pin) clearPinFailures(req, env, opts.tenantId);
+      return session;
+    } catch (error) {
+      if (pinRequired(env) && pin && (error.statusCode === 401 || error.code === "owner_auth_required")) {
+        recordPinFailure(req, Date.now(), env, opts.tenantId);
+      }
+      throw error;
+    }
+  }
   const dueIntervalMs = resolveDueIntervalMs(env);
+  const bootedAt = Date.now();
+  const quietSeconds = Number(env.POSTPATH_NOTIFY_QUIET_SECONDS ?? 60);
   let dueTimer = null;
   let dueInFlight = false;
+  const metricsIntervalMs = resolveMetricsIntervalMs(env);
+  const metricsStop = new AbortController();
+  let metricsRun = null;
+  let metricsAt = 0;
+
+  function notificationEmail(tenant) {
+    if (!tenant || tenant.sandbox) return "";
+    return tenant.email || (tenant.id === OWNER_TENANT_ID ? String(env.POSTPATH_OWNER_EMAIL || "") : "");
+  }
 
   async function runPublishDue() {
     if (dueInFlight) return;
     dueInFlight = true;
     try {
-      await engine.publishDue();
-    } catch {
-      // Keep the desk alive; publish_due failures are recorded on each post.
+      if (deskRuntime.enabled) {
+        for (const tenant of deskRuntime.tenants.listTenants()) {
+          // One broken workspace must not stop publishing or email for the others.
+          try {
+            await deskRuntime.withBackgroundEngine(tenant.id, async (tenantEngine) => {
+              await tenantEngine.publishDue();
+              await sendDueTrialReminders(tenant);
+              await sendPostNotifications({
+                engine: tenantEngine,
+                tenant: deskRuntime.tenants.getTenant(tenant.id),
+                email: notificationEmail(tenant),
+                mailer,
+                baseUrl: publicBase(env, port),
+                baselineAt: bootedAt,
+                quietMs: Number.isFinite(quietSeconds) ? quietSeconds * 1000 : undefined,
+              });
+            });
+          } catch (error) {
+            console.error("[postpath] due loop failed for", tenant.id, error.message);
+          }
+        }
+      } else {
+        await rootEngine.publishDue();
+      }
+    } catch (error) {
+      console.error("[postpath] due loop failed", error.message);
     } finally {
       dueInFlight = false;
+    }
+    startMetricsRefresh();
+  }
+
+  /**
+   * Starts after a publish cycle and is never waited on, so a slow network cannot hold up a scheduled post.
+   * One workspace at a time, and only every so often.
+   */
+  function startMetricsRefresh() {
+    if (!metricsIntervalMs || metricsRun || metricsStop.signal.aborted || Date.now() - metricsAt < metricsIntervalMs) return;
+    metricsAt = Date.now();
+    metricsRun = refreshAllMetrics().finally(() => {
+      metricsRun = null;
+    });
+  }
+
+  async function refreshAllMetrics() {
+    const { signal } = metricsStop;
+    const refresh = async (id, work) => {
+      try {
+        await work();
+      } catch (error) {
+        console.error("[postpath] stats refresh failed for", id, error?.code || error?.name || "error");
+      }
+    };
+    if (!deskRuntime.enabled) {
+      await refresh("owner", () => rootEngine.refreshMetrics({ background: true, signal }));
+      return;
+    }
+    for (const tenant of deskRuntime.tenants.listTenants()) {
+      if (signal.aborted) return;
+      await refresh(tenant.id, () => deskRuntime.withBackgroundEngine(tenant.id, (engine) => engine.refreshMetrics({ background: true, signal })));
     }
   }
 
@@ -210,29 +732,34 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
     dueTimer = null;
   }
 
-  function snapshot() {
+  function snapshot(activeEngine = rootEngine) {
     loadOAuthEnvFile(homePaths, env);
     const envValues = existsSync(homePaths.oauthEnv)
       ? parseEnvFile(readFileSync(homePaths.oauthEnv, "utf8"))
       : {};
-    const status = engine.publicStatus();
+    const status = activeEngine.publicStatus();
     const cursor = readCursorMcpStatus();
     const ready = oauthReady(envValues);
-    const scheduled_posts = engine.store.listPosts({ status: "scheduled" });
+    const scheduled_posts = activeEngine.store.listPosts({ status: "scheduled" });
     return {
       product: PRODUCT_NAME,
       product_title: PRODUCT_TITLE,
-      home: status.home,
-      media_dir: status.media_dir,
-      oauth_redirect_uri: status.oauth_redirect_uri || `http://127.0.0.1:${env.SOCIAL_MCP_OAUTH_PORT || 47831}/oauth/callback`,
+      oauth_redirect_uri: status.oauth_redirect_uri || "",
+      connections_setup: connectionsSetupState(env),
       desk_url: `${publicBase(env, port)}/`,
       public_base_url: publicBase(env, port),
       mcp_url: `${publicBase(env, port)}/mcp`,
       pin_required: pinRequired(env),
+      tenant_id: status.tenant_id || OWNER_TENANT_ID,
+      multi_tenant: deskRuntime.enabled,
+      trial: status.trial || (deskRuntime.enabled ? publicTrialState(deskRuntime.tenants.getTenant(status.tenant_id || OWNER_TENANT_ID)) : null),
       profiles: status.profiles,
       connections: status.connections,
       platforms: status.platforms,
       scheduled_posts,
+      held_posts: activeEngine.store.listPosts().filter((post) => post.status === "on_hold" || post.status === "failed" || post.status === "delivery_uncertain"),
+      notices: activeEngine.store.listNotices(),
+      onboarding: activeEngine.deskOnboarding(),
       due_interval_ms: dueIntervalMs,
       oauth: publicOAuthConfig(envValues),
       oauth_ready: ready,
@@ -245,47 +772,655 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
     };
   }
 
-  const server = createServer(async (req, res) => {
+  function queueAndKick() {
+    setImmediate(() => void runPublishDue());
+  }
+
+  /** Returns what happened so the page can tell the owner in plain words. */
+  async function sendApproved(engine, post) {
+    if (post.sample_only) return { state: "practice" };
+    const connection = engine.store.getConnection(post.profile_id, post.platform);
+    if (!connection || (connection.status && connection.status !== "connected")) return { state: "not_connected" };
+    const later = Date.parse(post.scheduled_at || "") > Date.now();
+    if (!later && engine.publishingPaused()) return { state: "payment_due" };
+    const { queued, post: saved } = await engine.queueApprovedPost({ post_id: post.id });
+    if (!queued) return { state: "unchanged" };
+    queueAndKick();
+    return { state: Date.parse(saved.scheduled_at) > Date.now() ? "scheduled" : "sending", post: saved };
+  }
+
+  function workspaceTab(engine, url, extra) {
+    if (url.pathname === "/owner") return "queue";
+    const asked = url.searchParams.get("tab") || extra.tab;
+    if (asked) return String(asked);
+    return commandCenterIsHome(engine) ? "command-center" : "start";
+  }
+
+  /** Built from the cached brief alone, so opening it does not re-read the vault for every brand or post. */
+  function commandCenterView(engine, url, extra) {
+    const frame = commandCenterFrame(engine);
+    const asked = String(url.searchParams.get("brand") || "");
+    const selectedBrandId = frame.brands.some((brand) => brand.id === asked) ? asked : "";
+    const brief = buildCommandCenterBrief(engine, {
+      profile_id: selectedBrandId,
+      days: url.searchParams.get("days") === "14" ? 14 : 7,
+      max_attention: 5,
+      max_upcoming: 60,
+    });
+    return workspacePage({
+      tab: "command-center",
+      profiles: frame.brands,
+      connections: frame.connections,
+      pendingCount: frame.queue_count,
+      trial: deskRuntime.enabled ? publicTrialState(deskRuntime.tenants.getTenant(engine.tenantId)) : null,
+      selectedBrandId,
+      ...accountView(engine.tenantId),
+      commandCenter: {
+        entitled: true,
+        body: commandCenterBody({ brief, brands: frame.brands, reviewed: url.searchParams.get("reviewed") || "" }),
+      },
+      ...extra,
+    });
+  }
+
+  function commandCenterOffer(tenantId) {
+    const tenant = deskRuntime.tenants.getTenant(tenantId);
+    return commandCenterPreview({ plan: tenant?.plan, status: tenant?.subscription_status, subscribed: hasLiveSubscription(tenant), addonUnpaid: Boolean(tenant?.bcc_subscription_id) });
+  }
+
+  function workspaceView(engine, url, extra = {}) {
+    const tab = workspaceTab(engine, url, extra);
+    const entitled = engine.commandCenterEntitled();
+    if (tab === "command-center" && entitled) return commandCenterView(engine, url, extra);
+    const snap = snapshot(engine);
+    return workspacePage({
+      tab,
+      commandCenter: { entitled, body: tab === "command-center" ? commandCenterOffer(engine.tenantId) : "" },
+      profiles: brandProfiles(engine),
+      connections: snap.connections,
+      pendingItems: queueItems(engine),
+      posts: engine.store.listPosts(),
+      trial: snap.trial,
+      mcpUrl: snap.mcp_url,
+      tenantId: snap.tenant_id || "",
+      setupBlocked: Boolean(snap.connections_setup?.public_configured && !snap.connections_setup?.ready),
+      upgraded: url.searchParams.get("upgraded") === "1",
+      selectedBrandId: String(url.searchParams.get("brand") || extra.selectedBrandId || ""),
+      ...accountView(engine.tenantId),
+      saved: url.searchParams.get("saved") === "1",
+      memoryOf: (profile) => engine.store.brandMemory.view(profile),
+      memoryDone: url.searchParams.get("memory") || "",
+      ...extra,
+    });
+  }
+
+  function accountView(tenantId) {
+    const tenant = deskRuntime.enabled ? deskRuntime.tenants.getTenant(tenantId) : null;
+    if (!tenant) return { userEmail: "", notifications: null, subscribed: false };
+    return {
+      userEmail: tenant.email || "",
+      subscribed: hasLiveSubscription(tenant),
+      paymentDue: paymentPastDue(tenant)
+        ? { paused: publishingPausedForPayment(tenant), graceEndsAt: tenant.past_due_grace_ends_at }
+        : null,
+      notifications: notificationEmail(tenant)
+        ? { email: notificationEmail(tenant), prefs: notificationPrefs(tenant) }
+        : null,
+    };
+  }
+
+  const server = createServer((req, res) => {
+    handleRequest(req, res).catch((error) => {
+      // Last line of defense: a failure while rendering an error must not take the process down.
+      console.error("[postpath] request failed", logSafe(req.method), logSafe(requestPathname(req)), logSafe(error?.stack || error));
+      try {
+        if (!res.headersSent) sendText(res, 500, "Something went wrong. Go back and try again.");
+        else res.destroy();
+      } catch {
+        res.destroy();
+      }
+    });
+  });
+
+  async function handleRequest(req, res) {
+    let engine = rootEngine;
     try {
       assertLocalHost(req, port, env);
       const url = new URL(req.url || "/", `${publicBase(env, port)}`);
 
-      if (await handleRemoteMcp(req, res, { engine, env, port })) return;
-
-      if (url.pathname === "/oauth/callback") {
-        await engine.oauth.handleCallbackRequest(req, res);
+      if (req.method === "GET" && url.pathname === "/robots.txt") {
+        sendText(
+          res,
+          200,
+          [
+            "User-agent: *",
+            "Disallow: /workspace",
+            "Disallow: /owner",
+            "Disallow: /legacy",
+            "Disallow: /sandbox",
+            "Disallow: /auth/",
+            "Disallow: /connect/",
+            "Disallow: /approve/",
+            "Disallow: /billing/",
+            "Disallow: /api/",
+            "Disallow: /mcp",
+            "Disallow: /media/",
+            "Allow: /guide",
+            "Sitemap: https://postpath.dev/sitemap.xml",
+            "",
+          ].join("\n"),
+        );
         return;
       }
 
-      if (req.method === "GET" && url.pathname.startsWith("/media/assets/")) {
-        const asset = engine.store.getAsset(decodeURIComponent(url.pathname.slice("/media/assets/".length)));
-        if (!asset?.media_path) throw mcpError("not_found", "Media asset not found.", 404);
-        const body = readFileSync(asset.media_path);
-        res.writeHead(200, { "content-type": asset.mime || "application/octet-stream", "cache-control": "no-store" });
-        res.end(body);
+      if (url.pathname.startsWith("/api/")) {
+        const tenant = deskRuntime.tenantFromRequest(req);
+        const plan = tenant?.id ? deskRuntime.tenants.getTenant(tenant.id)?.plan : "free";
+        assertPlanRateLimit(req, { plan: plan || "free", tenantId: tenant?.id, kind: "api", env });
+      }
+
+      if (await handleRemoteMcp(req, res, { engine: rootEngine, env, port, runtime: deskRuntime })) return;
+
+      if (req.method === "POST" && url.pathname === "/billing/webhook") {
+        const raw = await readRaw(req);
+        const secret = String(env.STRIPE_WEBHOOK_SECRET || "").trim();
+        if (!secret) {
+          throw mcpError("stripe_webhook_unconfigured", "Stripe webhook secret is not configured.", 503);
+        }
+        if (!verifyStripeWebhookSignature({ payload: raw, header: req.headers["stripe-signature"], secret })) {
+          throw mcpError("stripe_signature", "Stripe webhook signature is invalid.", 401);
+        }
+        const event = raw ? JSON.parse(raw) : {};
+        if (deskRuntime.tenants.hasEvent(event.id)) {
+          sendJson(res, 200, { ok: true, received: true, duplicate: true });
+          return;
+        }
+        const object = event?.data?.object || {};
+        const tenantId =
+          object?.metadata?.tenant_id ||
+          object?.client_reference_id ||
+          deskRuntime.tenants.tenantIdForCustomer(object?.customer);
+        if (tenantId && deskRuntime.tenants.getTenant(tenantId)) {
+          const current = deskRuntime.tenants.getTenant(tenantId);
+          const next = deskRuntime.tenants.updateTenant(tenantId, applyStripeEvent(event, current, env));
+          if (next.stripe_customer_id) deskRuntime.tenants.bindStripeCustomer(tenantId, next.stripe_customer_id);
+          deskRuntime.engineFor(tenantId).store.applyReadOnlyOverflow();
+          const canceledAddon = await cancelIncludedAddon({ tenant: next, env, fetchImpl });
+          if (canceledAddon) deskRuntime.tenants.updateTenant(tenantId, canceledAddon);
+        }
+        // Last, so an update that failed above is applied when Stripe sends the event again.
+        deskRuntime.tenants.rememberEvent(event.id);
+        sendJson(res, 200, { ok: true, received: true, live: false });
         return;
       }
 
       if (req.method === "PUT" && url.pathname.startsWith("/media/upload/")) {
         const token = decodeURIComponent(url.pathname.slice("/media/upload/".length));
-        const asset = await engine.completeUpload(token, req);
+        const tenantId = uploadTokenTenantId(token) || (deskRuntime.enabled ? "" : "owner");
+        if (!tenantId) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+        let match = rootEngine;
+        if (deskRuntime.enabled) {
+          if (!deskRuntime.tenants.getTenant(tenantId)) throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+          match = deskRuntime.engineFor(tenantId);
+        } else if (tenantId !== "owner" && tenantId !== (rootEngine.tenantId || "owner")) {
+          throw mcpError("invalid_upload", "Upload link is not valid.", 400);
+        }
+        // The caller is often an AI, which gets the asset id but not where the file sits on this server.
+        const { media_path: _path, ...asset } = await match.completeUpload(token, req);
         sendJson(res, 200, { ok: true, asset });
         return;
       }
 
-      if (req.method === "GET" && (url.pathname === "/owner" || url.pathname === "/owner/session")) {
-        const signedIn = Boolean(currentOwnerSession(req, engine.store.key, env) || localOwnerBrowser(req, env));
-        if (signedIn && url.pathname === "/owner" && !url.searchParams.get("next")) {
+      if (req.method === "GET" && url.pathname.startsWith("/media/assets/")) {
+        const assetId = decodeURIComponent(url.pathname.slice("/media/assets/".length));
+        const signedTenant = url.searchParams.get("tid") || "";
+        const signedEngine =
+          signedTenant && deskRuntime.enabled ? deskRuntime.engineFor(signedTenant) : rootEngine;
+        const signedOk = verifyMediaQuery(
+          {
+            assetId,
+            tenantId: signedTenant || signedEngine.tenantId || "owner",
+            exp: url.searchParams.get("exp"),
+            sig: url.searchParams.get("sig"),
+          },
+          signedEngine.store.key,
+        );
+        let candidate = null;
+        if (signedOk) {
+          candidate = signedEngine;
+        } else {
+          const tenant = deskRuntime.tenantFromRequest(req);
+          const ownerOk = Boolean(
+            currentOwnerSession(req, rootEngine.store.key, env, {
+              tenantId: tenant?.id || rootEngine.tenantId || "owner",
+              pinFp: pinFingerprintFor(rootEngine, tenant?.id || rootEngine.tenantId || "owner"),
+            }) || localOwnerBrowser(req, env),
+          );
+          if (!tenant && !ownerOk) {
+            throw mcpError("media_auth_required", "A signed media URL or workspace session is required.", 401);
+          }
+          if (deskRuntime.enabled && !tenant) {
+            throw mcpError("forbidden", "This media asset belongs to another workspace.", 403);
+          }
+          candidate = tenant ? deskRuntime.engineFor(tenant.id) : rootEngine;
+        }
+        const asset = candidate.store.getAsset(assetId);
+        if (!asset?.media_path || !existsSync(asset.media_path)) {
+          throw mcpError("not_found", "Media asset not found.", 404);
+        }
+        const { assertMime } = await import("../mediaAssets.js");
+        const mime = assertMime(asset.mime);
+        const stat = statSync(asset.media_path);
+        res.writeHead(200, {
+          "content-type": mime,
+          "content-disposition": `attachment; filename="${String(asset.filename || "download").replace(/"/g, "")}"`,
+          "cache-control": "no-store",
+          "content-length": stat.size,
+          ...MEDIA_HEADERS,
+        });
+        createReadStream(asset.media_path)
+          .on("error", () => res.destroy())
+          .pipe(res);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/oauth/connect") {
+        let scoped = rootEngine;
+        const { verifyState } = await import("../crypto.js");
+        const state = verifyState(url.searchParams.get("state"), rootEngine.store.key);
+        requireSocialOauthSession(req, state?.tenant_id || rootEngine.tenantId || "owner");
+        if (deskRuntime.enabled && state?.tenant_id) scoped = deskRuntime.engineFor(state.tenant_id);
+        const started = scoped.oauth.startConnect(url.searchParams.get("state"));
+        res.writeHead(302, { location: started.location, "set-cookie": started.cookie, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (url.pathname === "/oauth/callback") {
+        const callbackUrl = new URL(req.url || "/", `${publicBase(env, port)}`);
+        let scoped = requestEngine(req) || engine;
+        let stateTenant = "";
+        try {
+          const { verifyState } = await import("../crypto.js");
+          const state = verifyState(callbackUrl.searchParams.get("state"), engine.store.key);
+          stateTenant = state?.tenant_id || "";
+          if (deskRuntime.enabled && stateTenant) scoped = deskRuntime.engineFor(stateTenant);
+        } catch {
+          // Fall through to the cookie-scoped or owner engine; callback handler reports invalid state.
+        }
+        requireSocialOauthSession(req, stateTenant || scoped.tenantId || "owner");
+        await scoped.oauth.handleCallbackRequest(req, res);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/workspace") {
+        const intended = planIntentFromUrl(url) || url.searchParams.get("next") || "/";
+        if (deskRuntime.tenantFromRequest(req)) {
+          res.writeHead(302, { location: signedInRedirect(intended), ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        sendText(
+          res,
+          200,
+          workspaceSignInPage(loginPageOpts(loginNextFromRequest(url, "/workspace"))),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/sandbox") {
+        sendText(res, 200, sandboxSignInPage(), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "GET" && (url.pathname === "/guide" || url.pathname === "/start")) {
+        const signedIn = Boolean(deskRuntime.tenantFromRequest(req) || (!deskRuntime.enabled && !pinRequired(env)));
+        const scoped = signedIn ? requestEngine(req) : null;
+        sendText(res, 200, scoped ? workspaceView(scoped, url, { tab: "guide" }) : beginnerGuidePage({ signedIn }), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "GET" && (url.pathname === "/legacy" || url.pathname === "/workspace/pin")) {
+        sendText(
+          res,
+          200,
+          legacyPinSignInPage({ next: workspaceReturnPath(url.searchParams.get("next") || "/workspace") }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/auth/google") {
+        try {
+          const started = startGoogleLogin({
+            env,
+            port,
+            key: rootEngine.store.key,
+            next: workspaceReturnPath(intendedPlanNext({
+              plan: url.searchParams.get("plan"),
+              bcc: url.searchParams.get("bcc") === "1",
+              next: url.searchParams.get("next") || "/",
+            })),
+          });
+          res.writeHead(302, { location: started.location, "set-cookie": started.cookie, ...SECURITY_HEADERS });
+          res.end();
+        } catch (error) {
           sendText(
             res,
-            200,
-            ownerInboxPage({
-              ...ownerInboxPayload(engine),
-              pinRequired: pinRequired(env),
-              ...ownerPageState(req, engine, env),
-            }),
+            error.statusCode || 503,
+            workspaceSignInPage(loginPageOpts("/", error.message)),
             "text/html; charset=utf-8",
           );
+        }
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/auth/google/callback") {
+        let intendedNext = "/";
+        try {
+          const state = readLoginState(url.searchParams.get("state"), rootEngine.store.key);
+          const nonce = readLoginNonce(req);
+          if (state?.next) intendedNext = state.next;
+          if (!state || !nonce || nonce !== state.nonce) {
+            throw mcpError("invalid_state", "Google sign-in expired. Start again from the PostPath sign-in page.", 401);
+          }
+          if (url.searchParams.get("error")) {
+            throw mcpError("google_login_failed", "Google sign-in was cancelled.", 401);
+          }
+          const profile = await exchangeGoogleLogin({
+            code: url.searchParams.get("code"),
+            env,
+            port,
+            fetchImpl,
+          });
+          const tenant = resolveWorkspaceForEmail({
+            tenants: deskRuntime.tenants,
+            env,
+            email: profile.email,
+            name: profile.name,
+          });
+          attachIdentitySession(res, tenant.id);
+          res.writeHead(302, { location: signedInRedirect(state.next), ...SECURITY_HEADERS });
+          res.end();
+        } catch (error) {
+          sendText(
+            res,
+            error.statusCode || 401,
+            workspaceSignInPage(loginPageOpts(intendedNext, error.message)),
+            "text/html; charset=utf-8",
+          );
+        }
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/auth/email") {
+        assertIpLimit(req, "magic-link", 5, 15 * 60 * 1000, env);
+        const body = await readForm(req);
+        const next = workspaceReturnPath(intendedPlanNext({
+          plan: body.plan || url.searchParams.get("plan"),
+          bcc: body.bcc === "1" || url.searchParams.get("bcc") === "1",
+          next: body.next || "/",
+        }));
+        try {
+          const issued = magicLinks.issue({ email: body.email, next });
+          const link = `${publicBase(env, port)}/auth/email/callback?token=${encodeURIComponent(issued.token)}`;
+          const template = magicLinkEmail({ url: link, email: issued.email });
+          const mailed = await mailer.send({
+            to: issued.email,
+            subject: template.subject,
+            text: template.text,
+            cta: template.cta,
+            idempotencyKey: `magic:${issued.email}:${issued.exp}`,
+          });
+          if (mailTransportLive(env) && mailed.ok === false) {
+            throw mcpError("mail_failed", "The sign-in email could not be sent. Try Google, or try again later.", 503);
+          }
+          sendText(res, 200, magicLinkSentPage({ mailEnabled: mailTransportLive(env) }), "text/html; charset=utf-8");
+        } catch (error) {
+          sendText(
+            res,
+            error.statusCode || 400,
+            workspaceSignInPage(loginPageOpts(next, error.message)),
+            "text/html; charset=utf-8",
+          );
+        }
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/auth/email/callback") {
+        try {
+          const consumed = magicLinks.consume(url.searchParams.get("token"));
+          const tenant = resolveWorkspaceForEmail({
+            tenants: deskRuntime.tenants,
+            env,
+            email: consumed.email,
+            name: consumed.email.split("@")[0],
+          });
+          attachIdentitySession(res, tenant.id);
+          res.writeHead(302, { location: signedInRedirect(consumed.next), ...SECURITY_HEADERS });
+          res.end();
+        } catch (error) {
+          sendText(
+            res,
+            error.statusCode || 401,
+            workspaceSignInPage(loginPageOpts("/", error.message)),
+            "text/html; charset=utf-8",
+          );
+        }
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/session") {
+        const body = await readForm(req);
+        const tenantId = body.tenant_id || OWNER_TENANT_ID;
+        assertPinNotLocked(req, Date.now(), env, tenantId);
+        let tenant;
+        try {
+          tenant = deskRuntime.signInTenant({ tenantId, pin: body.pin || body.owner_pin });
+          clearPinFailures(req, env, tenantId);
+        } catch (error) {
+          recordPinFailure(req, Date.now(), env, tenantId);
+          throw error;
+        }
+        deskRuntime.attachTenantCookie(res, tenant.id);
+        res.writeHead(302, { location: workspaceReturnPath(body.next || "/workspace") });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/brand") {
+        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const name = String(body.name || "").trim();
+        if (!name) throw mcpError("invalid_profile", "Enter a brand or business name.", 400);
+        const voice = String(body.voice || "").trim();
+        const id = uniqueBrandId(scoped, name);
+        try {
+          await scoped.upsertProfile({ id, name, voice });
+        } catch (error) {
+          if (error.code === "brand_limit" && wantsHtmlPage(req)) {
+            sendText(
+              res,
+              200,
+              workspaceView(scoped, new URL("/?tab=socials", publicBase(env, port)), {
+                error: error.message,
+                brandLimitHit: true,
+              }),
+              "text/html; charset=utf-8",
+            );
+            return;
+          }
+          throw error;
+        }
+        res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(id)}`, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/brand/logo") {
+        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const profileId = String(body.profile_id || "").trim();
+        const logoUrl = String(body.logo_url || "").trim();
+        if (logoUrl) {
+          try {
+            if (logoUrl.length > 2000) throw new Error("too long");
+            assertPublicHttpsUrl(logoUrl);
+          } catch {
+            throw mcpError("invalid_logo", "Enter a public https link to a PNG, JPG, or WebP image.", 400);
+          }
+        }
+        scoped.store.setBrandLogo(profileId, logoUrl);
+        res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(profileId)}`, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/disconnect") {
+        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const profileId = String(body.profile_id || "").trim();
+        const platform = String(body.platform || "").trim();
+        if (!profileId || !["facebook", "instagram", "youtube"].includes(platform)) {
+          throw mcpError("invalid_request", "Choose a brand and a connected account to disconnect.", 400);
+        }
+        scoped.store.deleteConnection(profileId, platform);
+        if (platform === "facebook") scoped.store.deleteConnection(profileId, "instagram");
+        res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(profileId)}`, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/notifications") {
+        const scoped = requestEngine(req);
+        if (!scoped || !deskRuntime.enabled) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        deskRuntime.tenants.updateTenant(scoped.tenantId, {
+          notifications: Object.fromEntries(NOTIFICATION_PREFS.map(({ key }) => [key, body[key] === "1"])),
+        });
+        res.writeHead(303, { location: "/?tab=settings&saved=1", ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/create") {
+        if (!deskRuntime.enabled) throw mcpError("tenants_disabled", "Workspaces are available in hosted mode.", 409);
+        if (!publicSignupAllowed(env)) throw mcpError("public_signup_closed", "Public signups are closed. Join the waitlist at https://postpath.dev/#waitlist.", 403);
+        assertIpLimit(req, "workspace-create", 3, 24 * 60 * 60 * 1000, env);
+        const body = await readForm(req);
+        const email = normalizeEmail(body.email);
+        const created = deskRuntime.tenants.createTenant({
+          name: body.name,
+          pin: body.pin,
+          email: email.email,
+          email_normalized: email.normalized,
+        });
+        deskRuntime.attachTenantCookie(res, created.tenant.id);
+        sendText(
+          res,
+          200,
+          htmlShell("Workspace created", `<h1>Workspace created</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Save this PIN. It cannot be recovered.</p><p><a class="btn yes big block" href="${deskRuntime.enabled || isHostedMode(env) ? "/workspace" : "/"}">Open desk</a></p>`),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/sandbox") {
+        if (!deskRuntime.sandboxEnabled) throw mcpError("sandbox_disabled", "Reviewer sandbox is disabled.", 403);
+        assertIpLimit(req, "sandbox-create", 3, 24 * 60 * 60 * 1000, env);
+        const body = await readForm(req);
+        // Dedicated reviewer token only. Never fall back to the owner PIN.
+        const sandboxToken = String(env.POSTPATH_SANDBOX_TOKEN || "").trim();
+        if (!sandboxToken) {
+          throw mcpError("sandbox_unconfigured", "Reviewer sandbox is not configured.", 503);
+        }
+        const presented = String(body.sandbox_token || "");
+        const a = createHash("sha256").update(presented).digest();
+        const b = createHash("sha256").update(sandboxToken).digest();
+        if (!presented || !timingSafeEqual(a, b)) {
+          throw mcpError("sandbox_forbidden", "Reviewer sandbox requires the sandbox token.", 403);
+        }
+        const created = deskRuntime.tenants.createTenant({ name: "Reviewer sandbox", pin: `sandbox-${Date.now()}`, sandbox: true });
+        deskRuntime.attachTenantCookie(res, created.tenant.id);
+        sendText(
+          res,
+          200,
+          htmlShell(
+            "Reviewer sandbox",
+            `<h1>Isolated reviewer sandbox</h1><p>Workspace id: <code>${esc(created.tenant.id)}</code></p><p>Sandbox PIN: <code>${esc(created.pin)}</code></p><p>This workspace cannot see owner brands, tokens, or the queue.</p><p><a class="btn yes big block" href="${deskRuntime.enabled || isHostedMode(env) ? "/workspace" : "/"}">Open sandbox desk</a></p>`,
+          ),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      const gated = pinRequired(env) || deskRuntime.enabled;
+      let deskEngine = rootEngine;
+      if (gated) {
+        const scoped = requestEngine(req);
+        const publicStatic = isPublicStatic(req, url.pathname);
+        if (!scoped && !publicStatic && url.pathname !== "/billing/webhook") {
+          if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
+            sendText(
+              res,
+              200,
+              workspaceSignInPage(loginPageOpts(loginNextFromRequest(url, `${url.pathname}${url.search}`))),
+              "text/html; charset=utf-8",
+            );
+            return;
+          }
+          throw mcpError("owner_auth_required", "Sign in to your isolated PostPath workspace.", 401);
+        }
+        if (scoped) deskEngine = scoped;
+        if (
+          pinRequired(env) &&
+          !currentOwnerSession(req, deskEngine.store.key, env, ownerSessionOpts(req, deskEngine, env)) &&
+          !tenantSessionAuthenticated(req) &&
+          !localOwnerBrowser(req, env)
+        ) {
+          const ownerExempt =
+            url.pathname.startsWith("/owner") ||
+            url.pathname.startsWith("/workspace") ||
+            url.pathname.startsWith("/auth/") ||
+            url.pathname === "/sandbox" ||
+            url.pathname === "/legacy" ||
+            publicStatic;
+          if (!ownerExempt && req.method === "GET" && !url.pathname.startsWith("/api/")) {
+            sendText(
+              res,
+              200,
+              ownerSignInPage({
+                pinRequired: true,
+                next: safeOwnerReturnPath(`${url.pathname}${url.search}`),
+                csrf: issueOwnerCsrf(deskEngine.store.key, safeOwnerReturnPath(`${url.pathname}${url.search}`)),
+              }),
+              "text/html; charset=utf-8",
+            );
+            return;
+          }
+          if (!ownerExempt && (url.pathname.startsWith("/api/") || url.pathname.startsWith("/media/"))) {
+            throw mcpError("owner_auth_required", "Owner PIN is required.", 401);
+          }
+        }
+      }
+      engine = deskEngine;
+
+      if (req.method === "GET" && (url.pathname === "/owner" || url.pathname === "/owner/session")) {
+        const signedIn = Boolean(
+          currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) ||
+            tenantSessionAuthenticated(req) ||
+            localOwnerBrowser(req, env),
+        );
+        if (signedIn && url.pathname === "/owner" && !url.searchParams.get("next")) {
+          sendText(res, 200, workspaceView(engine, url, ownerPageState(req, engine, env)), "text/html; charset=utf-8");
           return;
         }
         const next = safeOwnerReturnPath(url.searchParams.get("next") || "/owner");
@@ -302,53 +1437,96 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         return;
       }
 
+      if (req.method === "GET" && url.pathname.startsWith("/owner/review/")) {
+        if (!ownerPageState(req, engine, env).ownerSignedIn) {
+          res.writeHead(302, { location: `/owner/session?next=${encodeURIComponent(`${url.pathname}${url.search}`)}`, ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        const returnTo = commandCenterReturn(url.searchParams.get("return")) || COMMAND_CENTER_PATH;
+        const post = engine.store.getPost(decodeURIComponent(url.pathname.slice("/owner/review/".length)));
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        res.writeHead(302, { location: freshApprovePath(engine, post, { return: returnTo }), "cache-control": "no-store", ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/owner/trust") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-        });
-        attachOwnerCookie(res, engine, env, session);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
         await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
-        sendText(
-          res,
-          200,
-          ownerInboxPage({
-            ...ownerInboxPayload(engine),
-            pinRequired: pinRequired(env),
-            ownerSignedIn: true,
-          }),
-          "text/html; charset=utf-8",
-        );
+        if (body.mode === "auto_post") await engine.turnOnPublishing({ profile_id: body.profile_id });
+        const ownerUrl = new URL(url);
+        ownerUrl.pathname = "/";
+        ownerUrl.search = `?tab=socials&brand=${encodeURIComponent(body.profile_id || "")}`;
+        sendText(res, 200, workspaceView(engine, ownerUrl, { ownerSignedIn: true }), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/brand/memory") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        await engine.updateBrandMemory(body);
+        const query = new URLSearchParams({ tab: "socials", brand: body.profile_id, memory: body.action });
+        res.writeHead(303, { location: `/?${query}#brand-memory`, ...SECURITY_HEADERS });
+        res.end();
         return;
       }
 
       if (req.method === "POST" && url.pathname === "/owner/approve-all") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-        });
-        attachOwnerCookie(res, engine, env, session);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
         const result = await engine.ownerApproveAll({ items: listedApprovalItems(body) });
+        const outcomes = [];
+        for (const item of result.approved) {
+          if (item.kind !== "post") continue;
+          outcomes.push(await sendApproved(engine, engine.store.getPost(item.id)));
+        }
+        const waiting = outcomes.filter((outcome) => outcome.state === "not_connected").length;
         const skipped = result.skipped.length
           ? `<p>${result.skipped.length} item(s) changed and were not approved.</p>`
           : "";
         sendText(
           res,
           result.skipped.length ? 409 : 200,
-          htmlShell(
-            "Approve all",
-            `<h1>${result.approved.length} approved</h1>${skipped}<p><a href="/owner">Back to pending approvals</a></p>`,
-          ),
+          messagePage({
+            title: "Approve all",
+            heading: `${result.approved.length} approved`,
+            tone: result.approved.length ? "success" : "problem",
+            body: [
+              skipped ? `${result.skipped.length} item(s) changed and were not approved.` : "Those drafts are approved.",
+              outcomes.some((outcome) => outcome.state === "sending") ? "Posts without a later time are being sent now." : "",
+              outcomes.some((outcome) => outcome.state === "payment_due") ? "Publishing is paused until you update your payment in Billing." : "",
+              waiting ? `${waiting} need${waiting === 1 ? "s" : ""} a connected account first. Connect it, then press Publish now in your Queue.` : "",
+            ].filter(Boolean).join(" "),
+            actionHref: "/owner",
+            actionLabel: "Back to Queue",
+          }),
           "text/html; charset=utf-8",
         );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/owner/publish") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        const post = engine.store.getPost(body.post_id);
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        const outcome = await sendApproved(engine, post);
+        const returnTo = commandCenterReturn(body.return);
+        if (returnTo) {
+          returnToCommandCenter(res, returnTo, outcome.state);
+          return;
+        }
+        sendText(res, 200, messagePage({ ...outcomeCopy(outcome, post), actionHref: "/owner", actionLabel: "Back to Queue" }), "text/html; charset=utf-8");
         return;
       }
 
@@ -359,16 +1537,22 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         if (!verifyOwnerCsrf(body.csrf, engine.store.key, next)) {
           throw mcpError("forbidden", "Owner sign-in expired. Open the PostPath page again.", 403);
         }
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-        });
+        const session = ownerActionSession(req, engine, body);
+        const opts = ownerSessionOpts(req, engine, env);
         const cookie = ownerSessionCookie(engine.store.key, env, {
           pinOk: Boolean(session.pin_ok || session.local || session.hosted || !pinRequired(env)),
+          tenantId: opts.tenantId,
+          pinFp: opts.pinFp,
         });
-        res.writeHead(302, { location: next, "set-cookie": cookie });
+        res.writeHead(302, { location: next, "set-cookie": cookie, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && (url.pathname === "/owner/logout" || url.pathname === "/workspace/logout")) {
+        const cookies = [clearOwnerCookieHeader({ secure: isHostedMode(env) })];
+        if (url.pathname === "/workspace/logout") cookies.push(clearTenantCookieHeader({ secure: isHostedMode(env) }));
+        res.writeHead(302, { location: "/workspace", "set-cookie": cookies, ...SECURITY_HEADERS });
         res.end();
         return;
       }
@@ -378,44 +1562,140 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         const payload = verifyApprovalToken(token, engine.store.key);
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
-        sendText(
-          res,
-          200,
-          approvalPage({
-            post,
-            connections: engine.store.listConnections(post.profile_id),
-            pinRequired: pinRequired(env),
-            token,
-            profiles: engine.store.listProfiles(),
-            pendingItems: engine.listPendingApprovals().items,
-            privacyStatus: normalizePrivacyStatus(post.platform, post.privacy_status),
-            ...ownerPageState(req, engine, env),
-          }),
-          "text/html; charset=utf-8",
-        );
+        if (["published", "publishing", "handed_off"].includes(post.status)) {
+          sendText(res, 200, alreadySentPage(post, commandCenterReturn(url.searchParams.get("return"))), "text/html; charset=utf-8");
+          return;
+        }
+        const view = { returnTo: commandCenterReturn(url.searchParams.get("return")), saved: url.searchParams.get("saved") === "1" };
+        sendText(res, 200, reviewPageHtml(req, engine, env, post, view), "text/html; charset=utf-8");
         return;
       }
 
       if (req.method === "POST" && url.pathname.startsWith("/approve/")) {
         assertOwnerBrowserRequest(req, { env, port });
         const token = decodeURIComponent(url.pathname.slice("/approve/".length));
-        const payload = verifyApprovalToken(token, engine.store.key);
+        const payload = verifyApprovalToken(token, engine.store.key, { allowExpired: true });
         const body = await readForm(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-        });
-        attachOwnerCookie(res, engine, env, session);
+        const saving = ["save", "save_approve"].includes(body.decision);
+        if (!saving) verifyApprovalToken(token, engine.store.key);
+        const returnTo = commandCenterReturn(url.searchParams.get("return"));
+        /** Nothing was saved, so the page comes back with the owner's words still in it. */
+        const sendBack = (status, error, view = {}) =>
+          sendText(res, status, reviewPageHtml(req, engine, env, engine.store.getPost(payload.post_id), { returnTo, error, draft: body, ...view }), "text/html; charset=utf-8");
+        let session;
+        try {
+          session = ownerActionSession(req, engine, body);
+        } catch (error) {
+          if (!saving || payload.expired || error.statusCode !== 401 || !engine.store.getPost(payload.post_id)) throw error;
+          sendBack(401, error.message);
+          return;
+        }
+        attachOwnerCookie(res, engine, env, session, req);
+        const signedIn = { ownerSignedIn: true, needsOwnerConfirm: false };
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
-        if (engine.approvalFields(post).content_hash !== payload.content_hash) {
-          throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
+        if (["published", "publishing", "handed_off"].includes(post.status)) {
+          sendText(res, 200, alreadySentPage(post, returnTo), "text/html; charset=utf-8");
+          return;
         }
-        const result = await engine.ownerDecide({ post_id: post.id, decision: body.decision, scheduled_at: post.scheduled_at });
-        sendText(res, 200, htmlShell("Decision saved", `<h1>${body.decision === "approve" ? "Approved" : "Rejected"}</h1><p>You can return to your AI client.</p>`), "text/html; charset=utf-8");
-        void result;
+        if (!REVIEW_DECISIONS.includes(body.decision)) throw mcpError("invalid_decision", "Decision must be approve or reject.");
+        if (engine.approvalFields(post).content_hash !== payload.content_hash) {
+          if (!saving) throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
+          sendBack(409, "This draft changed while you were editing, so nothing was saved. Your version is below. Saving it replaces the newer one.", { ...signedIn, newerText: postedText(post) });
+          return;
+        }
+        if (payload.expired) {
+          sendBack(410, "This page was open for a while, so nothing was saved yet. Check your edits and save again.", signedIn);
+          return;
+        }
+        let current = post;
+        if (body.decision !== "reject") {
+          try {
+            ({ post: current } = await engine.ownerEditDraft({ post_id: post.id, ...submittedEdits(body) }));
+          } catch (error) {
+            if (error.code !== "invalid_edit") throw error;
+            sendBack(400, error.message, { ...signedIn, invalid: error.field });
+            return;
+          }
+        }
+        if (body.decision === "save") {
+          const location = body.from === "queue" ? `/owner?saved=1#post-${encodeURIComponent(post.id)}` : freshApprovePath(engine, current, { saved: "1", return: returnTo });
+          res.writeHead(303, { location, "cache-control": "no-store", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        const decision = body.decision === "reject" ? "reject" : "approve";
+        await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason });
+        const outcome = decision === "approve" ? await sendApproved(engine, engine.store.getPost(post.id)) : { state: "rejected" };
+        if (returnTo) {
+          returnToCommandCenter(res, returnTo, outcome.state);
+          return;
+        }
+        const copy =
+          decision === "approve"
+            ? outcomeCopy(outcome, post)
+            : { title: "Rejected", heading: "Rejected", body: "This draft was rejected. Nothing was published." };
+        sendText(res, 200, messagePage({ ...copy, actionHref: "/owner", actionLabel: "Back to Queue" }), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/reconnect/")) {
+        const provider = url.pathname.endsWith("/youtube") || url.pathname.endsWith("/google") ? "youtube" : "meta";
+        const started = await engine.startReconnect({ provider });
+        res.writeHead(302, { location: started.connect_url, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/reschedule-failed") {
+        const body = await readJson(req);
+        const result = await engine.rescheduleFailedPosts({ provider: body.provider || "meta" });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/turn-on-publishing") {
+        const body = await readJson(req);
+        const result = await engine.turnOnPublishing({ profile_id: body.profile_id });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname.startsWith("/posts/") && url.pathname.endsWith("/restore")) {
+        const postId = url.pathname.split("/")[2];
+        await engine.restoreApprovedVersion({ post_id: postId });
+        sendText(
+          res,
+          200,
+          messagePage({
+            title: "Approved version restored",
+            heading: "Approved version restored",
+            body: "Review it again before publishing.",
+            actionHref: "/owner",
+            actionLabel: "Back to Queue",
+          }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/check-delivery") {
+        const body = await readJson(req);
+        const result = await engine.checkDelivery({ post_id: body.post_id });
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/connect/start") {
+        const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
+        if (!engine.store.listProfiles().length) {
+          await engine.upsertProfile({ id: "brand", name: "My brand" });
+        }
+        const requested = String(url.searchParams.get("brand") || "").trim();
+        const profileId = engine.store.getProfile(requested)?.id || engine.store.listProfiles()[0].id;
+        const started = await engine.connectSocials({ profile_id: profileId, network: provider });
+        res.writeHead(302, { location: `/connect/${started.discovery_id}/start?provider=${provider}`, ...SECURITY_HEADERS });
+        res.end();
         return;
       }
 
@@ -423,7 +1703,8 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         const id = url.pathname.split("/")[2];
         const provider = url.searchParams.get("provider") === "youtube" ? "youtube" : "meta";
         const started = await engine.startDiscoveryOAuth(id, provider);
-        res.writeHead(302, { location: started.url });
+        const connect = engine.oauth.startConnect(new URL(started.url).searchParams.get("state"));
+        res.writeHead(302, { location: connect.location, "set-cookie": connect.cookie, ...SECURITY_HEADERS });
         res.end();
         return;
       }
@@ -432,6 +1713,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         const id = url.pathname.split("/")[2];
         const discovery = engine.getDiscoveryPublic(id);
         if (!discovery) throw mcpError("not_found", "Connect session not found.", 404);
+        const setup = connectionsSetupState(env);
         sendText(
           res,
           200,
@@ -439,6 +1721,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
             discovery,
             profiles: engine.store.listProfiles(),
             pinRequired: pinRequired(env),
+            setupMessage: setup.public_configured && !setup.ready ? SETUP_INCOMPLETE_COPY : "",
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -450,13 +1733,8 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         assertOwnerBrowserRequest(req, { env, port });
         const id = url.pathname.split("/")[2];
         const body = await readForm(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-        });
-        attachOwnerCookie(res, engine, env, session);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
         const discovery = engine.getDiscoveryPublic(id);
         const links = [];
         for (let i = 0; i < 50; i += 1) {
@@ -464,13 +1742,27 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           links.push({
             page_id: body[`page_id_${i}`],
             channel_id: body[`channel_id_${i}`],
+            instagram_id: body[`instagram_id_${i}`],
+            platform: body[`platform_${i}`],
             profile_id: body[`profile_id_${i}`],
-            facebook: Boolean(body[`facebook_${i}`]),
-            instagram: Boolean(body[`instagram_${i}`]),
+            facebook: Boolean(body[`facebook_${i}`]) || body[`platform_${i}`] === "facebook" || (!body[`platform_${i}`] && body[`page_id_${i}`]),
+            instagram: Boolean(body[`instagram_${i}`]) || body[`platform_${i}`] === "instagram",
           });
         }
-        await engine.linkDiscoveredAccounts({ discovery_id: id, links });
-        sendText(res, 200, htmlShell("Accounts linked", "<h1>Accounts linked</h1><p>You can return to your AI client.</p>"), "text/html; charset=utf-8");
+        const linked = await engine.linkDiscoveredAccounts({ discovery_id: id, links });
+        sendText(
+          res,
+          200,
+          messagePage({
+            title: "Accounts connected",
+            tone: "success",
+            heading: "Facebook, Instagram, or YouTube connected",
+            body: linked.onboarding?.banner || "Your accounts are saved. Nothing will publish until you approve it.",
+            actionHref: "/",
+            actionLabel: "Continue to Workspace",
+          }),
+          "text/html; charset=utf-8",
+        );
         void discovery;
         return;
       }
@@ -478,20 +1770,110 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       if (req.method === "POST" && url.pathname === "/api/trust-mode") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readJson(req);
-        const session = assertOwnerSession(req, {
-          key: engine.store.key,
-          env,
-          pin: body.owner_pin,
-          confirm: ownerConfirmFlag(body),
-        });
-        attachOwnerCookie(res, engine, env, session);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
         const result = await engine.setTrustMode({ profile_id: body.profile_id, mode: body.mode });
         sendJson(res, 200, { ok: true, ...result });
         return;
       }
 
       if (req.method === "GET" && url.pathname === "/api/status") {
-        sendJson(res, 200, { ok: true, ...snapshot() });
+        sendJson(res, 200, { ok: true, ...snapshot(engine) });
+        return;
+      }
+
+      if ((req.method === "POST" || req.method === "GET") && url.pathname === "/billing/checkout") {
+        const body = await readCheckoutBody(req);
+        const tenant = deskRuntime.tenantFromRequest(req);
+        const tier = body.tier || body.plan || url.searchParams.get("tier") || url.searchParams.get("plan") || "pro";
+        if (normalizeTierId(tier) === "free") {
+          if (req.method === "GET" && !wantsJson(req)) {
+            redirectSeeOther(res, "/");
+            return;
+          }
+          sendJson(res, 200, { ok: true, tenant_id: tenant?.id || engine.tenantId, checkout: { submitted: false, free: true } });
+          return;
+        }
+        const billingTenant = tenant?.id ? deskRuntime.tenants.getTenant(tenant.id) : null;
+        const buysAddon = normalizeTierId(tier) === "brand_command_center";
+        const hasAddon = Boolean(billingTenant && (billingTenant.bcc_subscription_id || billingTenant.bcc_enabled || bccIncluded(billingTenant.plan)));
+        // The Billing Portal cannot add a second product to a subscription, so a Starter workspace buys the
+        // add-on through its own Checkout. Anything else it already pays for, or owes for, is managed there.
+        const usesPortal = buysAddon
+          ? hasAddon || (hasLiveSubscription(billingTenant) && billingTenant.subscription_status === "past_due")
+          : normalizeTierId(tier) !== "founding" && hasLiveSubscription(billingTenant);
+        if (usesPortal) {
+          if (wantsJson(req)) {
+            sendJson(res, 200, { ok: true, portal: true, url: `${publicBase(env, port)}/billing/portal`, tenant_id: billingTenant.id });
+            return;
+          }
+          res.writeHead(303, { location: "/billing/portal", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        const checkout = await createCheckoutSession({
+          tier,
+          bcc: !hasAddon && (body.bcc === true || body.bcc === "1" || url.searchParams.get("bcc") === "1"),
+          successUrl: `${publicBase(env, port)}/billing/success`,
+          cancelUrl: `${publicBase(env, port)}/billing/cancel`,
+          tenantId: tenant?.id || engine.tenantId,
+          customerId: billingTenant?.stripe_customer_id,
+          customerEmail: billingTenant?.email,
+          env,
+          fetchImpl,
+        });
+        if (checkout.submitted && checkout.url) {
+          if (wantsJson(req)) {
+            sendJson(res, 200, { ok: true, url: safeStripeRedirectUrl(checkout.url), tenant_id: tenant?.id || engine.tenantId });
+            return;
+          }
+          redirectSeeOther(res, checkout.url);
+          return;
+        }
+        if (wantsHtmlPage(req) && !wantsJson(req)) {
+          sendText(res, 200, billingUnavailablePage({ message: "Paid checkout is not open on this server yet. You can keep setting up your workspace." }), "text/html; charset=utf-8");
+          return;
+        }
+        sendJson(res, 200, { ok: true, tenant_id: tenant?.id || engine.tenantId, checkout });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/billing/success") {
+        sendText(res, 200, billingSuccessPage(), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/billing/cancel") {
+        sendText(res, 200, billingCancelPage(), "text/html; charset=utf-8");
+        return;
+      }
+
+      if ((req.method === "POST" || req.method === "GET") && url.pathname === "/billing/portal") {
+        const tenant = deskRuntime.tenants.getTenant(engine.tenantId);
+        if (!tenant?.stripe_customer_id && wantsHtmlPage(req) && !wantsJson(req)) {
+          res.writeHead(303, { location: "/?tab=billing", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        const portal = await createPortalSession({
+          customerId: tenant?.stripe_customer_id,
+          returnUrl: `${publicBase(env, port)}/`,
+          env,
+          fetchImpl,
+        });
+        if (portal.submitted && portal.url) {
+          if (wantsJson(req)) {
+            sendJson(res, 200, { ok: true, url: safeStripeRedirectUrl(portal.url) });
+            return;
+          }
+          redirectSeeOther(res, portal.url);
+          return;
+        }
+        if (wantsHtmlPage(req) && !wantsJson(req)) {
+          sendText(res, 200, billingUnavailablePage({ message: "Billing management is not open on this server yet." }), "text/html; charset=utf-8");
+          return;
+        }
+        sendJson(res, 200, { ok: true, portal });
         return;
       }
 
@@ -501,15 +1883,22 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           id: body.id || body.profile_id,
           name: body.name,
         });
-        sendJson(res, 200, { ok: true, ...result, ...snapshot() });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
         return;
       }
 
       if (req.method === "POST" && url.pathname === "/api/oauth-config") {
+        const tenant = deskRuntime.tenantFromRequest(req);
+        if (deskRuntime.enabled && tenant?.id !== OWNER_TENANT_ID) {
+          throw mcpError("forbidden", "Only the server owner can change app credentials.", 403);
+        }
+        if (pinRequired(env) && !currentOwnerSession(req, rootEngine.store.key, env, ownerSessionOpts(req, rootEngine, env))) {
+          throw mcpError("owner_auth_required", "Owner PIN is required to change app credentials.", 401);
+        }
         const body = await readJson(req);
         const saved = saveOAuthEnvFile(body, homePaths);
         loadOAuthEnvFile(homePaths, env);
-        sendJson(res, 200, { ok: true, oauth: publicOAuthConfig(saved.values), ...snapshot() });
+        sendJson(res, 200, { ok: true, oauth: publicOAuthConfig(saved.values), ...snapshot(engine) });
         return;
       }
 
@@ -521,7 +1910,7 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
         loadOAuthEnvFile(homePaths, env);
         await engine.upsertProfile({ id: profileId, name });
         const result = await engine.connectAccounts(profileId, { platforms: body.platforms });
-        sendJson(res, 200, { ok: true, connect: result, ...snapshot() });
+        sendJson(res, 200, { ok: true, connect: result, ...snapshot(engine) });
         return;
       }
 
@@ -535,37 +1924,104 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
           handle: body.handle,
           app_password: body.app_password,
         });
-        sendJson(res, 200, { ok: true, connect: result, ...snapshot() });
+        sendJson(res, 200, { ok: true, connect: result, ...snapshot(engine) });
         return;
       }
 
       if (req.method === "POST" && url.pathname === "/api/install-cursor") {
         const installed = installCursorMcp();
-        sendJson(res, 200, { ok: true, installed, ...snapshot() });
+        sendJson(res, 200, { ok: true, installed, ...snapshot(engine) });
         return;
       }
 
       if (req.method === "POST" && url.pathname === "/api/cancel-scheduled") {
         const body = await readJson(req);
         const result = await engine.cancelScheduledPost({ post_id: body.post_id });
-        sendJson(res, 200, { ok: true, ...result, ...snapshot() });
+        sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
         return;
       }
 
-      if (req.method === "GET" && (url.pathname === "/" || extname(url.pathname))) {
-        serveStatic(url.pathname, res);
+      if (req.method === "GET" && url.pathname.startsWith("/brand-logo/")) {
+        const profile = engine.store.getProfile(decodeURIComponent(url.pathname.slice("/brand-logo/".length)));
+        if (!profile) {
+          sendText(res, 404, "Not found");
+          return;
+        }
+        const logo = await loadBrandLogo({ mediaDir: engine.store.homePaths.mediaDir, profile, connections: engine.store.listConnections(profile.id), fetchImpl });
+        const body = logo ? logo.bytes : Buffer.from(monogramSvg(profile));
+        res.writeHead(200, { "content-type": logo ? logo.mime : "image/svg+xml", "cache-control": logo ? "private, max-age=86400" : "no-store", "content-length": body.length, ...MEDIA_HEADERS });
+        res.end(body);
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/") {
+        sendText(res, 200, workspaceView(engine, url, ownerPageState(req, engine, env)), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "GET" && extname(url.pathname)) {
+        serveStatic(PUBLIC_STATIC.get(url.pathname) || url.pathname, res, { versioned: url.searchParams.has("v") });
+        return;
+      }
+
+      if (wantsHtmlPage(req)) {
+        sendText(
+          res,
+          404,
+          messagePage({
+            title: "Page not found",
+            tone: "problem",
+            heading: "That page is not here",
+            body: "The link may be old or mistyped. Go back to PostPath to keep going.",
+            actionHref: "/",
+            actionLabel: "Back to PostPath",
+          }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
       sendJson(res, 404, { ok: false, message: "Not found" });
     } catch (error) {
-      sendJson(res, error.statusCode || 500, {
-        ok: false,
-        code: error.code || "error",
-        message: error.message || "Unexpected error",
-      });
+      const translated = publicErrorPayload(error);
+      const pathname = requestPathname(req);
+      const status = error.statusCode || 500;
+      if (status >= 500) {
+        console.error("[postpath]", logSafe(req.method), logSafe(pathname), logSafe(error.code || "error"), logSafe(error.message));
+      }
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      if (wantsHtmlPage(req) && !pathname.startsWith("/api/")) {
+        const heading = status === 401 ? "Please sign in again" : status === 403 ? "You cannot open that" : "Something went wrong";
+        sendText(
+          res,
+          status,
+          messagePage({
+            title: heading,
+            heading,
+            tone: status === 401 ? "" : "problem",
+            body: translated.message || error.message || "Try again from your workspace.",
+            actionHref: status === 401 ? "/workspace" : "/",
+            actionLabel: status === 401 ? "Sign in" : "Back to PostPath",
+          }),
+          "text/html; charset=utf-8",
+        );
+        return;
+      }
+      sendJson(
+        res,
+        error.statusCode || 500,
+        {
+          ok: false,
+          code: error.code || "error",
+          message: translated.message || error.message || "Unexpected error",
+          next_action: error.next_action || translated.action?.label,
+        },
+        error.retryAfter ? { "retry-after": String(error.retryAfter) } : {},
+      );
     }
-  });
+  }
 
   async function listen() {
     await new Promise((resolve, reject) => {
@@ -573,11 +2029,12 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
       server.listen(port, bindHost(env), resolve);
     });
     // Warm OAuth listener so connect chain is ready.
-    await engine.oauth.ensureListening();
+    await rootEngine.oauth.ensureListening();
     return `${publicBase(env, port)}/`;
   }
 
   async function start({ open = true } = {}) {
+    assertPublicAuthReady(env);
     const url = await listen();
     startDueLoop();
     if (open) openDesktopApp(url);
@@ -586,9 +2043,11 @@ export function createDeskServer({ engine, env = process.env, port = Number(env.
 
   async function stop() {
     stopDueLoop();
+    metricsStop.abort();
+    await metricsRun;
     await new Promise((resolve) => server.close(() => resolve()));
-    await engine.oauth.stop();
+    await deskRuntime.stop();
   }
 
-  return { start, stop, snapshot, port, startDueLoop, stopDueLoop };
+  return { start, stop, snapshot, port, startDueLoop, stopDueLoop, runPublishDue, runtime: deskRuntime };
 }

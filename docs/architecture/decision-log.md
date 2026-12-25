@@ -1,5 +1,244 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath reads how published posts did and shows it to owners and their AI apps
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-post-metrics-0c36`. No merge and no public deploy.
+- **Decision:** `src/analytics.js` reads Facebook, Instagram, and YouTube counts for posts PostPath published and stores them in `post_metrics`, a separate table in each workspace's file. Averages, the best format and time, and up to 3 best posts appear in `brand_brief`, `command_center_brief`, the Command Center, and brand cards. `refresh_metrics` joins the default MCP surface, which is now 14 tools. A background refresh starts after publish cycles and is never waited on. OAuth scopes are unchanged, so Facebook and Instagram views stay blank until `read_insights` and `instagram_manage_insights` are approved.
+- **Rationale:** Brand Memory knew what an owner approves, not what works. Only counts and allowlisted words are stored, so a stranger's comment can never reach an AI session. YouTube's developer policies forbid combining its counts with other networks and scoring videos, so networks stay separate and YouTube gets no learned format or time. Meta retired `impressions` and `plays`, so the current `post_media_view` and `views` metrics are used.
+- **Affected systems:** `packages/social-mcp` store, engine, desk loop, Brand Memory, Command Center, pages, MCP tools and instructions; PostPath docs, `llms.txt` files, and the MCP server card; the YouTube sentence in the `postpath/` footer and `postpath/privacy/`. Publishing, approvals, prices, and OAuth are unchanged.
+- **Open for Evan:** (1) Approve the new footer sentence and the Post results section in `/privacy`. They should be live before the app that reads the counts, and the Google verification answers should describe the same use. (2) Decide whether to ask Meta for the two insight permissions, which needs App Review and owners reconnecting.
+- **Evidence:** `packages/social-mcp/test/post-metrics.test.js`, with stubbed Meta and YouTube, and a local browser run at desktop and phone widths. No live account was read.
+- **Rollback:** Set `SOCIAL_MCP_METRICS_INTERVAL_MS=0` to stop the background refresh, or revert the PR commits. The previous version ignores the two new tables.
+
+## 2026-12-25: PostPath owners edit the caption and time on the review page
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-inline-review-edit-1c19`. No merge and no public deploy.
+- **Decision:** `/approve/{token}` and the queue cards let the owner edit the caption (title and description for YouTube) and pick a time or publish on approval. Save keeps the draft waiting for approval; Save & Approve does both. Edits reuse `POST /approve/{token}` with new `decision` values, so the origin check, signed link, owner session, and per-workspace key are unchanged. The review page now signs a new link for the version it shows; an older link still cannot approve newer words. No MCP tool can make an owner edit. Brand Memory adds one flag per approved post, `edited_before_approve`, and never the words. YouTube review shows the description, which is what gets published, instead of the caption.
+- **Rationale:** Fixing a typo meant going back to the AI app and asking for a new link. Two related faults are fixed with it: a page opened from an older link always failed on Approve, and a draft whose time had been cleared failed to publish after approval.
+- **Affected systems:** `packages/social-mcp` engine, approval links, review page, queue, Brand Memory, approval emails (none are sent for a version the owner just saved); one sentence in `postpath/privacy/`. MCP tools, prices, OAuth, and publishing APIs are unchanged.
+- **Open for Evan:** Review the new sentence in `/privacy` about counting whether a draft was edited.
+- **Evidence:** `packages/social-mcp/test/inline-review-edit.test.js`, with stubbed Meta, and a local browser run at 1440, 390, and 320 px. No live post was sent.
+- **Rollback:** Revert the PR commits. The previous version ignores the extra column and post fields.
+
+## 2026-12-25: PostPath P0 audit fixes for sign-in, billing, publishing, and public claims
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-p0-audit-fixes-3707`. No merge and no public deploy.
+- **Decision:** (1) Sign-in links go only to one plain, normalized address, and signed-out visitors reach an explicit list of static files instead of any path with a dot. (2) Stripe events are remembered after they succeed, each workspace tracks the subscription that pays for its plan, ended subscriptions move to Free, and publishing pauses 7 days after a failed payment. (3) Growth and Agency cancel a separately bought Command Center add-on and credit its unused time. (4) Facebook accepts text-only posts. (5) Drafts can only target Facebook, Instagram, and YouTube. (6) A post left at `publishing` for 15 minutes becomes `delivery_uncertain` and is never resent on its own. (7) Assistants no longer see `media_path` or vault paths. (8) Seats and client approval links are removed from public pages because neither exists. Brand limits stay 1 / 3 / 15 / 50, which is what PostPath enforces.
+- **Rationale:** A fine-tooth audit found ways to receive another owner's sign-in link, skip sign-in, lose or keep the wrong paid plan, and approve posts that could never publish. The public pages also promised features that do not exist and did not explain billing.
+- **Affected systems:** `packages/social-mcp` sign-in, desk routes, billing, tenants, runtime, engine, publishing, media fetch, MCP tools and pages; `postpath/` home, pricing, terms, and privacy; `llms.txt` files. Prices, OAuth scopes, and approval rules are unchanged.
+- **Open for Evan:** Review the refund and Founding Spot wording in `/terms`, which had no earlier approved policy. Confirm the live Billing Portal cancels at the end of the billing period, as the terms say.
+- **Evidence:** `packages/social-mcp/test/p0-sign-in.test.js`, `p0-billing.test.js`, `p0-publishing.test.js`, and `test/postpathMarketing.test.js`, with stubbed Stripe, Resend, and Meta. No live charge, email, or post was sent.
+- **Rollback:** Revert the PR commits. The previous version ignores the new billing fields.
+
+## 2026-12-25: PostPath learns each brand from the owner's decisions, with no AI model
+
+- **Owner / status:** Requested by Evan. Implemented on `cursor/postpath-brand-memory-8550`. No merge and no public deploy.
+- **Decision:** Add Brand Memory: an editable voice note, up to 5 rules, and patterns counted from the brand's last 50 owner approvals and rejections. It lives in dedicated SQLite tables in each workspace's file, never in the main database blob. Learned rows hold numbers, allowlisted values, and hashtags, never caption text. A pattern becomes a suggestion after 5 decisions with 80% agreement, and only a signed-in owner can pin it. Auto-post brands and practice posts do not teach it. MCP reads `brand_brief` and `brand_hints` and has no way to write memory or change trust. Tool errors are counted separately as `client:tool:code`.
+- **Rationale:** Assistants started every session without knowing what an owner approves. Counting real decisions costs nothing to run, gives the same answer every time, and keeps a draft from planting instructions that a later AI session reads. The main blob is rewritten on each save and profiles are rebuilt on each upsert, so history stored there could be lost.
+- **Affected systems:** `packages/social-mcp` store, engine, desk route `POST /workspace/brand/memory`, brand cards, `/approve/{token}` rejection reasons, MCP tool results and instructions. Prices, OAuth, publishing APIs, and approval rules are unchanged.
+- **Open for Evan:** `postpath/privacy/` lists what PostPath stores and does not mention Brand Memory yet.
+- **Rollback:** Revert this branch. The previous version ignores the three new tables.
+
+## 2026-12-25: PostPath gets one Brand Command Center for people and AI apps
+
+- **Owner / status:** Requested by Evan. Implemented on `cursor/brand-command-center-f7e1`. No merge and no public deploy.
+- **Decision:** Add `/?tab=command-center` and the read-only MCP tool `command_center_brief`, both built from `buildCommandCenterBrief`. The default MCP surface is now 13 tools. Access goes through one helper, `canUseCommandCenter`, and Stripe Price IDs decide `plan` and `bcc_enabled`. A Starter workspace that adds Command Center later buys it as a second subscription. `create_draft` and `update_draft` accept a proposed `scheduled_at` that the owner approves with the post. MCP instructions tell every AI to find brands itself and never ask for a brand id. There is no bulk approval in the Command Center; each post keeps its own review page.
+- **Rationale:** Owners with several brands had no single view of broken accounts, failed posts, and approvals. Checkout metadata alone could store the wrong plan after a Billing Portal change. The snapshot is read once, cached for 45 seconds, and never calls Meta or YouTube, and the runtime keeps at most 50 workspaces in memory, because production is a 1 GB server.
+- **Affected systems:** `packages/social-mcp` billing, trial, store, runtime, engine, desk routes, pages, MCP tools and instructions; PostPath docs, `llms.txt`, and the MCP server card. Prices, OAuth, and publishing APIs are unchanged.
+- **Rollback:** Revert this branch. The previous version ignores the new `bcc_subscription_id` field, and it already honors approvals that include a time.
+
+## 2026-12-25: PostPath gets a vector logo, a redesigned workspace, and a one-post review page
+
+- **Owner / status:** Requested by Evan. Implemented on `cursor/postpath-flagship-ui-b9a2`. No merge and no public deploy.
+- **Decision:** Replace the PostPath mark with a vector ribbon P and use the same files on `postpath.dev` and `mcp.postpath.dev`. Rebuild the workspace, sign-in, guide, and review screens on one external stylesheet and script. `/approve/{token}` shows only the post under review. Trust mode moves to each brand's card in Socials. Every post shows its brand logo, content type, and exact date and time, and the queue, Socials, and review page list what is already scheduled for the brand. Brand logos come from an optional https link or the connected account's avatar, and PostPath fetches, checks, stores, and serves them itself.
+- **Rationale:** The review page opened with trust buttons for every brand and repeated the account name and practice notice. Owners with several brands could not see which brand a post belonged to or when it would go out. Serving logos from PostPath keeps the page CSP at `img-src 'self'` and survives expiring avatar links.
+- **Affected systems:** `packages/social-mcp` pages, desk routes (`/brand-logo/{id}`, `POST /workspace/brand/logo`), brand records (`logo_url`), `postpath/` pages and shared partials, PostPath brand assets. MCP tools, billing, OAuth, and approval rules are unchanged. The locked 1stStep.ai logo is unchanged.
+- **Rollback:** Revert this branch. A saved `logo_url` is ignored by the previous version.
+
+## 2026-12-24: PostPath email defaults stay quiet; connected AI is the live status channel
+
+- **Owner / status:** Requested by Evan for PostPath agencies and solo users. Implemented on `cursor/postpath-quiet-email-recap-3868`. Draft PR only. No merge and no public deploy.
+- **Decision:** Default workspace email to `problems` and `daily_recap` on, and keep instant `approvals` and `published` emails strictly opt-in. Unset preference keys take those defaults; an explicit `true` or `false` is preserved. The daily recap sends at most once per 24 hours after 14:00 UTC, skips quiet days, and does not fire in the first minute of a brand-new empty workspace. MCP `status` returns `recent_activity` and `alerts` so a connected AI can see pending drafts, recent publishes, and problems without extra email.
+- **Rationale:** Instant per-post mail was noisy for agencies. Owners still need failure mail, a once-a-day recap on active days, and live status in the connected AI. This supersedes the earlier 2026-12-24 choice that turned approval, published, and problem emails on by default.
+- **Affected systems:** `packages/social-mcp` notifications, settings UI, MCP status, `/guide`, `postpath/guide`.
+- **Rollback:** Revert this branch. Production stays on the previous all-on email defaults until a later approved deploy.
+
+## 2026-12-24: PostPath polish keeps live signup copy, multi-brand UI, and surgical confirmations
+
+- **Owner / status:** High-priority PostPath polish and SEO cleanup. Implemented on `cursor/postpath-polish-seo-b6b9`. No merge and no public deploy.
+- **Decision:** Add an in-workspace **+ Add brand** flow with plan-cap upgrade links, hide Agency upgrade CTAs on Billing, scrub Early Access / waitlist / owner-pilot marketing copy in favor of live signup and Stripe billing, add guide/pricing/docs schema and Twitter cards, publish `mcp.postpath.dev/robots.txt`, and set the MCP registry namespace to `dev.postpath/postpath`. Keep confirmations surgical: single-brand Connect and Approve stay one click with the brand named on the button; confirm only multi-brand connect, disconnect, and Auto-post. Hide Developer from the main nav. Strip vault filesystem paths from MCP `status`.
+- **Rationale:** Growth and Agency users could not add brands in the web UI. Public pages still described waitlist checkout. Extra confirmations on first-run Connect/Approve would slow onboarding.
+- **Affected systems:** `packages/social-mcp` workspace UI, billing panel, MCP status, robots route, `postpath/` marketing pages, `llms.txt`, `server.json`, tests.
+- **Rollback:** Revert this branch. Production stays on the previous workspace and Early Access marketing copy until a later approved deploy.
+
+## 2026-12-24: PostPath signed-in workspace and public guide stay beginner-plain
+
+- **Owner / status:** Human onboarding redesign for `mcp.postpath.dev` and `postpath.dev`. Implemented on `cursor/postpath-guided-workspace-991e`. Draft PR only. No merge and no public deploy.
+- **Decision:** Replace the signed-in desk, owner inbox, consent, connect, approval, billing, and error screens with one calm PostPath workspace. Show only Facebook, Instagram, and YouTube as live networks. Keep LinkedIn, X, TikTok, Pinterest, and similar networks as coming soon. Hide vault paths, MCP JSON, and workspace ids from the primary view. Add a 3-step guide plus copy-paste AI prompts in the workspace and at `postpath.dev/guide`. Keep locked pricing, `?plan=` checkout CTAs, `© 2026 PostPath`, and the Google API disclosure.
+- **Rationale:** After Google sign-in, a non-technical owner could not tell what PostPath was or which button to click. The old desk listed unlaunched networks, red NEEDED badges, and server filesystem paths.
+- **Affected systems:** `packages/social-mcp` pages and desk routes, `postpath/` marketing pages, `llms.txt`, tests, rewrites.
+- **Rollback:** Revert this branch. Production stays on the previous desk and Early Access marketing copy until a later approved deploy.
+
+## 2026-12-24: PostPath hosted pages use same-origin Referrer-Policy and YouTube OAuth disables include_granted_scopes
+
+- **Owner / status:** Production verification follow-up for `packages/social-mcp` on `mcp.postpath.dev`. Implemented on `cursor/social-mcp-referrer-oauth-33e9`. No merge and no public deploy.
+- **Decision:** Send `Referrer-Policy: same-origin` on interactive PostPath HTML and API responses so Chrome includes `Origin` and `Referer` on same-origin owner form POSTs. Keep `Referrer-Policy: no-referrer` on sandboxed media downloads and the sandboxed OAuth callback pages. Keep `assertOwnerBrowserRequest()` strict: `Origin: null`, foreign origins, and missing Origin/Referer still return 403. Set Google/YouTube `include_granted_scopes` to `"false"` so consent requests only `youtube.upload`, `youtube.readonly`, and `openid`.
+- **Rationale:** Live YouTube OAuth Production Verification found that `no-referrer` made Chrome submit owner forms with `Origin: null` and no `Referer`, which `assertOwnerBrowserRequest()` correctly rejected as 403. Incremental Google scopes also re-surfaced previously granted deprecated scopes such as `youtube.force-ssl`.
+- **Affected systems:** `packages/social-mcp` desk headers, MCP HTTP headers, YouTube authorize URL, owner CSRF checks, tests. The VPS Caddyfile is not in this repository; live `mcp.postpath.dev` already returns `referrer-policy: same-origin`.
+- **Rollback:** Revert this branch. Hosted PostPath stays on the previously deployed Referrer-Policy and Google scope settings until a later approved deploy.
+
+## 2026-12-24: PostPath self-serve trial and Stripe Checkout stay draft-safe
+
+- **Owner / status:** Launch-readiness checkout and trial path for PostPath. Implemented on `cursor/postpath-stripe-checkout-f1e5`. Draft PR only. No merge, no public deploy, and no live Stripe charges.
+- **Decision:** Carry `?plan=` from `postpath.dev` through `/workspace` Google and magic-link sign-in into `/billing/checkout`. Support Free, Starter, Growth, Agency, Brand Command Center, and the `$250` Founding Spot. Keep Checkout and Billing Portal in dry-run unless `POSTPATH_STRIPE_LIVE=true` and the matching Stripe secrets are set. Accept every `v1=` webhook signature during secret rotation. Point public Free / paid / Founding CTAs at `https://mcp.postpath.dev/workspace`. Show a 3-step empty-state checklist on a new desk. Leave `© 2026 PostPath` and the homepage Google OAuth disclosure unchanged.
+- **Rationale:** Waitlist and `mailto:` founding CTAs were the remaining conversion bottleneck after hosted Google and magic-link sign-in landed. Live charges still need Evan's Price IDs and an explicit live-flag approval.
+- **Affected systems:** `packages/social-mcp` billing, desk, auth return paths, onboarding UI, `postpath/` marketing CTAs, tests, Stripe readiness docs.
+- **Rollback:** Revert this branch. Production stays on the previous waitlist CTAs and dry-run billing scaffold until a later approved deploy.
+
+## 2026-12-24: PostPath default MCP surface includes brand creation
+
+- **Owner / status:** Launch-readiness Step 2 for PostPath MCP and public docs. Implemented on `cursor/postpath-compact-upsert-profile-6181`. Draft PR only. No merge and no public deploy.
+- **Decision:** Add `upsert_profile` to the default compact MCP toolset so a new workspace can create or rename its first brand from an AI client. Keep the default surface at 12 tools: `status`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`. Keep advanced and legacy tools, including `stage_media`, behind `POSTPATH_MCP_TOOLS=full`. Publish `https://mcp.postpath.dev/mcp` as the live hosted MCP URL and sync `postpath.dev` docs plus `llms.txt` to that 12-tool surface.
+- **Rationale:** The compact default omitted brand creation, so a brand-new workspace could not create its first brand from Claude, ChatGPT, Cursor, or Grok. Public docs still listed the old 17-tool set, `stage_media`, and the previous fallback host after `mcp.postpath.dev` began serving HTTPS.
+- **Affected systems:** `packages/social-mcp` MCP tools and instructions, PostPath docs, `llms.txt`, MCP server card, registry manifest, tests.
+- **Rollback:** Revert this branch. Production stays on the previous compact 11-tool surface and stale public docs until a later approved deploy.
+
+## 2026-12-24: PostPath hosted sign-in uses Google or email magic link
+
+- **Owner / status:** Pre-launch P0 onboarding and auth overhaul for `packages/social-mcp`. Implemented on `cursor/postpath-prelaunch-auth-76e8`. Draft PR only. No merge and no public deploy.
+- **Decision:** Replace the public `/owner` and `/workspace` workspace-id + PIN + sandbox-token form with a styled PostPath sign-in that offers Continue with Google and an email magic link. Resolve or create the workspace from the verified email. Keep PIN auth on hidden `/legacy`. Keep reviewer sandbox token auth on hidden `/sandbox`. Treat the resulting browser session as enough for social mapping, owner approval, and MCP OAuth consent.
+- **Rationale:** The raw hosted sign-in screen is a public-launch blocker. Users should not type workspace ids, memorize PINs, or see reviewer sandbox controls. Claude, ChatGPT, Cursor, and Grok should reuse the same human session against `https://mcp.postpath.dev/mcp`.
+- **Affected systems:** `packages/social-mcp` desk, pages, tenants, MCP OAuth, mailer, tests, README.
+- **Rollback:** Revert this branch. Production stays on the previous hosted PostPath until a later approved deploy.
+
+## 2026-12-24: 1ststep.ai homepage footer names Pancis Financial Consulting LLC
+
+- **Owner / status:** Meta Business Verification follow-up for `1ststep.ai`. Implemented on `cursor/homepage-legal-name-footer-2d14`. No merge and no public deploy.
+- **Decision:** Add the legal business name `Pancis Financial Consulting LLC` to the visible `1ststep.ai` homepage footer copyright line. Keep the existing founder credit. Leave `postpath/index.html` on `© 2026 PostPath`.
+- **Rationale:** Meta Business Verification returned Action Required because the legal business name was not present on `https://1ststep.ai/`. The homepage footer is the public place reviewers can confirm the operating entity without changing PostPath marketing copy.
+- **Affected systems:** `index.html`, `test/publicConversionPaths.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous 1ststep.ai homepage until a later approved deploy.
+
+## 2026-12-24: PostPath homepage footer states purpose and Google API acceptable use
+
+- **Owner / status:** Google Cloud OAuth branding follow-up for `postpath.dev`. Implemented on `cursor/postpath-oauth-footer-disclosure-7259`. No merge and no public deploy.
+- **Decision:** Add one muted homepage-footer disclosure that states PostPath’s scheduling purpose, limited YouTube channel list/upload use, NCII prohibition including AI-generated NCII, and Google API Services User Data Policy compliance. Keep the public footer brand line as `© 2026 PostPath`. Leave `/privacy`, `/terms`, `/data-deletion`, legal-entity footer language, and the rest of the homepage copy unchanged.
+- **Rationale:** Google’s automated OAuth branding check asked the homepage to outline the application purpose and confirm Google APIs are not used for AI NCII. The disclosure belongs on the public homepage footer so reviewers can read it without changing legal pages or adding LLC/DBA names to the marketing footer.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath homepage until a later approved deploy.
+
+## 2026-12-24: PostPath marketing uses obvious sample brands
+
+- **Owner / status:** Buyer-clarity follow-up for `postpath.dev`. Implemented on `cursor/postpath-example-brands-cee2`. No merge and no public deploy.
+- **Decision:** Replace SkillSprout and Swing Trade Pros on PostPath public marketing pages, the interactive demo, FAQ, developers isolation copy, and `llms-full.txt` with Northside Coffee and Harbor Fitness. Use Oakridge Dental as the third story-card brand. Keep 1stStep.ai as builder attribution, legal-page operator disclosures, locked pricing, and waitlist wiring unchanged. This supersedes the 2026-12-23 decision to show Evan’s owned brands as PostPath sample pages.
+- **Rationale:** First-time buyers should not need to know SkillSprout or Swing Trade Pros to understand brand isolation. A coffee shop, a neighborhood gym, and a dental office read as obviously different businesses.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.js`, `postpath/postpath.css`, `postpath/developers/index.html`, `src/partials/postpath-faq.html`, `public/postpath/llms-full.txt`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath marketing pages until a later approved deploy.
+
+## 2026-12-24: PostPath post-merge audit pins SSRF DNS, restores OAuth sign-in, and closes remaining launch gates
+
+- **Owner / status:** Independent post-merge Claude audit follow-up for `packages/social-mcp`. Implemented on `cursor/postpath-ssrf-oauth-pin-a15b`. No merge and no public deploy.
+- **Decision:** Resolve media and client-metadata hosts once, reject private/NAT64/IPv4-embedded addresses, and pin the outbound TLS connection to the validated IP with SNI plus a `socket.remoteAddress` recheck. Keep `/oauth/authorize` query strings across workspace sign-in. Enforce PIN lockout on every PIN-checking owner route, raise workspace PIN length to 8, default hosted public signup to closed unless `POSTPATH_ALLOW_PUBLIC_SIGNUP=true`, scope media-import slots per tenant, send hosted “Open desk” to `/workspace`, and put `tenantId` in signed upload tokens.
+- **Rationale:** The post-merge audit found a DNS-rebinding TOCTOU window, a NAT64 SSRF bypass, a signed-out MCP OAuth dead-end, unthrottled PIN surfaces, open waitlist-era self-signup, a global import slot starve, a hosted `/` 404 after signup, and an O(n) upload-token tenant scan.
+- **Affected systems:** `packages/social-mcp` media, MCP auth/HTTP, desk, owner auth, tenants, rate limits, tests, README.
+- **Rollback:** Revert this branch. Production stays on the previous hosted PostPath until a later approved deploy.
+
+## 2026-12-24: PostPath marketing pages drop legal-entity clutter and repeated copy
+
+- **Owner / status:** Follow-up polish for `postpath.dev` marketing pages. Implemented on `cursor/postpath-marketing-polish-51cc`. No merge and no public deploy.
+- **Decision:** Keep Pancis Financial Consulting LLC, Morris Plains NJ, and DBA disclosures on `/privacy`, `/terms`, and `/data-deletion`. Public marketing pages keep a short founder note on `/about` without hometown or legal-entity boilerplate. Trim repeated LinkedIn/network lines, duplicate AI-app lists, and wordy Early Access paragraphs. Leave locked pricing, the four core differentiators, the interactive demo, waitlist wiring, and legal-page disclosures unchanged.
+- **Rationale:** After the footer copyright simplification, About and several marketing ledes still repeated legal-entity facts and the same network/roadmap paragraph. Visitors should get the product in plain language, with legal details on the review pages.
+- **Affected systems:** `postpath/index.html`, `postpath/about/index.html`, `postpath/pricing/index.html`, `postpath/developers/index.html`, `postpath/postpath.css`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath marketing pages until a later approved deploy.
+
+## 2026-12-24: PostPath conversion, clarity, and compliance rebuild
+
+- **Owner / status:** Pre-launch site batch for `postpath.dev`. Implemented on `cursor/postpath-conversion-rebuild-f21d`. No merge and no public deploy.
+- **Decision:** Keep locked monthly prices and add 10 numbered Done-For-You Founding Spots at `$250` one-time. Replace `Join Early Access` with `Try it free with 1 brand`. Move the Popular badge to Growth. Cut the waitlist to email-only. Add a browser-only approval-loop demo. Publish `/data-deletion`, Google Limited Use privacy text, dated LinkedIn roadmap copy, and a PostPath-host 404 for `/admin`. Keep the waitlist instead of a live MCP quickstart because `mcp.postpath.dev` is not serving the hosted MCP yet.
+- **Rationale:** A first-time visitor should understand the product in a few seconds, see brand isolation, and find the legal pages Meta and Google review require.
+- **Affected systems:** `postpath/`, `public/postpath/`, `middleware.js`, `vercel.json`, `vite.config.js`, PostPath legal partials, waitlist normalization, PostPath tests.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath marketing site until a later approved deploy.
+
+## 2026-12-24: PostPath PR 121 round-2 closes OAuth session binding, rate-limit isolation, and media import bounds
+
+- **Owner / status:** Independent round-2 re-audit of `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
+- **Decision:** Hosted `/oauth/connect` and `/oauth/callback` require the matching workspace session, and the OAuth nonce cookie is bound to that workspace id. Per-IP and per-tenant rate limits run before the global 4,000/min bucket, and unauthenticated floods cannot 429 healthy tenants. Workspace sign-in returns to `/workspace`. Media imports stream to disk, cap concurrency at 3, and unlink rejected files. OAuth client-metadata fetches use the same SSRF validator as media import. Instagram image URLs stay images. Transient publish failures keep approval, and PIN lockout is keyed by workspace as well as IP.
+- **Rationale:** Round-2 found an unauthenticated account-linking path, a global rate-limit DoS, a post-login 404, unbounded concurrent media buffering, leftover rejected uploads, weaker metadata SSRF checks, Instagram image URLs defaulting to Reels, approval loss on retry, and cross-workspace PIN lockout reset.
+- **Affected systems:** `packages/social-mcp` desk, OAuth, MCP auth, media, publish, rate limits, tests.
+- **Rollback:** Revert this follow-up commit. Earlier PR 121 security commits remain until the branch is closed.
+
+## 2026-12-24: PostPath PR 121 re-audit closes stored XSS, proxy spoofing, and publish URL expiry
+
+- **Owner / status:** Independent re-audit of `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
+- **Decision:** `stage_media` accepts only raster images and common videos after magic-byte checks, and `/media/assets/:id` is served as an attachment with nosniff and a sandboxed CSP. Client IP ignores spoofed `X-Real-IP` unless a trusted proxy is explicitly configured. Authenticated API/MCP limits are keyed by tenant. Media downloads stream with a hard byte cap. Social OAuth state is bound to an HttpOnly browser nonce cookie. Publish remints signed media URLs at send time. Root and social-mcp lockfiles were updated so `npm audit --audit-level=high` is clean.
+- **Rationale:** The re-audit confirmed the original P0s were closed and found stored XSS, proxy-header spoofing, stale signed URLs, shared-IP tenant throttling, unbounded downloads, and OAuth login CSRF.
+- **Affected systems:** `packages/social-mcp` media, desk, OAuth, publish, rate limits, tests, root and package lockfiles.
+- **Rollback:** Revert this follow-up commit. Earlier PR 121 security commits remain until the branch is closed.
+
+## 2026-12-24: PostPath closes 2026-12-23 P0/P1 social-mcp security findings
+
+- **Owner / status:** Independent post-merge audit follow-up for `packages/social-mcp`. Implemented on `cursor/postpath-p0-p1-security-4320`. No merge and no public deploy.
+- **Decision:** Fail closed on Stripe webhooks without `STRIPE_WEBHOOK_SECRET`. Stop minting `postpath_owner` from MCP OAuth consent. Bind owner/workspace cookies to `tenant_id` and PIN fingerprint, reject garbage Bearer as a desk gate bypass, and require signed media URLs or a workspace session for `/media/assets/:id`. Map public Agency to 50 brands, stamp Checkout `tenant_id`, bind Meta/Google identities on direct `connect_accounts`, preserve approval across first schedule, sign upload `public_url`, poll Instagram containers, block SSRF redirects, and enforce plan MCP/API rate limits.
+- **Rationale:** The 2026-12-23 audit reproduced unsigned billing events, owner-session minting, cross-tenant media reads, and the listed P1 control gaps on hosted PostPath.
+- **Affected systems:** `packages/social-mcp` desk, billing, OAuth, media, publish, rate limits, tests.
+- **Rollback:** Revert this branch. Production stays on the previous hosted PostPath until a later approved deploy.
+
+## 2026-12-24: PostPath host about/pricing pages, approval-first copy, and hosted MCP tool list
+
+- **Owner / status:** Audit follow-up for `postpath.dev`. Implemented on `cursor/postpath-audit-fixes-4117`. No merge and no public deploy.
+- **Decision:** Serve PostPath About and Pricing at `postpath.dev/about` and `postpath.dev/pricing` through host rewrites plus middleware, because the 1stStep.ai `/about` and `/pricing` files otherwise win on those paths. Keep `www.1ststep.ai/about` and `www.1ststep.ai/pricing` unchanged. Homepage copy stays approval-first: every AI draft goes to Queue Draft, and per-brand Auto-post is optional after the owner opts in. Public MCP docs list the hosted tool set and omit `connect_socials`, `create_upload_url`, and `import_media`. Public plan labels follow the locked Free / Starter / Growth / Agency names at `$0` / `$29` / `$89` / `$199`.
+- **Rationale:** Visitors on the PostPath host should never land on 1stStep.ai consultancy pages. Approval-first copy must match optional Auto-post. Developer docs must not advertise MCP tools the hosted server does not expose.
+- **Affected systems:** `middleware.js`, `vercel.json`, `vite.config.js`, `postpath/`, `public/postpath/`, `public/.well-known/mcp/server-card.json`, `test/postpathMarketing.test.js`, `test/seoAeoSocialAudit.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath host routing until a later approved deploy.
+
+## 2026-12-24: PostPath hosted desk is multi-tenant, PIN fail-closed, and token-health aware
+
+- **Owner / status:** Launch-audit blockers for `packages/social-mcp`. Implemented on `cursor/postpath-tenant-pin-health-f75a`. No merge and no public deploy.
+- **Decision:** Hosted/public PostPath isolates each user in a tenant vault, refuses to start without `POSTPATH_OWNER_PIN` or `POSTPATH_OWNER_PIN_HASH`, and marks Meta/YouTube connections `needs_reconnect` when Graph/Google return invalid-token errors such as Meta code 190. Reviewer sandbox workspaces are empty and cannot see owner brands. Stripe checkout remains dry-run scaffolding.
+- **Rationale:** A single shared vault on `mcp.postpath.dev` would expose the owner's brands. Unlocked desk pages and stale `connected` status were launch blockers.
+- **Affected systems:** `packages/social-mcp` store, desk, MCP OAuth, publish health, tests, readiness docs.
+- **Rollback:** Revert this branch. Localhost desk stays single-owner when `POSTPATH_PUBLIC_BASE_URL` is unset.
+
+## 2026-12-24: PostPath audit fixes for approval, signup, billing, and SQLite
+
+- **Owner / status:** Independent audit follow-up on PR #119. No merge and no live Stripe/Meta submission.
+- **Decision:** Rejected scheduled posts are unscheduled. `publishDue` rechecks approval, destination lock, and past-due billing. OAuth `state` uses a separate HMAC purpose, one-time nonce, and no PKCE verifier in the token. Self-signup cannot write server OAuth app credentials. Workspace signup needs a normalized email and IP cap. Trial starts on first Meta/Google link. `$89` Agency is 15 brands; `$199` Scale is 50. Storage uses SQLite WAL with `db.json` migration.
+- **Rationale:** The audit reproduced approval bypasses, credential overwrite, open media, unlimited workspaces, and billing mistakes on this branch.
+- **Affected systems:** `packages/social-mcp` desk, engine, store, billing, OAuth, MCP tools, tests.
+- **Rollback:** Revert the audit-fix commit. Earlier tenant/PIN/trial commits remain.
+
+## 2026-12-24: PostPath hosted tenants start a 30-day Pro trial
+
+- **Owner / status:** Added to the same launch-audit PR after the tenant isolation work. No merge, no live Stripe, no Meta submission.
+- **Decision:** New hosted tenants get a 30-day Pro trial (3 brands, no card). After `trial_ends_at` without a paid subscription they drop to Free (1 writable brand; extras stay read-only). Brand slots are enforced in `store.upsertProfile`. Meta/Google account IDs cannot start a second trial. Checkout and Customer Portal stay dry-run unless `POSTPATH_STRIPE_LIVE=true`.
+- **Rationale:** Reviewers and new users need Pro limits without exposing owner brands or taking payment in this change set.
+- **Affected systems:** `packages/social-mcp` tenants, store, desk UI, billing hooks, reminder mailer, tests.
+- **Rollback:** Revert the trial commits. Isolation, PIN, and token-health fixes remain if only the trial commit is reverted.
+
+## 2026-12-24: PostPath hero uses the branded 45-second demo
+
+- **Owner / status:** Evan asked to replace the four-step animated hero loop with the approved 45-second demo, then add a branded frame and a synced three-beat chapter strip. No merge and no public deploy.
+- **Decision:** Keep the real demo player in the hero. Wrap it in a PostPath stage with the logo, wordmark, and `PostPath · 45-sec walkthrough` badge. Add three chapter beats — Draft in your AI, Approve every post, and Queue safely per brand — that highlight from `currentTime` and jump the video when clicked. Keep the rest of the guided journey, locked pricing, and waitlist unchanged.
+- **Rationale:** A first-time visitor should see the real product and the three actions in a few seconds, without reading a paragraph.
+- **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this follow-up. Production stays on the previous PostPath landing until a later approved deploy.
+
+## 2026-12-24: PostPath Agency and Scale include Brand Command Center
+
+- **Owner / status:** Founder pricing-copy update during the guided-journey rebuild. No merge and no public deploy.
+- **Decision:** Keep locked monthly prices at `$0` / `$29` / `$89` / `$199`. Include Brand Command Center + AI-readable Founder Brief in the `$89` and `$199` tiers. Offer the same pair as an optional `+$29/mo` add-on on the `$29` tier. Keep the pricing cards scannable and free of protocol jargon.
+- **Rationale:** Buyers need to see what the higher plans include without leaving the pricing section.
+- **Affected systems:** `postpath/index.html`, `postpath/developers/index.html`, `public/postpath/llms.txt`, `public/postpath/llms-full.txt`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert the pricing-copy lines. Locked tier prices stay unchanged.
+
+## 2026-12-24: PostPath homepage becomes a guided customer-journey landing
+
+- **Owner / status:** A visitor told the founder they still could not tell what PostPath does from the long landing page. Evan asked for a Linear/Vercel-grade guided journey with no scroll fatigue. No merge and no public deploy.
+- **Decision:** Rebuild `postpath.dev` as a short human path: minimal header, jargon-free hero with a four-step animated product loop, a three-panel Problem → Relief → Payoff story, locked `$0` / `$29` / `$89` / `$199` pricing, and the existing Join Early Access waitlist. Park MCP, OAuth, brand isolation, AI clients, FAQ, and operating limits on `/developers`, with rewrites for `postpath.dev/developers` and preview `/postpath/developers`. Keep JSON-LD, `llms.txt`, `llms-full.txt`, `/docs`, and `/api/postpath-waitlist` payload keys `email`, `primary_ai_client`, and `use_case`. Preserve the later main-branch entity facts: Evan Pancis, Pancis Financial Consulting LLC / 1stStep.ai, and the updated FAQ JSON-LD.
+- **Rationale:** First-time visitors need the whole product in one glance. Developers and AI search still need the technical facts, just not in the conversion path.
+- **Affected systems:** `postpath/index.html`, `postpath/developers/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `vercel.json`, `vite.config.js`, `public/postpath/llms.txt`, `public/postpath/llms-full.txt`, `public/postpath/sitemap.xml`, `test/postpathMarketing.test.js`.
+- **Rollback:** Revert this branch. Production stays on the previous PostPath landing until a later approved deploy.
+
 ## 2026-12-24: Homepage becomes a two-path journey
 
 - **Owner / status:** Requested homepage conversion rewrite for `www.1ststep.ai`. Local implementation only. No merge and no public deploy.
@@ -813,3 +1052,18 @@
 - **Data contract:** Shared allowlist canonicalizes waitlist `startDates` in calendar order, dedupes and rejects invalid types/keys with `invalid-request`. Dates participate in existing idempotency hashing and map only to `course-date-{key}` tags after existing tags. Library date input is dropped. UI clears conflicting none/Sunday selections; server deliberately accepts any allowlisted combination. No new GHL fields. Localhost persists one anonymous simulation record, never an email, and never contacts GHL.
 - **Rationale/affected systems:** Make inclusions and scheduling choices explicit without enrollment, payment or reservation. Scope: course HTML/CSS, form adapter, signup normalization and mocked tests. Existing same-origin endpoint, server-side token handling and upsert-then-tag delivery remain intact.
 - **Evidence/dependencies:** `evidence/course-date-vote/README.md`, screenshots and browser checks. Full tests/build and local preview only; no real GHL, production or deployment checks. Evan reviews screenshots before any publication; future deployment needs separate approval and release gates. Rollback: revert this task's commit.
+
+## 2026-12-24 — PostPath approval, email alert, and subscriber checkout behavior
+
+- **Owner/authority:** Evan Pancis requested the PostPath launch audit and these fixes; implemented by a cloud agent on `cursor/postpath-final-audit-notifications-f2c9`. Status: locally verified; Evan approved all three product choices below on 2026-12-24. Draft PR; this entry does not record a merge or deployment.
+- **Decision:** (1) Approving a post on the approval page publishes it (or keeps its schedule) and turns publishing on for that brand; the page says so before the click. (2) Email alerts for pending approval, published, and failed/reconnect are on by default for the workspace sign-in email, with per-category opt-out. (3) A workspace with a live subscription that chooses a plan is sent to the Stripe billing portal instead of a second Checkout.
+- **Rationale:** Approval previously recorded consent without publishing, owners had no notice outside the AI chat, and a second Checkout could bill a subscriber twice.
+- **Affected systems:** `packages/social-mcp` (engine, desk server, pages, billing, mailer use, store). No new OAuth scopes, paid APIs, GHL forwarding, or repo creation.
+- **Evidence/dependencies:** `packages/social-mcp/test/launch-audit.test.js` with stubbed Google, Stripe, Resend and Meta; no live Stripe, Resend or Meta call. Live verification of checkout and mail delivery is pending deployment approval. Rollback: revert the PR commits.
+
+## 2026-12-25: PostPath IndexNow key, branded HTML email, 38-second demo, and audit copy fixes
+
+- **Owner / status:** Evan requested all of these in one PR. Locally verified. No merge and no public deploy.
+- **Decision:** (1) Publish the IndexNow key as `public/postpath/2121caed6d5d15e9991f4c2f16278325.txt`, served at the `postpath.dev` root by the existing host rewrite. An IndexNow key is public by design. (2) Every PostPath email keeps its plain text and adds an HTML version whose only links are the caller's button and the Email alert settings footer. (3) Replace the 45-second demo and poster with the 38-second recording, and retime and reorder the three chapters to match it. This supersedes the 45-second demo entries above. (4) Per the founder, PostPath pages and llms files say Facebook, Instagram, and YouTube are live, with no platform review wording. Command Center links point to `https://mcp.postpath.dev/?tab=command-center`, and the public guide names Settings → Email alerts.
+- **Affected systems:** `public/postpath/`, `packages/social-mcp` mail path, `postpath/` pages, `public/assets/postpath/`, tests.
+- **Rollback:** Revert the PR commits.

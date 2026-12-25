@@ -42,10 +42,7 @@ export function resolveSafeMediaPath(userPath, mediaRoot) {
   }
 
   if (!isInsideRoot(candidate, rootReal)) {
-    throw mcpError(
-      "invalid_media",
-      `media_path must be inside the PostPath media directory (${rootReal}).`,
-    );
+    throw mcpError("invalid_media", "media_path must be inside the PostPath media directory.");
   }
 
   // Validate leaf name even for absolute paths under the root.

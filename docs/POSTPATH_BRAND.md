@@ -6,24 +6,28 @@ PostPath has its **own product logo and system**. It does not replace the locked
 
 | File | Use |
 | --- | --- |
-| `public/assets/postpath/postpath-brand-board.png` | Full brand kit (palette, type, icons, hero concept) |
-| `public/assets/postpath/postpath-hero-banner.png` | Horizontal brand banner (3D mark + wordmark + social path) |
-| `public/assets/postpath/postpath-mark-3d.png` | Primary 3D glass P+play mark (from kit) |
-| `public/assets/postpath/postpath-mark-512.png` | App icon tile |
-| `public/assets/postpath/postpath-mark.svg` | Lightweight SVG fallback |
-| `public/assets/postpath/postpath-mark-on-dark.svg` | SVG app-icon fallback |
-| `public/assets/postpath/postpath-lockup.svg` | SVG lockup fallback |
+| `public/assets/postpath/postpath-mark.svg` | Primary mark. Use it everywhere from 24px up |
+| `public/assets/postpath/postpath-favicon.svg` | Simplified mark for 16 to 24px (browser tabs) |
+| `public/assets/postpath/postpath-favicon-32.png` | PNG favicon fallback |
+| `public/assets/postpath/postpath-touch-180.png` | Apple touch icon |
+| `public/assets/postpath/postpath-mark-on-dark.svg`, `postpath-mark-512.png` | App icon tile |
+| `public/assets/postpath/postpath-lockup.svg` | Mark, wordmark, and byline with outlined text, for dark backgrounds |
+| `public/assets/postpath/postpath-brand-board.png`, `postpath-hero-banner.png`, `postpath-mark-3d.png` | Earlier kit, kept for reference. The mark in these files is retired |
+
+The SVG files are the masters. After editing one, run
+`node tools/visual-renders/render-postpath-brand.mjs` to rebuild the PNG and ICO files and copy the mark into `packages/social-mcp`. A test fails if the two copies differ.
 
 The marketing site at `/postpath/` copies the kit: Midnight canvas, Electric/Violet/Sunrise glass, Sora + Inter, neon rings + light trails, laptop Connected Accounts hero, capability icons, keyword pills, glowing social tiles, and tagline **Connect once. Any AI can post.**
 
 ## Mark
 
-3D glass ribbon **P** with a play triangle in the bowl — blue → violet → sunrise, cyan edge light.
+A folded ribbon **P** with a play arrow in the bowl. The gradient runs cyan `#22D3EE`, cobalt `#3B82F6`, violet `#8B5CF6`, then coral `#FB7185` to `#F97316`.
 
 ## Wordmark
 
 - **Post** — cloud white (`#F8FAFC`)
-- **Path** — soft violet/blue gradient
+- **Path** — cyan `#22D3EE` to violet `#8B5CF6` gradient
+- Inter, weight 800, tracking `-0.03em`
 - Byline — `by 1stStep.ai` (lowercase)
 
 ## Tagline
@@ -43,8 +47,8 @@ The marketing site at `/postpath/` copies the kit: Midnight canvas, Electric/Vio
 
 ## Type
 
-- Headlines / brand: **Sora**
-- Body / UI: **Inter**
+- Wordmark, workspace, body, and UI: **Inter**
+- Marketing headlines: **Sora**
 
 ## Hierarchy with 1stStep
 

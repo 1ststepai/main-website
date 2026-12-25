@@ -1,65 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="PostPath">
   <title>PostPath</title>
   <defs>
-    <linearGradient id="ppRibbon" x1="18" y1="8" x2="118" y2="120" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="28%" stop-color="#3b82f6"/>
-      <stop offset="55%" stop-color="#8b5cf6"/>
-      <stop offset="78%" stop-color="#ec4899"/>
-      <stop offset="100%" stop-color="#ff8a4c"/>
+    <linearGradient id="ppSpine" x1="24" y1="8" x2="24" y2="121" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1D4ED8"/>
+      <stop offset="0.5" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#22D3EE"/>
     </linearGradient>
-    <linearGradient id="ppRibbonEdge" x1="20" y1="10" x2="90" y2="110" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.95"/>
-      <stop offset="45%" stop-color="#c4b5fd" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#fda4af" stop-opacity="0.35"/>
+    <linearGradient id="ppSweep" x1="22" y1="12" x2="110" y2="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22D3EE"/>
+      <stop offset="0.36" stop-color="#3B82F6"/>
+      <stop offset="0.68" stop-color="#8B5CF6"/>
+      <stop offset="0.96" stop-color="#FB7185"/>
     </linearGradient>
-    <filter id="ppGlow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="2.2" result="b"/>
-      <feMerge>
-        <feMergeNode in="b"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
+    <linearGradient id="ppFold" x1="98" y1="52" x2="56" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F97316"/>
+      <stop offset="0.5" stop-color="#FB7185"/>
+      <stop offset="1" stop-color="#FDBA74"/>
+    </linearGradient>
+    <linearGradient id="ppFoot" x1="24" y1="114" x2="60" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B82F6"/>
+      <stop offset="0.55" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#C084FC"/>
+    </linearGradient>
+    <linearGradient id="ppPlay" x1="46" y1="42" x2="70" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#A5F3FC"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="ppEdge" x1="24" y1="8" x2="112" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="0.5" stop-color="#E0E7FF" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#FFE4E6" stop-opacity="0.8"/>
+    </linearGradient>
+    <linearGradient id="ppCrease" x1="104" y1="55" x2="90" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6D28D9" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#6D28D9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ppSheen" x1="22" y1="100" x2="34" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="ppSweepClip"><path d="M33 7C45 7 68 10.2 84 12.7C103.5 15.8 115.5 28.5 115.5 45C115.5 56 111.5 65.5 104.5 72C106 61 99 51 86 46.5L39 30.8C28.5 27.3 22.5 22.5 22.5 16.8C22.5 10.8 27 7 33 7Z"/></clipPath>
+    <clipPath id="ppFootClip"><path d="M61 71.5L41 83.2C29.5 90 22.5 99.5 21.5 111C21 117 25 121 32 121H38C48.5 121 55 114.5 55 104V97C55 86 56 77.5 61 71.5Z"/></clipPath>
   </defs>
-  <!-- Folded ribbon P stem + bowl -->
-  <g filter="url(#ppGlow)">
-    <path
-      d="M34 18
-         C34 18 34 108 34 108
-         C34 114 40 118 46 114
-         L58 106
-         C62 103 62 97 58 93
-         L46 84
-         C42 81 40 78 40 74
-         L40 58
-         C40 52 44 48 50 48
-         L68 48
-         C90 48 104 34 104 18
-         C104 4 88 -2 68 2
-         L46 8
-         C38 10 34 14 34 18 Z"
-      fill="url(#ppRibbon)"
-    />
-    <!-- Inner cut for bowl / glass layer -->
-    <path
-      d="M52 20
-         C52 20 70 16 78 16
-         C90 16 96 22 96 28
-         C96 36 88 42 74 42
-         L52 42 Z"
-      fill="#0b1020"
-      opacity="0.55"
-    />
-    <!-- Highlight ribbon edge -->
-    <path
-      d="M40 22 C42 14 58 10 74 12 C92 14 100 24 98 34"
-      fill="none"
-      stroke="url(#ppRibbonEdge)"
-      stroke-width="3.5"
-      stroke-linecap="round"
-      opacity="0.9"
-    />
-    <!-- Play triangle in the P bowl -->
-    <path d="M62 24 L78 33 L62 42 Z" fill="#f8fafc"/>
-  </g>
+  <path fill="url(#ppSpine)" d="M33 7C20.5 7 13 14.5 13 27V102C13 114 20.5 121 32 121H37V88L40 84V31Z"/>
+  <path fill="url(#ppFold)" d="M86 46.5C99 51 106 61 104.5 72C98.5 78.5 90 82.7 80 85.2L63 89.5C58 90.8 55 94 55 99L48 90L60 72L83 58.5C89 55 90 49.5 86 46.5Z"/>
+  <path fill="url(#ppCrease)" d="M86 46.5C99 51 106 61 104.5 72C98.5 78.5 90 82.7 80 85.2L63 89.5C58 90.8 55 94 55 99L48 90L60 72L83 58.5C89 55 90 49.5 86 46.5Z"/>
+  <path fill="url(#ppFoot)" d="M61 71.5L41 83.2C29.5 90 22.5 99.5 21.5 111C21 117 25 121 32 121H38C48.5 121 55 114.5 55 104V97C55 86 56 77.5 61 71.5Z"/>
+  <path fill="url(#ppSheen)" d="M61 71.5L41 83.2C29.5 90 22.5 99.5 21.5 111C21 117 25 121 32 121H38C48.5 121 55 114.5 55 104V97C55 86 56 77.5 61 71.5Z"/>
+  <path clip-path="url(#ppFootClip)" fill="none" stroke="#FFFFFF" stroke-opacity=".5" stroke-width="1.6" d="M61 71.5L41 83.2C29.5 90 22.5 99.5 21.5 111C21 117 25 121 32 121"/>
+  <path fill="url(#ppSweep)" d="M33 7C45 7 68 10.2 84 12.7C103.5 15.8 115.5 28.5 115.5 45C115.5 56 111.5 65.5 104.5 72C106 61 99 51 86 46.5L39 30.8C28.5 27.3 22.5 22.5 22.5 16.8C22.5 10.8 27 7 33 7Z"/>
+  <path clip-path="url(#ppSweepClip)" fill="none" stroke="url(#ppEdge)" stroke-width="1.8" d="M33 7C45 7 68 10.2 84 12.7C103.5 15.8 115.5 28.5 115.5 45C115.5 56 111.5 65.5 104.5 72C106 61 99 51 86 46.5L39 30.8C28.5 27.3 22.5 22.5 22.5 16.8C22.5 10.8 27 7 33 7Z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-opacity=".28" stroke-width=".8" stroke-linecap="round" d="M31 18.5C49 20 66 22 80 25.5C94 29 103 37 106 49"/>
+  <path fill="url(#ppPlay)" d="M47 44.3C47 42.6 48.8 41.5 50.3 42.3L70.2 53.2C71.8 54.1 71.8 56.3 70.2 57.2L50.3 68.7C48.8 69.6 47 68.5 47 66.8Z"/>
+  <path fill="#FFFFFF" fill-opacity=".4" d="M47 44.3C47 42.6 48.8 41.5 50.3 42.3L70.2 53.2C71 53.6 71.4 54.4 71.4 55.2L56 55.3Z"/>
 </svg>

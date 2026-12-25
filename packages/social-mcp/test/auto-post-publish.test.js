@@ -9,7 +9,7 @@ import { createDeskServer } from "../src/desk/server.js";
 import { createSocialMcpServer } from "../src/mcp/tools.js";
 import { resetMcpSessions } from "../src/mcp/http.js";
 import { mcpInitialize as mcpSession } from "./helpers/mcpHttp.js";
-import { seedXConnection, xTweetFetchMock } from "./helpers/xFetchMock.js";
+import { seedXConnection, storedDraft, xTweetFetchMock } from "./helpers/xFetchMock.js";
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-autopost-"));
@@ -42,7 +42,7 @@ async function withHostedDesk({ port, oauthPort, pin }, fn) {
     SOCIAL_MCP_DESK_PORT: String(port),
     SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
     POSTPATH_NO_BROWSER: "1",
-    ...(pin ? { POSTPATH_OWNER_PIN: pin } : {}),
+    POSTPATH_OWNER_PIN: pin || "hosted-owner-pin",
   };
   const engine = createEngine({ home, env, fetchImpl: xTweetFetchMock() });
   const desk = createDeskServer({ engine, env, port });
@@ -64,6 +64,13 @@ async function withHostedDesk({ port, oauthPort, pin }, fn) {
 }
 
 async function authorizeAndToken(base, { resource, origin, pin, scope }) {
+  const login = await fetch(`${base}/workspace/session`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ tenant_id: "owner", pin: pin || "hosted-owner-pin", next: "/" }),
+    redirect: "manual",
+  });
+  const tenantCookie = ((login.headers.get("set-cookie") || "").match(/postpath_tenant=[^;]+/) || [])[0] || "";
   const client = await fetch(`${base}/oauth/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -82,19 +89,19 @@ async function authorizeAndToken(base, { resource, origin, pin, scope }) {
   authUrl.searchParams.set("code_challenge_method", "S256");
   authUrl.searchParams.set("resource", resource);
   authUrl.searchParams.set("scope", scope);
-  const html = await fetch(authUrl).then((res) => res.text());
+  const html = await fetch(authUrl, { headers: { cookie: tenantCookie } }).then((res) => res.text());
   const consent = /name="consent_id" value="([^"]+)"/.exec(html)?.[1];
   assert.ok(consent);
   const body = new URLSearchParams({ consent_id: consent, decision: "approve", scope });
   if (pin) body.set("owner_pin", pin);
   const decision = await fetch(`${base}/oauth/authorize/decision`, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", origin },
+    headers: { "content-type": "application/x-www-form-urlencoded", origin, cookie: tenantCookie },
     body,
     redirect: "manual",
   });
   assert.equal(decision.status, 302);
-  const cookie = (decision.headers.get("set-cookie") || "").split(";")[0];
+  assert.doesNotMatch(decision.headers.get("set-cookie") || "", /postpath_owner=/);
   const code = new URL(decision.headers.get("location")).searchParams.get("code");
   const tokens = await fetch(`${base}/oauth/token`, {
     method: "POST",
@@ -108,7 +115,7 @@ async function authorizeAndToken(base, { resource, origin, pin, scope }) {
     }),
   }).then((res) => res.json());
   assert.ok(tokens.access_token);
-  return { tokens, cookie, consentHtml: html };
+  return { tokens, cookie: tenantCookie, consentHtml: html, tenantCookie };
 }
 
 async function mcpCall(base, accessToken, sid, name, args, id = 2) {
@@ -151,7 +158,7 @@ test("owner Auto-post lets a standard MCP token publish without queue:approve", 
     assert.equal(tokens.scope.includes("queue:approve"), false);
     assert.doesNotMatch(consentHtml, /queue:approve/);
 
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Owner enabled auto-post" });
+    const draft = await storedDraft(engine, { profile_id: "acme", platform: "x", caption: "Owner enabled auto-post" });
     const sid = await mcpSession(base, tokens.access_token);
 
     const blocked = await mcpCall(base, tokens.access_token, sid, "publish_post", { post_id: draft.post.id }, 3);
@@ -195,7 +202,7 @@ test("turning Auto-post off returns the brand to Review and blocks MCP self-appr
     assert.equal(lowered.status, 200);
     assert.equal(engine.store.getProfile("acme").trust_mode, "review");
 
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Needs review again" });
+    const draft = await storedDraft(engine, { profile_id: "acme", platform: "x", caption: "Needs review again" });
     const blocked = await mcpCall(base, tokens.access_token, sid, "publish_post", { post_id: draft.post.id }, 6);
     assert.equal(blocked.ok, false);
     assert.equal(blocked.code, "approval_required");
@@ -209,7 +216,7 @@ test("MCP cannot escalate trust, approve Review drafts, or publish with a read-o
   await withHostedDesk({ port: 48521, oauthPort: 48522, pin }, async ({ engine, base, origin, resource }) => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     seedXConnection(engine, { profileId: "acme" });
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Stay in review" });
+    const draft = await storedDraft(engine, { profile_id: "acme", platform: "x", caption: "Stay in review" });
 
     const standard = await authorizeAndToken(base, {
       resource,
@@ -250,6 +257,7 @@ test("MCP cannot escalate trust, approve Review drafts, or publish with a read-o
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         origin,
+        cookie: standard.tenantCookie,
         authorization: `Bearer ${standard.tokens.access_token}`,
       },
       body: new URLSearchParams({ profile_id: "acme", mode: "auto_post", owner_pin: pin }),
@@ -262,6 +270,7 @@ test("MCP cannot escalate trust, approve Review drafts, or publish with a read-o
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         origin,
+        cookie: standard.tenantCookie,
         authorization: `Bearer ${standard.tokens.access_token}`,
       },
       body: new URLSearchParams({

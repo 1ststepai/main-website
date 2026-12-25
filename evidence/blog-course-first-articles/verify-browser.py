@@ -1,5 +1,5 @@
 """Local built-page QA using installed Chrome and Python websocket-client."""
-import base64, json, subprocess, tempfile, time, urllib.request
+import base64, http.client, json, subprocess, tempfile, time, urllib.parse, urllib.request
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
@@ -51,7 +51,16 @@ with tempfile.TemporaryDirectory(prefix='article-chrome-') as profile:
      shot=cdp('Page.captureScreenshot',dict(format='png',captureBeyondViewport=True,clip=box))
      (OUT/'review-loop-mobile.png').write_bytes(base64.b64decode(shot['data']))
    for link in set(data['links']):
-    assert urllib.request.urlopen('http://127.0.0.1:8765'+link).status==200
+    parsed=urllib.parse.urlparse(link)
+    assert parsed.scheme=='' and parsed.netloc=='' and link.startswith('/') and not link.startswith('//')
+    conn=http.client.HTTPConnection('127.0.0.1',8765,timeout=10)
+    try:
+     conn.request('GET', link)
+     resp=conn.getresponse()
+     assert resp.status==200
+     resp.read()
+    finally:
+     conn.close()
   def lum(h):
    a=[int(h[i:i+2],16)/255 for i in (1,3,5)]
    a=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in a]

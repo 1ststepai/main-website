@@ -81,7 +81,7 @@ test("desk status and profile APIs stay on localhost", async () => {
     const html = await fetch(url).then((res) => res.text());
     assert.match(html, /PostPath/);
     assert.match(html, /1stStep\.ai/);
-    assert.match(html, /Connect accounts/);
+    assert.match(html, /Connect your socials|Create Brand|Connect Facebook/);
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });

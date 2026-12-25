@@ -1,4 +1,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { createPostMetrics, createPostMetricsTables } from "./analytics.js";
+import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
 import { paths } from "./home.js";
@@ -19,6 +22,17 @@ function emptyDb() {
     accountActions: {},
     mcpAuth: emptyMcpAuth(),
     audit: [],
+    notices: [],
+    onboarding: {
+      mapping_saved_at: null,
+      safe_mode: true,
+      publishing_enabled: {},
+      first_draft: { status: "idle", post_id: null },
+      practice_created: false,
+    },
+    idempotency: {},
+    reconnect: {},
+    autolists: {},
   };
 }
 
@@ -42,16 +56,26 @@ export function normalizeProfileId(id) {
   return out.slice(0, 64);
 }
 
-export function createStore({ home, env = process.env, now = () => Date.now() } = {}) {
+export function createStore({ home, env = process.env, now = () => Date.now(), getBillingPolicy } = {}) {
   const homePaths = paths(home);
   const key = loadOrCreateKey(homePaths, env);
-  let db = loadDb(homePaths.dbFile);
+  const sqlite = openSqlite(homePaths);
+  const postMetrics = createPostMetrics({ sqlite, now });
+  let db = loadDb(homePaths, sqlite);
+  let writes = 0;
+
+  /** Changes whenever this store, or another process on the same vault, saves anything. */
+  function revision() {
+    return `${writes}:${sqlite.prepare("PRAGMA data_version").get().data_version}`;
+  }
 
   function reload() {
-    db = loadDb(homePaths.dbFile);
+    db = loadDb(homePaths, sqlite);
   }
 
   function persist() {
+    writes += 1;
+    persistSqlite(sqlite, db);
     const tmp = `${homePaths.dbFile}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(db, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     renameSync(tmp, homePaths.dbFile);
@@ -67,7 +91,56 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     return db.profiles[String(profileId || "")] || null;
   }
 
-  function upsertProfile({ id, name }) {
+  function billingPolicy() {
+    return typeof getBillingPolicy === "function" ? getBillingPolicy() : null;
+  }
+
+  function assertBrandSlotAvailable() {
+    const policy = billingPolicy();
+    if (!policy || policy.max_brands == null) return { ok: true };
+    const count = Object.keys(db.profiles).length;
+    if (count >= Number(policy.max_brands)) {
+      throw mcpError(
+        "brand_limit",
+        `This workspace is limited to ${policy.max_brands} brand(s) on the ${policy.plan || "current"} plan.`,
+        403,
+      );
+    }
+    return { ok: true, max_brands: policy.max_brands, plan: policy.plan };
+  }
+
+  function assertProfileWritable(profileId) {
+    const profile = db.profiles[String(profileId || "")];
+    if (profile?.read_only) {
+      throw mcpError("brand_read_only", "This brand is read-only after the trial ended. Upgrade to edit it.", 403);
+    }
+  }
+
+  function applyReadOnlyOverflow() {
+    const policy = billingPolicy();
+    if (!policy || policy.max_brands == null) return false;
+    const ordered = Object.values(db.profiles).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    let changed = false;
+    ordered.forEach((profile, index) => {
+      const readOnly = index >= Number(policy.max_brands);
+      if (Boolean(profile.read_only) !== readOnly) changed = true;
+      profile.read_only = readOnly;
+    });
+    return changed;
+  }
+
+  /** Everything the Command Center needs, from one parse of the vault. */
+  function readWorkspace() {
+    reload();
+    return {
+      profiles: Object.values(db.profiles).sort((a, b) => a.name.localeCompare(b.name)),
+      connections: Object.values(db.connections).map(publicConnection),
+      posts: Object.values(db.posts),
+      accountActions: Object.values(db.accountActions || {}),
+    };
+  }
+
+  function upsertProfile({ id, name, voice }) {
     reload();
     const profileId = normalizeProfileId(id);
     if (profileId.length < 2 || !/^[a-z0-9]/.test(profileId)) {
@@ -75,16 +148,24 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     }
     const stamp = new Date(now()).toISOString();
     const existing = db.profiles[profileId];
+    if (!existing) assertBrandSlotAvailable();
+    if (existing) assertProfileWritable(profileId);
+    const nextVoice = voice == null ? existing?.voice || "" : String(voice).trim().slice(0, 280);
     const profile = {
       id: profileId,
       name: String(name || existing?.name || profileId).trim().slice(0, 120) || profileId,
+      voice: nextVoice,
       trust_mode: existing?.trust_mode || "review",
+      read_only: existing?.read_only || false,
+      ...(existing?.logo_url ? { logo_url: existing.logo_url } : {}),
       created_at: existing?.created_at || stamp,
       updated_at: stamp,
     };
     db.profiles[profileId] = profile;
     persist();
-    return profile;
+    applyReadOnlyOverflow();
+    persist();
+    return db.profiles[profileId];
   }
 
   function listConnections(profileId) {
@@ -99,15 +180,38 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     return db.connections[connectionKey(profileId, platform)] || null;
   }
 
+  function assertUniqueSocialAccount(record) {
+    const ids = [
+      record.page_id ? ["page_id", record.page_id] : null,
+      record.instagram_id ? ["instagram_id", record.instagram_id] : null,
+      record.channel_id ? ["channel_id", record.channel_id] : null,
+    ].filter(Boolean);
+    for (const row of Object.values(db.connections)) {
+      if (row.profile_id === record.profile_id && row.platform === record.platform) continue;
+      for (const [field, value] of ids) {
+        if (value && row[field] && String(row[field]) === String(value) && row.profile_id !== record.profile_id) {
+          throw mcpError("account_already_linked", `That ${field.replace("_id", "")} is already linked to another brand.`, 409);
+        }
+      }
+    }
+  }
+
   function saveConnection(record, secrets) {
     reload();
+    assertProfileWritable(record.profile_id);
+    assertUniqueSocialAccount(record);
     const stamp = new Date(now()).toISOString();
     const keyName = connectionKey(record.profile_id, record.platform);
     const existing = db.connections[keyName];
+    if (existing) assertReplacementAllowed(existing, record, now());
     db.connections[keyName] = {
       ...record,
+      status: record.status || "connected",
+      status_reason: record.status_reason || null,
+      status_changed_at: record.status_changed_at || stamp,
       secrets_enc: encryptJson(secrets, `conn:${record.platform}`, key),
       connected_at: existing?.connected_at || stamp,
+      account_bound_at: existing?.account_bound_at || stamp,
       updated_at: stamp,
     };
     persist();
@@ -133,10 +237,37 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     reload();
     delete db.connections[connectionKey(profileId, platform)];
     persist();
+    postMetrics.clear(profileId, platform);
+  }
+
+  function markConnectionStatus(profileId, platform, { status, reason, provider_code } = {}) {
+    reload();
+    const row = db.connections[connectionKey(profileId, platform)];
+    if (!row) return null;
+    const stamp = new Date(now()).toISOString();
+    const previousStatus = row.status || "connected";
+    row.status = status || row.status || "connected";
+    row.status_reason = reason || null;
+    row.status_provider_code = provider_code ?? row.status_provider_code ?? null;
+    // Health checks re-mark dead accounts every run; keep the time of the first change.
+    if (row.status !== previousStatus) row.status_changed_at = stamp;
+    row.updated_at = stamp;
+    persist();
+    return publicConnection(row);
   }
 
   function listPosts({ profileId, status } = {}) {
     reload();
+    if (status || profileId) {
+      const rows = sqlite
+        .prepare(
+          `SELECT json FROM posts WHERE (?1 IS NULL OR profile_id = ?1) AND (?2 IS NULL OR status = ?2) ORDER BY updated_at DESC`,
+        )
+        .all(profileId || null, status || null);
+      if (rows.length || Object.keys(db.posts).length === 0) {
+        return rows.map((row) => publicPost(JSON.parse(row.json)));
+      }
+    }
     return Object.values(db.posts)
       .filter((post) => !profileId || post.profile_id === profileId)
       .filter((post) => !status || post.status === status)
@@ -206,6 +337,91 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     return discovery;
   }
 
+  function listNotices() {
+    reload();
+    return Array.isArray(db.notices) ? db.notices.slice() : [];
+  }
+
+  function addNotice(notice) {
+    reload();
+    if (!Array.isArray(db.notices)) db.notices = [];
+    const key = String(notice?.dedupe_key || "");
+    if (key && db.notices.some((row) => row.dedupe_key === key && !row.read)) {
+      return db.notices.find((row) => row.dedupe_key === key && !row.read);
+    }
+    const row = {
+      id: socialId("note"),
+      at: new Date(now()).toISOString(),
+      read: false,
+      ...notice,
+    };
+    db.notices.push(row);
+    if (db.notices.length > 200) db.notices = db.notices.slice(-200);
+    persist();
+    return row;
+  }
+
+  function getNotifyState() {
+    reload();
+    return db.notifyState || { since: null, sent: {} };
+  }
+
+  function saveNotifyState(next) {
+    reload();
+    db.notifyState = next;
+    persist();
+    return next;
+  }
+
+  function getOnboarding() {
+    reload();
+    if (!db.onboarding) db.onboarding = emptyDb().onboarding;
+    return db.onboarding;
+  }
+
+  function saveOnboarding(next) {
+    reload();
+    db.onboarding = { ...emptyDb().onboarding, ...db.onboarding, ...next };
+    persist();
+    return db.onboarding;
+  }
+
+  function getIdempotency(key) {
+    reload();
+    return db.idempotency?.[String(key || "")] || null;
+  }
+
+  function saveIdempotency(key, value) {
+    reload();
+    if (!db.idempotency) db.idempotency = {};
+    db.idempotency[String(key)] = value;
+    persist();
+    return value;
+  }
+
+  function listAutolists(profileId) {
+    reload();
+    return Object.values(db.autolists || {})
+      .filter((row) => !profileId || row.profile_id === profileId)
+      .map((row) => ({
+        ...row,
+        privacy_status: row.platform === "youtube" ? row.privacy_status || "private" : "public",
+      }));
+  }
+
+  function getReconnectState(provider) {
+    reload();
+    return db.reconnect?.[String(provider || "")] || null;
+  }
+
+  function saveReconnectState(provider, value) {
+    reload();
+    if (!db.reconnect) db.reconnect = {};
+    db.reconnect[String(provider)] = value;
+    persist();
+    return value;
+  }
+
   function getDiscovery(id) {
     reload();
     return db.discoveries[String(id || "")] || null;
@@ -231,6 +447,18 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     return action;
   }
 
+  function setBrandLogo(profileId, logoUrl) {
+    reload();
+    assertProfileWritable(profileId);
+    const profile = db.profiles[profileId];
+    if (!profile) throw mcpError("invalid_profile", "That brand was not found.", 404);
+    if (logoUrl) profile.logo_url = logoUrl;
+    else delete profile.logo_url;
+    profile.updated_at = new Date(now()).toISOString();
+    persist();
+    return profile;
+  }
+
   function setTrustMode(profileId, mode) {
     const profile = getProfile(profileId);
     if (!profile) throw mcpError("unknown_profile", "Unknown profile.", 404);
@@ -243,9 +471,13 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
   return {
     key,
     homePaths,
+    revision,
+    readWorkspace,
+    close: () => sqlite.close(),
     listProfiles,
     getProfile,
     upsertProfile,
+    setBrandLogo,
     setTrustMode,
     listConnections,
     getConnection,
@@ -253,6 +485,7 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     readSecrets,
     updateSecrets,
     deleteConnection,
+    markConnectionStatus,
     listPosts,
     getPost,
     savePost,
@@ -260,6 +493,17 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     getAsset,
     saveDiscovery,
     getDiscovery,
+    listNotices,
+    addNotice,
+    getNotifyState,
+    saveNotifyState,
+    getOnboarding,
+    saveOnboarding,
+    getIdempotency,
+    saveIdempotency,
+    getReconnectState,
+    saveReconnectState,
+    listAutolists,
     listAccountActions,
     getAccountAction,
     saveAccountAction,
@@ -268,10 +512,134 @@ export function createStore({ home, env = process.env, now = () => Date.now() } 
     appendAudit,
     exportPublic,
     newId: socialId,
+    sqlite,
+    postMetrics,
+    brandMemory: createBrandMemory({ sqlite, now, performanceOf: postMetrics.summary }),
+    incrementCounter: (scope, name, period) => incrementCounter(sqlite, scope, name, period),
+    readCounter: (scope, name, period) => readCounter(sqlite, scope, name, period),
+    assertBrandSlotAvailable,
+    assertProfileWritable,
+    applyReadOnlyOverflow: () => {
+      reload();
+      // Runs on every request, so it only writes when a brand actually changed.
+      if (applyReadOnlyOverflow()) persist();
+    },
   };
 }
 
-function loadDb(file) {
+function openSqlite(homePaths) {
+  const sqlite = new DatabaseSync(homePaths.sqliteFile);
+  sqlite.exec("PRAGMA journal_mode=WAL");
+  sqlite.exec("PRAGMA synchronous=NORMAL");
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS posts (
+    id TEXT PRIMARY KEY,
+    profile_id TEXT,
+    status TEXT,
+    scheduled_at TEXT,
+    updated_at TEXT,
+    json TEXT NOT NULL
+  )`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS posts_status_sched ON posts(status, scheduled_at)`);
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS posts_workspace_brand ON posts(profile_id, status)`);
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS counters (
+    scope TEXT NOT NULL,
+    name TEXT NOT NULL,
+    period TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    PRIMARY KEY (scope, name, period)
+  )`);
+  createBrandMemoryTables(sqlite);
+  createPostMetricsTables(sqlite);
+  return sqlite;
+}
+
+function persistSqlite(sqlite, db) {
+  sqlite.prepare("INSERT INTO kv(k, v) VALUES('db', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(JSON.stringify(db));
+  sqlite.exec("DELETE FROM posts");
+  const insert = sqlite.prepare(
+    "INSERT INTO posts(id, profile_id, status, scheduled_at, updated_at, json) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  for (const post of Object.values(db.posts || {})) {
+    insert.run(post.id, post.profile_id || "", post.status || "", post.scheduled_at || null, post.updated_at || "", JSON.stringify(post));
+  }
+}
+
+function incrementCounter(sqlite, scope, name, period) {
+  sqlite
+    .prepare(
+      `INSERT INTO counters(scope, name, period, value) VALUES (?, ?, ?, 1)
+       ON CONFLICT(scope, name, period) DO UPDATE SET value = value + 1`,
+    )
+    .run(scope, name, period);
+  return readCounter(sqlite, scope, name, period);
+}
+
+function readCounter(sqlite, scope, name, period) {
+  const row = sqlite.prepare("SELECT value FROM counters WHERE scope = ? AND name = ? AND period = ?").get(scope, name, period);
+  return Number(row?.value || 0);
+}
+
+function assertReplacementAllowed(existing, next, nowMs) {
+  const fields = ["page_id", "instagram_id", "channel_id"];
+  for (const field of fields) {
+    const before = existing[field] ? String(existing[field]) : "";
+    const after = next[field] ? String(next[field]) : "";
+    if (!before || !after || before === after) continue;
+    const changedAt = Date.parse(existing.account_bound_at || existing.connected_at || existing.updated_at || "");
+    if (Number.isFinite(changedAt) && nowMs - changedAt < 30 * 24 * 60 * 60 * 1000) {
+      throw mcpError("account_swap_cooldown", "This brand cannot swap to a different social account for 30 days. Reconnect the same account instead.", 409);
+    }
+  }
+}
+
+function loadDb(homePaths, sqlite) {
+  const row = sqlite?.prepare("SELECT v FROM kv WHERE k = 'db'").get();
+  if (row?.v) {
+    try {
+      return normalizeDb(JSON.parse(row.v));
+    } catch {
+      throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
+    }
+  }
+  const file = homePaths.dbFile;
+  if (!existsSync(file)) return emptyDb();
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    const db = normalizeDb(parsed);
+    persistSqlite(sqlite, db);
+    return db;
+  } catch (error) {
+    if (error.code === "db_corrupt") throw error;
+    throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
+  }
+}
+
+function normalizeDb(parsed) {
+  try {
+    return {
+      ...emptyDb(),
+      ...parsed,
+      profiles: parsed.profiles || {},
+      connections: parsed.connections || {},
+      posts: parsed.posts || {},
+      assets: parsed.assets || {},
+      discoveries: parsed.discoveries || {},
+      accountActions: parsed.accountActions || {},
+      mcpAuth: { ...emptyMcpAuth(), ...(parsed.mcpAuth || {}) },
+      audit: Array.isArray(parsed.audit) ? parsed.audit : [],
+      notices: Array.isArray(parsed.notices) ? parsed.notices : [],
+      onboarding: { ...emptyDb().onboarding, ...parsed.onboarding },
+      idempotency: parsed.idempotency || {},
+      reconnect: parsed.reconnect || {},
+      autolists: parsed.autolists || {},
+    };
+  } catch {
+    throw mcpError("db_corrupt", "Local PostPath database could not be read.", 503);
+  }
+}
+
+function loadDbLegacy(file) {
   if (!existsSync(file)) return emptyDb();
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8"));
@@ -295,8 +663,12 @@ function loadDb(file) {
 function publicConnection(row) {
   if (!row) return null;
   const { secrets_enc, ...rest } = row;
+  const status = rest.status || (secrets_enc ? "connected" : "disconnected");
   return {
     ...rest,
+    status,
+    status_reason: rest.status_reason || null,
+    status_changed_at: rest.status_changed_at || rest.updated_at || rest.connected_at || null,
     has_secrets: Boolean(secrets_enc),
   };
 }

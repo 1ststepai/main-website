@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, access } from "node:fs/promises";
 import { constants } from "node:fs";
-import { postpathRewriteDestination } from "../middleware.js";
+import { postpathAdminNotFound, postpathRewriteDestination } from "../middleware.js";
 
 const root = new URL("../", import.meta.url);
 const source = (path) => readFile(new URL(path, root), "utf8");
@@ -74,8 +74,10 @@ test("SkillSprout, llms.txt, and llms-full.txt use the current public URLs", asy
 test("PostPath landing has one h1, indexable robots, schema, and a 1200x630 OG image", async () => {
   const html = await source("postpath/index.html");
   const docs = await source("postpath/docs/index.html");
+  const developers = await source("postpath/developers/index.html");
   assert.equal((html.match(/<h1[\s>]/g) || []).length, 1);
   assert.equal((docs.match(/<h1[\s>]/g) || []).length, 1);
+  assert.equal((developers.match(/<h1[\s>]/g) || []).length, 1);
   assert.match(docs, /<h2>PostPath machine-readable setup<\/h2>/);
   assert.match(html, /<meta name="robots" content="index, follow" \/>/);
   assert.match(html, /"@type":"Organization"/);
@@ -101,6 +103,14 @@ test("PostPath discovery files stay on postpath.dev and host rewrites beat the 1
   }
   assert.match(llms, /# PostPath by 1stStep.ai/);
   assert.equal(postpathRewriteDestination("postpath.dev", "/"), "/postpath/index.html");
+  assert.equal(postpathRewriteDestination("postpath.dev", "/about"), "/postpath/about/index.html");
+  assert.equal(postpathRewriteDestination("postpath.dev", "/pricing"), "/postpath/pricing/index.html");
+  assert.equal(postpathRewriteDestination("postpath.dev", "/data-deletion"), "/postpath/data-deletion/index.html");
+  assert.equal(postpathAdminNotFound("postpath.dev", "/admin"), true);
+  assert.equal(postpathAdminNotFound("www.1ststep.ai", "/admin"), false);
+  assert.equal(postpathRewriteDestination("www.postpath.dev", "/about/"), "/postpath/about/index.html");
+  assert.equal(postpathRewriteDestination("www.1ststep.ai", "/about"), null);
+  assert.equal(postpathRewriteDestination("www.1ststep.ai", "/pricing"), null);
   assert.equal(postpathRewriteDestination("postpath.dev", "/llms.txt"), "/postpath/llms.txt");
   assert.equal(postpathRewriteDestination("postpath.dev", "/llms-full.txt"), "/postpath/llms-full.txt");
   assert.equal(postpathRewriteDestination("www.1ststep.ai", "/llms-full.txt"), null);

@@ -1,5 +1,6 @@
 import { createReadStream, statSync } from "node:fs";
 import { mcpError } from "../errors.js";
+import { authFailureError, isYouTubeAuthFailure } from "../accountHealth.js";
 import { resolveSafeMediaPath } from "../mediaPath.js";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -15,7 +16,7 @@ async function readJson(response) {
   }
 }
 
-async function ensureAccess({ secrets, oauth, fetchImpl, now = Date.now() }) {
+export async function ensureAccess({ secrets, oauth, fetchImpl, now = Date.now() }) {
   if (secrets.access_token && secrets.expires_at && Date.parse(secrets.expires_at) > now + 60_000) {
     return secrets;
   }
@@ -32,7 +33,7 @@ async function ensureAccess({ secrets, oauth, fetchImpl, now = Date.now() }) {
   });
   const payload = await readJson(response);
   if (!response.ok || !payload.access_token) {
-    throw mcpError("youtube_auth_failed", "YouTube needs to be connected again.", 502);
+    throw authFailureError("youtube", payload, payload?.error_description || "YouTube needs to be connected again.");
   }
   return {
     ...secrets,
@@ -84,6 +85,9 @@ export async function publishYouTubeFromFile({
   const location = init.headers?.get?.("location") || "";
   if (!init.ok || !location) {
     const payload = await readJson(init);
+    if (isYouTubeAuthFailure({ payload, status: init.status })) {
+      throw authFailureError("youtube", payload, payload?.error?.message || "YouTube needs to be connected again.");
+    }
     throw mcpError("youtube_upload_failed", payload?.error?.message || "YouTube did not start the upload.", 502);
   }
 
@@ -111,6 +115,9 @@ export async function publishYouTubeFromFile({
     }
     finalPayload = await readJson(response);
     if (!response.ok || !finalPayload.id) {
+      if (isYouTubeAuthFailure({ payload: finalPayload, status: response.status })) {
+        throw authFailureError("youtube", finalPayload, finalPayload?.error?.message || "YouTube needs to be connected again.");
+      }
       throw mcpError("youtube_upload_failed", finalPayload?.error?.message || "YouTube upload failed.", 502);
     }
     break;

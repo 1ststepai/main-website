@@ -61,6 +61,7 @@ test("schedule then advance clock then publish_due", async () => {
     assert.equal(early.count, 0);
 
     clock = Date.parse("2026-10-27T12:06:00.000Z");
+    await engine.ownerDecide({ post_id: post.id, decision: "approve" });
     const published = await engine.publishDue({ profile_id: "acme" });
     assert.equal(published.count, 1);
     assert.equal(published.results[0].post.status, "published");
@@ -82,7 +83,7 @@ test("cancelScheduledPost returns draft with null scheduled_at", async () => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const { post } = await engine.createDraft({
       profile_id: "acme",
-      platform: "x",
+      platform: "facebook",
       caption: "later",
     });
     await engine.schedulePost({
@@ -156,7 +157,7 @@ test("desk cancel-scheduled API restores draft", async () => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const { post } = await engine.createDraft({
       profile_id: "acme",
-      platform: "x",
+      platform: "facebook",
       caption: "queued",
     });
     await engine.schedulePost({
@@ -176,7 +177,7 @@ test("desk cancel-scheduled API restores draft", async () => {
     assert.equal(cancelled.post.scheduled_at, null);
     assert.equal(cancelled.scheduled_posts.length, 0);
     const html = await fetch(url).then((res) => res.text());
-    assert.match(html, /Schedules only fire while PostPath is running/);
+    assert.match(html, /PostPath workspace|Approval Queue|Connect your socials/);
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });

@@ -16,7 +16,8 @@ export function draftContentHash(post) {
     media_path: post?.media_path || "",
     media_url: post?.media_url || "",
     media,
-    scheduled_at: post?.scheduled_at || "",
+    scheduled_at: post?.schedule_bound ? post?.scheduled_at || "" : "",
+    destination: post?.destination || null,
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
@@ -40,7 +41,8 @@ export function signApprovalToken(fields, key) {
   return `${body}.${sig}`;
 }
 
-export function verifyApprovalToken(token, key) {
+/** allowExpired only lets the review page keep what the owner typed. An expired link never approves or saves anything. */
+export function verifyApprovalToken(token, key, { allowExpired = false } = {}) {
   const [body, sig, extra] = String(token || "").split(".");
   if (!body || !sig || extra) throw mcpError("invalid_approval", "This approval link is not valid.", 400);
   const expected = createHmac("sha256", key).update(`approve:${body}`).digest("base64url");
@@ -55,6 +57,7 @@ export function verifyApprovalToken(token, key) {
     throw mcpError("invalid_approval", "This approval link is not valid.", 400);
   }
   if (Number(payload.exp) < Date.now()) {
+    if (allowExpired) return { ...payload, expired: true };
     throw mcpError("approval_expired", "This approval link expired. Ask the assistant for a new one.", 410);
   }
   return payload;
@@ -63,6 +66,13 @@ export function verifyApprovalToken(token, key) {
 export function approvalIsValid(post) {
   if (!post?.approval?.content_hash || post.approval.status !== "approved") return false;
   return post.approval.content_hash === draftContentHash(post);
+}
+
+/** Still waiting for the owner. A rejected draft leaves the queue until it is edited. */
+export function awaitsApproval(post) {
+  if (!["draft", "scheduled", "failed"].includes(post.status)) return false;
+  if (post.approval?.status === "rejected" && post.approval.content_hash === draftContentHash(post)) return false;
+  return !approvalIsValid(post);
 }
 
 export function accountActionHash(action) {
@@ -82,3 +92,10 @@ export function approvalUrl(base, token) {
 }
 
 export { APPROVAL_TTL_MS };
+
+/** False once a brand is connected to a different Page or channel than the one the post was approved for. */
+export function destinationMatches(post, connection) {
+  const locked = post.approval?.destination;
+  if (!locked) return true;
+  return ["page_id", "instagram_id", "channel_id"].every((key) => !locked[key] || !connection[key] || String(locked[key]) === String(connection[key]));
+}

@@ -134,6 +134,13 @@ test("waitlist normalization accepts valid intent fields and rejects bad input",
   assert.throws(() => normalizeWaitlistLead({ ...lead, use_case: "Enterprise" }), (error) => error.code === "invalid_use_case");
 });
 
+test("waitlist normalization accepts email-only Early Access signups", () => {
+  const saved = normalizeWaitlistLead({ brand: "postpath", email: "free@brand.com" });
+  assert.equal(saved.email, "free@brand.com");
+  assert.equal(saved.primary_ai_client, null);
+  assert.equal(saved.use_case, null);
+});
+
 test("waitlist config prefers KV or Upstash REST vars and falls back to PostPath Supabase", () => {
   const both = readWaitlistConfig({
     SUPABASE_URL: "https://shared.supabase.co",
@@ -342,4 +349,7 @@ test("waitlist migration enables RLS and a brand/email unique index", async () =
   assert.match(sql, /lower\(email\)/);
   assert.match(sql, /enable row level security/);
   assert.match(sql, /service_role/);
+  const emailOnly = await readFile(new URL("../supabase/migrations/20261224_waitlist_email_only.sql", import.meta.url), "utf8");
+  assert.match(emailOnly, /alter column primary_ai_client drop not null/);
+  assert.match(emailOnly, /alter column use_case drop not null/);
 });

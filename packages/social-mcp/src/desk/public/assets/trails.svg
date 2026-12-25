@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640" fill="none" preserveAspectRatio="xMidYMid slice">
+<defs><linearGradient id="t" x1="0" y1="600" x2="800" y2="40" gradientUnits="userSpaceOnUse"><stop stop-color="#22D3EE" stop-opacity="0"/><stop offset=".18" stop-color="#22D3EE"/><stop offset=".42" stop-color="#3B82F6"/><stop offset=".62" stop-color="#8B5CF6"/><stop offset=".82" stop-color="#FB7185"/><stop offset="1" stop-color="#F97316"/></linearGradient><filter id="b" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="26"/></filter></defs>
+<path filter="url(#b)" stroke="url(#t)" stroke-width="54" opacity=".34" d="M-60 560C180 550 260 430 430 345S690 260 860 40"/>
+<g stroke="url(#t)" stroke-linecap="round">
+<path d="M-60 475C180 465 260 400 430 320S690 240 860 -75" stroke-width="1.4" opacity="0.25"/>
+<path d="M-60 486C180 476 260 404 430 323S690 243 860 -60" stroke-width="2.4" opacity="0.95"/>
+<path d="M-60 498C180 488 260 408 430 327S690 245 860 -44" stroke-width="0.8" opacity="0.56"/>
+<path d="M-60 509C180 499 260 412 430 330S690 248 860 -29" stroke-width="1.4" opacity="0.26"/>
+<path d="M-60 520C180 510 260 416 430 333S690 251 860 -14" stroke-width="0.8" opacity="0.55"/>
+<path d="M-60 532C180 522 260 420 430 337S690 253 860 2" stroke-width="2.4" opacity="0.95"/>
+<path d="M-60 543C180 533 260 424 430 340S690 256 860 17" stroke-width="1.4" opacity="0.26"/>
+<path d="M-60 554C180 544 260 428 430 343S690 259 860 32" stroke-width="0.8" opacity="0.55"/>
+<path d="M-60 566C180 556 260 432 430 347S690 261 860 48" stroke-width="0.8" opacity="0.56"/>
+<path d="M-60 577C180 567 260 436 430 350S690 264 860 63" stroke-width="2.4" opacity="0.95"/>
+<path d="M-60 588C180 578 260 440 430 353S690 267 860 78" stroke-width="0.8" opacity="0.54"/>
+<path d="M-60 600C180 590 260 444 430 357S690 269 860 94" stroke-width="0.8" opacity="0.56"/>
+<path d="M-60 611C180 601 260 448 430 360S690 272 860 109" stroke-width="1.4" opacity="0.27"/>
+<path d="M-60 622C180 612 260 452 430 363S690 275 860 124" stroke-width="2.4" opacity="0.95"/>
+<path d="M-60 634C180 624 260 456 430 367S690 277 860 140" stroke-width="0.8" opacity="0.57"/>
+<path d="M-60 645C180 635 260 460 430 370S690 280 860 155" stroke-width="1.4" opacity="0.28"/>
+</g>
+</svg>
