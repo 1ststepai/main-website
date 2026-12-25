@@ -59,12 +59,19 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   const key = loadOrCreateKey(homePaths, env);
   const sqlite = openSqlite(homePaths);
   let db = loadDb(homePaths, sqlite);
+  let writes = 0;
+
+  /** Changes whenever this store, or another process on the same vault, saves anything. */
+  function revision() {
+    return `${writes}:${sqlite.prepare("PRAGMA data_version").get().data_version}`;
+  }
 
   function reload() {
     db = loadDb(homePaths, sqlite);
   }
 
   function persist() {
+    writes += 1;
     persistSqlite(sqlite, db);
     const tmp = `${homePaths.dbFile}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(db, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
@@ -108,11 +115,26 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
 
   function applyReadOnlyOverflow() {
     const policy = billingPolicy();
-    if (!policy || policy.max_brands == null) return;
+    if (!policy || policy.max_brands == null) return false;
     const ordered = Object.values(db.profiles).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    let changed = false;
     ordered.forEach((profile, index) => {
-      profile.read_only = index >= Number(policy.max_brands);
+      const readOnly = index >= Number(policy.max_brands);
+      if (Boolean(profile.read_only) !== readOnly) changed = true;
+      profile.read_only = readOnly;
     });
+    return changed;
+  }
+
+  /** Everything the Command Center needs, from one parse of the vault. */
+  function readWorkspace() {
+    reload();
+    return {
+      profiles: Object.values(db.profiles).sort((a, b) => a.name.localeCompare(b.name)),
+      connections: Object.values(db.connections).map(publicConnection),
+      posts: Object.values(db.posts),
+      accountActions: Object.values(db.accountActions || {}),
+    };
   }
 
   function upsertProfile({ id, name, voice }) {
@@ -445,6 +467,9 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   return {
     key,
     homePaths,
+    revision,
+    readWorkspace,
+    close: () => sqlite.close(),
     listProfiles,
     getProfile,
     upsertProfile,
@@ -490,8 +515,8 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     assertProfileWritable,
     applyReadOnlyOverflow: () => {
       reload();
-      applyReadOnlyOverflow();
-      persist();
+      // Runs on every request, so it only writes when a brand actually changed.
+      if (applyReadOnlyOverflow()) persist();
     },
   };
 }
