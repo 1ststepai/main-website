@@ -80,6 +80,20 @@ export async function withSelfServeDesk({ port, envExtra = {}, fetchImpl }, fn) 
   }
 }
 
+/** The server owner's session, which is the only one that can make a PIN workspace. */
+export async function serverOwnerCookie(base, pin = "owner-pin-checkout") {
+  const res = await fetch(`${base}/workspace/session`, { method: "POST", body: new URLSearchParams({ tenant_id: "owner", pin }), redirect: "manual" });
+  return cookieValue(res, "postpath_tenant");
+}
+
+export async function createPinWorkspace(base, fields, { ownerPin } = {}) {
+  return fetch(`${base}/workspace/create`, {
+    method: "POST",
+    headers: { origin: "https://mcp.postpath.test", cookie: await serverOwnerCookie(base, ownerPin) },
+    body: new URLSearchParams(fields),
+  });
+}
+
 /** Presses Continue on the page a sign-in link opens. */
 export function finishMagicSignIn(base, token) {
   return fetch(`${base}/auth/email/callback`, {

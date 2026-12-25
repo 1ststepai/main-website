@@ -7,6 +7,7 @@ import { createEngine } from "../src/engine.js";
 import { createDeskServer } from "../src/desk/server.js";
 import { createRuntime } from "../src/runtime.js";
 import { resetMcpSessions } from "../src/mcp/http.js";
+import { createPinWorkspace } from "./helpers/selfServeDesk.js";
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-tenant-"));
@@ -32,19 +33,11 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     await owner.createDraft({ profile_id: "owner-brand", platform: "facebook", caption: "Owner queue item" });
 
     await desk.start({ open: false });
-    const createdA = await fetch("http://127.0.0.1:48601/workspace/create", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "User A", pin: "aaaa-pin", email: "a@example.com" }),
-    }).then((res) => res.text());
+    const createdA = await createPinWorkspace("http://127.0.0.1:48601", { name: "User A", pin: "aaaa-pin", email: "a@example.com" }, { ownerPin: "owner-pin-tenant" }).then((res) => res.text());
     const tenantA = /Workspace id: <code>([^<]+)<\/code>/.exec(createdA)?.[1];
     assert.ok(tenantA);
 
-    const createdB = await fetch("http://127.0.0.1:48601/workspace/create", {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "User B", pin: "bbbb-pin", email: "b@example.com" }),
-    }).then((res) => res.text());
+    const createdB = await createPinWorkspace("http://127.0.0.1:48601", { name: "User B", pin: "bbbb-pin", email: "b@example.com" }, { ownerPin: "owner-pin-tenant" }).then((res) => res.text());
     const tenantB = /Workspace id: <code>([^<]+)<\/code>/.exec(createdB)?.[1];
     assert.ok(tenantB);
     assert.notEqual(tenantA, tenantB);
