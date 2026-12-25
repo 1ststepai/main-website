@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { brandLogoPath, loadBrandLogo, monogramSvg } from "../src/brandLogo.js";
 import { createDeskServer } from "../src/desk/server.js";
 import { createEngine } from "../src/engine.js";
+import { buildCalendarModel } from "../src/calendar.js";
+import { calendarBody } from "../src/calendarPage.js";
 import { approvalPage, beginnerGuidePage, workspacePage } from "../src/pages.js";
 import { contentType, upcomingPosts } from "../src/postView.js";
 
@@ -17,11 +19,20 @@ const later = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();
 const acme = { id: "acme", name: "Acme Coffee" };
 
 function workspace(tab, extra = {}) {
-  return workspacePage({ tab, profiles: [acme], connections: [], userEmail: "ada@example.com", notifications: { email: "ada@example.com", prefs: { problems: true, daily_recap: true } }, trial: { plan: "free", max_brands: 1 }, ...extra });
+  const calendar =
+    tab === "calendar"
+      ? {
+          body: calendarBody({
+            model: buildCalendarModel({ profiles: [acme], posts: [], params: "month=2026-12", now: Date.parse("2026-12-25T15:00:00.000Z") }),
+            profiles: [acme],
+          }),
+        }
+      : null;
+  return workspacePage({ tab, profiles: [acme], connections: [], userEmail: "ada@example.com", notifications: { email: "ada@example.com", prefs: { problems: true, daily_recap: true } }, trial: { plan: "free", max_brands: 1 }, calendar, ...extra });
 }
 
 test("every workspace screen works under the strict CSP", () => {
-  const pages = ["start", "socials", "ai", "queue", "billing", "settings", "developer"].map((tab) => workspace(tab));
+  const pages = ["start", "socials", "ai", "queue", "calendar", "billing", "settings", "developer"].map((tab) => workspace(tab));
   pages.push(beginnerGuidePage({}));
   for (const html of pages) {
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
