@@ -8,6 +8,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { logSafe, mcpError } from "./errors.js";
+import { isPaidPlan } from "./pastDue.js";
 import { bccIncluded } from "./trial.js";
 
 export const POSTPATH_TIERS = Object.freeze({
@@ -18,7 +19,6 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 0,
     interval: "month",
     brand_limit: 1,
-    seats: 1,
     stripe_price_env: null,
   },
   starter: {
@@ -28,7 +28,6 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 29,
     interval: "month",
     brand_limit: 3,
-    seats: 2,
     stripe_price_env: "STRIPE_PRICE_STARTER",
   },
   growth: {
@@ -38,7 +37,6 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 89,
     interval: "month",
     brand_limit: 15,
-    seats: 10,
     stripe_price_env: "STRIPE_PRICE_GROWTH",
   },
   agency: {
@@ -48,7 +46,6 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 199,
     interval: "month",
     brand_limit: 50,
-    seats: null,
     stripe_price_env: "STRIPE_PRICE_AGENCY",
   },
   brand_command_center: {
@@ -58,7 +55,6 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 29,
     interval: "month",
     brand_limit: null,
-    seats: null,
     addon: true,
     stripe_price_env: "STRIPE_PRICE_BRAND_COMMAND_CENTER",
   },
@@ -69,7 +65,6 @@ export const POSTPATH_TIERS = Object.freeze({
     price_usd: 250,
     interval: "one_time",
     brand_limit: null,
-    seats: null,
     one_time: true,
     stripe_price_env: "STRIPE_PRICE_FOUNDING",
   },
@@ -77,6 +72,7 @@ export const POSTPATH_TIERS = Object.freeze({
 
 const STRIPE_CHECKOUT_URL = "https://api.stripe.com/v1/checkout/sessions";
 const STRIPE_PORTAL_URL = "https://api.stripe.com/v1/billing_portal/sessions";
+const STRIPE_SUBSCRIPTIONS_URL = "https://api.stripe.com/v1/subscriptions";
 const PAID_CHECKOUT_TIERS = new Set(["starter", "growth", "agency", "brand_command_center", "founding"]);
 
 export function normalizeTierId(value) {
@@ -452,9 +448,19 @@ function subscriptionId(type, object) {
   return String((typeof ref === "string" ? ref : ref?.id) || "");
 }
 
+const ENDED_STATUSES = new Set(["unpaid", "paused", "canceled", "incomplete_expired"]);
+/** Stripe can bring an unpaid or paused subscription back to life under the same id. These never come back. */
+const FINAL_STATUSES = new Set(["canceled", "incomplete_expired"]);
+const MAX_SUPERSEDED = 20;
+
+function supersede(billing, ...ids) {
+  const known = billing.superseded_subscription_ids || [];
+  const added = ids.filter((id) => id && !known.includes(id));
+  return added.length ? [...known, ...added].slice(-MAX_SUPERSEDED) : known;
+}
+
 /** The add-on bought as its own subscription. It switches Command Center on or off and never moves the plan. */
 function applyAddonSubscription({ type, billing, live, id, customer }) {
-  const paidPlan = Boolean(STORED_PLAN_TIERS[String(billing.plan || "").toLowerCase()]);
   const next = {
     ...billing,
     bcc_enabled: live || bccIncluded(billing.plan),
@@ -462,17 +468,42 @@ function applyAddonSubscription({ type, billing, live, id, customer }) {
     stripe_customer_id: customer || billing.stripe_customer_id || null,
     updated_from: type,
   };
-  if (!paidPlan && billing.trial_conversion_status !== "active") next.subscription_status = live ? "active" : "canceled";
+  if (!isPaidPlan(billing.plan) && billing.trial_conversion_status !== "active") next.subscription_status = live ? "active" : "canceled";
   return next;
 }
 
+/** The plan subscription stopped paying for the plan. Command Center bought on its own is still paid for. */
+function endPlan({ type, billing, id, status, addonId }) {
+  const final = FINAL_STATUSES.has(status);
+  return {
+    ...billing,
+    plan: "free",
+    max_brands: 1,
+    bcc_enabled: Boolean(addonId),
+    subscription_status: addonId ? "active" : status,
+    subscription_id: final ? null : id || billing.subscription_id || null,
+    superseded_subscription_ids: final ? supersede(billing, id, billing.subscription_id) : supersede(billing),
+    updated_from: type,
+  };
+}
+
+/**
+ * The workspace's billing after one Stripe event. `subscription_id` is the subscription that pays for the plan.
+ * Buying another one supersedes it, and from then on nothing that happens to the old one may touch the plan.
+ */
 export function applyStripeEvent(event, tenantBilling = {}, env = process.env) {
   const type = String(event?.type || "");
   const object = event?.data?.object || {};
   const status = String(object.status || "active");
   const id = subscriptionId(type, object);
-  const isAddonSubscription = Boolean(id) && id === tenantBilling.bcc_subscription_id;
-  const separateAddon = isAddonSubscription ? null : tenantBilling.bcc_subscription_id || null;
+  const mainId = tenantBilling.subscription_id || "";
+  const addonId = tenantBilling.bcc_subscription_id || null;
+  const isAddonSubscription = Boolean(id) && id === addonId;
+  const ignored = { ...tenantBilling, ignored: type };
+  if (id && (tenantBilling.superseded_subscription_ids || []).includes(id)) return ignored;
+  // Workspaces from before the id was stored have none until their next paid event.
+  const paysForPlan = isPaidPlan(tenantBilling.plan) && (!mainId || !id || id === mainId);
+
   if (
     type === "checkout.session.completed" ||
     type === "customer.subscription.created" ||
@@ -495,40 +526,70 @@ export function applyStripeEvent(event, tenantBilling = {}, env = process.env) {
         updated_from: type,
       };
     }
+    const stripe_customer_id = object.customer || tenantBilling.stripe_customer_id || null;
+    if (!paid) {
+      if (!paysForPlan || isCheckout) return { ...ignored, stripe_customer_id };
+      if (ENDED_STATUSES.has(status)) return { ...endPlan({ type, billing: tenantBilling, id, status, addonId }), stripe_customer_id };
+      return { ...tenantBilling, subscription_status: status, subscription_id: id || mainId || null, stripe_customer_id, updated_from: type };
+    }
+    const separateAddon = isAddonSubscription ? null : addonId;
     return {
       ...tenantBilling,
-      plan: paid ? mapped.plan : tenantBilling.plan || "free",
-      max_brands: paid ? mapped.max_brands : tenantBilling.max_brands || 1,
-      bcc_enabled: paid ? mapped.bcc_enabled || Boolean(separateAddon) || (mapped.plan === "pro" && addon) : false,
+      plan: mapped.plan,
+      max_brands: mapped.max_brands,
+      bcc_enabled: mapped.bcc_enabled || Boolean(separateAddon) || (mapped.plan === "pro" && addon),
       bcc_subscription_id: separateAddon,
-      trial_conversion_status: paid ? "converted" : tenantBilling.trial_conversion_status,
+      trial_conversion_status: "converted",
       subscription_status: checkoutSubscriptionStatus(type, paid, status),
-      stripe_customer_id: object.customer || tenantBilling.stripe_customer_id || null,
+      subscription_id: id || mainId || null,
+      superseded_subscription_ids: id && mainId && id !== mainId ? supersede(tenantBilling, mainId) : supersede(tenantBilling),
+      stripe_customer_id,
       updated_from: type,
     };
   }
   if (type === "customer.subscription.deleted") {
     if (isAddonSubscription || resolveEntitlement({ object, billing: tenantBilling, env }).addonOnly) {
+      if (addonId && !isAddonSubscription) return ignored;
       return applyAddonSubscription({ type, billing: tenantBilling, live: false, id, customer: object.customer });
     }
-    return {
-      ...tenantBilling,
-      plan: "free",
-      max_brands: 1,
-      bcc_enabled: Boolean(separateAddon),
-      subscription_status: separateAddon ? "active" : "canceled",
-      updated_from: type,
-    };
+    if (mainId && id && id !== mainId) return ignored;
+    // On a trial or Free this is a checkout that never became the plan, so there is nothing to take away.
+    if (!isPaidPlan(tenantBilling.plan)) return { ...ignored, subscription_id: null, superseded_subscription_ids: supersede(tenantBilling, id) };
+    return endPlan({ type, billing: tenantBilling, id, status: "canceled", addonId });
   }
   if (type === "invoice.payment_failed") {
     if (isAddonSubscription) {
       return { ...tenantBilling, bcc_enabled: bccIncluded(tenantBilling.plan), updated_from: type };
     }
-    return {
-      ...tenantBilling,
-      subscription_status: "past_due",
-      updated_from: type,
-    };
+    if (!paysForPlan) return ignored;
+    return { ...tenantBilling, subscription_status: "past_due", updated_from: type };
   }
-  return { ...tenantBilling, ignored: type };
+  return ignored;
+}
+
+/**
+ * Growth and Agency include Command Center, so an add-on subscription still running next to one of them would
+ * bill for nothing. Ends it now, with the unused days credited to the customer's Stripe balance. Throws when
+ * Stripe does not confirm, so the webhook is retried instead of leaving the add-on billing.
+ */
+export async function cancelIncludedAddon({ tenant, env = process.env, fetchImpl = fetch }) {
+  const id = tenant?.bcc_subscription_id;
+  if (!id || !bccIncluded(tenant.plan) || !["active", "trialing"].includes(tenant.subscription_status)) return null;
+  if (!stripeLiveEnabled(env)) return null;
+  const secret = String(env.STRIPE_SECRET_KEY || "").trim();
+  if (!secret) throw mcpError("stripe_unconfigured", "STRIPE_SECRET_KEY is required to cancel the add-on.", 503);
+  const response = await fetchImpl(`${STRIPE_SUBSCRIPTIONS_URL}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${secret}`, "content-type": "application/x-www-form-urlencoded" },
+    body: encodeStripeForm({ prorate: true, invoice_now: true }).toString(),
+  });
+  if (!response.ok) {
+    const { code, message } = (await response.json().catch(() => ({})))?.error || {};
+    // Stripe answers resource_missing for a subscription that is already canceled.
+    if (code !== "resource_missing") {
+      console.error("[postpath] Stripe add-on cancel failed", response.status, logSafe(code), logSafe(message));
+      throw mcpError("stripe_request_failed", "Stripe did not confirm that the add-on was canceled.", 502);
+    }
+  }
+  return { bcc_subscription_id: null, superseded_subscription_ids: supersede(tenant, id) };
 }

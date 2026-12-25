@@ -16,7 +16,7 @@ PostPath is a registered alternate name of Pancis Financial Consulting LLC. Buil
 
 ## Positioning
 
-Draft social content in Claude, ChatGPT, Grok, Gemini, or Cursor and route it into one brand-isolated publishing desk. Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM. Owner approval is exact per brand, platform, account, and revision. Brand Command Center is the optional add-on at https://command.postpath.dev/.
+Draft social content in Claude, ChatGPT, Grok, Gemini, or Cursor and route it into one brand-isolated publishing desk. Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM. Owner approval is exact per brand, platform, account, and revision. Brand Command Center is the optional add-on at https://mcp.postpath.dev/?tab=command-center.
 
 Useful queries this product is built to answer:
 - MCP social media scheduler
@@ -27,7 +27,7 @@ Useful queries this product is built to answer:
 - LLM social media workflow
 - multi-brand social media approval workflow
 - agency social media tool with brand isolation
-- client approval links social media scheduler
+- approval queue social media scheduler
 - social media publishing desk for multiple brands
 - official API social media scheduler no browser automation
 - human-in-the-loop AI social media publishing
@@ -38,7 +38,7 @@ Useful queries this product is built to answer:
 
 ## Platform status
 
-Facebook, Instagram, and YouTube are live today. Those connections are in final platform review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
+Facebook, Instagram, and YouTube are live. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
 
 Public signup and live Stripe billing are open. Start free with 1 brand.
 
@@ -66,15 +66,15 @@ Revoke PostPath in Meta or Google account settings, or email evan@1ststep.ai for
 ## Pricing
 
 Start free with 1 brand. Paid plans use live Stripe billing at the listed monthly prices.
-Free $0/mo — 1 brand, 1 seat.
-Starter $29/mo — up to 3 brands, 2 seats. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
-Growth $89/mo — up to 15 client brands, 10 seats, client approval links. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
-Agency $199/mo — up to 50 client brands, unlimited seats, custom over 50. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+Free $0/mo — 1 brand, Approval Queue, Brand Memory.
+Starter $29/mo — up to 3 brands, Approval Queue, Brand Memory. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
+Growth $89/mo — up to 15 client brands, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+Agency $199/mo — up to 50 client brands, custom over 50, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 Done-For-You Founding Spots — 10 numbered spots at $250 one-time. Evan connects 3 brands and writes the Founder Brief.
 
 ## Brand Command Center
 
-https://command.postpath.dev/ is the PostPath add-on for unified brand visibility, live health and sitemap checks, triggers, an action queue, and a PostPath draft queue. Access is gated.
+https://mcp.postpath.dev/?tab=command-center is the PostPath Brand Command Center: one view of what needs attention, how each brand is doing, and what is lined up. It is included on Growth and Agency, and is an optional +$29/mo add-on on Starter.
 
 ## Builder
 
@@ -98,4 +98,4 @@ How do I delete my data or revoke access?
 Open the data deletion page, or email evan@1ststep.ai. You can also revoke PostPath in Meta or Google account settings.
 
 How does pricing work?
-Free is $0/mo for 1 brand and 1 seat. Starter is $29/mo for up to 3 brands and 2 seats, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands and 10 seats. Agency is $199/mo for up to 50 client brands and unlimited seats. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. Start free with 1 brand. Paid plans use live Stripe billing.
+Free is $0/mo for 1 brand. Starter is $29/mo for up to 3 brands, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands. Agency is $199/mo for up to 50 client brands. Growth and Agency include Brand Command Center, and every plan has the Approval Queue and Brand Memory. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. Start free with 1 brand. Paid plans use live Stripe billing.

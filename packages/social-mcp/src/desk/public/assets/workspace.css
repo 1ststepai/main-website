@@ -384,6 +384,12 @@ details:not([open]) > .pop { display: none; }
 .quiet-foot a { color: var(--muted); }
 .quiet-foot a:hover { color: var(--text); }
 
+.pay-banner { display: flex; align-items: center; gap: 14px 16px; padding: 16px 18px; border: 1px solid rgba(251, 191, 36, 0.36); border-radius: 14px; background: rgba(251, 191, 36, 0.1); }
+.pay-banner > .icon { flex: none; width: 22px; height: 22px; color: #fde68a; }
+.pay-banner .who { flex: 1; min-width: 0; }
+.pay-banner p { margin: 2px 0 0; color: var(--text); font-size: 0.92rem; }
+.pay-banner .btn { flex: none; }
+
 /* Setup progress */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .step { position: relative; display: flex; gap: 12px; align-items: center; padding-right: 20px; }
@@ -738,6 +744,8 @@ td .acct { display: flex; align-items: center; gap: 11px; color: var(--text); fo
 }
 
 @media (max-width: 760px) {
+  .pay-banner { flex-wrap: wrap; }
+  .pay-banner .btn { width: 100%; }
   .wrap, .shell-in { width: calc(100% - 32px); }
   .wrap { padding-top: 20px; }
   .lineups { display: flex; align-items: flex-start; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; scroll-snap-type: x mandatory; scroll-padding: 16px; scrollbar-width: none; }

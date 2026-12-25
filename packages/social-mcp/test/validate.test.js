@@ -111,9 +111,9 @@ test("youtube / tiktok: require media_path", () => {
   );
 });
 
-test("instagram / facebook / pinterest: require https media_url", () => {
+test("instagram / pinterest need https media, and facebook refuses media it cannot send", () => {
   for (const platform of ["instagram", "facebook", "pinterest"]) {
-    const missing = validateDraftForPublish({ platform, caption: "hi" });
+    const missing = validateDraftForPublish({ platform, caption: "hi", ...(platform === "facebook" ? { media_path: "/vault/photo.jpg" } : {}) });
     assert.equal(missing.ok, false, platform);
     assert.match(missing.errors.join(" "), /https media_url/i);
 

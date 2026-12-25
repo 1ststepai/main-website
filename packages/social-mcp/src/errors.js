@@ -27,11 +27,27 @@ export function nextActionFor(error) {
   if (code === "delivery_uncertain") return "Use Check on the platform before any retry.";
   if (code === "invalid_media" || code === "payload_too_large") return "Call upload_media with a file size or a public https link. Do not paste the file as base64.";
   if (code === "not_found") return "Call list_posts to find the correct post id.";
+  if (code === "plan_past_due") return "Ask the owner to update their payment in PostPath Billing. The approved post is kept.";
   if (code === "not_connected") return "Call connect_socials and share the connect_url with the owner.";
   return "Read the message, fix that one issue, and retry the same tool once.";
 }
 
-export function formatToolError(error) {
+/**
+ * The only way tool output leaves for an AI. Where files sit on the server is not theirs to know, so
+ * media_path is dropped and any path under `roots` in the remaining text is cut to its file name.
+ */
+function assistantJson(payload, roots = []) {
+  const escaped = roots.filter(Boolean).map((root) => root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const underRoot = escaped.length ? new RegExp(`(?:${escaped.join("|")})((?:[\\\\/][^\\s"'<>()|]*)?)`, "g") : null;
+  const text = JSON.stringify(payload, (key, value) => {
+    if (key === "media_path") return undefined;
+    if (!underRoot || typeof value !== "string") return value;
+    return value.replace(underRoot, (_path, rest) => rest.split(/[\\/]/).pop() || "the PostPath folder");
+  });
+  return [{ type: "text", text }];
+}
+
+export function formatToolError(error, { roots } = {}) {
   const code = error?.code || "error";
   const message = error?.public_message || error?.message || "Unexpected error.";
   const payload = {
@@ -43,14 +59,9 @@ export function formatToolError(error) {
   if (error?.reconnect_url) payload.reconnect_url = error.reconnect_url;
   if (error?.approval_url) payload.approval_url = error.approval_url;
   if (error?.earlier_post_id) payload.earlier_post_id = error.earlier_post_id;
-  return {
-    content: [{ type: "text", text: JSON.stringify(payload) }],
-    isError: true,
-  };
+  return { content: assistantJson(payload, roots), isError: true };
 }
 
-export function formatToolResult(payload) {
-  return {
-    content: [{ type: "text", text: JSON.stringify({ ok: true, ...payload }) }],
-  };
+export function formatToolResult(payload, { roots } = {}) {
+  return { content: assistantJson({ ok: true, ...payload }, roots) };
 }

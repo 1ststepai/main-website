@@ -52,7 +52,7 @@ test("rejecting a scheduled post clears the schedule and publishDue will not sen
   const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
   try {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Hold this" });
+    const draft = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Hold this" });
     await engine.schedulePost({ post_id: draft.post.id, scheduled_at: new Date(Date.now() + 60_000).toISOString() });
     await engine.ownerDecide({ post_id: draft.post.id, decision: "reject" });
     const saved = engine.store.getPost(draft.post.id);
@@ -71,7 +71,7 @@ test("editing an approved post voids approval", async () => {
   const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
   try {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Original" });
+    const draft = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Original" });
     await engine.ownerDecide({ post_id: draft.post.id, decision: "approve" });
     await engine.updateDraft({ post_id: draft.post.id, caption: "Changed" });
     const edited = engine.store.getPost(draft.post.id);

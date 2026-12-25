@@ -17,6 +17,8 @@ export function holdCopy(platform) {
   return `On hold: reconnect ${platformLabel(platform)}`;
 }
 
+export const PAYMENT_HOLD_COPY = "Publishing is paused because the last subscription payment did not go through.";
+
 export function deliveryUncertainCopy(platform) {
   return `Delivery uncertain: checking ${platformLabel(platform)}`;
 }

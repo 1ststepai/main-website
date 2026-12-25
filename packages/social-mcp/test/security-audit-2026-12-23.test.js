@@ -173,7 +173,7 @@ test("P0-2 OAuth consent does not mint owner cookie and garbage Bearer cannot by
     assert.doesNotMatch(decision.headers.get("set-cookie") || "", /postpath_owner=/);
 
     await engine.upsertProfile({ id: "acme", name: "Acme" });
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Secret owner queue" });
+    const draft = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Secret owner queue" });
     const bearerOwner = await fetch(`${base}/owner`, { headers: { authorization: "Bearer garbage-token" } });
     const bearerText = await bearerOwner.text();
     assert.doesNotMatch(bearerText, /Secret owner queue/);
@@ -440,7 +440,7 @@ test("P1-5 schedule_post preserves an existing owner approval", async () => {
   const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
   try {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
-    const draft = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Keep approval" });
+    const draft = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Keep approval" });
     await engine.ownerDecide({ post_id: draft.post.id, decision: "approve" });
     engine.assertApprovedForAssistant(engine.store.getPost(draft.post.id));
     const scheduled = await engine.schedulePost({

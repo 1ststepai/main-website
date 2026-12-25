@@ -10,7 +10,7 @@ import { createSocialMcpServer } from "../src/mcp/tools.js";
 import { approvalPage } from "../src/pages.js";
 import { createStore } from "../src/store.js";
 import { googleLoginFetch, googleSignIn, tempHome, withSelfServeDesk } from "./helpers/selfServeDesk.js";
-import { seedXConnection, xTweetFetchMock } from "./helpers/xFetchMock.js";
+import { seedXConnection, storedDraft, xTweetFetchMock } from "./helpers/xFetchMock.js";
 
 const ORIGIN = "https://mcp.postpath.test";
 const NOW = Date.parse("2025-12-25T15:00:00.000Z");
@@ -152,7 +152,7 @@ test("one post is one decision, and publishing only fills in when it went out", 
   await withEngine(
     async (engine, { clock }) => {
       seedXConnection(engine);
-      const post = await draft(engine, { platform: "x", caption: "Hello #coffee", media_url: undefined });
+      const post = (await storedDraft(engine, { platform: "x", caption: "Hello #coffee", profile_id: "acme" })).post;
       await engine.ownerDecide({ post_id: post.id, decision: "approve" });
       await engine.ownerDecide({ post_id: post.id, decision: "approve" });
       assert.equal(rows(engine, "brand_events")[0].hour, null);
@@ -177,7 +177,7 @@ test("Auto-post brands and practice posts never teach Brand Memory", async () =>
       await engine.setTrustMode({ profile_id: "acme", mode: "auto_post" });
       await decide(engine, 6);
       await decide(engine, 1, { start: 6, decision: "reject", reason: "too_long" });
-      const sent = await draft(engine, { platform: "x", caption: "Auto", media_url: undefined });
+      const sent = (await storedDraft(engine, { platform: "x", caption: "Auto", profile_id: "acme" })).post;
       await engine.publishPost({ post_id: sent.id });
       assert.equal(engine.store.getPost(sent.id).status, "published");
       assert.equal(rows(engine, "brand_events").length, 0);
@@ -298,7 +298,7 @@ test("the voice note can be edited and the brief stays small", async () => {
 
     await engine.updateBrandMemory({ profile_id: "acme", action: "save_voice", voice: "" });
     for (const rule of view(engine).rules) await engine.updateBrandMemory({ profile_id: "acme", action: "remove_rule", rule_id: rule.id });
-    for (const platform of ["instagram", "x", "linkedin", "threads"]) await decide(engine, 5, { platform, scheduled_at: TUESDAY_2PM });
+    for (const platform of ["facebook", "instagram", "youtube"]) await decide(engine, 5, { platform, scheduled_at: TUESDAY_2PM });
     const wide = await brief(engine);
     assert.ok(Object.keys(wide.observed).length >= 3);
     assert.ok(Buffer.byteLength(JSON.stringify(wide)) <= 600);

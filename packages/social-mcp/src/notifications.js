@@ -78,6 +78,14 @@ export function plainReason(post) {
   return String(post.error?.message || "The network did not accept the post.");
 }
 
+export function heldForPayment(post) {
+  return post.status === "on_hold" && post.error?.code === "plan_past_due";
+}
+
+function didNotGoOut(post) {
+  return !post.sample_only && (["failed", "delivery_uncertain"].includes(post.status) || heldForPayment(post));
+}
+
 function excerpt(post) {
   const text = String(post.caption || post.title || post.description || "Untitled post").replace(/\s+/g, " ").trim();
   return text.length > 120 ? `${text.slice(0, 117)}...` : text;
@@ -114,7 +122,7 @@ function publishedSince(engine, sinceIso) {
 }
 
 function failedPosts(engine) {
-  return engine.store.listPosts().filter((post) => !post.sample_only && ["failed", "delivery_uncertain"].includes(post.status));
+  return engine.store.listPosts().filter(didNotGoOut);
 }
 
 function disconnectedAccounts(engine) {
@@ -196,7 +204,7 @@ function publishedEvents(engine, { since }) {
 function problemEvents(engine, { since, baseUrl }) {
   const failed = engine.store
     .listPosts()
-    .filter((post) => !post.sample_only && ["failed", "delivery_uncertain"].includes(post.status) && String(post.updated_at || "") >= since)
+    .filter((post) => didNotGoOut(post) && String(post.updated_at || "") >= since)
     .map((post) => {
       const uncertain = post.status === "delivery_uncertain";
       return {
@@ -206,7 +214,7 @@ function problemEvents(engine, { since, baseUrl }) {
           uncertain
             ? `We could not confirm that it went out. Check ${networkName(post.platform)} before sending it again.`
             : `Why: ${plainReason(post)}`,
-          uncertain ? `Details: ${baseUrl}/owner` : `Fix it and try again: ${baseUrl}/owner`,
+          heldForPayment(post) ? `Update your payment: ${baseUrl}/?tab=billing` : uncertain ? `Details: ${baseUrl}/owner` : `Fix it and try again: ${baseUrl}/owner`,
         ],
       };
     });
@@ -214,7 +222,7 @@ function problemEvents(engine, { since, baseUrl }) {
     .listConnections()
     .filter((row) => row.status && row.status !== "connected" && String(row.status_changed_at || "") >= since)
     .map((row) => {
-      const held = engine.store.listPosts({ profileId: row.profile_id, status: "on_hold" }).filter((post) => post.platform === row.platform).length;
+      const held = engine.store.listPosts({ profileId: row.profile_id, status: "on_hold" }).filter((post) => post.platform === row.platform && !heldForPayment(post)).length;
       const lines = [`${networkName(row.platform)}${row.account_label ? ` (${row.account_label})` : ""} needs to be reconnected.`];
       if (held) lines.push(`${held} scheduled post${held === 1 ? " is" : "s are"} on hold until you do.`);
       lines.push(`Reconnect: ${baseUrl}/?tab=socials`);
@@ -223,7 +231,17 @@ function problemEvents(engine, { since, baseUrl }) {
   return [...failed, ...disconnected];
 }
 
-function compose(category, events, baseUrl) {
+function queueCta(baseUrl) {
+  return { label: "Review in Approval Queue", url: `${baseUrl}/owner` };
+}
+
+/** The Command Center is a paid feature, so other plans are not sent to its upgrade offer. */
+function homeCta(engine, baseUrl) {
+  if (engine.commandCenterEntitled()) return { label: "Open Command Center", url: `${baseUrl}/?tab=command-center` };
+  return { label: "Open PostPath", url: `${baseUrl}/owner` };
+}
+
+function compose(category, events, baseUrl, engine) {
   const count = events.length;
   const subjects = {
     approvals: count === 1 ? "A PostPath draft is waiting for your approval" : `${count} PostPath drafts are waiting for your approval`,
@@ -241,7 +259,7 @@ function compose(category, events, baseUrl) {
     "PostPath by 1stStep.ai",
     `Choose which emails you get: ${baseUrl}/?tab=settings`,
   ].join("\n");
-  return { subject: subjects[category], text };
+  return { subject: subjects[category], text, cta: category === "approvals" ? queueCta(baseUrl) : homeCta(engine, baseUrl) };
 }
 
 function recapLines(summary, baseUrl) {
@@ -275,7 +293,7 @@ function recapLines(summary, baseUrl) {
   return lines;
 }
 
-function composeDailyRecap(summary, baseUrl) {
+function composeDailyRecap(summary, baseUrl, engine) {
   const pending = summary.recent_activity.pending_approvals.count;
   const published = summary.recent_activity.published_last_24h.count;
   const problems = summary.alerts.failed_posts.length + summary.alerts.disconnected_accounts.length;
@@ -286,6 +304,7 @@ function composeDailyRecap(summary, baseUrl) {
   return {
     subject: bits.length ? `PostPath daily recap: ${bits.join(", ")}` : "PostPath daily recap",
     text: recapLines(summary, baseUrl).join("\n"),
+    cta: pending ? queueCta(baseUrl) : homeCta(engine, baseUrl),
   };
 }
 
@@ -368,7 +387,7 @@ export async function sendPostNotifications({
       email,
       tenant,
       category,
-      message: compose(category, fresh, baseUrl),
+      message: compose(category, fresh, baseUrl, engine),
       idempotencyKey: `${tenant?.id || "owner"}:${category}:${digest}`,
       next,
       now,
@@ -389,7 +408,7 @@ export async function sendPostNotifications({
           email,
           tenant,
           category: "daily_recap",
-          message: composeDailyRecap(summary, baseUrl),
+          message: composeDailyRecap(summary, baseUrl, engine),
           idempotencyKey: `${tenant?.id || "owner"}:daily_recap:${utcDay}`,
           next,
           now,

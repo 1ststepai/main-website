@@ -8,14 +8,14 @@ This package drafts Checkout payloads by default. When `POSTPATH_STRIPE_LIVE=tru
 
 Locked public prices stay `$0` / `$29` / `$89` / `$199`. Brand Command Center is included on the `$89` and `$199` plans and is an optional `+$29/mo` add-on on the `$29` plan. Launch-audit names (Starter / Growth / Agency) map onto those same prices. The Done-For-You Founding Spot is a `$250` one-time payment.
 
-| Plan | Price | Brand limit | Seats | Price ID env |
-| --- | --- | --- | --- | --- |
-| Free | $0/mo | 1 | 1 | none |
-| Starter / Pro | $29/mo | 3 | 2 | `STRIPE_PRICE_STARTER` |
-| Brand Command Center add-on | +$29/mo | unchanged | unchanged | `STRIPE_PRICE_BRAND_COMMAND_CENTER` |
-| Growth | $89/mo | 15 | 10 | `STRIPE_PRICE_GROWTH` |
-| Agency / Scale | $199/mo | 50 | unlimited | `STRIPE_PRICE_AGENCY` |
-| Founding Spot | $250 one-time | unchanged | unchanged | `STRIPE_PRICE_FOUNDING` |
+| Plan | Price | Brand limit | Price ID env |
+| --- | --- | --- | --- |
+| Free | $0/mo | 1 | none |
+| Starter / Pro | $29/mo | 3 | `STRIPE_PRICE_STARTER` |
+| Brand Command Center add-on | +$29/mo | unchanged | `STRIPE_PRICE_BRAND_COMMAND_CENTER` |
+| Growth | $89/mo | 15 | `STRIPE_PRICE_GROWTH` |
+| Agency / Scale | $199/mo | 50 | `STRIPE_PRICE_AGENCY` |
+| Founding Spot | $250 one-time | unchanged | `STRIPE_PRICE_FOUNDING` |
 
 Set `POSTPATH_TIER` / `POSTPATH_PLAN` to the active plan. Brand-count enforcement runs when `POSTPATH_LICENSE_ENFORCE=true` or `POSTPATH_STRIPE_LIVE=true`.
 
@@ -43,6 +43,15 @@ POSTPATH_STRIPE_LIVE=false
 - `verifyStripeWebhookSignature(...)` — HMAC check for every `v1=` value in `Stripe-Signature`
 - `applyStripeEvent(...)` — maps `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted` onto tenant billing state
 - `checkoutReadiness(env)` — lists missing Price ID env vars
+
+## Subscription rules
+
+- **Retries:** an event id is remembered only after the workspace update (and any add-on cancel) succeeded, so a failed webhook runs again when Stripe resends it.
+- **Which subscription counts:** `subscription_id` is the one paying for the plan and `bcc_subscription_id` is the add-on. A replaced id moves to `superseded_subscription_ids`, and later events for it are ignored. Workspaces that paid before this field existed get it on their next paid event.
+- **Ended:** `unpaid`, `paused`, `canceled`, and `incomplete_expired` move the workspace to Free. A separately paid add-on is kept.
+- **Past due:** `past_due_grace_ends_at` is 7 days after the first failure. After that, hosted publishing pauses, due posts go on hold, and every workspace tab shows **Update payment**. Held posts wait for the owner to publish or reschedule them, so nothing goes out late by surprise.
+- **Add-on:** a workspace that already has Command Center is sent to the Billing Portal instead of a second checkout. Moving to Growth or Agency cancels a separate add-on subscription and credits its unused time to the customer's Stripe balance.
+- **Portal setup:** the public terms say a canceled plan runs to the end of the paid month. Keep the Billing Portal set to cancel at the end of the billing period.
 
 ## Trial and upgrade path
 

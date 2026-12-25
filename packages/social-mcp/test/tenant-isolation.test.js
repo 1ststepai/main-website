@@ -29,7 +29,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
   const desk = createDeskServer({ engine: owner, env, port: 48601, runtime });
   try {
     await owner.upsertProfile({ id: "owner-brand", name: "Owner Brand" });
-    await owner.createDraft({ profile_id: "owner-brand", platform: "x", caption: "Owner queue item" });
+    await owner.createDraft({ profile_id: "owner-brand", platform: "facebook", caption: "Owner queue item" });
 
     await desk.start({ open: false });
     const createdA = await fetch("http://127.0.0.1:48601/workspace/create", {
@@ -52,9 +52,9 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     const engineA = runtime.engineFor(tenantA);
     const engineB = runtime.engineFor(tenantB);
     await engineA.upsertProfile({ id: "brand-a", name: "Brand A" });
-    await engineA.createDraft({ profile_id: "brand-a", platform: "x", caption: "A only" });
+    await engineA.createDraft({ profile_id: "brand-a", platform: "facebook", caption: "A only" });
     await engineB.upsertProfile({ id: "brand-b", name: "Brand B" });
-    await engineB.createDraft({ profile_id: "brand-b", platform: "x", caption: "B only" });
+    await engineB.createDraft({ profile_id: "brand-b", platform: "facebook", caption: "B only" });
 
     const listedA = await engineA.listAccounts();
     const listedB = await engineB.listAccounts();
@@ -71,7 +71,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     assert.equal(engineA.store.getProfile("brand-b"), null);
     assert.equal(owner.store.getProfile("brand-a"), null);
 
-    await assert.rejects(() => engineB.createDraft({ profile_id: "brand-a", platform: "x", caption: "steal" }), /Unknown profile/);
+    await assert.rejects(() => engineB.createDraft({ profile_id: "brand-a", platform: "facebook", caption: "steal" }), /Unknown profile/);
 
     const sandboxHtml = await fetch("http://127.0.0.1:48601/sandbox", {
       method: "POST",

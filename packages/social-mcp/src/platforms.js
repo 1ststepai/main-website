@@ -16,6 +16,9 @@ export const PLATFORMS = [
   "whatsapp",
 ];
 
+/** Networks that can publish today, so the only ones a draft can be written for. */
+export const LIVE_PLATFORMS = ["facebook", "instagram", "youtube"];
+
 /** Browser OAuth providers run in connect chain order. */
 export const CONNECT_ORDER = [
   "youtube",

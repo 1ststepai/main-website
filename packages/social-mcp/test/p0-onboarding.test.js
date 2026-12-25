@@ -321,7 +321,7 @@ test("P0.9 edit after approval records a diff and owner notice", async () => {
   const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
   try {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
-    const created = await engine.createDraft({ profile_id: "acme", platform: "x", caption: "Hello" });
+    const created = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Hello" });
     await engine.ownerDecide({ post_id: created.post.id, decision: "approve" });
     const edited = await engine.updateDraft({ post_id: created.post.id, caption: "Changed" });
     assert.equal(edited.post.approval, null);

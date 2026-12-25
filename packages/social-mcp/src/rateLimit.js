@@ -133,16 +133,19 @@ const DISPOSABLE = new Set([
   "sharklasers.com",
 ]);
 
+/** One bare address: no display name, list, comment, or quoting that a mail provider could read as someone else. */
+const PLAIN_EMAIL = /^([a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64})@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)$/;
+
 export function normalizeEmail(value) {
-  const raw = String(value || "").trim().toLowerCase();
-  const [local, domain] = raw.split("@");
-  if (!local || !domain || !domain.includes(".")) {
-    throw mcpError("invalid_email", "A valid email is required to create a workspace.", 400);
+  const raw = (typeof value === "string" ? value : "").trim().toLowerCase();
+  const [, local, domain] = (raw.length <= 254 && raw.match(PLAIN_EMAIL)) || [];
+  if (!local) {
+    throw mcpError("invalid_email", "Enter one plain email address, like you@example.com.", 400);
   }
   if (DISPOSABLE.has(domain)) {
     throw mcpError("disposable_email", "Disposable email addresses cannot create a workspace.", 400);
   }
   let mailbox = local.split("+")[0];
   if (domain === "gmail.com" || domain === "googlemail.com") mailbox = mailbox.replace(/\./g, "");
-  return { email: raw, normalized: `${mailbox}@${domain === "googlemail.com" ? "gmail.com" : domain}` };
+  return { email: `${local}@${domain}`, normalized: `${mailbox}@${domain === "googlemail.com" ? "gmail.com" : domain}` };
 }

@@ -8,6 +8,16 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-25: PostPath P0 audit fixes for sign-in, billing, publishing, and public claims
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-p0-audit-fixes-3707`. No merge and no public deploy.
+- **Decision:** (1) Sign-in links go only to one plain, normalized address, and signed-out visitors reach an explicit list of static files instead of any path with a dot. (2) Stripe events are remembered after they succeed, each workspace tracks the subscription that pays for its plan, ended subscriptions move to Free, and publishing pauses 7 days after a failed payment. (3) Growth and Agency cancel a separately bought Command Center add-on and credit its unused time. (4) Facebook accepts text-only posts. (5) Drafts can only target Facebook, Instagram, and YouTube. (6) A post left at `publishing` for 15 minutes becomes `delivery_uncertain` and is never resent on its own. (7) Assistants no longer see `media_path` or vault paths. (8) Seats and client approval links are removed from public pages because neither exists. Brand limits stay 1 / 3 / 15 / 50, which is what PostPath enforces.
+- **Rationale:** A fine-tooth audit found ways to receive another owner's sign-in link, skip sign-in, lose or keep the wrong paid plan, and approve posts that could never publish. The public pages also promised features that do not exist and did not explain billing.
+- **Affected systems:** `packages/social-mcp` sign-in, desk routes, billing, tenants, runtime, engine, publishing, media fetch, MCP tools and pages; `postpath/` home, pricing, terms, and privacy; `llms.txt` files. Prices, OAuth scopes, and approval rules are unchanged.
+- **Open for Evan:** Review the refund and Founding Spot wording in `/terms`, which had no earlier approved policy. Confirm the live Billing Portal cancels at the end of the billing period, as the terms say.
+- **Evidence:** `packages/social-mcp/test/p0-sign-in.test.js`, `p0-billing.test.js`, `p0-publishing.test.js`, and `test/postpathMarketing.test.js`, with stubbed Stripe, Resend, and Meta. No live charge, email, or post was sent.
+- **Rollback:** Revert the PR commits. The previous version ignores the new billing fields.
+
 ## 2026-12-25: PostPath learns each brand from the owner's decisions, with no AI model
 
 - **Owner / status:** Requested by Evan. Implemented on `cursor/postpath-brand-memory-8550`. No merge and no public deploy.
@@ -1034,3 +1044,10 @@
 - **Rationale:** Approval previously recorded consent without publishing, owners had no notice outside the AI chat, and a second Checkout could bill a subscriber twice.
 - **Affected systems:** `packages/social-mcp` (engine, desk server, pages, billing, mailer use, store). No new OAuth scopes, paid APIs, GHL forwarding, or repo creation.
 - **Evidence/dependencies:** `packages/social-mcp/test/launch-audit.test.js` with stubbed Google, Stripe, Resend and Meta; no live Stripe, Resend or Meta call. Live verification of checkout and mail delivery is pending deployment approval. Rollback: revert the PR commits.
+
+## 2026-12-25: PostPath IndexNow key, branded HTML email, 38-second demo, and audit copy fixes
+
+- **Owner / status:** Evan requested all of these in one PR. Locally verified. No merge and no public deploy.
+- **Decision:** (1) Publish the IndexNow key as `public/postpath/2121caed6d5d15e9991f4c2f16278325.txt`, served at the `postpath.dev` root by the existing host rewrite. An IndexNow key is public by design. (2) Every PostPath email keeps its plain text and adds an HTML version whose only links are the caller's button and the Email alert settings footer. (3) Replace the 45-second demo and poster with the 38-second recording, and retime and reorder the three chapters to match it. This supersedes the 45-second demo entries above. (4) Per the founder, PostPath pages and llms files say Facebook, Instagram, and YouTube are live, with no platform review wording. Command Center links point to `https://mcp.postpath.dev/?tab=command-center`, and the public guide names Settings → Email alerts.
+- **Affected systems:** `public/postpath/`, `packages/social-mcp` mail path, `postpath/` pages, `public/assets/postpath/`, tests.
+- **Rollback:** Revert the PR commits.
