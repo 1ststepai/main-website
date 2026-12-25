@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 const PATHS = {
+  command: '<rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13.5" y="4" width="6.5" height="5" rx="2"/><rect x="13.5" y="11.5" width="6.5" height="8.5" rx="2"/><rect x="4" y="15.5" width="7" height="4.5" rx="1.8"/>',
   start: '<path d="M5 19c0-6.5 3-8.5 7-8.5s7-2 7-6"/><circle cx="5" cy="19" r="2"/><path d="m15.5 7.5 3.5-3.5 3 3.5"/>',
   socials: '<circle cx="6" cy="12" r="2.75"/><circle cx="17.5" cy="5.5" r="2.75"/><circle cx="17.5" cy="18.5" r="2.75"/><path d="m8.5 10.7 6.5-3.8M8.5 13.3l6.5 3.8"/>',
   ai: '<path d="M11 4.5c.7 4.3 2.2 5.8 6.5 6.5-4.3.7-5.8 2.2-6.5 6.5-.7-4.3-2.2-5.8-6.5-6.5 4.3-.7 5.8-2.2 6.5-6.5Z"/><path d="M18.5 15.5v5M16 18h5"/>',

@@ -171,6 +171,27 @@ document.querySelectorAll("time[data-local-time]").forEach((el) => {
   el.textContent = `${day} · ${time}`;
 });
 
+/** The server groups the agenda by UTC day. An evening post can fall on another day for the viewer. */
+document.querySelectorAll("[data-agenda]").forEach((list) => {
+  list.querySelectorAll(".day").forEach((head) => head.remove());
+  let shown = "";
+  list.querySelectorAll("time[data-utc]").forEach((el) => {
+    const at = new Date(el.dataset.utc);
+    const day = at.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+    el.textContent = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    if (day === shown) return;
+    shown = day;
+    const head = document.createElement("li");
+    head.className = "day";
+    head.textContent = day;
+    el.closest("li").before(head);
+  });
+});
+document.querySelectorAll("[data-zone]").forEach((el) => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone) el.textContent = `Times are in your time zone (${zone.replaceAll("_", " ")})`;
+});
+
 const nav = document.querySelector(".nav");
 const currentTab = nav?.querySelector('[aria-current="page"]');
 if (currentTab) nav.scrollLeft = currentTab.offsetLeft - (nav.clientWidth - currentTab.offsetWidth) / 2;
