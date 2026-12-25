@@ -1,5 +1,15 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath owners edit the caption and time on the review page
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-inline-review-edit-1c19`. No merge and no public deploy.
+- **Decision:** `/approve/{token}` and the queue cards let the owner edit the caption (title and description for YouTube) and pick a time or publish on approval. Save keeps the draft waiting for approval; Save & Approve does both. Edits reuse `POST /approve/{token}` with new `decision` values, so the origin check, signed link, owner session, and per-workspace key are unchanged. The review page now signs a new link for the version it shows; an older link still cannot approve newer words. No MCP tool can make an owner edit. Brand Memory adds one flag per approved post, `edited_before_approve`, and never the words. YouTube review shows the description, which is what gets published, instead of the caption.
+- **Rationale:** Fixing a typo meant going back to the AI app and asking for a new link. Two related faults are fixed with it: a page opened from an older link always failed on Approve, and a draft whose time had been cleared failed to publish after approval.
+- **Affected systems:** `packages/social-mcp` engine, approval links, review page, queue, Brand Memory, approval emails (none are sent for a version the owner just saved); one sentence in `postpath/privacy/`. MCP tools, prices, OAuth, and publishing APIs are unchanged.
+- **Open for Evan:** Review the new sentence in `/privacy` about counting whether a draft was edited.
+- **Evidence:** `packages/social-mcp/test/inline-review-edit.test.js`, with stubbed Meta, and a local browser run at 1440, 390, and 320 px. No live post was sent.
+- **Rollback:** Revert the PR commits. The previous version ignores the extra column and post fields.
+
 ## 2026-12-25: PostPath P0 audit fixes for sign-in, billing, publishing, and public claims
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-p0-audit-fixes-3707`. No merge and no public deploy.

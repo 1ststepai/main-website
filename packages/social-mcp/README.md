@@ -131,6 +131,16 @@ Use `upsert_profile` to create or rename a brand workspace. Attach media with `u
 - `cancel_scheduled_post` returns a post to `draft` and clears `scheduled_at`.
 - Agents can still call `publish_due` or `publish_post` with `force=true` manually.
 
+## Editing on the review page
+
+The owner can fix the caption (title and description for YouTube) and change the time on `/approve/:token` and on each queue card. **Save changes** keeps the draft waiting for approval. **Save & Approve** does both.
+
+- Both post to `/approve/:token` with `decision=save` or `decision=save_approve`, behind the same same-origin check, signed link, and owner session as Approve. `engine.ownerEditDraft` does the work and is not an MCP tool.
+- Every field is checked before anything is saved. A blank or over-limit caption, or a time in the past, returns the page with the owner's words still in it. Nothing is cut to fit.
+- The page always carries a link for the version it shows, so Approve works right after an edit. An older link still cannot approve newer words. If the draft changed or the link expired while the owner was typing, nothing is saved and the page asks again with their words kept.
+- Times are picked in the viewer's time zone and stored in UTC. Without JavaScript the field is in UTC and says so.
+- The audit log records `owner_edited` with the names of the fields that changed, never the words.
+
 ## Command Center
 
 `/?tab=command-center` shows what needs attention, every brand, and the next 7 or 14 days. It is the landing tab once an entitled workspace has two or more brands, a linked account, and a first post. The page and the MCP brief share one snapshot, read once from the vault, cached for 45 seconds, and dropped on any write. They read stored connection status and never call Meta or YouTube.
@@ -143,7 +153,7 @@ The runtime keeps at most 50 workspace engines in memory. Set `POSTPATH_MAX_ENGI
 
 Each brand has a voice note, up to 5 rules, and patterns PostPath counts from the owner's own approvals and rejections. The owner edits all of it under **Brand Memory** on the brand's card in Socials.
 
-- **Learning:** `src/brandMemory.js` measures each decision (length, hashtags, emoji, media type, time, optional rejection reason) and keeps the brand's last 50. There is no AI model and no background job. Practice posts and Auto-post brands are skipped. Caption text is never stored in these tables; hashtags are.
+- **Learning:** `src/brandMemory.js` measures each decision (length, hashtags, emoji, media type, time, optional rejection reason, and whether the owner edited the draft first) and keeps the brand's last 50. There is no AI model and no background job. Practice posts and Auto-post brands are skipped. Caption text is never stored in these tables; hashtags are.
 - **Suggestions:** a pattern is offered after 5 decisions on one network with at least 80% agreement. It reaches connected AIs only after the owner taps **Pin**. Pinned suggestions count toward the 5 rules.
 - **Pause** stops new learning. **Reset** clears counts and every learned rule, and keeps the voice note and the owner's own rules.
 - **For AIs:** `list_accounts` and `get_posting_permissions` return `brand_brief` for each brand: `voice`, `owner_rules`, `active_rules`, and `observed` once a network has 5 approved posts. Generated numbers are dropped first to keep it near 600 bytes. `create_draft` may add `brand_hints`, which never block a draft. No MCP tool can change Brand Memory.
