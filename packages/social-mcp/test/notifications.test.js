@@ -103,6 +103,7 @@ test("daily recap skips quiet days, waits out a brand-new workspace, and batches
     assert.match(inbox.sent[0].text, /1 draft is waiting for your approval/);
     assert.match(inbox.sent[0].text, /Acme on Instagram: "Fresh beans today"/);
     assert.match(inbox.sent[0].text, /https:\/\/mcp\.postpath\.test\/owner/);
+    assert.deepEqual(inbox.sent[0].cta, { label: "Review in Approval Queue", url: "https://mcp.postpath.test/owner" });
     assert.equal(inbox.sent[0].idempotencyKey, "t1:daily_recap:2026-12-24");
 
     nowMs = Date.parse("2026-12-24T18:00:00.000Z");

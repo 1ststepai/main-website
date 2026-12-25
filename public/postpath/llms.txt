@@ -13,7 +13,7 @@
 - Full LLM notes: https://postpath.dev/llms-full.txt
 - MCP server card: https://postpath.dev/.well-known/mcp/server-card.json
 - Registry manifest: https://postpath.dev/server.json
-- Brand Command Center add-on: https://command.postpath.dev/
+- Brand Command Center add-on: https://mcp.postpath.dev/?tab=command-center
 - Publisher: 1stStep.ai, https://www.1ststep.ai/
 - Contact: evan@1ststep.ai
 - Builder: PostPath is a registered alternate name of Pancis Financial Consulting LLC. Built by Evan Pancis, Morris Plains, NJ.
@@ -22,7 +22,7 @@
 
 PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
-Start free with 1 brand. Facebook, Instagram, and YouTube are live today. Those connections are in final platform review. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
+Start free with 1 brand. Facebook, Instagram, and YouTube are live. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
 
 Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
@@ -85,7 +85,7 @@ Start free with 1 brand. Paid plans use live Stripe billing at the listed monthl
 - Agency: $199/mo, up to 50 client brands, unlimited seats, custom over 50 brands. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 - Done-For-You Founding Spots: 10 numbered spots at $250 one-time. Evan connects 3 brands and writes the Founder Brief.
 
-Brand Command Center at https://command.postpath.dev/ is included on Growth and Agency, and is an optional +$29/mo add-on on Starter.
+Brand Command Center at https://mcp.postpath.dev/?tab=command-center is included on Growth and Agency, and is an optional +$29/mo add-on on Starter.
 
 ## Live vs roadmap
 
@@ -106,7 +106,7 @@ Roadmap:
 ## Honest limits
 
 - This marketing site does not receive social tokens.
-- Public signup and live Stripe billing are open. Facebook, Instagram, and YouTube connections are in final platform review.
+- Public signup and live Stripe billing are open. Facebook, Instagram, and YouTube are live.
 - Platform developer approval can still block posting on some networks.
 - This server does not currently expose an OAuth revoke endpoint.
 - PostPath is not listed here as featured by Grok, Cursor, Claude, ChatGPT, Perplexity, Gemini, Smithery, Glama, or the Official MCP Registry.

@@ -43,8 +43,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /data-demo-play/);
   assert.match(html, /data-demo-replay/);
   assert.match(html, /data-demo-fullscreen/);
-  assert.match(html, /45-second demo · sample brands inside PostPath/);
-  assert.match(html, /PostPath · 45-sec walkthrough/);
+  assert.match(html, /38-second demo · sample brands inside PostPath/);
+  assert.match(html, /PostPath · 38-sec walkthrough/);
   assert.match(html, /Draft in your AI/);
   assert.match(html, /Claude, Cursor, ChatGPT, Grok, or Gemini writes the post/);
   assert.match(html, /Approve every post/);
@@ -135,7 +135,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /<span>10<\/span> Open/);
   assert.match(html, /Founder Brief/);
   assert.match(html, /live Stripe billing/);
-  assert.match(html, /final platform review/);
+  assert.doesNotMatch(html, /final platform review|verification is finalizing/i);
   assert.doesNotMatch(html, /\$29–\$39|\$79–\$99|\$199–\$299|Multiple brands/);
   assert.ok(html.indexOf('id="story"') < html.indexOf('id="pricing"'), "Story must sit above pricing");
   assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="waitlist-section"'), "Pricing must sit above the signup CTA");
@@ -202,7 +202,7 @@ test("PostPath developers page holds parked technical specs", async () => {
   assert.match(html, /Gemini/);
   assert.match(html, /Cursor/);
   assert.match(html, /Codex/);
-  assert.match(html, /final platform review/);
+  assert.doesNotMatch(html, /final platform review|verification is finalizing/i);
   assert.doesNotMatch(html, /owner pilot|Early Access|Join the waitlist/);
   assert.match(html, /LinkedIn personal profiles — January 2027/);
   assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
@@ -298,7 +298,7 @@ test("PostPath docs page holds developer setup details", async () => {
   assert.match(html, /upsert_profile/);
   assert.match(html, /POSTPATH_MCP_TOOLS=full/);
   assert.match(html, /Copy JSON/);
-  assert.match(html, /final platform review/);
+  assert.doesNotMatch(html, /final platform review|verification is finalizing/i);
   assert.match(html, /og:image/);
   assert.match(html, /twitter:card/);
   assert.match(html, /SoftwareApplication/);
@@ -357,7 +357,7 @@ test("PostPath product demo video and poster remain published as assets", async 
   assert.equal(await exists("public/assets/postpath/postpath-demo-poster.webp"), true);
   const mp4 = await readFile(new URL("public/assets/postpath/postpath-demo.mp4", root));
   const poster = await readFile(new URL("public/assets/postpath/postpath-demo-poster.webp", root));
-  assert.ok(mp4.length > 5_000_000, "demo MP4 should be the approved 45-second recording");
+  assert.ok(mp4.length > 5_000_000, "demo MP4 should be the approved 38-second recording");
   assert.equal(poster.subarray(0, 4).toString("ascii"), "RIFF");
   assert.equal(poster.subarray(8, 12).toString("ascii"), "WEBP");
 });
@@ -446,7 +446,8 @@ test("PostPath discovery files describe the hosted MCP server and live signup", 
   assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
   assert.match(llms, /https:\/\/postpath\.dev\/terms/);
   assert.match(llms, /Roadmap:/);
-  assert.match(llms, /final platform review/);
+  assert.doesNotMatch(`${llms}${llmsFull}`, /final platform review|verification is finalizing|command\.postpath\.dev/);
+  assert.match(llms, /https:\/\/mcp\.postpath\.dev\/\?tab=command-center/);
   assert.doesNotMatch(llms, /owner pilot|Early Access|checkout opens|Join the waitlist/);
   assert.doesNotMatch(llmsFull, /owner pilot|Early Access|checkout opens|Join the waitlist/);
   assert.match(llms, /LinkedIn personal profiles — January 2027/);
@@ -638,4 +639,13 @@ test("Vercel maps postpath host, docs, legal pages, and www path", async () => {
 test("every PostPath host rewrite is matched by the middleware", async () => {
   const { POSTPATH_HOST_REWRITES, config } = await import("../middleware.js");
   for (const path of Object.keys(POSTPATH_HOST_REWRITES)) assert.ok(config.matcher.includes(path), path);
+});
+
+test("IndexNow key file is published at the postpath.dev root", async () => {
+  const indexNowVerificationId = "2121caed6d5d15e9991f4c2f16278325";
+  assert.equal(await source(`public/postpath/${indexNowVerificationId}.txt`), indexNowVerificationId);
+  const { rewrites } = JSON.parse(await source("vercel.json"));
+  for (const host of ["postpath.dev", "www.postpath.dev"]) {
+    assert.ok(rewrites.some((row) => row.source === "/:path*" && row.has?.[0]?.value === host && row.destination === "/postpath/:path*"), host);
+  }
 });
