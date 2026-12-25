@@ -3,7 +3,7 @@ import { POSTPATH_TIERS } from "./billing.js";
 import { COMMAND_CENTER_PATH } from "./commandCenter.js";
 import { brandTile, icon } from "./icons.js";
 import { networkName } from "./notifications.js";
-import { brandAvatar, brandOnNetwork, copyButton, esc, typePill, whenTag } from "./pages.js";
+import { NO_STATS_YET, brandAvatar, brandOnNetwork, copyButton, esc, figureLine, typePill, whenTag } from "./pages.js";
 
 const COLORS = 8;
 
@@ -95,12 +95,20 @@ function healthDots(brand) {
     .join("")}</ul>`;
 }
 
+function resultsBlock(performance) {
+  const rows = Object.entries(performance?.networks || {}).map(
+    ([platform, row]) => `<li>${brandTile(platform, 20)}<span class="sr-only">${esc(networkName(platform))}: </span><span>${figureLine({ views: row.avg_views, likes: row.avg_likes, comments: row.avg_comments })}</span></li>`,
+  );
+  return `<div class="tile-results">${rows.length ? `<p class="note">Average per post</p><ul>${rows.join("")}</ul>` : `<p class="note">${icon("chart")}${NO_STATS_YET}</p>`}</div>`;
+}
+
 function portfolioCard(brand, { profiles, colors, days, filtered }) {
   const mix = brand.content_mix.map((row) => typePill({ id: row.type, label: row.label }, ` <b>${row.count}</b>`)).join("");
   const name = filtered ? esc(brand.name) : `<a class="cover" href="${esc(commandCenterHref({ brandId: brand.profile_id, days }))}">${esc(brand.name)}</a>`;
   return `<article class="brand-tile item bc-${colors.get(brand.profile_id)}">
 <div class="brand-row">${brandAvatar(profiles.get(brand.profile_id), "xxl")}<div class="who"><h3>${name}</h3><span class="pill ${brand.trust === "Review" ? "" : "info"}">${icon("shield")}${brand.trust}</span></div>${healthDots(brand)}</div>
 <div class="mix">${mix || '<span class="note">No posts yet</span>'}</div>
+${resultsBlock(brand.performance)}
 <dl><div><dt>Waiting for you</dt><dd>${brand.pending_count}</dd></div><div><dt>Next post</dt><dd>${brand.next_scheduled_at ? whenTag(brand.next_scheduled_at) : "Nothing scheduled"}</dd></div></dl>
 </article>`;
 }

@@ -3,6 +3,7 @@
  * doing, and what is lined up. The desk page and the MCP tool use the same brief, so a person and their
  * AI always see the same facts. It reads stored connection status only and never calls a network.
  */
+import { performanceBrief } from "./analytics.js";
 import { awaitsApproval } from "./approval.js";
 import { brandLogoPath } from "./brandLogo.js";
 import { mcpError } from "./errors.js";
@@ -335,7 +336,7 @@ function rankAttention(contexts) {
   ];
 }
 
-function brandSummary({ brand, posts, actions, connectionOf, now }) {
+function brandSummary({ brand, posts, actions, connectionOf, performance, now }) {
   const mix = groupBy(
     posts.filter((row) => row.sent !== null || row.needs_approval || row.status === "scheduled"),
     (row) => row.type.label,
@@ -360,6 +361,7 @@ function brandSummary({ brand, posts, actions, connectionOf, now }) {
     pending_count: posts.filter((row) => row.needs_approval && row.status !== "failed").length + actions.length,
     next_scheduled_at: iso(next),
     silent: isSilent(brand, posts, now),
+    performance,
   };
 }
 
@@ -394,6 +396,8 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
     posts: snapshot.posts.get(brand.id) || [],
     actions: snapshot.actions.get(brand.id) || [],
     connectionOf: (platform) => snapshot.connections.get(`${brand.id}:${platform}`) || null,
+    // Read outside the snapshot: a stats refresh is not a workspace write, so it would not clear that cache.
+    performance: performanceBrief(engine.store.postMetrics.summary(brand.id)),
     base,
     now,
   }));

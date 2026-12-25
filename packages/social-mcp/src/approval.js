@@ -92,3 +92,10 @@ export function approvalUrl(base, token) {
 }
 
 export { APPROVAL_TTL_MS };
+
+/** False once a brand is connected to a different Page or channel than the one the post was approved for. */
+export function destinationMatches(post, connection) {
+  const locked = post.approval?.destination;
+  if (!locked) return true;
+  return ["page_id", "instagram_id", "channel_id"].every((key) => !locked[key] || !connection[key] || String(locked[key]) === String(connection[key]));
+}

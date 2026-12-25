@@ -24,6 +24,7 @@ const PATHS = {
   video: '<rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="m10.3 9.3 4.7 2.7-4.7 2.7Z"/>',
   layers: '<rect x="8" y="4" width="12" height="12" rx="2.5"/><path d="M5 8.2A2.5 2.5 0 0 0 4 10.3V17a3 3 0 0 0 3 3h6.7a2.5 2.5 0 0 0 2.1-1"/>',
   short: '<rect x="7" y="3.5" width="10" height="17" rx="2.5"/><path d="m10.8 9.5 3.7 2.5-3.7 2.5Z"/>',
+  chart: '<path d="M4 20h16M7 16.5v-5M12 16.5V5M17 16.5v-8"/>',
   calendar: '<rect x="4" y="5.5" width="16" height="14" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
   back: '<path d="M19 12H5.5M11 6.5 5.5 12l5.5 5.5"/>',
   edit: '<path d="M4.5 19.5 5.6 15 15.8 4.8a2.2 2.2 0 0 1 3.1 0l.3.3a2.2 2.2 0 0 1 0 3.1L9 18.4l-4.5 1.1ZM14 6.6l3.4 3.4"/>',
