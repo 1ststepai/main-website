@@ -272,7 +272,7 @@ test("P0.7 connect your AI tiles and readiness checklist", async () => {
     assert.match(html, /Grok/);
     const view = engine.deskOnboarding();
     assert.equal(view.connect_ai.readiness.cannot_approve_or_publish, true);
-    assert.match(html, /Nothing goes live until you click Approve|cannot publish|Starter Setup Prompt/);
+    assert.match(html, /Nothing goes live until you tap Approve|cannot publish|Starter Setup Prompt/);
   } finally {
     await desk.stop();
     rmSync(home, { recursive: true, force: true });
