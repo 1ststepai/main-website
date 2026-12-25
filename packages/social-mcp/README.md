@@ -179,6 +179,28 @@ Growth and Agency owners can open a draft, choose **Send to a client**, and get 
 - Owners see answers in the Approval Queue. The note is never put on the post, so an AI app cannot read it.
 - PostPath does not email the owner when a client answers.
 
+### The card after an approval
+
+After an approval, and never before, the client page can show a small card that links to postpath.dev. Nothing is ever added to the published post.
+
+- A browser shows it at most once every 30 days, using a date in `localStorage`. Without storage or JavaScript it is not shown.
+- Agency (`scale`) owners can hide the card, the logo, and the name in the page title in **Settings → Team**. The tenant field is `hide_client_approval_branding`, default off. The plan is checked on every page, so the field does nothing on other plans.
+- Two monthly totals in the root workspace's `counters` table measure the loop. `client_approval_cta_shown` counts browsers that showed the card, once per link. `client_approval_signup_ref` counts new workspaces that began at the card. They hold no name, email, workspace, or post.
+
+```sql
+SELECT period, name, value FROM counters WHERE scope = 'growth' ORDER BY period DESC, name;
+```
+
+Both are estimates. One person with two browsers counts twice in the first total. A person who opens an emailed sign-in link in another browser is missing from the second.
+
+## Public proof
+
+`GET /public/proof` needs no sign-in and can be read by `https://postpath.dev`. It fills the check and the ledger on postpath.dev. The answer is kept in memory for 5 minutes, or 30 seconds after a failed check.
+
+- `dogfoodPosts` reads only the root workspace's `postpath` brand. A post needs a draft, approval, and publish time in that order, a public link on its own network, and an approval by a person. Practice posts, Auto-post without approval, and private videos are left out. A YouTube post counts only if YouTube confirmed it as public, which PostPath records from this version on. `eligible` is true from 3 posts.
+- PostPath does not check whether a post was later deleted on the network. Delete it in PostPath too to remove it from the ledger.
+- `mcpStatus` asks this server for its OAuth metadata, confirms `/mcp` refuses a request without a token, and lists the tools through a real MCP client. It needs `create_draft`, `publish_post`, `list_accounts`, and `get_posting_permissions`, which returns `brand_brief`. It does not open Claude, ChatGPT, Grok, Gemini, or Cursor.
+
 ## Brand Memory
 
 Each brand has a voice note, up to 5 rules, and patterns PostPath counts from the owner's own approvals and rejections. The owner edits all of it under **Brand Memory** on the brand's card in Socials.
