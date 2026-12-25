@@ -692,4 +692,5 @@ test("PostPath privacy names Stripe, Resend, and what Brand Memory keeps", async
   assert.match(html, /<strong>Resend<\/strong> delivers sign-in links, trial reminders, and alert emails/);
   assert.match(html, /last 50 approvals and rejections/);
   assert.match(html, /never copies your caption text/);
+  assert.match(html, /whether you edited the draft before approving it/);
 });

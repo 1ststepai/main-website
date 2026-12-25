@@ -9,7 +9,7 @@
 import { randomBytes } from "node:crypto";
 import { mcpError } from "./errors.js";
 import { networkName } from "./notifications.js";
-import { contentType } from "./postView.js";
+import { contentType, postedText } from "./postView.js";
 
 export const REJECT_REASONS = Object.freeze({
   too_long: "Too long",
@@ -63,8 +63,10 @@ export function createBrandMemoryTables(sqlite) {
     hour INTEGER,
     reason TEXT,
     at TEXT NOT NULL,
+    edited_before_approve INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (profile_id, post_id, decision)
   )`);
+  addEditedColumn(sqlite);
   sqlite.exec(`CREATE TABLE IF NOT EXISTS brand_rules (
     profile_id TEXT NOT NULL,
     id TEXT NOT NULL,
@@ -80,10 +82,16 @@ export function createBrandMemoryTables(sqlite) {
   )`);
 }
 
-/** The words the network receives, which is what the owner approved. */
-function postedText(post) {
-  const text = post.platform === "youtube" ? post.description || post.caption : post.caption || post.description || post.title;
-  return String(text || "");
+/** Workspaces created before inline editing have the table without this column. */
+function addEditedColumn(sqlite) {
+  const exists = () => sqlite.prepare("PRAGMA table_info(brand_events)").all().some((column) => column.name === "edited_before_approve");
+  if (exists()) return;
+  try {
+    sqlite.exec("ALTER TABLE brand_events ADD COLUMN edited_before_approve INTEGER NOT NULL DEFAULT 0");
+  } catch (error) {
+    // Another process opening the same vault may have added it first.
+    if (!exists()) throw error;
+  }
 }
 
 export function measurePost(post) {
@@ -119,6 +127,7 @@ function byPlatform(events) {
 
 function rollup(events) {
   const media = ranked(events.map((event) => event.media).filter(Boolean))[0];
+  const edited = events.filter((event) => event.edited_before_approve).length;
   const slots = ranked(events.filter((event) => event.hour != null).map((event) => `${event.weekday}-${event.hour}`));
   return {
     n: events.length,
@@ -134,6 +143,7 @@ function rollup(events) {
       const [weekday, hour] = slot.split("-").map(Number);
       return { weekday, hour };
     }),
+    ...(edited ? { edited_before_approve: edited } : {}),
   };
 }
 
@@ -188,7 +198,8 @@ function briefStats(stats) {
   const full = { ...rest, top_times_utc: slots.map(({ weekday, hour }) => `${WEEKDAYS[weekday]} ${String(hour).padStart(2, "0")}:00`) };
   for (const key of ["top_hashtags", "top_times_utc"]) if (!full[key].length) delete full[key];
   if (!full.media) delete full.media;
-  return [full, { n: stats.n, chars_p50: stats.chars_p50, hashtags_p50: stats.hashtags_p50 }];
+  const { edited_before_approve: _edited, ...withoutEdits } = full;
+  return [full, withoutEdits, { n: stats.n, chars_p50: stats.chars_p50, hashtags_p50: stats.hashtags_p50 }];
 }
 
 export function createBrandMemory({ sqlite, now = () => Date.now() }) {
@@ -248,8 +259,8 @@ export function createBrandMemory({ sqlite, now = () => Date.now() }) {
     }
     sqlite
       .prepare(
-        `INSERT OR REPLACE INTO brand_events(profile_id, post_id, decision, platform, chars, hashtags, tags, emoji, media, weekday, hour, reason, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO brand_events(profile_id, post_id, decision, platform, chars, hashtags, tags, emoji, media, weekday, hour, reason, at, edited_before_approve)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         post.profile_id,
@@ -265,6 +276,7 @@ export function createBrandMemory({ sqlite, now = () => Date.now() }) {
         when ? when.getUTCHours() : null,
         decision === "rejected" && Object.hasOwn(REJECT_REASONS, String(reason)) ? reason : null,
         stamp(),
+        decision === "approved" && post.edited_before_approve ? 1 : 0,
       );
     sqlite
       .prepare(

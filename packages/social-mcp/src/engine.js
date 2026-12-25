@@ -48,7 +48,8 @@ import { connectBlueskyAccount, publishBlueskyPost } from "./publish/bluesky.js"
 import { publishGoogleBusinessPost } from "./publish/google_business.js";
 import { publishRedditPost } from "./publish/reddit.js";
 import { publishSnapchatScaffold, publishWhatsAppScaffold } from "./publish/restricted.js";
-import { validateDraftForPublish } from "./publish/validate.js";
+import { DRAFT_FIELD_LIMITS, validateDraftForPublish } from "./publish/validate.js";
+import { postedText, textLimit } from "./postView.js";
 import { assertProfileAllowed, getLicenseState } from "./license.js";
 import { classifyAuthFailure, probeMetaToken, probeYouTubeToken } from "./accountHealth.js";
 import { workspaceActivitySummary } from "./notifications.js";
@@ -520,6 +521,100 @@ export function createEngine({
     return { post, ...approvalFields(post) };
   }
 
+  function invalidEdit(field, message) {
+    const error = mcpError("invalid_edit", message, 400);
+    error.field = field;
+    return error;
+  }
+
+  function editedWords(post, text) {
+    const plain = (value) => String(value).replace(/\r\n?/g, "\n").trim();
+    const current = postedText(post);
+    const next = plain(text);
+    if (next === plain(current)) return null;
+    const words = post.platform === "youtube" ? "description" : "caption";
+    if (!next) throw invalidEdit("text", `The ${words} is empty. Write something, or discard your edits.`);
+    const limit = textLimit(post.platform);
+    if (next.length > limit) throw invalidEdit("text", `The ${words} is ${next.length} characters. The limit is ${limit}.`);
+    const other = words === "caption" ? "description" : "caption";
+    const copyLimit = DRAFT_FIELD_LIMITS[other];
+    // A draft often holds the same words in both fields. The copy follows, so the old wording is not left behind.
+    const copied = String(post[other] || "") === current.slice(0, copyLimit);
+    return { [words]: next, ...(copied && post[other] ? { [other]: next.slice(0, copyLimit) } : {}) };
+  }
+
+  function editedTitle(post, title) {
+    const plain = (value) => String(value || "").replace(/[\r\n]+/g, "").trim();
+    const next = plain(title);
+    if (next === plain(post.title)) return null;
+    if (!next) throw invalidEdit("title", "The title is empty. Write one, or discard your edits.");
+    if (next.length > DRAFT_FIELD_LIMITS.title) throw invalidEdit("title", `The title is ${next.length} characters. The limit is ${DRAFT_FIELD_LIMITS.title}.`);
+    return { title: next };
+  }
+
+  /** null means publish on approval. The picker works in minutes, so the same minute is not a change. */
+  function editedTime(post, value) {
+    const current = Date.parse(post.scheduled_at || "");
+    if (value === null) return current > now() ? { scheduled_at: null } : null;
+    const at = Date.parse(String(value));
+    if (!Number.isFinite(at)) throw invalidEdit("time", "Pick a date and time, or choose to publish on approval.");
+    if (Math.floor(at / 60_000) === Math.floor(current / 60_000)) return null;
+    if (at <= now()) throw invalidEdit("time", "That time has already passed. Pick a later one, or choose to publish on approval.");
+    return { scheduled_at: new Date(at).toISOString() };
+  }
+
+  /**
+   * The owner's own edit from the review page or the queue. No MCP tool reaches this. Every field is checked
+   * before anything is saved, and the result still needs an approval.
+   */
+  async function ownerEditDraft({ post_id, text, title, scheduled_at }) {
+    const post = store.getPost(post_id);
+    if (!post) throw mcpError("not_found", "Post not found.", 404);
+    const words = text === undefined ? null : editedWords(post, text);
+    const heading = title === undefined ? null : editedTitle(post, title);
+    const time = scheduled_at === undefined ? null : editedTime(post, scheduled_at);
+    const changed = [words && "caption", heading && "title", time && "time"].filter(Boolean);
+    if (!changed.length) return { post, changed, ...approvalFields(post) };
+    if (post.sample_only) throw mcpError("sample_only", "This is a Practice post. It stays on this desk and cannot be scheduled or published.", 409);
+    if (wasSent(post) || inFlight.has(post.id)) throw mcpError("already_sent", "This post was already sent. Nothing changed.", 409);
+    store.assertProfileWritable(post.profile_id);
+
+    const wasApproved = approvalIsValid(post);
+    Object.assign(post, words, heading, time, {
+      status: "draft",
+      approval: null,
+      destination: null,
+      error: null,
+      hold_reason: null,
+      updated_at: new Date(now()).toISOString(),
+    });
+    // The page shows the time next to the words, so the next approval covers both.
+    post.schedule_bound = Boolean(post.scheduled_at);
+    if (words || heading) post.edited_before_approve = true;
+    refreshApprovalRemoved(post, wasApproved);
+    post.content_hash = draftContentHash(post);
+    post.media_hash = contentMediaHash(post);
+    post.owner_saved_hash = post.content_hash;
+    store.savePost(post);
+    store.appendAudit({
+      id: store.newId("aud"),
+      at: post.updated_at,
+      action: "owner_edited",
+      profile_id: post.profile_id,
+      post_id: post.id,
+      detail: changed.join(", "),
+    });
+    return { post, changed, ...approvalFields(post) };
+  }
+
+  /** "Changed after you approved it" warns about someone else's edit, so it must not appear for the owner's own. */
+  function refreshApprovalRemoved(post, wasApproved) {
+    if (!post.approval_removed) return;
+    const state = approvalRemovedState({ before: post.approved_snapshot || {}, after: post, at: post.approval_removed_at });
+    const settled = wasApproved || !state.approval_diff.length;
+    Object.assign(post, settled ? { approval_removed: false, approval_diff: [], status_label: null } : state);
+  }
+
   function snapshotApprovedPost(post) {
     return {
       title: post.title,
@@ -531,6 +626,7 @@ export function createEngine({
       media_url: post.media_url,
       media: Array.isArray(post.media) ? [...post.media] : [],
       scheduled_at: post.scheduled_at,
+      schedule_bound: post.schedule_bound,
       platform: post.platform,
       profile_id: post.profile_id,
       approval: post.approval,
@@ -548,7 +644,7 @@ export function createEngine({
     if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
     if (input.scheduled_at !== undefined) {
       post.scheduled_at = input.scheduled_at || null;
-      post.schedule_bound = true;
+      post.schedule_bound = Boolean(post.scheduled_at);
     }
     if (Array.isArray(input.tags)) {
       post.tags = input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30);
@@ -1733,6 +1829,7 @@ export function createEngine({
       media_url: snap.media_url,
       media: snap.media,
       scheduled_at: snap.scheduled_at,
+      schedule_bound: snap.schedule_bound ?? post.schedule_bound,
       approval: snap.approval,
       approval_removed: false,
       approval_diff: [],
@@ -1767,7 +1864,11 @@ export function createEngine({
     if (!approvalIsValid(post)) throw mcpError("approval_required", "Review and approve this post first.", 403);
     await turnOnPublishing({ profile_id: post.profile_id });
     post.status = "scheduled";
-    post.scheduled_at = post.scheduled_at || new Date(now()).toISOString();
+    if (!post.scheduled_at) {
+      // The owner approved "now", not a time. Binding this stamp would void the approval it came from.
+      post.scheduled_at = new Date(now()).toISOString();
+      post.schedule_bound = false;
+    }
     post.error = null;
     post.hold_reason = null;
     post.updated_at = new Date(now()).toISOString();
@@ -1816,6 +1917,7 @@ export function createEngine({
     connectBluesky,
     createDraft,
     updateDraft,
+    ownerEditDraft,
     schedulePost,
     cancelScheduledPost,
     getPostStatus,
