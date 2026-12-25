@@ -344,4 +344,16 @@ export function revokeMemberGrants(store, memberId) {
   });
 }
 
+/** Disconnects every AI from a workspace, including connections started but not finished. Returns the grants that ended. */
+export function revokeTenantGrants(store, tenantId) {
+  return store.withMcpAuth((auth) => {
+    const ended = Object.keys(auth.grants).filter((id) => auth.grants[id].tenant_id === tenantId);
+    for (const rows of [auth.consents, auth.codes, auth.grants]) {
+      for (const [id, row] of Object.entries(rows)) if (row.tenant_id === tenantId) delete rows[id];
+    }
+    for (const [id, token] of Object.entries(auth.tokens)) if (!auth.grants[token.grant_id]) delete auth.tokens[id];
+    return ended;
+  });
+}
+
 export { SCOPES, DEFAULT_SCOPES };

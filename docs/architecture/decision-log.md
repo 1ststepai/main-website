@@ -8,6 +8,16 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-25: PostPath stops public PIN workspaces and retires a PIN once the email is proven
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/lock-workspace-create-0cfe`. No merge and no public deploy.
+- **Decision:** (1) `POST /workspace/create` works only for the signed-in server owner, whatever `POSTPATH_ALLOW_PUBLIC_SIGNUP` says. The public signs up with Google or an email link. (2) When an email link proves a PIN workspace's address, or someone with that proven address switches to it, the PIN is removed along with its sessions, AI connections, teammates, invites, open client links, and Google accounts linked under another address. (3) Google alone still does not open a workspace that has a PIN. This closes open item (3) of the Google sign-in entry below.
+- **Rationale:** Anyone could make a workspace with someone else's email and keep access after the real owner signed in. Clearing only the PIN would have left the other ways back in.
+- **Affected systems:** `packages/social-mcp` desk routes, sign-in, MCP grants, team routes, and README. No data migration: older PIN workspaces are handled at their next verified sign-in.
+- **Open for Evan:** (1) A real PIN customer who signs in by email link must reconnect AI apps and invite teammates again, once. (2) Brands, posts, and social accounts stay, because PostPath cannot tell a real owner's from a stranger's. (3) If a real owner already signed in to such a workspace before this release, its PIN works until their next verified sign-in.
+- **Evidence:** `packages/social-mcp/test/pin-workspace-takeover.test.js`, with stubbed Google and Resend.
+- **Rollback:** Revert the PR commits. Retired PINs and removed access do not come back.
+
 ## 2026-12-25: PostPath signs people in through its own Google client and remembers their Google account
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-google-signin-8b02`. No merge and no public deploy.
@@ -1119,3 +1129,10 @@
 - **Decision:** (1) Publish the IndexNow key as `public/postpath/2121caed6d5d15e9991f4c2f16278325.txt`, served at the `postpath.dev` root by the existing host rewrite. An IndexNow key is public by design. (2) Every PostPath email keeps its plain text and adds an HTML version whose only links are the caller's button and the Email alert settings footer. (3) Replace the 45-second demo and poster with the 38-second recording, and retime and reorder the three chapters to match it. This supersedes the 45-second demo entries above. (4) Per the founder, PostPath pages and llms files say Facebook, Instagram, and YouTube are live, with no platform review wording. Command Center links point to `https://mcp.postpath.dev/?tab=command-center`, and the public guide names Settings → Email alerts.
 - **Affected systems:** `public/postpath/`, `packages/social-mcp` mail path, `postpath/` pages, `public/assets/postpath/`, tests.
 - **Rollback:** Revert the PR commits.
+
+## 2026-12-25: PostPath LinkedIn personal profile posting (Phase 1)
+
+- **Owner / status:** Evan requested it. Locally verified against stubbed LinkedIn responses; no live LinkedIn call yet. Open PR, no merge and no deploy.
+- **Decision:** (1) Personal profiles only, with `openid profile email w_member_social`. Company Pages need LinkedIn's reviewed Community Management API and are out of scope. (2) LinkedIn appears in the desk and MCP only when `POSTPATH_LINKEDIN_CLIENT_ID` and `POSTPATH_LINKEDIN_CLIENT_SECRET` are set, so other deployments are unchanged. These replace the older `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` names. (3) A LinkedIn sign-in belongs to the brand it was started from, and the server refuses any other. (4) A post that may already be live is marked delivery uncertain, never sent again on its own. (5) Public marketing copy does not claim LinkedIn until credentials are set and a live test passes.
+- **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, MCP), tests.
+- **Rollback:** Unset the two settings to turn LinkedIn off, or revert the PR commits.

@@ -77,6 +77,9 @@ export function classifyAuthFailure({ platform, error, payload, status } = {}) {
       };
     }
   }
+  if (platform === "linkedin" && (["linkedin_auth_failed", "linkedin_not_connected"].includes(error?.code) || Number(httpStatus) === 401)) {
+    return { status: "needs_reconnect", reason: message || "The LinkedIn login expired. Reconnect LinkedIn.", provider_code: 401 };
+  }
   return null;
 }
 

@@ -45,7 +45,7 @@ const MEMBER_ROUTES = [
   ["POST", /^\/approve\/[^/]+$/, "edit"],
   ["POST", /^\/owner\/approve-all$/, "approve"],
   ["POST", /^\/posts\/[^/]+\/restore$/, "approve"],
-  ["POST", /^\/(?:workspace\/switch|workspace\/logout|owner\/logout|workspace\/session|workspace\/create|sandbox|auth\/email|auth\/email\/callback)$/, "view"],
+  ["POST", /^\/(?:workspace\/switch|workspace\/logout|owner\/logout|workspace\/session|sandbox|auth\/email|auth\/email\/callback)$/, "view"],
   ["GET", /^\/team\/join$/, "view"],
   ["POST", /^\/team\/join$/, "view"],
   ["GET", /^\/oauth\/authorize$/, "connect_ai"],

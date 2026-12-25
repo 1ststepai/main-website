@@ -31,6 +31,8 @@ That opens the **PostPath** desk in an app window.
 
    `http://127.0.0.1:47831/oauth/callback`
 
+   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`
+
 3. Enter a brand name → **Connect accounts** (browser chain for configured providers)
 4. Bluesky: use the Bluesky form (handle + app password)
 5. Click **Enable in Cursor** → restart Cursor
@@ -58,6 +60,8 @@ npx postpath app
 2. Register this redirect on every OAuth console:
 
    `http://127.0.0.1:47831/oauth/callback`
+
+   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`
 
 3. Enter a brand name → **Connect accounts**
 4. Bluesky: handle + app password form
@@ -89,7 +93,7 @@ Writes `PostPath-macOS.zip` and `PostPath-Windows.zip` under `public/downloads/p
 | Instagram | Meta OAuth | https `media_url` |
 | Facebook | Meta OAuth | text and/or https `media_url` |
 | TikTok | Login Kit | `media_path` → creator inbox |
-| LinkedIn | LinkedIn OAuth | text (`caption` / `description`) |
+| LinkedIn (personal profiles) | LinkedIn OAuth, once configured | text, text + one image, or text + `link_url` |
 | X | X OAuth (PKCE) | text tweet |
 | Threads | Threads OAuth (Meta app) | text and/or https `media_url` |
 | Pinterest | Pinterest OAuth | https `media_url` pin |
@@ -244,7 +248,8 @@ SELECT name, value FROM counters WHERE scope = 'mcp_error' AND period = strftime
 - A Google account is remembered by its permanent account ID in `tenants.json`. The first sign-in opens the workspace that verified email already belongs to, or creates a Free one when signup is open. Owners can link or unlink a Google account in Settings. A PIN workspace opens with Google only after its owner links it there, because nobody checked its email when it was made.
 - PIN and reviewer sandbox sign-in sit in a closed section at the bottom of the sign-in page, and still work at `/legacy` and `/sandbox`. The sandbox form shows only when `POSTPATH_SANDBOX_TOKEN` is set.
 - Hosted multi-tenant mode is on by default. Each workspace has its own vault under `tenants/<id>/`. Owner brands stay in the owner vault and are never listed to another tenant or reviewer sandbox.
-- Hosted public self-signup is closed by default. Set `POSTPATH_ALLOW_PUBLIC_SIGNUP=true` to let a newly verified Google or email identity create a workspace. `POST /workspace/create` remains for legacy PIN workspaces. Workspace PINs must be at least 8 characters.
+- Hosted public self-signup is closed by default. Set `POSTPATH_ALLOW_PUBLIC_SIGNUP=true` to let a newly verified Google or email identity create a workspace. `POST /workspace/create` makes a PIN workspace and works only for the signed-in server owner. Everyone else gets 401 or 403, whatever the signup setting. Workspace PINs must be at least 8 characters.
+- A workspace PIN lasts until the workspace's email is proven. The first email link sign-in turns the PIN off, signs out browsers that used it, and removes connected AI apps, teammates, invites, open client links, and Google accounts linked under another address. Brands, posts, social accounts, and billing stay.
 - Reviewer sandbox: GET/POST `/sandbox` accepts only the dedicated POSTPATH_SANDBOX_TOKEN. It never accepts the owner PIN. When POSTPATH_SANDBOX_TOKEN is unset or empty, POST /sandbox returns 503 sandbox_unconfigured.
 - New hosted tenants start a 30-day Starter trial (3 brands, no card). After expiry the workspace drops to Free and extra brands become read-only. Trial reminders are Day 7 / 23 / 28 dry-run emails unless `POSTPATH_MAIL_LIVE=true` and `RESEND_API_KEY` are set.
 - Email alerts go to the workspace's sign-in email, whichever AI app wrote the post. By default PostPath emails only when a post fails or an account needs reconnecting, plus one daily recap on active days after 14:00 UTC. Instant emails for drafts waiting for approval and for published posts are off until the owner turns them on in Settings. Quiet days send nothing. Connected AIs see live pending drafts, recent publishes, and problems from the `status` tool. Alerts use the same `POSTPATH_MAIL_LIVE` and `RESEND_API_KEY` gate (dry-run otherwise). Nothing older than the server's first run with alerts is emailed. `POSTPATH_NOTIFY_QUIET_SECONDS` (default 60) is how long a draft waits before an opted-in approval email, so several drafts arrive in one message.
@@ -259,11 +264,27 @@ SELECT name, value FROM counters WHERE scope = 'mcp_error' AND period = strftime
 - Media paths must stay under `~/.social-mcp/media`
 - Do not commit the vault
 
+## LinkedIn personal profiles
+
+Off until the server has its own LinkedIn app. Without these settings, LinkedIn is not offered in the desk or in MCP.
+
+| Setting | Value |
+| --- | --- |
+| `POSTPATH_LINKEDIN_CLIENT_ID` | Client ID from the LinkedIn app's Auth tab |
+| `POSTPATH_LINKEDIN_CLIENT_SECRET` | Primary client secret from the same tab |
+| `POSTPATH_LINKEDIN_REDIRECT_URI` | Optional. Default: `<public base URL>/connect/linkedin/callback`. It must be on this server and end in `/connect/linkedin/callback` or `/oauth/callback`; anything else keeps LinkedIn off |
+| `POSTPATH_LINKEDIN_API_VERSION` | Optional `YYYYMM`. LinkedIn retires old versions, so this can be moved without a release |
+
+- Enable **Share on LinkedIn** and **Sign In with LinkedIn using OpenID Connect** on the app. PostPath asks only for `openid profile email w_member_social`.
+- One sign-in connects one person to the one brand it was started from.
+- Posts are Public and go out as that person. Up to 3,000 characters, with one JPG, PNG, or GIF image, or one link preview. Company Pages, video, multiple images, and stats are not supported.
+- Logins last about 60 days. LinkedIn gives refresh tokens only to approved partners, so most people reconnect when it ends. PostPath uses a refresh token when there is one.
+
 ## Pre-publish validation
 
 `src/publish/validate.js` → `validateDraftForPublish(post)` runs inside `publish_post` / `publish_due` before network calls.
 
-Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn/Threads/Bluesky/Google Business text caps, YouTube/TikTok `media_path`, Instagram/Pinterest https `media_url`, Facebook text or https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
+Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn 3,000 and Threads/Bluesky/Google Business text caps, LinkedIn single image or link, YouTube/TikTok `media_path`, Instagram/Pinterest https `media_url`, Facebook text or https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
 
 ## Tests
 

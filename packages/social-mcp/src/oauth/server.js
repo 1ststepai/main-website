@@ -4,7 +4,7 @@ import { signState, verifyState } from "../crypto.js";
 import { readCookie } from "../cookies.js";
 import { logSafe, mcpError } from "../errors.js";
 import { tryOpenBrowser } from "../browserOpen.js";
-import { isHostedMode, publicBase, socialRedirectUri } from "../publicUrl.js";
+import { SOCIAL_CALLBACK_PATHS, isHostedMode, publicBase, socialRedirectUri } from "../publicUrl.js";
 import { authorizationUrl, createPkcePair, exchangeCode, missingProviders, oauthConfig } from "./providers.js";
 import { CONNECT_ORDER } from "../home.js";
 import { oauthResultPage } from "../pages.js";
@@ -116,6 +116,9 @@ export function createOAuthRuntime({
       if (googleId) bindOAuthIdentity({ tenantId, provider: "google", accountId: googleId });
       const channelId = exchanged.platforms?.youtube?.record?.channel_id;
       if (channelId) bindOAuthIdentity({ tenantId, provider: "youtube_channel", accountId: channelId });
+    }
+    if (state.provider === "linkedin") {
+      bindOAuthIdentity({ tenantId, provider: "linkedin", accountId: exchanged.platforms.linkedin.record.person_urn });
     }
   }
 
@@ -236,7 +239,9 @@ export function createOAuthRuntime({
         ? "YouTube connected!"
         : state.provider === "meta"
           ? "Facebook & Instagram connected!"
-          : "Accounts connected!";
+          : state.provider === "linkedin"
+            ? "LinkedIn connected!"
+            : "Accounts connected!";
     return {
       status: 200,
       html: oauthResultPage({
@@ -259,7 +264,7 @@ export function createOAuthRuntime({
     try {
       const host = req.headers.host || `127.0.0.1:${port}`;
       const url = new URL(req.url || "/", `http://${host}`);
-      if (url.pathname !== "/oauth/callback") {
+      if (!SOCIAL_CALLBACK_PATHS.includes(url.pathname)) {
         res.writeHead(404, CALLBACK_HEADERS);
         res.end(oauthResultPage({ ok: false, heading: "Page not found", body: "Go back to your workspace and start the connection again." }));
         return;

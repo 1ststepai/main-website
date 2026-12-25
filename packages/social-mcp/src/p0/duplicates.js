@@ -13,6 +13,7 @@ export function contentMediaHash(post) {
     post?.media_path || "",
     media,
     post?.privacy_status || "",
+    ...(post?.link_url ? [post.link_url] : []),
   ].join("\n");
   return createHash("sha256").update(payload).digest("hex");
 }
@@ -22,9 +23,11 @@ export function accountKey(connection, post) {
     connection?.page_id ||
       connection?.instagram_id ||
       connection?.channel_id ||
+      connection?.person_urn ||
       post?.destination?.page_id ||
       post?.destination?.instagram_id ||
       post?.destination?.channel_id ||
+      post?.destination?.person_urn ||
       post?.platform ||
       "",
   );

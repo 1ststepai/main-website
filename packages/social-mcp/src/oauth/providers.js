@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mcpError } from "../errors.js";
 import { CONNECT_ORDER, PLATFORMS } from "../platforms.js";
+import { linkedinRedirectUri } from "../publicUrl.js";
+import { linkedInSecrets } from "../publish/linkedin.js";
 
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
@@ -45,7 +47,10 @@ export const META_SCOPES = [
 
 export const THREADS_SCOPES = ["threads_basic", "threads_content_publish"];
 export const TIKTOK_SCOPES = ["video.upload"];
-export const LINKEDIN_SCOPES = ["openid", "profile", "w_member_social"];
+/** Personal profiles only. Company Pages need LinkedIn's reviewed Community Management API and a separate app. */
+export const LINKEDIN_SCOPES = ["openid", "profile", "email", "w_member_social"];
+/** LinkedIn keeps each monthly version for at least a year. */
+export const LINKEDIN_API_VERSION = "202611";
 export const X_SCOPES = ["tweet.read", "tweet.write", "users.read", "offline.access"];
 export const PINTEREST_SCOPES = ["boards:read", "pins:read", "pins:write", "user_accounts:read"];
 export const REDDIT_SCOPES = ["identity", "submit", "read"];
@@ -59,6 +64,7 @@ function requireEnv(env, name, label) {
 
 export function oauthConfig(env, redirectUri) {
   const source = env || process.env;
+  const apiVersion = String(source.POSTPATH_LINKEDIN_API_VERSION || "").trim();
   return {
     google: {
       clientId: String(source.GOOGLE_OAUTH_CLIENT_ID || "").trim(),
@@ -76,9 +82,10 @@ export function oauthConfig(env, redirectUri) {
       redirectUri,
     },
     linkedin: {
-      clientId: String(source.LINKEDIN_CLIENT_ID || "").trim(),
-      clientSecret: String(source.LINKEDIN_CLIENT_SECRET || "").trim(),
-      redirectUri,
+      clientId: String(source.POSTPATH_LINKEDIN_CLIENT_ID || "").trim(),
+      clientSecret: String(source.POSTPATH_LINKEDIN_CLIENT_SECRET || "").trim(),
+      redirectUri: linkedinRedirectUri(source, redirectUri),
+      apiVersion: /^20\d{4}$/.test(apiVersion) ? apiVersion : LINKEDIN_API_VERSION,
     },
     x: {
       clientId: String(source.X_CLIENT_ID || "").trim(),
@@ -109,7 +116,7 @@ const PROVIDER_CHECKS = {
   meta: (c) => c.meta.appId && c.meta.appSecret,
   threads: (c) => c.meta.appId && c.meta.appSecret,
   tiktok: (c) => c.tiktok.clientKey && c.tiktok.clientSecret,
-  linkedin: (c) => c.linkedin.clientId && c.linkedin.clientSecret,
+  linkedin: (c) => c.linkedin.clientId && c.linkedin.clientSecret && c.linkedin.redirectUri,
   x: (c) => c.x.clientId && c.x.clientSecret,
   pinterest: (c) => c.pinterest.clientId && c.pinterest.clientSecret,
   reddit: (c) => c.reddit.clientId && c.reddit.clientSecret,
@@ -454,7 +461,7 @@ async function exchangeTikTokCode(code, config, fetchImpl) {
   };
 }
 
-async function exchangeLinkedInCode(code, config, fetchImpl) {
+export async function exchangeLinkedInToken(code, config, fetchImpl = fetch) {
   const response = await fetchImpl(LINKEDIN_TOKEN, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -470,22 +477,30 @@ async function exchangeLinkedInCode(code, config, fetchImpl) {
   if (!response.ok || !payload.access_token) {
     throw mcpError("oauth_failed", "LinkedIn did not return an access token.", 502);
   }
-  const me = await fetchImpl("https://api.linkedin.com/v2/userinfo", {
-    headers: { authorization: `Bearer ${payload.access_token}` },
+  return payload;
+}
+
+/** The email only names the account when LinkedIn sends no name. It is not stored otherwise. */
+export async function fetchLinkedInProfile(accessToken, fetchImpl = fetch) {
+  const response = await fetchImpl("https://api.linkedin.com/v2/userinfo", {
+    headers: { authorization: `Bearer ${accessToken}` },
   });
-  const profile = await readJson(me);
+  const profile = await readJson(response);
+  const id = String(profile.sub || "").replace(/^urn:li:person:/, "");
+  if (!response.ok || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
+    throw mcpError("oauth_failed", "The LinkedIn profile could not be read.", 502);
+  }
   return {
-    platforms: {
-      linkedin: {
-        record: {
-          platform: "linkedin",
-          account_label: String(profile.name || profile.email || profile.sub || "LinkedIn").slice(0, 120),
-          person_urn: profile.sub ? `urn:li:person:${String(profile.sub).replace(/^urn:li:person:/, "")}` : "",
-        },
-        secrets: tokenBundle(payload.access_token, payload.refresh_token, payload.expires_in, payload.scope),
-      },
-    },
+    person_urn: `urn:li:person:${id}`,
+    account_label: String(profile.name || profile.email || "LinkedIn profile").slice(0, 120),
+    avatar: /^https:\/\//i.test(profile.picture || "") ? String(profile.picture).slice(0, 1000) : "",
   };
+}
+
+async function exchangeLinkedInCode(code, config, fetchImpl) {
+  const payload = await exchangeLinkedInToken(code, config, fetchImpl);
+  const profile = await fetchLinkedInProfile(payload.access_token, fetchImpl);
+  return { platforms: { linkedin: { record: { platform: "linkedin", ...profile }, secrets: linkedInSecrets(payload) } } };
 }
 
 async function exchangeXCode(code, config, fetchImpl, codeVerifier) {
