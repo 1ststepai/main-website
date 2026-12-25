@@ -24,11 +24,20 @@
 
 ## What PostPath does
 
-PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
+PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, YouTube, and LinkedIn. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
-Start free with 1 brand. Facebook, Instagram, and YouTube are live. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
+Start free with 1 brand. Facebook, Instagram, YouTube, and LinkedIn are live. LinkedIn posts go to personal profiles. LinkedIn Company Pages are next: March 2027 (pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are not available yet.
 
 Strict brand isolation: a draft for Brand A can never publish to Brand B.
+
+## What is included
+
+- Edit on the Approve screen: change the caption, or pick a new date and time shown in your own time zone, then approve. Every plan.
+- Client approval links: a client approves one post, or asks for a change, from a private link with no PostPath account. Growth and Agency. Agency can hide the PostPath logo on that page.
+- Team invites and roles: Owner, Editor, and Approver. Seats are 1 on Free, 2 on Starter, 10 on Growth, and unlimited on Agency. Every post stays locked to its own brand.
+- Brand Memory: keeps each brand's rules, approval patterns, and post results from Facebook, Instagram, and YouTube, so a connected AI can read what worked. LinkedIn results are not included yet.
+- Sign-in: Continue with Google, or a one-time email link. No API keys or developer setup.
+- Proof page: https://postpath.dev/proof shows a live check of the PostPath server and the posts PostPath published for its own account.
 
 ## Hosted MCP
 
@@ -48,22 +57,22 @@ Local stdio MCP remains available by running the PostPath package and adding the
 3. After you sign in, add the Streamable HTTP MCP URL in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client.
 4. Complete OAuth 2.1 with PKCE.
 5. If the workspace has no brand yet, ask the assistant to call `upsert_profile` to create or rename a brand workspace.
-6. Ask the assistant to run `connect_socials` only after onboarding is opened for that workspace. The owner maps discovered Pages, Instagram accounts, or YouTube channels to brands.
+6. Ask the assistant to run `connect_socials` only after onboarding is opened for that workspace. The owner maps discovered Pages, Instagram accounts, YouTube channels, or a LinkedIn personal profile to brands.
 7. Let the assistant draft and attach media with `upload_media`. Open the owner approval link. Review brands wait in the approval inbox for the owner.
 
 ## Core MCP tools
 
 Default compact surface (14 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`, `refresh_metrics`
 
-Attach media with `upload_media`. Advanced and legacy tools stay behind `POSTPATH_MCP_TOOLS=full`. `refresh_metrics` reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them.
+Attach media with `upload_media`. Advanced and legacy tools stay behind `POSTPATH_MCP_TOOLS=full`. `refresh_metrics` reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them. LinkedIn results are not read yet.
 
 ## Supported networks
 
-Facebook, Instagram, and YouTube are live today. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
+Facebook, Instagram, YouTube, and LinkedIn are live today. LinkedIn posts go to personal profiles. LinkedIn Company Pages are next: March 2027 (pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are not available yet.
 
-Account connection currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels. Hosted `connect_socials` discovery currently supports Meta and YouTube.
+Account connection currently covers Meta Pages, linked Instagram Business accounts, YouTube channels, and LinkedIn personal profiles. One LinkedIn sign-in connects one person to one brand.
 
-Facebook Pages publish text-only posts, or a post with a public https `media_url`. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs a video attached with `upload_media`. The current publisher does not send alt text.
+Facebook Pages publish text-only posts, or a post with a public https `media_url`. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs a video attached with `upload_media`. LinkedIn posts are public and go out under the connected person's name: text up to 3,000 characters, with one image or one link. LinkedIn Company Pages, video, several images, and post results are not supported yet. The current publisher does not send alt text.
 
 Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM.
 
@@ -88,7 +97,7 @@ Start free with 1 brand. Paid plans use live Stripe billing at the listed monthl
 - Free: $0/mo, 1 brand, 1 seat, owner approval on every post, Approval Queue, Brand Memory
 - Starter: $29/mo, up to 3 brands, 2 seats, Approval Queue, Brand Memory. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
 - Growth: $89/mo, up to 15 client brands, 10 seats, zero-login client approval links, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
-- Agency: $199/mo, up to 50 client brands, custom over 50 brands, unlimited seats, zero-login client approval links, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+- Agency: $199/mo, up to 50 client brands, custom over 50 brands, unlimited seats, zero-login client approval links, white-label client approvals, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 - Done-For-You Founding Spots: 10 numbered spots at $250 one-time. Evan connects 3 brands and writes the Founder Brief.
 
 Brand Command Center at https://mcp.postpath.dev/?tab=command-center is included on Growth and Agency, and is an optional +$29/mo add-on on Starter.
@@ -98,20 +107,19 @@ Brand Command Center at https://mcp.postpath.dev/?tab=command-center is included
 Available in the product:
 - Hosted Streamable HTTP MCP and local stdio MCP
 - OAuth 2.1 with dynamic client registration and PKCE
-- Brand profiles, Meta and YouTube discovery, media upload
+- Brand profiles, Meta, YouTube, and LinkedIn personal profile connections, media upload
 - Drafts, owner approval links, team seats and roles, client approval links, per-brand Auto-post, scheduling, official-API publishing
 
 Roadmap:
 - Unified comment and DM inbox over MCP
 - Keyword-triggered comment-to-DM flows
-- LinkedIn personal profiles — January 2027 (target Fri Jan 15, 2027)
 - LinkedIn Company Pages — March 2027 (pending LinkedIn API approval)
-- TikTok is still on the roadmap
+- TikTok, X, Threads, and Pinterest are not available yet
 
 ## Honest limits
 
 - This marketing site does not receive social tokens.
-- Public signup and live Stripe billing are open. Facebook, Instagram, and YouTube are live.
+- Public signup and live Stripe billing are open. Facebook, Instagram, YouTube, and LinkedIn are live.
 - Platform developer approval can still block posting on some networks.
 - This server does not currently expose an OAuth revoke endpoint.
 - PostPath is not listed here as featured by Grok, Cursor, Claude, ChatGPT, Perplexity, Gemini, Smithery, Glama, or the Official MCP Registry.
