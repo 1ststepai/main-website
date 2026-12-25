@@ -45,7 +45,7 @@ export function ownerApprovalHint(env = process.env) {
     return "Open the approval link and sign in to PostPath. Only older PIN workspaces are asked for an owner PIN.";
   }
   if (isHostedMode(env)) {
-    return "Open the approval link and sign in on the PostPath owner page. No owner PIN is configured.";
+    return "Open the approval link and sign in to PostPath. No owner PIN is configured.";
   }
   return "Open the approval link on the PostPath desk. No owner PIN is configured.";
 }

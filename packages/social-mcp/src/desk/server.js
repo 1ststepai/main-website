@@ -10,7 +10,8 @@ import { openDesktopApp } from "../openApp.js";
 import { logSafe, mcpError } from "../errors.js";
 import { PRODUCT_NAME, PRODUCT_TITLE } from "../brand.js";
 import { allowedHost, bindHost, isHostedMode, publicBase } from "../publicUrl.js";
-import { handleRemoteMcp } from "../mcp/http.js";
+import { disconnectApp, listConnectedApps } from "../mcp/auth.js";
+import { closeGrantSessions, handleRemoteMcp } from "../mcp/http.js";
 import {
   approvalPage,
   beginnerGuidePage,
@@ -87,6 +88,7 @@ import { assertPublicHttpsUrl, uploadTokenTenantId, verifyMediaQuery } from "../
 import { normalizePrivacyStatus } from "../privacy.js";
 import { awaitsApproval, verifyApprovalToken } from "../approval.js";
 import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
+import { loadPostThumbnail, postThumbnailPath } from "../postThumbnail.js";
 import { contentType, postedText } from "../postView.js";
 import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
 import {
@@ -383,7 +385,7 @@ function postAssets(engine, post) {
   return (ids.length ? ids : own ? [decodeURIComponent(own)] : []).map((id) => engine.store.getAsset(id)).filter(Boolean);
 }
 
-/** Same-origin preview links for stored assets; anything else is offered as a plain link. */
+/** Same-origin previews of stored files and linked images. A linked video is offered as a plain link. */
 function mediaPreviews(engine, post) {
   const assets = postAssets(engine, post);
   if (assets.length) {
@@ -392,7 +394,9 @@ function mediaPreviews(engine, post) {
       type: String(asset.mime || "").startsWith("video/") ? "video" : "image",
     }));
   }
-  return /^https:\/\//i.test(String(post.media_url || "")) ? [{ url: post.media_url, type: "link" }] : [];
+  if (!/^https:\/\//i.test(String(post.media_url || ""))) return [];
+  const thumbnail = postThumbnailPath(post);
+  return [thumbnail ? { url: thumbnail, type: "remote", source: post.media_url } : { url: post.media_url, type: "link" }];
 }
 
 /** Everything the owner must see before approving, so a queue card and the review page show the same post. */
@@ -999,6 +1003,23 @@ export function createDeskServer({
     return { waiting, replies, included: !tenant.sandbox && access.manage && clientLinksIncluded(tenant.plan) };
   }
 
+  function connectedApps(engine) {
+    const tenantId = engine.tenantId || OWNER_TENANT_ID;
+    const members = deskRuntime.team?.view(tenantId).members || [];
+    return listConnectedApps(deskRuntime.mcpStore(), tenantId).map((app) => ({ ...app, connected_by: members.find((row) => row.id === app.member_id)?.email || "" }));
+  }
+
+  /** A deleted post must not leave a client able to open or approve it. */
+  function revokeClientLinks(engine, matches) {
+    if (!clientLinks) return;
+    for (const link of clientLinks.openLinks(engine.tenantId)) if (matches(link)) clientLinks.revoke({ tenantId: engine.tenantId, id: link.id });
+  }
+
+  function seeOther(res, location) {
+    res.writeHead(303, { location, "cache-control": "no-store", ...SECURITY_HEADERS });
+    res.end();
+  }
+
   function teamView(engine, extra) {
     if (!deskRuntime.team || !extra.access.manage || deskRuntime.tenants.getTenant(engine.tenantId)?.sandbox) return null;
     return deskRuntime.team.view(engine.tenantId);
@@ -1029,6 +1050,8 @@ export function createDeskServer({
       clientLinks: tab === "queue" ? clientLinkOverview(engine, extra.access) : null,
       memoryOf: (profile) => engine.store.brandMemory.view(profile),
       memoryDone: url.searchParams.get("memory") || "",
+      connectedApps: tab === "ai" && extra.access.manage ? connectedApps(engine) : null,
+      done: url.searchParams.get("done") || "",
       ...extra,
     });
   }
@@ -1461,6 +1484,28 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/workspace/brand/delete") {
+        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const { profile } = await scoped.deleteProfile({ profile_id: String(body.profile_id || "") });
+        revokeClientLinks(scoped, (link) => link.profile_id === profile.id);
+        seeOther(res, "/?tab=socials&done=brand");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/ai/disconnect") {
+        const scoped = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const app = disconnectApp(deskRuntime.mcpStore(), { tenantId: scoped.tenantId || OWNER_TENANT_ID, appId: String(body.app_id || "") });
+        if (app) closeGrantSessions(app.grant_ids);
+        seeOther(res, "/?tab=ai&done=ai#connected-apps");
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/workspace/notifications") {
         const scoped = requestEngine(req);
         if (!scoped || !deskRuntime.enabled) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
@@ -1692,6 +1737,17 @@ export function createDeskServer({
           }),
           "text/html; charset=utf-8",
         );
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/owner/post/delete") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        const { post } = await engine.deletePost({ post_id: String(body.post_id || ""), by: actedBy(req) });
+        revokeClientLinks(engine, (link) => link.post_id === post.id);
+        seeOther(res, commandCenterReturn(body.return) || "/owner?done=post");
         return;
       }
 
@@ -2212,6 +2268,18 @@ export function createDeskServer({
         const body = await readJson(req);
         const result = await engine.cancelScheduledPost({ post_id: body.post_id });
         sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname.startsWith("/media/preview/")) {
+        const post = engine.store.getPost(decodeURIComponent(url.pathname.slice("/media/preview/".length)));
+        const image = post && (await loadPostThumbnail({ mediaDir: engine.store.homePaths.mediaDir, post, fetchImpl }));
+        if (!image) {
+          sendText(res, 404, "Not found");
+          return;
+        }
+        res.writeHead(200, { "content-type": image.mime, "cache-control": "private, max-age=86400", "content-length": image.bytes.length, ...MEDIA_HEADERS });
+        res.end(image.bytes);
         return;
       }
 

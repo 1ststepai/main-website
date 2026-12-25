@@ -52,6 +52,8 @@ import { publishRedditPost } from "./publish/reddit.js";
 import { publishSnapchatScaffold, publishWhatsAppScaffold } from "./publish/restricted.js";
 import { DRAFT_FIELD_LIMITS, YOUTUBE_TITLE_COPY, validateDraftForPublish } from "./publish/validate.js";
 import { postedText, textLimit } from "./postView.js";
+import { dropBrandLogo } from "./brandLogo.js";
+import { dropPostThumbnail } from "./postThumbnail.js";
 import { assertProfileAllowed, getLicenseState } from "./license.js";
 import { classifyAuthFailure, probeMetaToken, probeYouTubeToken } from "./accountHealth.js";
 import { workspaceActivitySummary } from "./notifications.js";
@@ -855,7 +857,7 @@ export function createEngine({
     const requested = String(mode || "").trim();
     const mapped = requested === "auto_post" || requested === "auto-post" ? "full_auto_post" : requested;
     const next = normalizeTrustMode(mapped);
-    if (next !== mapped) throw mcpError("invalid_trust_mode", "Unknown trust mode.");
+    if (next !== mapped) throw mcpError("invalid_trust_mode", "Choose Review or Auto-post.");
     const profile = store.setTrustMode(profile_id, next);
     return { profile, trust: profileTrust(profile) };
   }
@@ -1448,6 +1450,7 @@ export function createEngine({
 
   function removeMediaOf(posts) {
     for (const file of store.dropUnusedAssets(posts.flatMap(postAssetIds))) unlinkQuietly(file);
+    for (const post of posts) dropPostThumbnail(store.homePaths.mediaDir, post.id);
   }
 
   function assertNotSending(post) {
@@ -1481,6 +1484,7 @@ export function createEngine({
     const connections = store.listConnections(profile.id);
     store.deleteProfile(profile.id);
     removeMediaOf(posts);
+    dropBrandLogo(store.homePaths.mediaDir, profile.id);
     releaseUnusedIdentities(connections);
     store.appendAudit({
       id: store.newId("aud"),

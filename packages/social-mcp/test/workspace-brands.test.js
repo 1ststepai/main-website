@@ -35,10 +35,12 @@ test("Growth workspaces can add a second brand from the Socials tab", async () =
     assert.match(socials, /Northside Coffee/);
     assert.match(socials, /Harbor Fitness/);
     assert.match(socials, /\+ Add brand/);
-    assert.match(socials, /Connect Facebook &amp; Instagram to /);
+    assert.match(socials, /Connect<span class="sr-only"> Facebook &amp; Instagram for /);
     assert.match(socials, /data-confirm="You&#39;re about to connect Facebook &amp; Instagram to /);
     assert.doesNotMatch(socials, /href="\/\?tab=developer">Developer</);
-    assert.match(socials, /Developer details/);
+    assert.doesNotMatch(socials, /Developer details/);
+    const ai = await fetch(`${base}/?tab=ai`, { headers: { cookie, accept: "text/html" } }).then((res) => res.text());
+    assert.match(ai, /Advanced setup[^]*href="\/\?tab=developer">Developer details</, "it moved into Advanced setup");
   });
 });
 
@@ -80,14 +82,14 @@ test("Agency billing hides upgrade links and shows the current plan", async () =
   });
 });
 
-test("single-brand connect and approve stay click-through, with the brand named on the button", () => {
+test("single-brand connect and approve stay click-through, with the brand named for screen readers", () => {
   const html = workspacePage({
     tab: "socials",
     profiles: [{ id: "acme", name: "Acme Coffee" }],
     connections: [],
     trial: { plan: "free", max_brands: 1 },
   });
-  assert.match(html, /Connect Facebook &amp; Instagram to Acme Coffee/);
+  assert.match(html, />Connect<span class="sr-only"> Facebook &amp; Instagram for Acme Coffee<\/span>/);
   assert.doesNotMatch(html, /data-confirm="You're about to connect/);
   assert.match(html, /Upgrade to add another brand/);
 
@@ -96,7 +98,7 @@ test("single-brand connect and approve stay click-through, with the brand named 
     profiles: [{ id: "acme", name: "Acme Coffee" }],
     pendingItems: [{ kind: "post", id: "p1", content_hash: "abc", profile_id: "acme", platform: "facebook", title: "Hello", approval_url: "/approve/x" }],
   });
-  assert.match(queue, /Review &amp; approve for Acme Coffee/);
+  assert.match(queue, /Review &amp; approve<span class="sr-only"> for Acme Coffee<\/span>/);
   assert.doesNotMatch(queue, /data-confirm="Publish this post/);
   assert.match(html, /Warning: turning on Auto-post lets your AI publish to Acme Coffee without waiting for your click/);
   assert.doesNotMatch(queue, /action="\/owner\/trust"/);
@@ -132,10 +134,11 @@ test("Connect AI tab uses plain-English install steps and copy buttons", () => {
   const html = workspacePage({ tab: "ai", mcpUrl: "https://mcp.postpath.dev/mcp" });
   assert.match(html, /Copy Link/);
   assert.match(html, /Copy Starter Prompt/);
-  assert.match(html, /Grok Bot/);
+  assert.match(html, />Grok</);
+  assert.match(html, />Gemini</);
   assert.match(html, /Claude/);
   assert.match(html, /ChatGPT/);
   assert.match(html, /Cursor/);
-  assert.match(html, /same Google account or email you used here/);
+  assert.match(html, /same Google account or email you use for PostPath/);
   assert.doesNotMatch(html, /same Google account — no API keys/);
 });

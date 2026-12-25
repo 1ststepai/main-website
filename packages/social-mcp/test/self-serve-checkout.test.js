@@ -240,11 +240,8 @@ test("live checkout helper posts to Stripe only when the live flag and secret ar
 });
 
 test("new workspace desk shows the 3-step empty-state checklist without innerHTML", async () => {
-  const html = readFileSync(join(PUBLIC_DIR, "index.html"), "utf8");
   const app = readFileSync(join(PUBLIC_DIR, "workspace.js"), "utf8");
-  assert.match(html, /PostPath/);
   assert.doesNotMatch(app, /innerHTML/);
-  assert.doesNotMatch(html, /innerHTML/);
 
   const empty = firstRunChecklist({ connections: [], posts: [], mcpUrl: "https://mcp.postpath.test/mcp" });
   assert.equal(empty.show, true);

@@ -1,27 +1,7 @@
+import { AI_GUIDES, plainStep } from "../aiGuides.js";
 import { guidedFirstDraftPrompt, PRACTICE_LABEL, SAFE_MODE_BANNER } from "./copy.js";
 
-export const AI_CLIENTS = [
-  {
-    id: "claude",
-    name: "Claude",
-    steps: "Open Claude, add PostPath as a connector, and sign in when asked.",
-  },
-  {
-    id: "chatgpt",
-    name: "ChatGPT",
-    steps: "Open ChatGPT connectors, add PostPath, and sign in when asked.",
-  },
-  {
-    id: "cursor",
-    name: "Cursor",
-    steps: "In Cursor, enable PostPath, then restart Cursor.",
-  },
-  {
-    id: "grok",
-    name: "Grok / Gemini",
-    steps: "Copy the PostPath address below and paste it into your AI app's connector settings.",
-  },
-];
+const AI_CLIENTS = AI_GUIDES.map(({ id, name, steps }) => ({ id, name, steps: steps.map(plainStep).join(" ") }));
 
 export function emptyOnboarding() {
   return {
@@ -77,7 +57,7 @@ export function firstRunChecklist({ connections, posts, pendingDraft, mcpUrl } =
       {
         id: "connect_ai",
         title: "Connect your AI",
-        detail: "Add PostPath in Claude, ChatGPT, Cursor, Grok, or Gemini, then ask it to write a post.",
+        detail: "Add PostPath in Claude, ChatGPT, Grok, Cursor, or Gemini, then ask it to write a post.",
         done: socialsConnected && hasDraft,
         action_label: "Copy PostPath address",
         action_href: "/?tab=ai",

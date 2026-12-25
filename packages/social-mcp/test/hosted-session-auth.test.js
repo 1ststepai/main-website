@@ -221,7 +221,7 @@ test("POST /connect/:id/link with a valid PIN sets postpath_owner and later acti
     const workspace = await ownerWorkspaceCookie(base, pin);
     const page = await fetch(`${base}/connect/${discoveryId}`, { headers: { cookie: workspace } }).then((res) => res.text());
     assert.doesNotMatch(page, /owner_pin/);
-    assert.match(page, /Save mapping|Connect YouTube|Connect Facebook/);
+    assert.match(page, /Save accounts|Connect YouTube|Connect Facebook/);
 
     const denied = await fetch(`${base}/connect/${discoveryId}/link`, {
       method: "POST",
@@ -250,7 +250,7 @@ test("POST /connect/:id/link with a valid PIN sets postpath_owner and later acti
     });
     const approvePath = new URL(created.approval_url).pathname;
     const approvePage = await fetch(`${base}${approvePath}`, { headers: { cookie: `${workspace}; ${cookie}` } }).then((res) => res.text());
-    assert.match(approvePage, /signed in as the PostPath owner/);
+    assert.match(approvePage, /name="decision" value="approve"/);
     assert.doesNotMatch(approvePage, /owner_pin/);
 
     const approved = await fetch(`${base}${approvePath}`, {
@@ -301,7 +301,7 @@ test("hosted desk fails closed without a PIN and owner pages require the PIN", a
     assert.equal(locked.status, 401);
 
     const gated = await fetch(`${base}/connect/${discoveryId}`, { headers: { cookie: workspace } }).then((res) => res.text());
-    assert.match(gated, /Save mapping|Connect YouTube|Connect Facebook/);
+    assert.match(gated, /Save accounts|Connect YouTube|Connect Facebook/);
     assert.doesNotMatch(gated, /owner_pin/);
 
     const afterOauth = await fetch(`${base}/connect/${discoveryId}/link`, {
