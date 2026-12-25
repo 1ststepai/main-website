@@ -56,13 +56,15 @@ export function trialExpired(tenant, nowMs = Date.now()) {
 
 export function applyTrialExpiry(tenant, nowMs = Date.now()) {
   if (!trialExpired(tenant, nowMs)) return tenant;
+  // Command Center bought as its own subscription is paid for, so it outlives the trial.
+  const paidAddon = Boolean(tenant.bcc_subscription_id);
   return {
     ...tenant,
     plan: "free",
     max_brands: 1,
-    bcc_enabled: false,
+    bcc_enabled: paidAddon,
     trial_conversion_status: "expired",
-    subscription_status: tenant.subscription_status === "active" ? "active" : "canceled",
+    subscription_status: paidAddon || tenant.subscription_status === "active" ? "active" : "canceled",
     updated_at: new Date(nowMs).toISOString(),
   };
 }
