@@ -1565,16 +1565,35 @@ function appearancePanel(theme = "dark") {
   return `<section class="panel reveal" id="appearance" style="--i:0"><h2>Appearance</h2><p class="note">Choose Light, Dark, or match your device. Saved in this browser.</p>${themeToggle({ current: theme, id: "settings-theme" })}</section>`;
 }
 
-function settingsPanel(notifications, saved, { team = false, theme = "dark", aiCredits = null, manage = true } = {}) {
-  const title = `<header class="page-head reveal"><div><h1>Settings</h1><p>Appearance, AI credits, and the emails this workspace sends you.</p></div>${team ? settingsNav("settings") : ""}</header>`;
+const VIRAL_DONE = {
+  viral_on: "Saved. Anonymized viral milestones from this workspace can count on PostPath's live chart.",
+  viral_off: "Saved. This workspace is no longer counted on the live viral chart.",
+};
+
+function viralStatsPanel({ manage = true, sharePublicViralStats = false, saved = false, done = "" } = {}) {
+  if (!manage) return "";
+  const note = Object.hasOwn(VIRAL_DONE, done) ? VIRAL_DONE[done] : saved ? "Saved." : "";
+  return `<section class="panel reveal" id="viral-stats" style="--i:2">
+<h2>Live chart</h2>
+<p class="note">Off by default. PostPath never shares brand names, handles, or post content. If you opt in, only anonymized performance milestones from this workspace can count on the public chart. YouTube data is never included.</p>
+${note ? `<p class="ok" role="status" data-viral-saved>${icon("check")}${esc(note)}</p>` : `<p class="ok" role="status" data-viral-saved hidden>${icon("check")}Saved.</p>`}
+<form method="post" action="/workspace/viral-stats" data-viral-opt-in-form>
+<label class="alert-row item"><span class="glyph">${icon("settings")}</span><span class="copy"><span class="title">Share anonymized viral milestones on PostPath's live chart<span class="badge">Opt-in</span></span><span class="sub">Counts stay anonymous. Brand names, handles, and post text stay private. YouTube is excluded.</span></span><input type="checkbox" role="switch" name="share_public_viral_stats" value="1" data-viral-opt-in${sharePublicViralStats ? " checked" : ""} /></label>
+<div class="save-bar"><button class="btn yes" type="submit" data-busy-label="Saving"><span data-label>Save chart setting</span></button></div>
+</form>
+</section>`;
+}
+
+function settingsPanel(notifications, saved, { team = false, theme = "dark", aiCredits = null, manage = true, sharePublicViralStats = false, done = "" } = {}) {
+  const title = `<header class="page-head reveal"><div><h1>Settings</h1><p>Appearance, AI credits, the live chart, and the emails this workspace sends you.</p></div>${team ? settingsNav("settings") : ""}</header>`;
   const head = (text) => `<header class="page-head reveal settings-sub"><div><h2>Email alerts</h2><p>${text}</p></div></header>`;
-  const appearance = `${title}${appearancePanel(theme)}${aiCreditsPanel(aiCredits, { manage })}`;
+  const appearance = `${title}${appearancePanel(theme)}${aiCreditsPanel(aiCredits, { manage })}${viralStatsPanel({ manage, sharePublicViralStats, saved, done })}`;
   if (!notifications) {
     return `${appearance}${head("Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.")}`;
   }
   return `${appearance}${head(`We send these to <strong>${esc(notifications.email)}</strong>, whichever AI app wrote the post.`)}
 <p class="lead-note">${esc(EMAIL_ALERTS_COPY)}</p>
-${saved ? `<p class="ok" role="status">${icon("check")}Saved.</p>` : ""}
+${saved && !Object.hasOwn(VIRAL_DONE, done) ? `<p class="ok" role="status">${icon("check")}Saved.</p>` : ""}
 <form method="post" action="/workspace/notifications">
 <div class="alerts">
 ${NOTIFICATION_PREFS.map(
@@ -1728,6 +1747,7 @@ export function workspacePage({
   mcpConsentAt = "",
   aiCredits = null,
   env = process.env,
+  sharePublicViralStats = false,
 } = {}) {
   let wanted = resolveWorkspaceTab(tab) || tab;
   if (wanted === "team" && !team) wanted = "settings";
@@ -1795,7 +1815,7 @@ ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</s
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed, aiCredits });
   } else if (currentTab === "settings") {
-    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team), theme: appearance, aiCredits, manage })}${googlePanel(google)}`;
+    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team), theme: appearance, aiCredits, manage, sharePublicViralStats, done })}${googlePanel(google)}`;
   } else if (currentTab === "team") {
     body = teamPanel(team, { done: teamDone, draft: teamDraft, atTopPlan: planLabel(trial) === "Agency" });
   } else if (currentTab === "developer") {

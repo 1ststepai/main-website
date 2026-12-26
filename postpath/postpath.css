@@ -2404,6 +2404,123 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
   min-height: 44px;
 }
 .proof-band { padding: 1.1rem 0 1.4rem; border-block: 1px solid var(--line); }
+.live-stats { padding-top: 2.4rem; }
+.live-stats-board {
+  display: grid;
+  gap: 1rem;
+  padding: 1.15rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(16, 24, 43, 0.94), rgba(11, 16, 32, 0.92));
+  box-shadow: var(--shadow);
+}
+.live-stats-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.live-stats-kpi {
+  min-width: 0;
+  padding: 0.95rem 1rem 0.9rem;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 16px;
+  background: rgba(7, 8, 13, 0.38);
+}
+.live-stats-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.live-stats-value {
+  margin: 0.35rem 0 0.2rem;
+  color: var(--cloud);
+  font-size: clamp(1.7rem, 3vw, 2.35rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.live-stats-sub { margin: 0; color: #CBD5E1; font-size: 0.82rem; }
+.live-stats-chart-wrap {
+  padding: 0.9rem 0.95rem 0.7rem;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 16px;
+  background: rgba(7, 8, 13, 0.28);
+}
+.live-stats-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.9rem;
+  margin-bottom: 0.45rem;
+}
+.live-stats-chart-head p { margin: 0; color: #E2E8F0; font-size: 0.88rem; font-weight: 600; }
+.live-stats-fresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto !important;
+  color: var(--muted) !important;
+  font-weight: 500 !important;
+}
+.live-stats-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.14);
+}
+.live-stats.is-refreshing .live-stats-pulse { animation: live-stats-pulse 0.9s ease; }
+.live-stats-refresh {
+  min-height: 36px;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid rgba(248, 250, 252, 0.16);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cloud);
+  font-size: 0.78rem;
+}
+.live-stats-chart { position: relative; min-height: 220px; }
+.live-stats-svg { display: block; width: 100%; height: 220px; }
+.live-stats-grid { stroke: rgba(148, 163, 184, 0.16); stroke-width: 1; }
+.live-stats-axis { fill: #94A3B8; font-size: 11px; font-family: var(--font); }
+.live-stats-area { fill: url(#live-stats-fill); }
+.live-stats-line { fill: none; stroke: #60A5FA; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.live-stats-dot { fill: #DBEAFE; stroke: #1D4ED8; stroke-width: 1.2; }
+.live-stats-skeleton {
+  height: 220px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.08), rgba(148, 163, 184, 0.18), rgba(148, 163, 184, 0.08));
+  background-size: 200% 100%;
+  animation: live-stats-shimmer 1.4s linear infinite;
+}
+.live-stats-tooltip {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, calc(-100% - 10px));
+  padding: 0.35rem 0.55rem;
+  border: 1px solid rgba(248, 250, 252, 0.14);
+  border-radius: 8px;
+  background: #0B1220;
+  color: var(--cloud);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.live-stats-offline, .live-stats-privacy { margin: 0.7rem 0 0; color: var(--muted); font-size: 0.86rem; }
+.live-stats-privacy { max-width: 62ch; }
+@keyframes live-stats-shimmer { to { background-position: -200% 0; } }
+@keyframes live-stats-pulse { 50% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0.08); } }
+@media (max-width: 720px) {
+  .live-stats-kpis { grid-template-columns: 1fr; }
+  .live-stats-fresh { margin-left: 0 !important; }
+  .live-stats-chart, .live-stats-skeleton { min-height: 190px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-stats-skeleton, .live-stats.is-refreshing .live-stats-pulse { animation: none; }
+}
 .proof-band > .mcp-strip { justify-content: center; }
 .live-activity { margin-top: 1rem; }
 .live-activity-head {

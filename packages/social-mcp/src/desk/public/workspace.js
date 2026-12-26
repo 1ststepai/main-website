@@ -771,6 +771,36 @@ async function showMcpStatus(strip) {
 
 document.querySelectorAll("[data-mcp-strip]").forEach(showMcpStatus);
 
+const viralToggle = document.querySelector("[data-viral-opt-in]");
+const viralSaved = document.querySelector("[data-viral-saved]");
+viralToggle?.addEventListener("change", async () => {
+  const enabled = viralToggle.checked;
+  viralToggle.disabled = true;
+  try {
+    const response = await fetch("/api/workspace/viral-stats", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ share_public_viral_stats: enabled }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.share_public_viral_stats !== enabled) throw new Error("save failed");
+    if (viralSaved) {
+      viralSaved.hidden = false;
+      viralSaved.lastChild.textContent = enabled
+        ? "Saved. Anonymized viral milestones from this workspace can count on PostPath's live chart."
+        : "Saved. This workspace is no longer counted on the live viral chart.";
+    }
+  } catch {
+    viralToggle.checked = !enabled;
+    if (viralSaved) {
+      viralSaved.hidden = false;
+      viralSaved.lastChild.textContent = "Could not save that setting. Try again.";
+    }
+  } finally {
+    viralToggle.disabled = false;
+  }
+});
+
 /** TikTok Approve: Direct Post vs Inbox, and commercial disclosure fields. Server validates the choices. */
 document.querySelectorAll("[data-tiktok-publish]").forEach((root) => {
   const direct = root.querySelector("[data-tiktok-direct]");

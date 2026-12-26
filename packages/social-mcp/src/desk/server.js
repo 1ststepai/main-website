@@ -90,6 +90,7 @@ import { accountsHubBody } from "../accountsHubPage.js";
 import { readPortfolio } from "../portfolio.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
 import { PROOF_PATH, PROOF_PREVIEW_PREFIX, createPublicProof } from "../publicProof.js";
+import { LIVE_STATS_PATH, createLiveStats } from "../liveStats.js";
 import { SIGNUP_REF, clearRefCookie, countGrowth, hasClientRef, refCookieFor } from "../growth.js";
 import { bccIncluded, clientBrandingHidden, clientBrandingOptional, clientLinksIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
@@ -674,6 +675,7 @@ export function createDeskServer({
   const foundingSpots = createFoundingSpots({ tenants: deskRuntime.tenants });
   const clientLinks = deskRuntime.enabled ? createClientLinkStore({ home: homePaths.root, key: rootEngine.store.key }) : null;
   const publicProof = createPublicProof({ engine: rootEngine, env, port });
+  const liveStats = createLiveStats({ runtime: deskRuntime });
   const clientRoutes = clientLinks
     ? createClientApprovalRoutes({
         links: clientLinks,
@@ -1362,6 +1364,7 @@ export function createDeskServer({
       done: url.searchParams.get("done") || "",
       aiCredits: engine.getAiCredits(),
       env,
+      sharePublicViralStats: Boolean(engine.store.workspaceSettings?.sharePublicViralStats?.()),
       ...extra,
     });
   }
@@ -1462,6 +1465,17 @@ export function createDeskServer({
       }
 
       // Before anything that reads a session: everyone gets the same public answer.
+      if (url.pathname === LIVE_STATS_PATH && ["GET", "OPTIONS"].includes(req.method)) {
+        const headers = liveStats.corsHeaders(req);
+        if (req.method === "OPTIONS") {
+          res.writeHead(204, { ...SECURITY_HEADERS, ...headers, "cache-control": "public, max-age=60" });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, await liveStats.read(), { ...headers, "cache-control": "public, max-age=60" });
+        return;
+      }
+
       if (url.pathname === PROOF_PATH && ["GET", "OPTIONS"].includes(req.method)) {
         const headers = publicProof.corsHeaders(req);
         if (req.method === "GET") {
@@ -1959,6 +1973,33 @@ export function createDeskServer({
         const app = disconnectApp(deskRuntime.mcpStore(), { tenantId: scoped.tenantId || OWNER_TENANT_ID, appId: String(body.app_id || "") });
         if (app) closeGrantSessions(app.grant_ids);
         seeOther(res, "/?tab=ai&done=ai#connected-apps");
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/workspace/viral-stats") {
+        const scoped = requestEngine(req);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        if (!roleCan(viewer(req).role, "manage")) throw mcpError("role_forbidden", "Only the workspace owner can read this setting.", 403);
+        sendJson(res, 200, { ok: true, share_public_viral_stats: scoped.store.workspaceSettings.sharePublicViralStats() });
+        return;
+      }
+
+      if (req.method === "POST" && (url.pathname === "/api/workspace/viral-stats" || url.pathname === "/workspace/viral-stats")) {
+        const scoped = requestEngine(req);
+        if (!scoped) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
+        if (!roleCan(viewer(req).role, "manage")) throw mcpError("role_forbidden", "Only the workspace owner can change this setting.", 403);
+        assertOwnerBrowserRequest(req, { env, port });
+        const json = String(req.headers["content-type"] || "").includes("application/json");
+        const body = json ? await readJson(req) : await readForm(req);
+        const enabled = body.share_public_viral_stats === true || body.share_public_viral_stats === "1" || body.share_public_viral_stats === "true";
+        scoped.store.workspaceSettings.setSharePublicViralStats(enabled);
+        liveStats.resetCache();
+        if (!json && wantsHtmlPage(req)) {
+          res.writeHead(303, { location: `/?tab=settings&saved=1&done=${enabled ? "viral_on" : "viral_off"}`, ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, { ok: true, share_public_viral_stats: enabled });
         return;
       }
 
