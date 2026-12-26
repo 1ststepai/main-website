@@ -442,7 +442,7 @@ export function renderRoadmapPage(data) {
     <div class="nav-in">
       <a class="brand" href="https://postpath.dev/" aria-label="PostPath home">
         <img src="/assets/postpath/postpath-mark.svg" width="512" height="512" alt="" />
-        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
+        <span class="brand-text"><strong>Post<span>Path</span></strong></span>
       </a>
       <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
@@ -450,7 +450,6 @@ export function renderRoadmapPage(data) {
           <a href="/postpath/about/" data-about-link>About</a>
           <a href="/postpath/guide/" data-guide-link>Guide</a>
           <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
-          <a href="/postpath/proof/" data-proof-link>Proof</a>
           <a href="/postpath/roadmap/" data-roadmap-link aria-current="page">Roadmap</a>
           <a class="dev-link" href="/postpath/developers/" data-dev-link>For developers</a>
         </nav>
@@ -477,7 +476,6 @@ export function renderRoadmapPage(data) {
         <p class="roadmap-hero-cta"><a class="btn" href="${escapeHtml(data.cta.primaryHref)}" data-cta="Start free with Room 1" data-placement="roadmap-hero">${escapeHtml(data.cta.primary)}</a></p>
         <p class="roadmap-updated">Last updated <time datetime="${escapeHtml(data.lastUpdated)}">${escapeHtml(data.lastUpdated)}</time>. This page rebuilds from the product repo when PostPath ships.</p>
         <p class="roadmap-proof" data-roadmap-proof hidden></p>
-        <p class="proof-strip">Dogfooded on our own account · <a href="/postpath/proof/" data-proof-link>See the live /proof ledger</a> · <a href="mailto:evan@1ststep.ai?subject=PostPath%20question">Contact Evan</a></p>
         <div class="roadmap-filters" role="toolbar" aria-label="Filter roadmap stages">
             ${filters}
         </div>
@@ -589,7 +587,7 @@ export function renderRoadmapPage(data) {
     <div class="footer-brand">
       <a class="brand" href="https://postpath.dev/">
         <img src="/assets/postpath/postpath-mark.svg" width="30" height="30" alt="" />
-        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
+        <span class="brand-text"><strong>Post<span>Path</span></strong></span>
       </a>
       <p>© 2026 PostPath</p>
       <p class="footer-disclosure">PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos. PostPath strictly prohibits non-consensual intimate imagery (NCII), including AI-generated NCII, and complies with the Google API Services User Data Policy.</p>
@@ -598,7 +596,6 @@ export function renderRoadmapPage(data) {
         <a href="/postpath/about/" data-about-link>About</a>
         <a href="/postpath/guide/" data-guide-link>Guide</a>
         <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
-        <a href="/postpath/proof/" data-proof-link>Proof</a>
         <a href="/postpath/roadmap/" data-roadmap-link>Roadmap</a>
         <a href="/postpath/developers/" data-dev-link>For developers</a>
         <a href="/postpath/privacy/">Privacy</a>

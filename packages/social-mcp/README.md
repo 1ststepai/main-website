@@ -118,7 +118,7 @@ social-mcp connect <id>         CLI fallback
 
 ## MCP tools (for agents)
 
-Default compact surface (21 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`, `refresh_metrics`, `get_cadence_status`, `get_ai_credits`, `generate_post_copy`, `generate_post_image`, `list_live_destinations`, `get_live_broadcast_status`, `create_live_broadcast_clips`.
+Default compact surface (24 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`, `refresh_metrics`, `get_cadence_status`, `get_ai_credits`, `generate_post_copy`, `generate_post_image`, `save_evergreen`, `list_evergreen`, `recycle_evergreen`, `list_live_destinations`, `get_live_broadcast_status`, `create_live_broadcast_clips`.
 
 `command_center_brief` is the read-only brief behind the Command Center tab: ranked attention items, each brand's channels and content mix, and upcoming posts. It needs Growth, Agency, or the Brand Command Center add-on, and returns `upgrade_required` with a billing link otherwise. `status` adds `command_center: { entitled, attention_count }`.
 
@@ -207,7 +207,7 @@ Both are estimates. One person with two browsers counts twice in the first total
 
 `GET /public/proof` needs no sign-in and can be read by `https://postpath.dev`. It fills the check and the ledger on postpath.dev. The answer is kept in memory for 5 minutes, or 30 seconds after a failed check.
 
-- `dogfoodPosts` reads only the root workspace's `postpath` brand. A post needs a draft, approval, and publish time in that order, a public link on its own network, and an approval by a person. Practice posts, Auto-post without approval, and private videos are left out. A YouTube post counts only if YouTube confirmed it as public, which PostPath records from this version on. `eligible` is true from 3 posts.
+- `dogfoodPosts` reads only the root workspace's `postpath` brand. A post needs a draft, approval, and publish time in that order, a public link on its own network, and an approval by a person. Practice posts, Auto-post without approval, and private videos are left out. A YouTube post counts only if YouTube confirmed it as public, which PostPath records from this version on. `eligible` is true from 3 posts. Each row includes a whole-word `title`, a `short_title` of at most 32 characters, a 0–100 `quality_score`, and a `preview_url` when that ledger post has a public image or video cover. The payload also includes `avg_quality_score`, the rounded average of those returned posts. `GET /public/proof/preview/:token` serves that image only while the post is still on the ledger.
 - PostPath does not check whether a post was later deleted on the network. Delete it in PostPath too to remove it from the ledger.
 - `mcpStatus` asks this server for its OAuth metadata, confirms `/mcp` refuses a request without a token, and lists the tools through a real MCP client. It needs `create_draft`, `publish_post`, `list_accounts`, and `get_posting_permissions`, which returns `brand_brief`. It does not open Claude, ChatGPT, Grok, Gemini, or Cursor.
 

@@ -4,13 +4,14 @@ import { buildCommandCenterBrief, commandCenterUpgrade } from "../commandCenter.
 import { createEngine } from "../engine.js";
 import { formatToolError, formatToolResult, mcpError } from "../errors.js";
 import { paths } from "../home.js";
-import { linkedinConfigured, livePlatforms, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
+import { linkedinConfigured, mcpLivePlatforms, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
 import { DRAFT_FIELD_LIMITS, captionLimit, descriptionLimit } from "../publish/validate.js";
 import { loadOAuthEnvFile } from "../envFile.js";
 import { countToolError } from "./friction.js";
 import { postpathInstructionsForPinState } from "./instructions.js";
 import { assertToolRole, roleMayUseTool } from "../team.js";
 import { PUBLISH_SCOPES, assertTokenScope } from "./scopes.js";
+import { gateEngineForExternal, stripYoutubeCommandCenter } from "./youtubeGate.js";
 
 const HINTS = {
   read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -40,6 +41,9 @@ export const DEFAULT_MCP_TOOLS = [
   "get_ai_credits",
   "generate_post_copy",
   "generate_post_image",
+  "save_evergreen",
+  "list_evergreen",
+  "recycle_evergreen",
   "list_live_destinations",
   "get_live_broadcast_status",
   "create_live_broadcast_clips",
@@ -70,7 +74,7 @@ export function mcpToolMode(env = process.env) {
 
 export function createSocialMcpServer({ engine, env = process.env, auth } = {}) {
   if (!engine) loadOAuthEnvFile(paths(), env);
-  const eng = engine || createEngine({ env });
+  const eng = gateEngineForExternal(engine || createEngine({ env }));
   const mode = mcpToolMode(env);
   const linkedin = linkedinConfigured(env);
   const pinterest = pinterestConfigured(env);
@@ -134,7 +138,9 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     },
     HINTS.read,
     async (args) =>
-      eng.commandCenterEntitled() ? { entitled: true, ...buildCommandCenterBrief(eng, { profile_id: args.profile_id, days: args.days }) } : commandCenterUpgrade(eng),
+      eng.commandCenterEntitled()
+        ? { entitled: true, ...stripYoutubeCommandCenter(buildCommandCenterBrief(eng, { profile_id: args.profile_id, days: args.days, skip_youtube: true })) }
+        : commandCenterUpgrade(eng),
     "posts:read",
   );
 
@@ -170,8 +176,8 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "check_account_health",
-    `Check ${inWords(["Meta", "YouTube", linkedin && "LinkedIn", pinterest && "Pinterest", tiktok && "TikTok"])} logins. Expired logins become needs_reconnect.`,
-    { profile_id: z.string().min(2).max(64).optional() },
+    `Check ${inWords(["Meta", linkedin && "LinkedIn", pinterest && "Pinterest", tiktok && "TikTok"])} logins. Expired logins become needs_reconnect. YouTube account health is only available in the PostPath workspace.`,
+    { profile_id: z.string().min(2).max(64).optional(), platform: z.string().min(2).max(40).optional() },
     HINTS.read,
     async (args) => eng.checkAccountHealth(args),
     "accounts:read",
@@ -182,7 +188,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "Return a clickable connect_url. The owner signs in once and maps every discovered account.",
     {
       profile_id: z.string().min(2).max(64).optional(),
-      network: z.enum(["meta", "youtube", ...(linkedin ? ["linkedin"] : []), ...(pinterest ? ["pinterest"] : []), ...(tiktok ? ["tiktok"] : [])]).optional(),
+      network: z.enum(["meta", ...(linkedin ? ["linkedin"] : []), ...(pinterest ? ["pinterest"] : []), ...(tiktok ? ["tiktok"] : [])]).optional(),
     },
     HINTS.connect,
     async (args) => eng.connectSocials(args),
@@ -195,7 +201,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     {
       profile_id: z.string().min(2).max(64),
       platforms: z
-        .array(z.enum(["youtube", "meta", "tiktok", "instagram", "facebook", "linkedin", "x", "threads", "pinterest", "google_business", "reddit", "snapchat"]))
+        .array(z.enum(["meta", "tiktok", "instagram", "facebook", "linkedin", "x", "threads", "pinterest", "google_business", "reddit", "snapchat"]))
         .optional(),
     },
     HINTS.connect,
@@ -292,14 +298,13 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   const draftFields = {
     profile_id: z.string().min(2).max(64),
-    platform: z.enum(livePlatforms(env)),
+    platform: z.enum(mcpLivePlatforms(env)),
     title: z.string().max(100).optional(),
     description: z.string().max(5000).optional(),
     caption: z.string().max(captionMax).optional(),
     tags: z.array(z.string().max(40)).max(30).optional(),
     privacy_status: z.enum(["private", "unlisted", "public"]).optional(),
     made_with_ai: z.boolean().optional().describe("Optional. Marks the draft as made with AI so supported networks can disclose it."),
-    made_for_kids: z.boolean().optional().describe("YouTube only. Defaults to false (not made for kids)."),
     media_path: z.string().optional(),
     media_url: z.string().url().optional(),
     media_content_type: z.string().optional(),
@@ -314,8 +319,6 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     cover_timestamp_ms: z.number().int().min(0).optional().describe("Optional frame timestamp in milliseconds for a frame-based cover."),
     thumbnail_overlay_text: z.string().max(80).optional().describe("Optional short overlay text used on a generated cover. Keep it to 0–5 words."),
     video_duration_ms: z.number().int().min(0).optional(),
-    youtube_category_id: z.string().max(4).optional().describe("YouTube only: official category id such as 27 for Education."),
-    youtube_playlist_id: z.string().max(80).optional().describe("YouTube only: playlist id to add the published video to."),
     idempotency_key: z.string().min(4).max(120).optional(),
     ...linkField,
     ...pinFields,
@@ -323,7 +326,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "create_draft",
-    `Create a draft. ${inWords(["Facebook", "Instagram", linkedin && "LinkedIn", pinterest && "Pinterest"])} are always Public.${tiktok ? " TikTok drafts need a video file; the owner chooses Direct Post or Draft Inbox, privacy, and interaction settings on Approve." : ""} Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
+    `Create a draft for Facebook, Instagram${linkedin ? ", LinkedIn" : ""}${pinterest ? ", or Pinterest" : ""}${tiktok ? ", or TikTok" : ""}. YouTube is only available in the PostPath website. ${inWords(["Facebook", "Instagram", linkedin && "LinkedIn", pinterest && "Pinterest"])} are always Public.${tiktok ? " TikTok drafts need a video file; the owner chooses Direct Post or Draft Inbox, privacy, and interaction settings on Approve." : ""} Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
     draftFields,
     HINTS.write,
     async (args) => {
@@ -344,7 +347,6 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       tags: z.array(z.string().max(40)).max(30).optional(),
       privacy_status: z.enum(["private", "unlisted", "public"]).optional(),
       made_with_ai: z.boolean().optional(),
-      made_for_kids: z.boolean().optional(),
       media_path: z.string().optional(),
       media_url: z.string().url().optional(),
       media_content_type: z.string().optional(),
@@ -355,8 +357,6 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       cover_timestamp_ms: z.number().int().min(0).optional(),
       thumbnail_overlay_text: z.string().max(80).optional(),
       video_duration_ms: z.number().int().min(0).optional(),
-      youtube_category_id: z.string().max(4).optional(),
-      youtube_playlist_id: z.string().max(80).optional(),
       ...linkField,
       ...pinFields,
     },
@@ -483,8 +483,52 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   );
 
   add(
+    "save_evergreen",
+    "Save a post or draft into the Evergreen Vault so it can be recycled later with zero AI calls. Optional evergreen_hooks holds 2–3 alternate openings. Set evergreen to false to remove it from the vault.",
+    {
+      post_id: z.string().min(8).optional(),
+      profile_id: z.string().min(2).max(64).optional(),
+      platform: z.string().min(2).max(40).optional(),
+      caption: z.string().max(5000).optional(),
+      title: z.string().max(100).optional(),
+      description: z.string().max(5000).optional(),
+      evergreen_hooks: z.array(z.string().max(280)).max(3).optional(),
+      evergreen_cooldown_days: z.number().int().min(1).max(365).optional(),
+      evergreen: z.boolean().optional(),
+    },
+    HINTS.write,
+    async (args) => eng.saveEvergreen({ ...args, mcp: true }),
+    "drafts:write",
+  );
+
+  add(
+    "list_evergreen",
+    "List Evergreen Vault items for this workspace. Optional profile_id and platform narrow the list.",
+    {
+      profile_id: z.string().min(2).max(64).optional(),
+      platform: z.string().min(2).max(40).optional(),
+    },
+    HINTS.read,
+    async (args) => eng.listEvergreen({ ...args, mcp: true }),
+    "posts:read",
+  );
+
+  add(
+    "recycle_evergreen",
+    "Recycle one Evergreen item into a Review draft, or omit evergreen_id to fill cadence gaps from the vault. Never double-recycles inside the cooldown. Auto-post happens only when that brand has Auto-post on and the quality score is 90 or higher.",
+    {
+      evergreen_id: z.string().min(8).optional(),
+      brand_id: z.string().min(2).max(64).optional(),
+      profile_id: z.string().min(2).max(64).optional(),
+    },
+    HINTS.write,
+    async (args) => eng.recycleEvergreen({ ...args, mcp: true, allowSchedule: (auth?.role || "owner") === "owner" }),
+    "drafts:write",
+  );
+
+  add(
     "refresh_metrics",
-    "Read the latest views, likes, and comments for published Facebook, Instagram, and YouTube posts, and return each brand's best posts, averages for Facebook and Instagram, and plain totals for YouTube. Stats also refresh in the background, so call this only when the user asks for current numbers. It never publishes or changes a post. Compare posts within one network, not across networks, and do not work out averages or rates from YouTube numbers.",
+    "Read the latest views, likes, and comments for published Facebook and Instagram posts, and return each brand's best posts and averages. YouTube statistics stay in the PostPath workspace. Stats also refresh in the background, so call this only when the user asks for current numbers. It never publishes or changes a post. Compare posts within one network, not across networks.",
     { profile_id: z.string().min(2).max(64).optional().describe("Refresh one brand, using its id from status. Omit it for every brand.") },
     HINTS.refresh,
     async (args) => eng.refreshMetricsReport(args),

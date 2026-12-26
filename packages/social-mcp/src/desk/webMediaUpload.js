@@ -243,9 +243,32 @@ export async function saveComposerDraft(engine, body, env) {
       youtube_category_id: input.youtube_category_id,
       youtube_playlist_id: input.youtube_playlist_id,
     });
+    const evergreenOn = body.evergreen === "1" || body.evergreen === "on" || body.evergreen === true;
+    await engine.saveEvergreen({
+      post_id: postId,
+      evergreen: evergreenOn,
+      evergreen_hooks: String(body.evergreen_hooks || "")
+        .split(/\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .slice(0, 3),
+      evergreen_cooldown_days: body.evergreen_cooldown_days,
+    });
     return updated;
   }
-  return engine.createDraft(input.media.length ? input : { ...input, media: undefined });
+  const saved = await engine.createDraft(input.media.length ? input : { ...input, media: undefined });
+  if (body.evergreen === "1" || body.evergreen === "on" || body.evergreen === true) {
+    await engine.saveEvergreen({
+      post_id: saved.post.id,
+      evergreen_hooks: String(body.evergreen_hooks || "")
+        .split(/\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .slice(0, 3),
+      evergreen_cooldown_days: body.evergreen_cooldown_days,
+    });
+  }
+  return saved;
 }
 
 export async function issueWorkspaceUpload(engine, body) {

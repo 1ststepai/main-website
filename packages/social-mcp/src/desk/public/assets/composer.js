@@ -1,4 +1,22 @@
 (() => {
+  const csvRoot = document.querySelector("[data-csv-import]");
+  if (csvRoot) bindCsvImport(csvRoot);
+  document.querySelectorAll("[data-recycle-evergreen]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const response = await fetch("/workspace/compose/fill-evergreen", {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({ evergreen_id: button.dataset.recycleEvergreen }),
+        });
+        if (response.ok) location.href = "/owner?saved=1";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+
   const form = document.querySelector("[data-composer]");
   if (!form) return;
 
@@ -778,3 +796,93 @@
   loadPlaylists();
   refreshScore();
 })();
+
+function bindCsvImport(root) {
+  const fileInput = root.querySelector("[data-csv-file]");
+  const drop = root.querySelector("[data-csv-drop]");
+  const text = root.querySelector("[data-csv-text]");
+  const previewBtn = root.querySelector("[data-csv-preview]");
+  const importBtn = root.querySelector("[data-csv-import]");
+  const status = root.querySelector("[data-csv-status]");
+  const wrap = root.querySelector("[data-csv-preview-wrap]");
+  const tbody = root.querySelector("[data-csv-table] tbody");
+  let lastCsv = "";
+
+  async function readFile(file) {
+    if (!file) return;
+    lastCsv = await file.text();
+    text.value = lastCsv;
+  }
+
+  drop?.addEventListener("click", () => fileInput?.click());
+  drop?.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    drop.classList.add("is-over");
+  });
+  drop?.addEventListener("dragleave", () => drop.classList.remove("is-over"));
+  drop?.addEventListener("drop", async (event) => {
+    event.preventDefault();
+    drop.classList.remove("is-over");
+    await readFile(event.dataTransfer?.files?.[0]);
+  });
+  fileInput?.addEventListener("change", () => readFile(fileInput.files?.[0]));
+
+  previewBtn?.addEventListener("click", async () => {
+    lastCsv = text.value || lastCsv;
+    status.textContent = "Scoring rows…";
+    const response = await fetch("/api/compose/import-csv?preview=1", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ csv: lastCsv, preview: true }),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      status.textContent = payload.message || payload.error || "Could not preview that CSV.";
+      return;
+    }
+    const cards = root.querySelector("[data-csv-cards]");
+    tbody.innerHTML = (payload.rows || [])
+      .map((row) => {
+        const notes = [...(row.errors || []), ...(row.warnings || [])].join(" ");
+        return `<tr class="${row.valid ? "" : "is-invalid"}"><td>${escapeHtml(row.row)}</td><td>${escapeHtml(row.brand)}</td><td>${escapeHtml(row.platform)}</td><td>${escapeHtml(row.scheduled_at || "—")}</td><td><span class="score-pill" data-bracket="${escapeHtml(row.bracket || "")}">${escapeHtml(row.quality_score)} / 100</span></td><td>${escapeHtml(notes || (row.evergreen ? "Evergreen" : "Ready"))}</td></tr>`;
+      })
+      .join("");
+    if (cards) {
+      cards.innerHTML = (payload.rows || [])
+        .map((row) => {
+          const notes = [...(row.errors || []), ...(row.warnings || [])].join(" ");
+          return `<li class="${row.valid ? "" : "is-invalid"}"><strong>Row ${escapeHtml(row.row)} · ${escapeHtml(row.brand)} · ${escapeHtml(row.platform)}</strong><span>${escapeHtml(row.scheduled_at || "No time")}</span><span class="score-pill" data-bracket="${escapeHtml(row.bracket || "")}">${escapeHtml(row.quality_score)} / 100</span><span>${escapeHtml(notes || (row.evergreen ? "Evergreen" : "Ready"))}</span></li>`;
+        })
+        .join("");
+    }
+    wrap.hidden = false;
+    importBtn.disabled = !payload.valid_count;
+    status.textContent = `${payload.valid_count} ready, ${payload.invalid_count} need a fix.`;
+  });
+
+  importBtn?.addEventListener("click", async () => {
+    lastCsv = text.value || lastCsv;
+    importBtn.disabled = true;
+    const response = await fetch("/api/compose/import-csv", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ csv: lastCsv }),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      status.textContent = payload.message || "Import failed.";
+      importBtn.disabled = false;
+      return;
+    }
+    status.textContent = `Saved ${payload.imported_count} Review drafts. Nothing was published.`;
+    location.href = "/owner?saved=1";
+  });
+}
+
+function escapeHtml(value) {
+  return String(value || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}

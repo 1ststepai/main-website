@@ -1,6 +1,6 @@
 {
   "name": "dev.postpath/postpath",
-  "title": "PostPath by 1stStep.ai",
+  "title": "PostPath",
   "description": "MCP-first social publishing. An AI assistant drafts, the owner approves, and official APIs publish.",
   "version": "0.1.0",
   "websiteUrl": "https://postpath.dev/",
@@ -54,6 +54,9 @@
     "get_ai_credits",
     "generate_post_copy",
     "generate_post_image",
+    "save_evergreen",
+    "list_evergreen",
+    "recycle_evergreen",
     "list_live_destinations",
     "get_live_broadcast_status",
     "create_live_broadcast_clips"

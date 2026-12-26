@@ -89,7 +89,7 @@ import { composerSuggestionPayload, issueWorkspaceUpload, saveComposerDraft } fr
 import { accountsHubBody } from "../accountsHubPage.js";
 import { readPortfolio } from "../portfolio.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
-import { PROOF_PATH, createPublicProof } from "../publicProof.js";
+import { PROOF_PATH, PROOF_PREVIEW_PREFIX, createPublicProof } from "../publicProof.js";
 import { SIGNUP_REF, clearRefCookie, countGrowth, hasClientRef, refCookieFor } from "../growth.js";
 import { bccIncluded, clientBrandingHidden, clientBrandingOptional, clientLinksIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
@@ -339,6 +339,14 @@ function alreadySentPage(post, returnTo = "") {
 }
 
 /** Command Center and Calendar may ask to be returned to. Anything else keeps the normal result page. */
+function workspaceComposeReturn(value) {
+  const path = String(value || "").trim();
+  if (!path.startsWith("/workspace") || path.startsWith("//") || path.includes("://") || path.includes("\\") || /[\u0000-\u001f]/.test(path)) {
+    return "/workspace/compose";
+  }
+  return path;
+}
+
 function commandCenterReturn(value) {
   const path = safeOwnerReturnPath(value);
   if (path === COMMAND_CENTER_PATH || path.startsWith(`${COMMAND_CENTER_PATH}&`)) return path;
@@ -436,6 +444,10 @@ function reviewItem(engine, post) {
     profile_id: post.profile_id,
     platform: post.platform,
     headline: hasTitle(post.platform) ? post.title || "" : "",
+    title: post.title || "",
+    description: post.description || "",
+    caption: post.caption || "",
+    made_for_kids: Boolean(post.made_for_kids),
     text: postedText(post),
     content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
     scheduled_at: post.scheduled_at,
@@ -452,6 +464,7 @@ function reviewItem(engine, post) {
     publishing_on: engine.publishingEnabled(post.profile_id),
     changed: Boolean(post.approval_removed),
     sample_only: Boolean(post.sample_only),
+    evergreen: Boolean(post.evergreen || engine.store.evergreen.findByPost(post.id)),
     editable:
       !post.sample_only &&
       !engine.store.getProfile(post.profile_id)?.read_only &&
@@ -810,7 +823,8 @@ export function createDeskServer({
     return {
       included: clientLinksIncluded(tenant.plan),
       version: clientVersion(post),
-      waiting: awaitsApproval(post) && !engine.store.getProfile(post.profile_id)?.read_only,
+      waiting: post.platform !== "youtube" && awaitsApproval(post) && !engine.store.getProfile(post.profile_id)?.read_only,
+      youtube: post.platform === "youtube",
       links: clientLinks.forPost(tenant.id, post.id).map((link) => clientLinkView(engine, link)),
     };
   }
@@ -945,6 +959,11 @@ export function createDeskServer({
           // One broken workspace must not stop publishing or email for the others.
           try {
             await deskRuntime.withBackgroundEngine(tenant.id, async (tenantEngine) => {
+              try {
+                await tenantEngine.fillCadenceFromEvergreen();
+              } catch (error) {
+                console.error("[postpath] evergreen fill failed for", tenant.id, error.message);
+              }
               await tenantEngine.publishDue();
               await sendDueTrialReminders(tenant);
               await sendPostNotifications({
@@ -962,6 +981,11 @@ export function createDeskServer({
           }
         }
       } else {
+        try {
+          await rootEngine.fillCadenceFromEvergreen();
+        } catch (error) {
+          console.error("[postpath] evergreen fill failed", error.message);
+        }
         await rootEngine.publishDue();
       }
     } catch (error) {
@@ -1298,6 +1322,7 @@ export function createDeskServer({
                 requested_platform: extra.draft?.platform || url.searchParams.get("platform") || "",
                 scheduled_at: extra.draft?.scheduled_at || url.searchParams.get("scheduled_at") || "",
                 when: extra.draft?.when || (url.searchParams.get("scheduled_at") ? "later" : extra.draft?.when),
+                tab: extra.draft?.tab || url.searchParams.get("tab") || "",
               },
               error: extra.error || "",
               aiCredits: engine.getAiCredits(),
@@ -1438,6 +1463,30 @@ export function createDeskServer({
         }
         res.writeHead(204, { ...SECURITY_HEADERS, ...headers });
         res.end();
+        return;
+      }
+
+      if (url.pathname.startsWith(PROOF_PREVIEW_PREFIX) && ["GET", "OPTIONS"].includes(req.method)) {
+        const headers = publicProof.corsHeaders(req);
+        if (req.method === "OPTIONS") {
+          res.writeHead(204, { ...SECURITY_HEADERS, ...headers });
+          res.end();
+          return;
+        }
+        const image = await publicProof.preview(decodeURIComponent(url.pathname.slice(PROOF_PREVIEW_PREFIX.length)));
+        if (!image) {
+          res.writeHead(404, { ...SECURITY_HEADERS, ...headers, "cache-control": "no-store" });
+          res.end();
+          return;
+        }
+        res.writeHead(200, {
+          "content-type": image.mime,
+          "cache-control": "public, max-age=300",
+          "content-length": image.bytes.length,
+          ...MEDIA_HEADERS,
+          ...headers,
+        });
+        res.end(image.bytes);
         return;
       }
 
@@ -2256,6 +2305,9 @@ export function createDeskServer({
           await sendBack(401, error.message);
           return;
         }
+        if (body.decision === "approve" && engine.store.getPost(payload.post_id)?.platform === "youtube" && !session) {
+          throw mcpError("youtube_session_required", "YouTube approval needs a signed-in PostPath workspace session.", 401);
+        }
         attachOwnerCookie(res, engine, env, session, req);
         const signedIn = { ownerSignedIn: true, needsOwnerConfirm: false };
         const post = engine.store.getPost(payload.post_id);
@@ -2336,6 +2388,7 @@ export function createDeskServer({
         assertWorkspaceLimit(tenant.id, "client-link", 200, 60 * 60 * 1000);
         const post = engine.store.getPost(body.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
+        if (post.platform === "youtube") throw mcpError("youtube_session_required", "YouTube approval needs a signed-in PostPath workspace session.", 403);
         engine.store.assertProfileWritable(post.profile_id);
         if (body.version !== clientVersion(post)) throw mcpError("approval_void", "This draft changed after you opened the page. Review it again, then create the link.", 409);
         const created = clientLinks.create({ tenantId: tenant.id, post, days: body.days, clientName: body.client_name, createdBy: session.member_id || "owner" });
@@ -2908,6 +2961,91 @@ export function createDeskServer({
         if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
         const body = await readForm(req);
         sendJson(res, 200, { ok: true, ...composerSuggestionPayload(engine, body) });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/workspace/compose/sample-csv") {
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const csv = engine.sampleCsv();
+        res.writeHead(200, {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="postpath-sample.csv"',
+          "cache-control": "no-store",
+          ...SECURITY_HEADERS,
+        });
+        res.end(csv);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/workspace/compose/evergreen") {
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        sendJson(res, 200, { ok: true, ...engine.listEvergreen({ profile_id: url.searchParams.get("brand") || "", platform: url.searchParams.get("platform") || "" }) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/compose/evergreen") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const body = await readForm(req);
+        const saved = await engine.saveEvergreen({
+          post_id: body.post_id,
+          evergreen: body.evergreen !== "0" && body.evergreen !== "false",
+          evergreen_hooks: String(body.evergreen_hooks || "")
+            .split(/\n/)
+            .map((line) => line.trim())
+            .filter(Boolean),
+          evergreen_cooldown_days: body.evergreen_cooldown_days,
+        });
+        if (wantsHtmlPage(req)) {
+          res.writeHead(303, { location: workspaceComposeReturn(body.return), ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...saved });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/compose/fill-evergreen") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const body = String(req.headers["content-type"] || "").includes("application/json") ? await readJson(req) : await readForm(req);
+        const allowSchedule = roleCan(viewer(req).role, "approve");
+        const filled = body.evergreen_id
+          ? await engine.recycleEvergreen({ evergreen_id: body.evergreen_id, allowSchedule })
+          : await engine.fillCadenceFromEvergreen({ brand_id: body.brand_id || body.profile_id || "", allowSchedule });
+        if (wantsHtmlPage(req)) {
+          res.writeHead(303, { location: "/owner?saved=1", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...filled });
+        return;
+      }
+
+      if (req.method === "POST" && (url.pathname === "/api/compose/import-csv" || url.pathname === "/workspace/compose/import-csv")) {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const raw = await readRaw(req, 1_000_000);
+        const contentType = String(req.headers["content-type"] || "");
+        let csv = "";
+        let previewOnly = url.searchParams.get("preview") === "1";
+        if (contentType.includes("application/json")) {
+          const body = parseJson(raw);
+          csv = String(body.csv || body.text || "");
+          previewOnly = previewOnly || Boolean(body.preview);
+        } else if (contentType.includes("text/csv") || contentType.includes("text/plain")) {
+          csv = raw;
+        } else {
+          const params = new URLSearchParams(raw);
+          csv = String(params.get("csv") || params.get("text") || "");
+          previewOnly = previewOnly || params.get("preview") === "1";
+        }
+        if (!csv.trim()) throw mcpError("invalid_csv", "Paste CSV text or upload a CSV file.", 400);
+        if (previewOnly) {
+          sendJson(res, 200, { ok: true, ...engine.previewCsvImport(csv) });
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...(await engine.importCsv(csv)) });
         return;
       }
 

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPublicProof, dogfoodLedger } from "../src/publicProof.js";
+import { createPublicProof, dogfoodLedger, previewToken, wholeWord } from "../src/publicProof.js";
+import { writeAssetFile } from "../src/mediaAssets.js";
+import { PNG } from "./helpers/teamDesk.js";
 import { withTeamDesk } from "./helpers/teamDesk.js";
 
 const HOSTS = ["Claude", "ChatGPT", "Grok", "Gemini", "Cursor"];
@@ -46,11 +48,14 @@ test("the public ledger reads only the owner workspace's postpath brand", async 
     assert.equal(dogfoodPosts.eligible, false);
     assert.equal(dogfoodPosts.threshold, 3);
     assert.equal(dogfoodPosts.label, "Our own account");
-    assert.deepEqual(Object.keys(dogfoodPosts.posts[0]).sort(), ["approved_at", "drafted_at", "platform", "published_at", "published_url", "title"]);
+    assert.deepEqual(Object.keys(dogfoodPosts.posts[0]).sort(), ["approved_at", "drafted_at", "platform", "preview_url", "published_at", "published_url", "quality_score", "short_title", "title"]);
+    assert.equal(typeof dogfoodPosts.posts[0].quality_score, "number");
+    assert.ok(dogfoodPosts.posts[0].quality_score >= 0 && dogfoodPosts.posts[0].quality_score <= 100);
+    assert.equal(typeof dogfoodPosts.avg_quality_score, "number");
 
     assert.equal(mcpStatus.healthy, true, "the real server passed its own check");
     assert.deepEqual(mcpStatus.hosts, HOSTS);
-    assert.equal(mcpStatus.toolsCount, 21);
+    assert.equal(mcpStatus.toolsCount, 24);
     assert.ok(Math.abs(Date.now() - Date.parse(mcpStatus.lastCheckedAt)) < 60_000);
 
     const stranger = await desk.open("/public/proof", "", { origin: "https://evil.example" });
@@ -70,7 +75,7 @@ test("the ledger opens at three complete posts and lists the ten newest", () => 
   assert.equal(many.posts.length, 10);
   const dates = many.posts.map((row) => row.published_at);
   assert.deepEqual(dates, [...dates].sort().reverse());
-  assert.deepEqual(dogfoodLedger(storeOf([])), { threshold: 3, eligible: false, label: "Our own account", posts: [] });
+  assert.deepEqual(dogfoodLedger(storeOf([])), { threshold: 3, eligible: false, label: "Our own account", avg_quality_score: null, posts: [] });
 });
 
 test("a post missing any real step never counts", () => {
@@ -120,6 +125,59 @@ test("the answer is kept five minutes, shared by everyone asking, and a failed c
   clock.now += 30_000;
   await proof.read();
   assert.equal(checks, 3);
+});
+
+test("titles stop on a whole word, and short_title stays within 32 characters", () => {
+  assert.equal(wholeWord("Just shipped in PostPath Room 1: Video Cover Studio, a 0-100 Draft Quality Gate, and Per-Brand Cadence Health. Upload a photograph tonight", 120), "Just shipped in PostPath Room 1: Video Cover Studio, a 0-100 Draft Quality Gate, and Per-Brand Cadence Health. Upload a");
+  assert.equal(wholeWord("Short title", 32), "Short title");
+  const long = dogfoodLedger(storeOf([published({ caption: "Just shipped in PostPath Room 1: Video Cover Studio today" })]));
+  assert.equal(long.posts[0].title.endsWith("Upload"), false);
+  assert.ok(long.posts[0].short_title.length <= 32);
+  assert.equal(long.posts[0].short_title, wholeWord(long.posts[0].title, 32));
+  assert.equal(long.posts[0].title.includes("Cover Studio"), true);
+  const cut = "Upload a photograph from the new studio tonight please";
+  assert.equal(wholeWord(cut, 32), "Upload a photograph from the new");
+  assert.ok(!wholeWord(cut, 32).endsWith("stud"));
+});
+
+test("ledger posts publish a 0-100 quality_score and a rounded average", () => {
+  const persisted = dogfoodLedger(storeOf([published({ quality_score: { total: 91.4 } }), published({ quality_score: 80 }), published({ quality_score: 70 })]));
+  assert.deepEqual(persisted.posts.map((row) => row.quality_score).sort((a, b) => a - b), [70, 80, 91]);
+  assert.equal(persisted.avg_quality_score, 80);
+  const scored = dogfoodLedger(storeOf([published({ caption: "Saturday morning roast. Fresh drip is on." })]));
+  assert.equal(Number.isInteger(scored.posts[0].quality_score), true);
+  assert.ok(scored.posts[0].quality_score >= 0 && scored.posts[0].quality_score <= 100);
+  assert.equal(scored.avg_quality_score, scored.posts[0].quality_score);
+});
+
+test("preview_url is only set for ledger posts that have an image, and the preview route stays private otherwise", async () => {
+  await withTeamDesk(49984, async (desk) => {
+    const ownerStore = desk.runtime.ownerEngine.store;
+    const mediaDir = ownerStore.homePaths.mediaDir;
+    const saved = writeAssetFile(mediaDir, "cover.png", Buffer.from(PNG, "base64"));
+    ownerStore.saveAsset({ id: "asset_cover", media_path: saved.path, mime: "image/png", filename: "cover.png" });
+    const pictured = published({ media: ["asset_cover"], media_content_type: "image/png" });
+    ownerStore.savePost(pictured);
+    ownerStore.savePost(published());
+    ownerStore.savePost(published());
+    const customer = await desk.workspace("maker@example.com", { brand: "Customer Secret", id: "postpath" });
+    customer.engine.store.savePost(published({ caption: "customer-secret", media: ["asset_cover"] }));
+
+    const ledger = dogfoodLedger(ownerStore, { previewBase: "https://mcp.postpath.test" });
+    const picturedRow = ledger.posts.find((row) => row.preview_url);
+    assert.ok(picturedRow);
+    assert.match(picturedRow.preview_url, /^https:\/\/mcp\.postpath\.test\/public\/proof\/preview\/[a-f0-9]{20}$/);
+    assert.equal(ledger.posts.filter((row) => !row.preview_url).length, 2);
+
+    const token = previewToken(pictured.published_url);
+    const image = await desk.open(`/public/proof/preview/${token}`);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get("content-type"), "image/png");
+    const missing = await desk.open("/public/proof/preview/aaaaaaaaaaaaaaaaaaaa");
+    assert.equal(missing.status, 404);
+    const textOnly = previewToken(ledger.posts.find((row) => !row.preview_url).published_url);
+    assert.equal((await desk.open(`/public/proof/preview/${textOnly}`)).status, 404);
+  });
 });
 
 test("the check fails when the server is down or answers wrongly", async (t) => {

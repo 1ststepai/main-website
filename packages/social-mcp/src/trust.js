@@ -17,3 +17,11 @@ export function profileTrust(profile) {
     label: TRUST_LABELS[normalizeTrustMode(profile?.trust_mode)],
   };
 }
+
+/** YouTube always stays on Review, even when the brand uses Auto-post for other networks. */
+export function platformTrust(profile, platform) {
+  if (String(platform || "").toLowerCase() === "youtube") {
+    return { mode: "review", label: TRUST_LABELS.review };
+  }
+  return profileTrust(profile);
+}

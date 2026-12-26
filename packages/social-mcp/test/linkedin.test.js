@@ -243,7 +243,7 @@ test("without LinkedIn credentials nothing offers it and starting it fails clean
     await withClient(engine, { POSTPATH_NO_BROWSER: "1" }, async (client) => {
       const { tools } = await client.listTools();
       const create = tools.find((row) => row.name === "create_draft").inputSchema.properties;
-      assert.deepEqual([create.platform.enum, create.link_url, create.caption.maxLength], [["facebook", "instagram", "youtube"], undefined, 2200]);
+      assert.deepEqual([create.platform.enum, create.link_url, create.caption.maxLength], [["facebook", "instagram"], undefined, 2200]);
       assert.doesNotMatch(client.getInstructions(), /LinkedIn/);
     });
   }, { envExtra: {} });
@@ -425,9 +425,9 @@ test("assistants get LinkedIn drafts, links, and longer captions once it is set 
     await withClient(engine, APP, async (client) => {
       const { tools } = await client.listTools();
       const shape = (name) => tools.find((row) => row.name === name).inputSchema.properties;
-      assert.deepEqual(shape("create_draft").platform.enum, ["facebook", "instagram", "youtube", "linkedin"]);
+      assert.deepEqual(shape("create_draft").platform.enum, ["facebook", "instagram", "linkedin"]);
       assert.ok(shape("update_draft").link_url);
-      assert.deepEqual(shape("connect_socials").network.enum, ["meta", "youtube", "linkedin"]);
+      assert.deepEqual(shape("connect_socials").network.enum, ["meta", "linkedin"]);
       assert.match(client.getInstructions(), /personal profiles only/);
       const call = async (name, args) => {
         const result = await client.callTool({ name, arguments: args });

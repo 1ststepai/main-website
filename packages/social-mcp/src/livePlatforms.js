@@ -31,6 +31,11 @@ export function livePlatforms(env = process.env) {
   return extra.length ? [...LIVE_PLATFORMS, ...extra] : LIVE_PLATFORMS;
 }
 
+/** Networks an outside MCP app may draft for. YouTube stays in the signed-in workspace. */
+export function mcpLivePlatforms(env = process.env) {
+  return livePlatforms(env).filter((platform) => platform !== "youtube");
+}
+
 /** Stops a sign-in for a network that needs its own app on this server and does not have one. */
 export function assertNetworkAvailable(network, env = process.env) {
   const configured = {

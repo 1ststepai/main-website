@@ -43,6 +43,7 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
     assert.match(body.message, /PIN|owner/i);
   } finally {
     await desk.stop();
+    await engine.oauth.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -50,7 +51,7 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
 test("PIN copy stays honest when pin_required is false", () => {
   assert.equal(pinRequired({}), false);
   const text = postpathInstructions({});
-  assert.match(text, /Default MCP tools \(21\)/);
+  assert.match(text, /Default MCP tools \(24\)/);
   assert.match(text, /upsert_profile/);
   assert.match(text, /No owner PIN is configured/);
   assert.doesNotMatch(text, /with their owner PIN/);
@@ -156,6 +157,7 @@ test("upload url, import, stage_media, and carousel media arrays", async () => {
     assert.deepEqual(draft.post.media, [staged.asset.id, imported.asset.id]);
   } finally {
     await desk.stop();
+    await engine.oauth.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -171,7 +173,7 @@ test("every MCP tool exposes explicit annotation booleans", async () => {
   assert.ok(names.includes("upsert_profile"));
   assert.ok(names.includes("list_posts"));
   assert.equal(names.includes("stage_media"), false);
-  assert.equal(names.length, 21);
+  assert.equal(names.length, 24);
   for (const name of names) {
     const annotations = tools[name]?.annotations || {};
     assert.equal(typeof annotations.readOnlyHint, "boolean", name);

@@ -511,15 +511,19 @@ test("brand_brief, command_center_brief, and refresh_metrics carry the numbers a
 
     const { text, json } = await call(engine, "refresh_metrics", { profile_id: "harbor" });
     assertClean(text);
-    assert.equal(json.refreshed, 2);
+    assert.equal(json.refreshed, 1);
     assert.equal(json.brands[0].performance.networks.instagram.avg_likes, 84);
+    assert.equal(json.brands[0].performance.networks.youtube, undefined);
 
+    await engine.refreshMetrics({ profile_id: "harbor" });
     const after = buildCommandCenterBrief(engine);
     assert.equal(after.brands.find((brand) => brand.profile_id === "harbor").performance.networks.youtube.total_views, 4200, "shown right away, without waiting for the snapshot");
     assert.equal(after.brands.find((brand) => brand.profile_id === "northside").performance, null);
     assertClean(JSON.stringify(after.brands.map((brand) => brand.performance)));
     const brief = (await engine.getPostingPermissions("harbor")).brands[0].brand_brief;
-    assert.deepEqual(brief.performance, json.brands[0].performance);
+    assert.equal(brief.performance.networks.instagram.avg_likes, 84);
+    assert.equal(brief.performance.networks.youtube.total_views, 4200);
+    assert.equal(json.brands[0].performance.networks.youtube, undefined);
     assertClean(JSON.stringify(brief));
     assert.equal(engine.store.getPost(post.id).status, "published");
   });

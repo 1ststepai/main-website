@@ -24,6 +24,9 @@ const DEFAULT_TOOLS = [
   "get_ai_credits",
   "generate_post_copy",
   "generate_post_image",
+  "save_evergreen",
+  "list_evergreen",
+  "recycle_evergreen",
   "list_live_destinations",
   "get_live_broadcast_status",
   "create_live_broadcast_clips",
@@ -64,19 +67,19 @@ test("PostPath public docs and llms.txt match the live 14-tool default MCP surfa
   }
 
   assert.match(llms, /https:\/\/mcp\.postpath\.dev\/mcp/);
-  assert.match(llms, /21 tools/);
+  assert.match(llms, /24 tools/);
   assert.match(llms, /POSTPATH_MCP_TOOLS=full/);
   assert.match(llms, /upload_media/);
   assert.match(llmsFull, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(rootLlms, /https:\/\/mcp\.postpath\.dev\/mcp/);
-  assert.match(rootLlms, /21 tools/);
+  assert.match(rootLlms, /24 tools/);
   assert.match(rootLlmsFull, /upsert_profile/);
   assert.match(docs, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(developers, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(developers, /upload_media/);
   assert.deepEqual(card.tools, DEFAULT_TOOLS);
   assert.equal(card.transport.url, "https://mcp.postpath.dev/mcp");
-  assert.equal(card.tools.length, 21);
+  assert.equal(card.tools.length, 24);
   assert.equal(card.name, "dev.postpath/postpath");
 });
 
@@ -114,5 +117,5 @@ test("PostPath links its official Instagram, Facebook Page, and LinkedIn Company
 test("PostPath homepage keeps the 2026 copyright and Google OAuth footer disclosure", async () => {
   const html = await source("postpath/index.html");
   assert.match(html, /© 2026 PostPath/);
-  assert.match(html, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
+  assert.match(html, /PostPath lets you connect your YouTube channel, prepare and approve videos, schedule approved uploads, and see views, likes, and comment counts\. These features are available only in your PostPath workspace\. Outside apps cannot access YouTube through PostPath\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
 });

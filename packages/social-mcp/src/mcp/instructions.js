@@ -26,7 +26,7 @@ export function postpathInstructions(env = process.env) {
     : "Approving, publishing, scheduling, disconnecting, deleting, and turning on Auto-post need the human owner on the PostPath approval page. No owner PIN is configured, so do not ask the user for an owner PIN.";
   return `PostPath keeps social account logins in the local vault and stores drafts until they are approved.
 
-Default MCP tools (21): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions, refresh_metrics, get_cadence_status, get_ai_credits, generate_post_copy, generate_post_image, list_live_destinations, get_live_broadcast_status, create_live_broadcast_clips. Advanced and legacy tools appear only when the server is started with POSTPATH_MCP_TOOLS=full.
+Default MCP tools (24): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions, refresh_metrics, get_cadence_status, get_ai_credits, generate_post_copy, generate_post_image, save_evergreen, list_evergreen, recycle_evergreen, list_live_destinations, get_live_broadcast_status, create_live_broadcast_clips. Advanced and legacy tools appear only when the server is started with POSTPATH_MCP_TOOLS=full.
 
 ${BRAND_GUIDANCE}
 
@@ -34,17 +34,17 @@ If the workspace has no brand yet, call upsert_profile to create or rename a bra
 
 Call status for a live recap: recent_activity lists drafts waiting for approval and posts published in the last 24 hours, and alerts lists failed posts or accounts that need to be reconnected. When status shows command_center.entitled is true, call command_center_brief for one ranked list of what needs attention across every brand, each brand's content mix, and upcoming posts. If it returns upgrade_required, share its billing_url once and carry on with status and list_posts.
 
-Read \`brand_brief\` from \`list_accounts\` or \`get_posting_permissions\` before calling \`create_draft\`; follow \`owner_rules\` first, then \`observed\` patterns. \`performance\` holds averages for Facebook and Instagram, plain totals for YouTube, and the best posts on each network. Compare results within one network only, and do not add networks together or work out YouTube averages or rates. refresh_metrics reads current numbers when the user asks how posts are doing.
+Read \`brand_brief\` from \`list_accounts\` or \`get_posting_permissions\` before calling \`create_draft\`; follow \`owner_rules\` first, then \`observed\` patterns. \`performance\` holds averages for Facebook and Instagram and the best posts on those networks. Compare results within one network only, and do not add networks together. refresh_metrics reads current numbers when the user asks how posts are doing. YouTube is only available in the PostPath website at mcp.postpath.dev. Outside apps cannot draft, approve, publish, or read YouTube through PostPath.
 
 To suggest when a post should go out, pass scheduled_at to create_draft with a UTC offset, in the user's time zone. The owner approves the time together with the post. Nothing is scheduled before that approval.
 
 What you can and cannot do: you can read, draft, attach media, and return approval or connect links. ${pinLine} You cannot approve for the owner, turn on Auto-post, or bypass owner confirmation. If a brand is in Auto-post, publish_post can send with a standard drafts:write token. If a brand is in Review, a publish call is refused until the owner approves; tell the user to open the approval_url from the tool result. Call get_posting_permissions to see pin_required, each brand's trust mode, and whether a draft is approved.
 
-connect_socials returns a clickable connect_url. The owner finishes Meta or Google sign-in on that page and maps discovered Pages, Instagram accounts, or YouTube channels to brands. If a browser cannot be opened, show that URL; never claim a browser opened unless browser_opened is true.
+connect_socials returns a clickable connect_url. The owner finishes Meta sign-in on that page and maps discovered Pages and Instagram accounts to brands. YouTube channels are connected only in the PostPath workspace. If a browser cannot be opened, show that URL; never claim a browser opened unless browser_opened is true.
 
-Upload media with upload_media: ask for a signed upload link or import a public https URL. Do not paste file bytes. If list_accounts shows needs_reconnect, give the owner the reconnect_url. Facebook and Instagram drafts are Public. YouTube drafts start Private.${linkedinConfigured(env) ? LINKEDIN_GUIDANCE : ""}${pinterestConfigured(env) ? PINTEREST_GUIDANCE : ""}${tiktokConfigured(env) ? TIKTOK_GUIDANCE : ""}
+Upload media with upload_media: ask for a signed upload link or import a public https URL. Do not paste file bytes. Uploaded media cannot be attached to a YouTube draft through this connection. If list_accounts shows needs_reconnect, give the owner the reconnect_url. Facebook and Instagram drafts are Public. YouTube always requires human approval in the PostPath workspace.${linkedinConfigured(env) ? LINKEDIN_GUIDANCE : ""}${pinterestConfigured(env) ? PINTEREST_GUIDANCE : ""}${tiktokConfigured(env) ? TIKTOK_GUIDANCE : ""}
 
-Every brand starts on Review. Only the owner can switch a brand between Review and Auto-post on the authenticated owner page. A 1-click approval link is bound to the draft content hash; any later edit voids the approval.`;
+Every brand starts on Review. Only the owner can switch a brand between Review and Auto-post on the authenticated owner page. Auto-post is never available for YouTube. You approve every YouTube upload, post, and reply yourself. A 1-click approval link is bound to the draft content hash; any later edit voids the approval.`;
 }
 
 export function postpathInstructionsForPinState(env = process.env) {

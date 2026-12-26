@@ -284,7 +284,7 @@ test("a removed teammate's Google account stops opening the team, and an editor 
 
 test("the sign-in page leads with Google, then email, with the PIN form closed", () => {
   const page = workspaceSignInPage({ googleEnabled: true, mailEnabled: true, sandboxEnabled: true, next: "/owner" });
-  assert.match(page, /<h1>Sign in to PostPath<\/h1>\s*<p>Connect your AI assistant to Facebook, Instagram, and YouTube\. Nothing posts without your tap\.<\/p>/);
+  assert.match(page, /<h1>Sign in to PostPath<\/h1>\s*<p>Connect your AI assistant to Facebook, Instagram, and TikTok\. Prepare YouTube videos in your PostPath workspace\. Nothing posts without your tap\.<\/p>/);
   const order = ['href="/auth/google?next=%2Fowner"', 'action="/auth/email"', "<details class=\"manual\"><summary>Have a workspace PIN or sandbox token?", 'action="/workspace/session"', 'action="/sandbox"'].map((part) => page.indexOf(part));
   assert.match(page, /By signing in, you agree to the PostPath Terms of Service and Privacy Policy/);
   assert.ok(order.every((at, index) => at > 0 && at > (order[index - 1] || 0)), String(order));
