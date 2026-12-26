@@ -39,6 +39,10 @@ export function roleLabel(role) {
  */
 const MEMBER_ROUTES = [
   ["GET", /^\/(?:workspace|guide|start|owner|owner\/session|robots\.txt|sandbox|legacy|workspace\/pin|workspace\.js|favicon\.ico|favicon\.svg|apple-touch-icon\.png|\.well-known\/.*)?$/, "view"],
+  ["GET", /^\/workspace\/compose$/, "edit"],
+  ["POST", /^\/workspace\/compose$/, "edit"],
+  ["POST", /^\/workspace\/compose\/suggest$/, "edit"],
+  ["POST", /^\/workspace\/media\/upload-url$/, "edit"],
   ["GET", /^\/(?:assets|brand-logo|media\/assets|media\/preview|auth)\/.+$/, "view"],
   ["GET", /^\/(?:approve|owner\/review)\/[^/]+$/, "view"],
   ["GET", /^\/owner\/approve-link$/, "view"],

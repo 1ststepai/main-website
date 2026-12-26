@@ -76,6 +76,8 @@ import { commandCenterBody, commandCenterPreview, commandCenterState } from "../
 import { CALENDAR_PLATFORMS, buildCalendarModel } from "../calendar.js";
 import { calendarBody } from "../calendarPage.js";
 import { accountsReturnPath, buildAccountsHub } from "../accountsHub.js";
+import { composerBody } from "./composerPage.js";
+import { composerSuggestionPayload, issueWorkspaceUpload, saveComposerDraft } from "./webMediaUpload.js";
 import { accountsHubBody } from "../accountsHubPage.js";
 import { readPortfolio } from "../portfolio.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
@@ -697,6 +699,7 @@ export function createDeskServer({
       approve: roleCan(role, "approve"),
       connectAi: roleCan(role, "connect_ai"),
       commandCenter: roleCan(role, "command_center"),
+      edit: roleCan(role, "edit"),
       member: Boolean(session?.member_id),
       memberId: session?.member_id || "",
       email: session?.member_email || "",
@@ -1070,11 +1073,12 @@ export function createDeskServer({
 
   function workspaceTab(engine, url, extra) {
     if (url.pathname === "/owner") return "queue";
+    if (url.pathname === "/workspace/compose") return "compose";
     const { access } = extra;
     const asked = String(url.searchParams.get("tab") || extra.tab || "");
     const home = access.commandCenter && commandCenterIsHome(engine) ? "command-center" : access.manage ? "start" : "queue";
     if (access.manage) return asked || home;
-    const allowed = { queue: true, calendar: true, guide: true, ai: access.connectAi, "command-center": access.commandCenter && engine.commandCenterEntitled() };
+    const allowed = { queue: true, calendar: true, guide: true, compose: access.edit, ai: access.connectAi, "command-center": access.commandCenter && engine.commandCenterEntitled() };
     return allowed[asked] ? asked : home;
   }
 
@@ -1247,8 +1251,22 @@ export function createDeskServer({
     if (tab === "calendar") return calendarView(engine, url, extra);
     if (tab === "accounts") return accountsView(engine, url, extra);
     const snap = snapshot(engine);
+    const composePostId = tab === "compose" ? String(url.searchParams.get("post") || extra.postId || "") : "";
+    const composePost = composePostId ? engine.store.getPost(composePostId) : null;
     return workspacePage({
       tab,
+      compose:
+        tab === "compose"
+          ? composerBody({
+              engine,
+              env,
+              profiles: brandProfiles(engine),
+              selectedBrandId: String(url.searchParams.get("brand") || extra.selectedBrandId || composePost?.profile_id || ""),
+              post: composePost,
+              error: extra.error || "",
+              draft: extra.draft || {},
+            })
+          : "",
       commandCenter: { entitled, body: tab === "command-center" ? commandCenterOffer(engine.tenantId) : "" },
       profiles: brandProfiles(engine),
       connections: snap.connections,
@@ -2606,6 +2624,60 @@ export function createDeskServer({
         const body = logo ? logo.bytes : Buffer.from(monogramSvg(profile));
         res.writeHead(200, { "content-type": logo ? logo.mime : "image/svg+xml", "cache-control": logo ? "private, max-age=86400" : "no-store", "content-length": body.length, ...MEDIA_HEADERS });
         res.end(body);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/workspace/compose") {
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        sendText(res, 200, workspaceView(engine, url, { access: viewer(req), ...ownerPageState(req, engine, env) }), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/compose") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const raw = await readRaw(req);
+        const body = String(req.headers["content-type"] || "").includes("application/json")
+          ? parseJson(raw)
+          : Object.fromEntries(new URLSearchParams(raw));
+        if (!String(req.headers["content-type"] || "").includes("application/json")) {
+          body.media = new URLSearchParams(raw).getAll("media");
+        }
+        try {
+          const saved = await saveComposerDraft(engine, body, env);
+          res.writeHead(303, { location: `/owner?saved=1`, ...SECURITY_HEADERS });
+          res.end();
+          return saved;
+        } catch (error) {
+          if (!wantsHtmlPage(req)) throw error;
+          sendText(
+            res,
+            error.status || 400,
+            workspaceView(engine, new URL(`/workspace/compose${body.post_id ? `?post=${encodeURIComponent(body.post_id)}` : ""}`, publicBase(env, port)), {
+              access: viewer(req),
+              ...ownerPageState(req, engine, env),
+              error: error.message,
+              draft: body,
+            }),
+            "text/html; charset=utf-8",
+          );
+          return;
+        }
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/compose/suggest") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const body = await readForm(req);
+        sendJson(res, 200, { ok: true, ...composerSuggestionPayload(engine, body) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/media/upload-url") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const body = await readForm(req);
+        sendJson(res, 200, { ok: true, ...(await issueWorkspaceUpload(engine, body)) });
         return;
       }
 
