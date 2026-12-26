@@ -26,7 +26,7 @@ export function postpathInstructions(env = process.env) {
     : "Approving, publishing, scheduling, disconnecting, deleting, and turning on Auto-post need the human owner on the PostPath approval page. No owner PIN is configured, so do not ask the user for an owner PIN.";
   return `PostPath keeps social account logins in the local vault and stores drafts until they are approved.
 
-Default MCP tools (18): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions, refresh_metrics, get_cadence_status, save_evergreen, list_evergreen, recycle_evergreen. Advanced and legacy tools appear only when the server is started with POSTPATH_MCP_TOOLS=full.
+Default MCP tools (21): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions, refresh_metrics, get_cadence_status, get_ai_credits, generate_post_copy, generate_post_image, save_evergreen, list_evergreen, recycle_evergreen. Advanced and legacy tools appear only when the server is started with POSTPATH_MCP_TOOLS=full.
 
 ${BRAND_GUIDANCE}
 

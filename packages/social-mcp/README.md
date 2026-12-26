@@ -118,7 +118,7 @@ social-mcp connect <id>         CLI fallback
 
 ## MCP tools (for agents)
 
-Default compact surface (18 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`, `refresh_metrics`, `get_cadence_status`, `save_evergreen`, `list_evergreen`, `recycle_evergreen`.
+Default compact surface (21 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`, `refresh_metrics`, `get_cadence_status`, `get_ai_credits`, `generate_post_copy`, `generate_post_image`, `save_evergreen`, `list_evergreen`, `recycle_evergreen`.
 
 `command_center_brief` is the read-only brief behind the Command Center tab: ranked attention items, each brand's channels and content mix, and upcoming posts. It needs Growth, Agency, or the Brand Command Center add-on, and returns `upgrade_required` with a billing link otherwise. `status` adds `command_center: { entitled, attention_count }`.
 

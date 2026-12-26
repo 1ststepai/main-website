@@ -369,16 +369,51 @@
     item.draggable = true;
     const local = file ? URL.createObjectURL(file) : asset.url;
     const video = String(asset.mime || "").startsWith("video/");
-    item.innerHTML = `${video ? `<video src="${local}" muted playsinline preload="metadata"></video><span class="media-badge">Video</span>` : `<img src="${local}" alt="" />`}
-<div class="media-meta"><strong></strong><span></span></div>
-<div class="media-tools">
-<button type="button" class="btn quiet" data-move="-1">Up</button>
-<button type="button" class="btn quiet" data-move="1">Down</button>
-<button type="button" class="btn quiet danger" data-remove-media>Remove</button>
-</div>
-<input type="hidden" name="media" value="${asset.id}" />`;
-    item.querySelector("strong").textContent = asset.filename || file?.name || "upload";
-    item.querySelector(".media-meta span").textContent = formatSize(asset.size || file?.size || 0);
+    if (video) {
+      const preview = document.createElement("video");
+      preview.src = local;
+      preview.muted = true;
+      preview.playsInline = true;
+      preview.preload = "metadata";
+      item.append(preview);
+      const badge = document.createElement("span");
+      badge.className = "media-badge";
+      badge.textContent = "Video";
+      item.append(badge);
+    } else {
+      const preview = document.createElement("img");
+      preview.src = local;
+      preview.alt = "";
+      item.append(preview);
+    }
+    const meta = document.createElement("div");
+    meta.className = "media-meta";
+    const name = document.createElement("strong");
+    name.textContent = asset.filename || file?.name || "upload";
+    const size = document.createElement("span");
+    size.textContent = formatSize(asset.size || file?.size || 0);
+    meta.append(name, size);
+    const tools = document.createElement("div");
+    tools.className = "media-tools";
+    for (const [label, move] of [["Up", "-1"], ["Down", "1"]]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn quiet";
+      button.dataset.move = move;
+      button.textContent = label;
+      tools.append(button);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn quiet danger";
+    remove.setAttribute("data-remove-media", "");
+    remove.textContent = "Remove";
+    tools.append(remove);
+    const hidden = document.createElement("input");
+    hidden.type = "hidden";
+    hidden.name = "media";
+    hidden.value = asset.id;
+    item.append(meta, tools, hidden);
     mediaList.append(item);
   }
 
@@ -672,6 +707,59 @@
       showError(error.message);
     }
   });
+  async function postAi(path, body) {
+    const status = form.querySelector("[data-ai-status]");
+    if (status) status.textContent = "Working…";
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || data.error || "AI request failed.");
+    if (status) status.textContent = data.billing === "byok" ? "Used your own key. 0 credits." : `Used ${data.credits_spent || 0} credit${data.credits_spent === 1 ? "" : "s"}.`;
+    return data;
+  }
+
+  form.querySelector("[data-ai-copy]")?.addEventListener("click", async () => {
+    try {
+      const data = await postAi("/api/ai/generate-copy", {
+        profile_id: brand.value,
+        platform: platform.value,
+        topic: form.querySelector("[data-ai-topic]")?.value || caption.value || "this brand",
+      });
+      if (data.caption) caption.value = data.hashtags?.length && !data.caption.includes("#") ? `${data.caption}\n\n${data.hashtags.join(" ")}` : data.caption;
+      if (title && data.title) title.value = data.title;
+      caption.dispatchEvent(new Event("input"));
+      title?.dispatchEvent(new Event("input"));
+      const made = form.querySelector('input[name="made_with_ai"]');
+      if (made) made.checked = true;
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  form.querySelector("[data-ai-image]")?.addEventListener("click", async () => {
+    try {
+      const data = await postAi("/api/ai/generate-image", {
+        profile_id: brand.value,
+        prompt: form.querySelector("[data-ai-topic]")?.value || caption.value || title?.value || "brand photo",
+        aspect_ratio: platform.value === "youtube" ? "16:9" : platform.value === "tiktok" ? "9:16" : "1:1",
+      });
+      if (data.asset_id) {
+        addMediaCard({
+          id: data.asset_id,
+          url: data.preview_url || `/media/assets/${encodeURIComponent(data.asset_id)}`,
+          mime: "image/png",
+          filename: "AI image",
+          size: data.asset?.size || 0,
+        });
+      }
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
   form.querySelector("[data-use-best-time]")?.addEventListener("click", () => {
     const iso = form.querySelector("[data-next-slot]")?.textContent || "";
     if (!iso || !picker) return;

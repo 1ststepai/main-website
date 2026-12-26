@@ -271,7 +271,13 @@ function compactLocalTime(at) {
 
 document.querySelectorAll("time[data-local-time]").forEach((el) => {
   const at = new Date(el.dateTime);
-  if (!Number.isNaN(at.getTime())) el.textContent = localWhen(at);
+  if (Number.isNaN(at.getTime())) return;
+  if (el.hasAttribute("data-next-post")) {
+    const year = at.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" };
+    el.textContent = `${at.toLocaleDateString("en-US", { month: "short", day: "numeric", ...year })}, ${at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+    return;
+  }
+  el.textContent = localWhen(at);
 });
 document.querySelectorAll("time[data-compact-time]").forEach((el) => {
   const at = new Date(el.dateTime || el.dataset.utc);
