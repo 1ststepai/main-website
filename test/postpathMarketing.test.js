@@ -27,7 +27,9 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /AI social posting desk/);
   assert.match(html, /PostPath keeps every brand in its own lane/);
   assert.match(html, /founders and small agencies managing multiple brands/);
-  assert.match(html, /See the live \/proof ledger/);
+  assert.match(html, /Live Activity/);
+  assert.doesNotMatch(html, /data-proof-link|Run on PostPath/);
+  assert.doesNotMatch(html, /PostPath by 1stStep\.ai/);
   assert.doesNotMatch(html, /1stStep\.ai puts you on the PostPath|1stStep\.ai gets you in the door|1stStep\.ai gets you set up and puts you on the PostPath/);
   assert.match(html, /AI social media scheduler/);
   assert.match(html, /For developers/);
@@ -372,6 +374,11 @@ test("PostPath logo assets exist", async () => {
   assert.equal(await exists("public/assets/postpath/postpath-mark.svg"), true);
   assert.equal(await exists("public/assets/postpath/postpath-mark-on-dark.svg"), true);
   assert.equal(await exists("public/assets/postpath/postpath-lockup.svg"), true);
+  const lockup = await source("public/assets/postpath/postpath-lockup.svg");
+  assert.match(lockup, /aria-label="PostPath"/);
+  assert.match(lockup, /<title>PostPath<\/title>/);
+  assert.doesNotMatch(lockup, /1stStep\.ai/);
+  assert.doesNotMatch(lockup, /fill="#94A3B8"/);
   assert.equal(await exists("public/assets/postpath/postpath-mark-3d.png"), true);
   assert.equal(await exists("public/assets/postpath/postpath-hero-banner.png"), true);
   assert.equal(await exists("public/assets/postpath/postpath-brand-board.png"), true);
@@ -390,7 +397,19 @@ test("PostPath logo assets exist", async () => {
     assert.match(html, /rel="icon" href="\/assets\/postpath\/postpath-favicon\.svg"/, page);
     assert.match(html, /rel="apple-touch-icon" href="\/assets\/postpath\/postpath-touch-180\.png"/, page);
     assert.doesNotMatch(html, /postpath-mark-3d\.png/, page);
+    assert.doesNotMatch(html, /<em>by 1stStep\.ai<\/em>/, page);
+    assert.doesNotMatch(html, /<title>[^<]*PostPath by 1stStep\.ai<\/title>/, page);
   }
+  assert.doesNotMatch(await source("postpath/index.html"), /"alternateName":"PostPath by 1stStep\.ai"/);
+  assert.match(await source("postpath/privacy/index.html"), /<title>Privacy Policy \| PostPath<\/title>/);
+  assert.match(await source("postpath/terms/index.html"), /<title>Terms of Service \| PostPath<\/title>/);
+  assert.match(await source("postpath/data-deletion/index.html"), /<title>Data deletion \| PostPath<\/title>/);
+  assert.match(await source("postpath/index.html"), /Pancis Financial Consulting LLC d\/b\/a PostPath/);
+  assert.doesNotMatch(await source("src/partials/postpath-site-footer.html"), /<em>by 1stStep\.ai<\/em>/);
+  assert.match(await source("src/partials/postpath-site-footer.html"), /Pancis Financial Consulting LLC d\/b\/a PostPath/);
+  assert.doesNotMatch(await source("src/partials/postpath-legal-header.html"), /<em>by 1stStep\.ai<\/em>/);
+  assert.doesNotMatch(await source("src/partials/postpath-legal-footer.html"), /<em>by 1stStep\.ai<\/em>/);
+  assert.match(await source("src/partials/postpath-legal-footer.html"), /Pancis Financial Consulting LLC d\/b\/a PostPath/);
   for (const name of ["postpath-favicon.svg", "postpath-favicon-32.png", "postpath-touch-180.png"]) {
     assert.equal(await exists(`public/assets/postpath/${name}`), true);
   }
@@ -862,7 +881,7 @@ test("the homepage shows each shipped feature with its limits, then the free sig
   assert.match(features, /Free has 1 seat, Starter has 2, Growth has 10, and Agency has no limit/);
   assert.match(features, /real numbers from its Facebook and Instagram posts/);
   assert.match(features, /Sign in with Google/);
-  assert.match(features, /data-proof-link/);
+  assert.doesNotMatch(features, /data-proof-link|proof page/);
   assert.match(features, /href="https:\/\/mcp\.postpath\.dev\/workspace" data-cta="Start free with 1 brand"/);
   assert.ok(html.indexOf('id="features"') < html.indexOf('id="pricing"'));
 });

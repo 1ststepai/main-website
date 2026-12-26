@@ -8,6 +8,33 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath homepage uses a trim Live Activity strip
+
+- **Owner / status:** Evan changed the public proof decision. Local implementation on `cursor/proof-ledger-redesign-3f67`. No merge and no public deploy.
+- **Decision:** Remove the bulky dogfood ledger from postpath.dev marketing pages and unlink `/proof` from nav and footer. The homepage shows a compact Live Activity strip of up to 4 micro-cards from `/public/proof`: platform icon and live dot, `Published via PostPath`, score, and relative time, plus an average-score pill. The strip stays hidden when the feed is empty or unreachable. `/proof` stays available as a slim unlinked live-check page. Marketing titles and homepage JSON-LD use standalone `PostPath`. The footer keeps `Pancis Financial Consulting LLC d/b/a PostPath`.
+- **Why:** The ledger was too bulky for the public site. A small live pulse is enough.
+- **Affected systems:** `postpath/` marketing pages, `postpath/proof.js`, shared footer, legal page titles, homepage JSON-LD.
+- **Supersedes:** The public card-ledger presentation from “PostPath public proof ledger shows posts, not paperwork.” The `/public/proof` API remains.
+- **Rollback:** Revert the PR commits.
+
+## 2026-12-26: PostPath marketing lockup is standalone PostPath
+
+- **Owner / status:** Evan confirmed YES. Local implementation on `cursor/proof-ledger-redesign-3f67`. No merge and no public deploy.
+- **Decision:** Remove `by 1stStep.ai` from the PostPath header and footer logo on postpath.dev marketing pages, including `/`, `/proof`, `/roadmap`, and the shared legal/site chrome. Also remove the outlined byline from `public/assets/postpath/postpath-lockup.svg` so the master lockup reads as PostPath only. Keep `Pancis Financial Consulting LLC d/b/a PostPath` in the footer. Desk, email, and MCP product-title strings are unchanged.
+- **Why:** postpath.dev should read as a standalone PostPath product. This updates the 2026-10-27 “PostPath by 1stStep.ai” naming decision for the public marketing lockup only.
+- **Affected systems:** `postpath/` marketing pages, shared PostPath header/footer partials, `public/assets/postpath/postpath-lockup.svg`, `docs/POSTPATH_BRAND.md`.
+- **Supersedes:** Marketing-lockup byline from “Product name is PostPath by 1stStep.ai” (2026-10-27). Product/desk naming is otherwise unchanged.
+- **Rollback:** Revert the PR commits.
+
+## 2026-12-26: PostPath public proof ledger shows posts, not paperwork
+
+- **Owner / status:** Council design spec requested for implementation. Local implementation on `cursor/proof-ledger-redesign-3f67`. No merge and no public deploy.
+- **Decision:** The public proof ledger on postpath.dev shows visual post cards. `/public/proof` adds whole-word `title`, `short_title` (max 32), a 0–100 `quality_score`, `avg_quality_score`, and `preview_url` only for posts already on the dogfood ledger. Preview images are served from `GET /public/proof/preview/:token` and never for customer posts. Cards omit dates and outbound “See it on…” links; those details open in a dialog with a `Recorded by PostPath` badge and the post score. The homepage “Run on PostPath” section keeps the 3 newest cards. `/proof` adds honest recent-post counts, platform filters, the average score, and a collapsed “What we check” note.
+- **Why:** The previous ledger listed truncated captions, timestamps, and outbound links, which hid the posts themselves.
+- **Affected systems:** `packages/social-mcp` public proof, `postpath.dev` homepage and `/proof`.
+- **Rollback:** Revert the PR commits.
+- **Note:** This council ledger replaces the earlier compact proof-card pass from “PostPath workspace nav, schedule spacing, scorer floor, and proof cards.”
+
 ## 2026-12-26: YouTube stays in the PostPath workspace and always needs human approval
 
 - **Owner / status:** Requested to satisfy Google third-party data safety policies III.I.15, III.I.2, III.C.3, and III.E.3.d. Local implementation on `cursor/youtube-oauth-policy-8323`. No merge and no public deploy.
@@ -34,7 +61,7 @@
 
 ## 2026-12-26: PostPath workspace nav, schedule spacing, scorer floor, and proof cards
 
-- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-nav-redesign-ba0c`. No merge and no public deploy.
+- **Owner / status:** Requested by Evan. Merged on main in `#175`. The desk, scheduling, and scorer parts remain. The public proof-card pass is superseded by the council ledger redesign above.
 - **Decision:** The desk header keeps every existing `?tab=` route and alias. Desktop primary nav is Command Center, Calendar, Approvals, Accounts, and Connect AI, with Get Started, Socials, Billing, and Settings in a More menu. Mobile uses a compact top bar and a 5-item bottom bar. Same-brand same-platform posts keep minimum gaps and flag near-duplicate captions. Thumbnail scores show only on video posts. `autoPolishDraft()` can lift fixable drafts to 85 without silently rewriting saved captions. The public Run on PostPath ledger uses compact proof cards and a detail modal.
 - **Why:** The 9-tab desk bar clipped on desktop, stacked posts could collide, text posts were scored as missing YouTube thumbnails, and the proof ledger was too noisy.
 - **Affected systems:** `packages/social-mcp` desk UI, draft scheduling, quality scorer, `postpath/` proof ledger.
