@@ -6,7 +6,7 @@
   "hero": {
     "eyebrow": "Roadmap",
     "title": "PostPath is being built as an AI Brand Operating System.",
-    "lede": "One place where your AI runs your whole brand, with a person tapping Approve. Social scheduling and Brand Memory are Room 1, live today. Leads, SMS, email, and ads come next on the same Brand Memory."
+    "lede": "1stStep.ai puts you on the PostPath. One place where your AI runs your whole brand, with a person tapping Approve. Social scheduling and Brand Memory are Room 1, live today. Leads, SMS, email, and ads come next on the same Brand Memory."
   },
   "foundation": "Shared Brand Memory + 1-Tap Human Approvals",
   "rooms": [
@@ -16,6 +16,7 @@
       "name": "Social & Brand Memory",
       "phase": "live",
       "summary": "Draft, approve, and schedule posts. Each brand stays in its own lane.",
+      "detail": "Room 1 is open today. Draft a post, keep each brand in its own lane, and tap Approve before anything goes out.",
       "statusSource": "detect"
     },
     {
@@ -24,6 +25,7 @@
       "name": "Lead Inbox",
       "phase": "phase2",
       "summary": "Incoming leads in one place, with replies waiting for your tap.",
+      "detail": "Room 2 is not open yet. Incoming leads will land in one inbox, and replies will wait for your tap.",
       "statusSource": "declared"
     },
     {
@@ -32,6 +34,7 @@
       "name": "SMS Automation",
       "phase": "phase2",
       "summary": "Business texting that stays tied to the same brand rules.",
+      "detail": "Room 3 is not open yet. Business texts will stay tied to the same brand rules as social posts.",
       "statusSource": "declared"
     },
     {
@@ -40,6 +43,7 @@
       "name": "Email Marketing",
       "phase": "phase2",
       "summary": "Campaigns and follow-ups that use the same Brand Memory.",
+      "detail": "Room 4 is not open yet. Campaigns and follow-ups will use the same Brand Memory.",
       "statusSource": "declared"
     },
     {
@@ -48,6 +52,7 @@
       "name": "Programmatic Ads",
       "phase": "phase2",
       "summary": "Ad drafts with budget limits and a person approving the spend.",
+      "detail": "Room 5 is not open yet. Ad drafts will keep budget limits, and a person will approve the spend.",
       "statusSource": "declared"
     }
   ],
@@ -78,191 +83,248 @@
       "id": "official-publishing",
       "title": "Official API publishing and scheduling",
       "summary": "Facebook Pages, Instagram, YouTube, and TikTok Drafts to Inbox.",
+      "meaning": "You can send approved posts to Facebook Pages, Instagram, YouTube, and TikTok Drafts from one desk.",
       "stage": "live",
       "declaredStage": "live",
       "room": 1,
       "statusSource": "detect",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "mcp-clients",
       "title": "Works with the AI you already use",
       "summary": "Connect Claude, Cursor, ChatGPT, or Grok through one MCP link.",
+      "meaning": "Keep writing in Claude, Cursor, ChatGPT, or Grok. PostPath is the approval step after the draft.",
       "stage": "live",
       "declaredStage": "live",
       "room": 1,
       "statusSource": "detect",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "brand-memory",
       "title": "Brand Memory and strict per-brand lanes",
       "summary": "A separate Founder Brief and voice rules per brand, so Client A can never post to Client B.",
+      "meaning": "Each brand keeps its own voice and rules, so one client can never post as another.",
       "stage": "live",
       "declaredStage": "live",
       "room": 1,
       "statusSource": "detect",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "command-center",
       "title": "Brand Command Center and 1-tap approvals",
       "summary": "A visual multi-brand calendar. AI can draft. AI cannot self-approve.",
+      "meaning": "See the week across brands, then approve each post yourself. AI cannot approve its own draft.",
       "stage": "live",
       "declaredStage": "live",
       "room": 1,
       "statusSource": "detect",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "client-approvals",
       "title": "Zero-login client approval links",
       "summary": "Clients review and approve in 1 tap, without creating an account or remembering a password.",
+      "meaning": "Send a client one post to review. They tap Approve without creating a PostPath account.",
       "stage": "live",
       "declaredStage": "live",
       "room": 1,
       "statusSource": "detect",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "production-foundation",
       "title": "Production-ready foundation",
       "summary": "Google sign-in, live Stripe billing with no monthly post caps on paid plans, daily encrypted backups, and branded email recaps.",
+      "meaning": "Sign in with Google, pay on live Stripe, and keep daily encrypted backups of the workspace.",
       "stage": "live",
       "declaredStage": "live",
       "room": 1,
       "statusSource": "detect",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "accounts-hub",
       "title": "Unified Accounts Hub",
       "summary": "View and manage every connected social account across all brands in one screen.",
+      "meaning": "See every connected social account for every brand in one list, then connect or reconnect from there.",
       "stage": "live",
       "declaredStage": "next",
       "room": 1,
       "statusSource": "detect",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "web-media-upload",
       "title": "Manual drag-and-drop and file-picker web media upload",
       "summary": "Upload images and videos straight from your browser workspace.",
+      "meaning": "When this ships, you will drop images and videos into the browser workspace instead of using another upload path.",
       "stage": "next",
       "declaredStage": "next",
       "room": 1,
       "statusSource": "declared",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "linkedin",
       "title": "LinkedIn",
       "summary": "Personal profiles are ready. Company Pages are under LinkedIn verification review.",
+      "meaning": "Personal LinkedIn profiles are ready. Company Pages stay off until LinkedIn finishes verification.",
       "stage": "next",
       "declaredStage": "next",
       "room": 1,
       "statusSource": "detect-held",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": true,
+      "pr": null
     },
     {
       "id": "tiktok-direct-post",
       "title": "TikTok Direct Post",
       "summary": "Direct Post Audit is under review. Drafts to Inbox is already live.",
+      "meaning": "TikTok Drafts to Inbox is already live. Public Direct Post waits on TikTok's audit.",
       "stage": "next",
       "declaredStage": "next",
       "room": 1,
       "statusSource": "detect-held",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": true,
+      "pr": null
     },
     {
       "id": "pinterest",
       "title": "Pinterest",
       "summary": "Business integration is under Pinterest Trial Access review.",
+      "meaning": "Pinterest stays off the live list until Trial Access is approved.",
       "stage": "next",
       "declaredStage": "next",
       "room": 1,
       "statusSource": "detect-held",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": true,
+      "pr": null
     },
     {
       "id": "meta-google-review",
       "title": "Meta App Review and Google YouTube OAuth Verification",
       "summary": "Under review for broader public rollout.",
+      "meaning": "Broader public rollout for Meta and YouTube waits on those platform reviews.",
       "stage": "next",
       "declaredStage": "next",
       "room": 1,
       "statusSource": "declared",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": true,
+      "pr": null
     },
     {
       "id": "lead-inbox",
       "title": "Lead Management Inbox",
       "summary": "Incoming leads in one place, with AI-drafted replies in your brand's voice and 1-tap human approval.",
+      "meaning": "Later, incoming leads will sit in one inbox, with replies waiting for your tap.",
       "stage": "phase2",
       "declaredStage": "phase2",
       "room": 2,
       "statusSource": "declared",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "sms",
       "title": "SMS Automation",
       "summary": "Compliant business texting via Twilio (A2P 10DLC).",
+      "meaning": "Later, business texts will follow the same brand rules and approval step.",
       "stage": "phase2",
       "declaredStage": "phase2",
       "room": 3,
       "statusSource": "declared",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "email-marketing",
       "title": "Email Marketing",
       "summary": "Campaigns and follow-ups powered by the same Brand Memory.",
+      "meaning": "Later, campaigns and follow-ups will use the same Brand Memory as social posts.",
       "stage": "phase2",
       "declaredStage": "phase2",
       "room": 4,
       "statusSource": "declared",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "programmatic-ads",
       "title": "Programmatic Ad Creation",
       "summary": "Draft and launch Meta and LinkedIn ad campaigns with budget and approval guardrails.",
+      "meaning": "Later, ad drafts will carry budget limits, and a person will approve the spend.",
       "stage": "phase2",
       "declaredStage": "phase2",
       "room": 5,
       "statusSource": "declared",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "x-twitter",
       "title": "X (Twitter) integration",
       "summary": "Planned for paid plans or as an add-on.",
+      "meaning": "X is planned later, for paid plans or as an add-on. It is not available yet.",
       "stage": "phase3",
       "declaredStage": "phase3",
       "room": 1,
       "statusSource": "detect-held",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "chrome-side-panel",
       "title": "Chrome Side Panel",
       "summary": "A browser sidebar to clip a webpage into a PostPath draft and approve pending posts without leaving the tab.",
+      "meaning": "Later, a browser sidebar will clip a page into a draft and let you approve without leaving the tab.",
       "stage": "phase3",
       "declaredStage": "phase3",
       "room": null,
       "statusSource": "declared",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     },
     {
       "id": "tutorial-library",
       "title": "Tutorial and MCP setup video library",
       "summary": "A dedicated PostPath tutorial and MCP setup video library.",
+      "meaning": "Later, a tutorial library will walk through PostPath and MCP setup.",
       "stage": "phase3",
       "declaredStage": "phase3",
       "room": null,
       "statusSource": "declared",
-      "overrideStatus": null
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
     }
   ],
   "recentlyShipped": [

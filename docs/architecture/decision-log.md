@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath roadmap becomes an interactive public page, and Roadmap joins the header
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-roadmap-experience-78f9`. No merge and no public deploy.
+- **Decision:** `/roadmap` keeps the same `roadmap.json` → build script → `/roadmap-data.json` pipeline and honesty rules. The page adds stage filters, a 5-room preview, expandable feature cards, and reduced-motion-safe CSS/SVG motion. The PostPath header now includes a Roadmap link after Proof, on desktop and in the mobile drawer. Marketing copy uses Evan's locked line: 1stStep.ai puts you on the PostPath. 1stStep.ai gets you in the door. PostPath takes it from there.
+- **Why:** The first public roadmap was accurate and too static. Visitors also needed a top-nav path, not only the footer.
+- **Affected systems:** `scripts/postpath-roadmap.mjs`, `postpath/roadmap.css`, `postpath/roadmap.js`, PostPath marketing headers, tests.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath publishes a data-driven public roadmap
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-roadmap-page-c6e7`. No merge and no public deploy.
