@@ -1361,8 +1361,9 @@ function creditPillLabel(aiCredits) {
 
 function creditTopupButton(aiCredits) {
   if (!aiCredits?.topup) return "";
-  if (!aiCredits.topup.available) return `<span class="note">${esc(aiCredits.topup.label)}</span>`;
-  return `<form method="post" action="/api/ai/credits/topup"><button class="btn no" type="submit">${esc(aiCredits.topup.label)}</button></form>`;
+  const disclosure = `<p class="note">250 AI Credits — $15 one-time purchase. Does not renew automatically.</p>`;
+  if (!aiCredits.topup.available) return `<span class="note">${esc(aiCredits.topup.label)}</span>${disclosure}`;
+  return `<form method="post" action="/api/ai/credits/topup"><button class="btn no" type="submit">${esc(aiCredits.topup.label)}</button>${disclosure}</form>`;
 }
 
 function aiCreditsPanel(aiCredits, { manage = true } = {}) {
@@ -1399,7 +1400,9 @@ ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <input name="default_model" type="text" maxlength="80" placeholder="gpt-4o-mini" />
 </label>
 <button class="btn yes" type="submit">Save key</button>
-</form>` : `<p class="note">Ask the workspace owner to add your own AI key.</p>`}
+</form>
+` : `<p class="note">Ask the workspace owner to add your own AI key.</p>`}
+<p class="note">Your key is stored encrypted and used to send your requests to your selected provider, whose terms and charges apply. You can remove it anytime.</p>
 <ul class="ai-key-list">${keys || `<li class="note">No personal AI keys saved yet.</li>`}</ul>
 </section>`;
 }
@@ -1831,7 +1834,7 @@ export function workspaceSignInPage({
     "Sign in to PostPath",
     `<main class="auth"><div class="theme-bar">${themeToggle({ current: "dark", id: "signin-theme" })}</div><div class="hero-card reveal"><div class="hero-in">
 <section class="auth-form">
-${brandLockup("https://postpath.dev/", { className: "auth-brand" })}
+${brandLockup("https://postpath.dev/", { className: "auth-brand", byline: false })}
 <h1>Sign in to PostPath</h1>
 <p>Connect your AI assistant to Facebook, Instagram, and TikTok. Prepare YouTube videos in your PostPath workspace. Nothing posts without your tap.</p>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
@@ -1844,7 +1847,7 @@ ${sandboxEnabled ? `<div class="divider">or</div>\n${sandboxSignInForm()}` : ""}
 </details>
 <p class="note auth-links"><a href="/guide">Beginner guide</a><a href="https://postpath.dev/privacy">Privacy</a><a href="https://postpath.dev/terms">Terms</a></p>
 </section>
-<section class="story">${brandLockup("https://postpath.dev/", { className: "large" })}
+<section class="story">${brandLockup("https://postpath.dev/", { className: "large", byline: false })}
 <div><p class="line">Ask AI to write a post.<br>You tap Approve.</p>
 <ol><li><span class="num" aria-hidden="true">1</span>Sign in to your workspace</li><li><span class="num" aria-hidden="true">2</span>Connect Facebook, Instagram, or YouTube</li><li><span class="num" aria-hidden="true">3</span>Copy one prompt into your AI and approve the draft</li></ol></div>
 ${mcpStrip()}
@@ -2236,7 +2239,8 @@ export function checkoutConsentPage({ tierId, bcc = false } = {}) {
 </form>`
     : `<h1>Confirm your paid plan</h1>
 <p>Paid plans and the Brand Command Center add-on renew automatically every month and charge your saved payment method until you cancel.</p>
-<p>You can cancel anytime in the Billing Portal: open PostPath, choose Billing, then Manage billing. Canceling stops future renewals, and the plan stays active until the end of the month you already paid for.</p>
+<p>Billed monthly until you cancel anytime in Billing → Manage billing.</p>
+<p>Canceling stops future renewals, and the plan stays active until the end of the current paid billing period.</p>
 <form method="post" action="/billing/checkout">
 <input type="hidden" name="tier" value="${esc(tierId)}" />
 ${bcc ? `<input type="hidden" name="bcc" value="1" />` : ""}
