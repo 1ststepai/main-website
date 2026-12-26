@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { POSTPATH_HOST_REWRITES, config } from "../middleware.js";
-import { checkedAgo, ledgerRows, liveStatus, withClientRef } from "../postpath/proof.js";
+import { checkedAgo, ledgerRows, liveStatus, scoreTone, shortTitle, statusBarText, wholeWord, withClientRef } from "../postpath/proof.js";
 
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 const NOW = Date.parse("2026-12-25T12:00:00Z");
@@ -47,14 +47,29 @@ test("/proof is served on every PostPath host and may read the live check", asyn
   assert.match(await source("vite.config.js"), /postpathProof: "postpath\/proof\/index\.html"/);
 });
 
+test("short titles and ledger copy stay on whole words", () => {
+  assert.equal(wholeWord("Upload a photograph from the new studio tonight please", 32), "Upload a photograph from the new");
+  assert.equal(shortTitle({ title: "Just shipped in PostPath Room 1: Video Cover Studio" }), "Just shipped in PostPath Room 1:");
+  assert.equal(statusBarText([row, { ...row, platform: "instagram" }, row], { healthy: true, lastCheckedAt: ago(4) }, NOW), "3 recent posts · 2 platforms · Server check passed, 4m ago");
+  assert.equal(statusBarText([{ ...row, quality_score: 91 }, { ...row, platform: "instagram", quality_score: 91 }, { ...row, quality_score: 91 }], { healthy: true, lastCheckedAt: ago(4) }, NOW, 91), "3 recent posts · 2 platforms · Avg score 91/100 · Server check passed, 4m ago");
+  assert.equal(scoreTone(91), "high");
+  assert.equal(scoreTone(80), "mid");
+});
+
 test("before the check loads, no page claims a result", async () => {
   const proof = await source("postpath/proof/index.html");
   const home = await source("postpath/index.html");
   for (const html of [proof, home]) {
     assert.match(html, /data-mcp-strip/);
-    assert.match(html, /Our own account — real posts drafted in AI, approved in 1 tap, and published via PostPath/);
-    assert.doesNotMatch(html, /Verified live|Checked \d/);
+    assert.doesNotMatch(html, /Verified live|Checked \d|Server check passed/);
   }
+  assert.match(home, /Run on PostPath/);
+  assert.match(home, /View all posts →/);
+  assert.doesNotMatch(home, /Dogfooded on our own account/);
+  assert.match(proof, /See PostPath working\./);
+  assert.match(proof, /Recent posts from our own account\./);
+  assert.match(proof, /What we check/);
+  assert.match(proof, /Customer posts never appear here/);
   assert.match(proof, /Live ledger unlocks automatically once 3\+ PostPath posts have completed the full AI-draft → 1-tap-approve → publish trail\./);
   assert.match(proof, /data-ledger-locked hidden/);
   assert.match(home, /data-ledger="preview" hidden/);

@@ -1,5 +1,22 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath marketing lockup is standalone PostPath
+
+- **Owner / status:** Evan confirmed YES. Local implementation on `cursor/proof-ledger-redesign-3f67`. No merge and no public deploy.
+- **Decision:** Remove `by 1stStep.ai` from the PostPath header and footer logo on postpath.dev marketing pages, including `/`, `/proof`, `/roadmap`, and the shared legal/site chrome. Keep `Pancis Financial Consulting LLC d/b/a PostPath` in the footer. Desk, email, and MCP product-title strings are unchanged.
+- **Why:** postpath.dev should read as a standalone PostPath product. This updates the 2026-10-27 “PostPath by 1stStep.ai” naming decision for the public marketing lockup only.
+- **Affected systems:** `postpath/` marketing pages, shared PostPath header/footer partials, `docs/POSTPATH_BRAND.md`.
+- **Supersedes:** Marketing-lockup byline from “Product name is PostPath by 1stStep.ai” (2026-10-27). Product/desk naming is otherwise unchanged.
+- **Rollback:** Revert the PR commits.
+
+## 2026-12-26: PostPath public proof ledger shows posts, not paperwork
+
+- **Owner / status:** Council design spec requested for implementation. Local implementation on `cursor/proof-ledger-redesign-3f67`. No merge and no public deploy.
+- **Decision:** The public proof ledger on postpath.dev shows visual post cards. `/public/proof` adds whole-word `title`, `short_title` (max 32), a 0–100 `quality_score`, `avg_quality_score`, and `preview_url` only for posts already on the dogfood ledger. Preview images are served from `GET /public/proof/preview/:token` and never for customer posts. Cards omit dates and outbound “See it on…” links; those details open in a dialog with a `Recorded by PostPath` badge and the post score. The homepage “Run on PostPath” section keeps the 3 newest cards. `/proof` adds honest recent-post counts, platform filters, the average score, and a collapsed “What we check” note.
+- **Why:** The previous ledger listed truncated captions, timestamps, and outbound links, which hid the posts themselves.
+- **Affected systems:** `packages/social-mcp` public proof, `postpath.dev` homepage and `/proof`.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath video covers, quality scores, and posting cadence
 
 - **Owner / status:** Evan approved the full pipeline. Local implementation on `cursor/youtube-cover-studio-score-9ece`. No merge and no public deploy.

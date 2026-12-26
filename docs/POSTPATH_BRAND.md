@@ -28,7 +28,7 @@ A folded ribbon **P** with a play arrow in the bowl. The gradient runs cyan `#22
 - **Post** — cloud white (`#F8FAFC`)
 - **Path** — cyan `#22D3EE` to violet `#8B5CF6` gradient
 - Inter, weight 800, tracking `-0.03em`
-- Byline — `by 1stStep.ai` (lowercase)
+- Marketing header and footer lockup — **PostPath** only. Evan approved removing the `by 1stStep.ai` byline from postpath.dev marketing pages.
 
 ## Tagline
 
@@ -52,6 +52,6 @@ A folded ribbon **P** with a play arrow in the bowl. The gradient runs cyan `#22
 
 ## Hierarchy with 1stStep
 
-1. PostPath mark + wordmark = product identity  
-2. `by 1stStep.ai` = parent attribution  
+1. PostPath mark + wordmark = product identity on postpath.dev  
+2. Footer keeps `Pancis Financial Consulting LLC d/b/a PostPath`  
 3. Never redraw the locked 1stStep logo artwork (`public/assets/firststep-logo-transparent-cleaned.png`)

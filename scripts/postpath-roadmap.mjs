@@ -442,7 +442,7 @@ export function renderRoadmapPage(data) {
     <div class="nav-in">
       <a class="brand" href="https://postpath.dev/" aria-label="PostPath home">
         <img src="/assets/postpath/postpath-mark.svg" width="512" height="512" alt="" />
-        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
+        <span class="brand-text"><strong>Post<span>Path</span></strong></span>
       </a>
       <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
@@ -589,7 +589,7 @@ export function renderRoadmapPage(data) {
     <div class="footer-brand">
       <a class="brand" href="https://postpath.dev/">
         <img src="/assets/postpath/postpath-mark.svg" width="30" height="30" alt="" />
-        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
+        <span class="brand-text"><strong>Post<span>Path</span></strong></span>
       </a>
       <p>© 2026 PostPath</p>
       <p class="footer-disclosure">PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos. PostPath strictly prohibits non-consensual intimate imagery (NCII), including AI-generated NCII, and complies with the Google API Services User Data Policy.</p>

@@ -66,7 +66,7 @@
     <div class="nav-in">
       <a class="brand" href="https://postpath.dev/" aria-label="PostPath home">
         <img src="/assets/postpath/postpath-mark.svg" width="512" height="512" alt="" />
-        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
+        <span class="brand-text"><strong>Post<span>Path</span></strong></span>
       </a>
       <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
@@ -159,13 +159,14 @@
     </section>
 
     <div class="wrap proof-band">
-      <p class="proof-strip">Dogfooded on our own account · <a href="/postpath/proof/" data-proof-link>See the live /proof ledger</a> · <a href="mailto:evan@1ststep.ai?subject=PostPath%20question">Contact Evan</a> · <a href="#founding">Ask about a Founding Spot</a></p>
       <p class="mcp-strip" data-mcp-strip><span class="dot" aria-hidden="true"></span><span><strong>Claude · ChatGPT · Grok · Gemini · Cursor</strong> <span data-mcp-state>— One PostPath link works in all five</span></span> <a href="/postpath/proof/" data-proof-link>See the live check</a></p>
       <section class="proof-preview" aria-labelledby="ledger-title" data-ledger="preview" hidden>
-        <h2 id="ledger-title">Run on PostPath</h2>
-        <p>Our own account — real posts drafted in AI, approved in 1 tap, and published via PostPath</p>
-        <ol class="ledger" data-ledger-rows></ol>
-        <p><a href="/postpath/proof/" data-proof-link>See the full ledger</a></p>
+        <div class="proof-preview-head">
+          <h2 id="ledger-title">Run on PostPath</h2>
+          <a href="/postpath/proof/" data-proof-link>View all posts →</a>
+        </div>
+        <ol class="proof-grid proof-grid-preview" data-ledger-rows></ol>
+        <noscript><p class="ledger-note">Turn on JavaScript to load the live posts.</p></noscript>
       </section>
     </div>
 
@@ -448,7 +449,7 @@
     <div class="footer-brand">
       <a class="brand" href="#top">
         <img src="/assets/postpath/postpath-mark.svg" width="30" height="30" alt="" />
-        <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
+        <span class="brand-text"><strong>Post<span>Path</span></strong></span>
       </a>
       <p>© 2026 PostPath</p>
       <p class="footer-disclosure">Pancis Financial Consulting LLC d/b/a PostPath</p>
