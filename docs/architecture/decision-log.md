@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath auto-rolls extra posts after daily or weekly goals
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/goal-rollover-cadence-0745`. No merge and no public deploy.
+- **Decision:** Smart Cadence auto-slotting (Approve, Approve All, Re-space Queue, and auto-schedule without a cadence override) rolls a brand+platform post to the next open day when that day's cap is full, and to next Monday's first open slot when the Monday–Sunday week in the brand time zone is already at `weekly_target`. Full later weeks cascade. Live published plus approved/scheduled posts count; TikTok inbox handoffs do not. Explicit `allow_cadence_override` keeps a deliberate manual time. The owner queue **This week's goals** card states the rule in one plain sentence, and Approve / Approve All banners say when posts rolled into the next day or next week.
+- **Why:** Hitting a daily or weekly goal should be obvious, and extra approved posts should not pile onto a finished day or week.
+- **Affected systems:** `packages/social-mcp` cadence slotting, weekly goals, approval banners, and owner queue.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath weekly goals progress on the owner queue
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/weekly-goals-progress-363e`. No merge and no public deploy.

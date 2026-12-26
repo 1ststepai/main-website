@@ -2342,6 +2342,7 @@ html[data-theme="light"] .item:hover {
 .weekly-goals > summary::-webkit-details-marker { display: none; }
 .weekly-goals > summary strong { font-size: 0.86rem; }
 .weekly-goals > summary span { color: var(--muted); font-size: 0.8rem; min-width: 0; }
+.weekly-goals-rule { margin: 6px 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.35; }
 .weekly-goals-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .weekly-goal-pill { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 6px; align-items: center; max-width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .weekly-goal-pill.hit { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok-fg); }
@@ -2354,6 +2355,7 @@ html[data-theme="light"] .item:hover {
 @media (max-width: 767px) {
   .weekly-goals { padding: 8px 10px; }
   .weekly-goals > summary { gap: 2px 8px; }
+  .weekly-goals-rule { font-size: 0.76rem; }
   .weekly-goal-pill { flex: 1 1 100%; }
 }
 .cadence-health ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
