@@ -195,11 +195,13 @@ export async function publishMetaReel({
               video_url: mediaUrl,
               caption,
               access_token: token,
+              ...(post.made_with_ai ? { is_ai_generated: "true" } : {}),
             }
           : {
               image_url: mediaUrl,
               caption,
               access_token: token,
+              ...(post.made_with_ai ? { is_ai_generated: "true" } : {}),
             },
       ),
     });

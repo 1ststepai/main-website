@@ -62,10 +62,22 @@ export function createClientLinkStore({ home, key, now = () => Date.now() }) {
     decided_at INTEGER,
     reason TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '',
-    cta_shown_at INTEGER
+    cta_shown_at INTEGER,
+    authorized_at INTEGER,
+    authorized_ip TEXT NOT NULL DEFAULT '',
+    revision_hash TEXT NOT NULL DEFAULT ''
   )`);
   if (!db.prepare("PRAGMA table_info(client_links)").all().some((column) => column.name === "cta_shown_at")) {
     db.exec("ALTER TABLE client_links ADD COLUMN cta_shown_at INTEGER");
+  }
+  for (const [name, spec] of [
+    ["authorized_at", "INTEGER"],
+    ["authorized_ip", "TEXT NOT NULL DEFAULT ''"],
+    ["revision_hash", "TEXT NOT NULL DEFAULT ''"],
+  ]) {
+    if (!db.prepare("PRAGMA table_info(client_links)").all().some((column) => column.name === name)) {
+      db.exec(`ALTER TABLE client_links ADD COLUMN ${name} ${spec}`);
+    }
   }
   db.exec("CREATE INDEX IF NOT EXISTS client_links_post ON client_links(tenant_id, post_id)");
   db.exec("CREATE INDEX IF NOT EXISTS client_links_expiry ON client_links(expires_at)");
@@ -123,12 +135,12 @@ export function createClientLinkStore({ home, key, now = () => Date.now() }) {
   }
 
   /** True for the one request that gets to act. Two clicks at once cannot both win. */
-  function claim(link, { decision, reason = "", note = "" }) {
+  function claim(link, { decision, reason = "", note = "", authorizedAt = null, authorizedIp = "", revisionHash = "" }) {
     const at = now();
     return (
       db
-        .prepare("UPDATE client_links SET decision = ?, decided_at = ?, reason = ?, note = ? WHERE id = ? AND decision IS NULL AND revoked_at IS NULL AND expires_at > ?")
-        .run(decision, at, reason, note, link.id, at).changes === 1
+        .prepare("UPDATE client_links SET decision = ?, decided_at = ?, reason = ?, note = ?, authorized_at = ?, authorized_ip = ?, revision_hash = ? WHERE id = ? AND decision IS NULL AND revoked_at IS NULL AND expires_at > ?")
+        .run(decision, at, reason, note, authorizedAt, String(authorizedIp || "").slice(0, 80), String(revisionHash || "").slice(0, 80), link.id, at).changes === 1
     );
   }
 

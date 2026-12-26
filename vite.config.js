@@ -47,7 +47,7 @@ const postpathLegalChrome = {
 function postpathAiGuides() {
   const words = (step) => step.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
   return AI_GUIDES.map((app) => `<section class="panel ai-guide" id="${app.id}">
-      <h3><img src="/assets/postpath/mcp/${app.id === "chatgpt" ? "openai" : app.id}.svg" width="26" height="26" alt="" />${app.name}</h3>
+      <h3>${app.id === "claude" ? "Claude (Anthropic)" : `<img src="/assets/postpath/mcp/${app.id === "chatgpt" ? "openai" : app.id}.svg" width="26" height="26" alt="" />${app.name}`}</h3>
       <ol>${app.steps.map((step) => `<li>${words(step)}</li>`).join("")}</ol>
       ${app.id === "cursor" ? `<p><a class="btn" href="${cursorInstallLink("https://mcp.postpath.dev/mcp")}">Add to Cursor</a></p>` : ""}
       <p class="fine">${app.note} <a href="${app.help}" target="_blank" rel="noopener noreferrer">See ${app.name}'s own guide</a></p>

@@ -131,7 +131,7 @@ test("hosted robots.txt is public and points at the marketing sitemap", async ()
 });
 
 test("Connect AI tab uses plain-English install steps and copy buttons", () => {
-  const html = workspacePage({ tab: "ai", mcpUrl: "https://mcp.postpath.dev/mcp" });
+  const html = workspacePage({ tab: "ai", mcpUrl: "https://mcp.postpath.dev/mcp", mcpConsentAt: "2026-12-26T00:00:00.000Z" });
   assert.match(html, /Copy Link/);
   assert.match(html, /Copy Starter Prompt/);
   assert.match(html, />Grok</);

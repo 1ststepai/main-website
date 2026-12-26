@@ -29,7 +29,7 @@ async function clientLink({ open, post }, owner, row) {
 }
 
 async function approve(desk, link) {
-  const res = await desk.post(link.path, { decision: "approve", form: link.form });
+  const res = await desk.post(link.path, { decision: "approve", form: link.form, authorized: "1" });
   assert.equal(res.status, 303);
   return (await desk.open(link.path)).text();
 }

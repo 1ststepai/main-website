@@ -69,7 +69,8 @@ export async function publishYouTubeFromFile({
     },
     status: {
       privacyStatus: post.privacy_status || "private",
-      selfDeclaredMadeForKids: false,
+      selfDeclaredMadeForKids: Boolean(post.made_for_kids),
+      containsSyntheticMedia: Boolean(post.made_with_ai),
     },
   };
 

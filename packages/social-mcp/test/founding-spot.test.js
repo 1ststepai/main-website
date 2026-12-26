@@ -113,7 +113,12 @@ test("a Founding Spot shows Confirming payment, then a thank-you page, and email
   await withTeamDesk(49861, async ({ base, tenants, state, mail, signIn, open }) => {
     const cookie = await signIn("buyer@example.com");
     const id = tenants.tenantIdForEmail("buyer@example.com");
-    const checkout = await open("/billing/checkout?tier=founding", cookie);
+    const checkout = await fetch(`${base}/billing/checkout`, {
+      method: "POST",
+      headers: { cookie, origin: "https://mcp.postpath.test", accept: "text/html", "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ tier: "founding", founding_terms: "1" }),
+      redirect: "manual",
+    });
     assert.equal(checkout.headers.get("location"), "https://checkout.stripe.com/c/pay/cs_1");
     assert.equal(pages[0].get("success_url"), "https://mcp.postpath.test/billing/success?tier=founding");
     const closes = Number(pages[0].get("expires_at")) * 1000 - Date.now();
@@ -144,7 +149,12 @@ test("a Founding Spot shows Confirming payment, then a thank-you page, and email
 
     for (let n = 2; n <= FOUNDING_SPOTS; n += 1) await deliver(base, paidEvent(`cs_x${n}`, ""));
     const late = await signIn("late@example.com");
-    const soldOut = await open("/billing/checkout?tier=founding", late);
+    const soldOut = await fetch(`${base}/billing/checkout`, {
+      method: "POST",
+      headers: { cookie: late, origin: "https://mcp.postpath.test", accept: "text/html", "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ tier: "founding", founding_terms: "1" }),
+      redirect: "manual",
+    });
     assert.match(await soldOut.text(), /Founding Spots are sold out/);
     assert.equal(pages.length, 1, "no payment page is opened once they are gone");
   }, { envExtra: STRIPE, network });

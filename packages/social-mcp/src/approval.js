@@ -13,6 +13,8 @@ export function draftContentHash(post) {
     caption: post?.caption || "",
     tags: Array.isArray(post?.tags) ? post.tags : [],
     privacy_status: post?.privacy_status || "",
+    ...(post?.made_with_ai ? { made_with_ai: true } : {}),
+    ...(post?.made_for_kids ? { made_for_kids: true } : {}),
     media_path: post?.media_path || "",
     media_url: post?.media_url || "",
     media,

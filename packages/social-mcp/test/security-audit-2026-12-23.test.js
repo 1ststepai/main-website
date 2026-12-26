@@ -166,6 +166,7 @@ test("P0-2 OAuth consent does not mint owner cookie and garbage Bearer cannot by
         decision: "approve",
         scope: "posts:read drafts:write",
         owner_pin: pin,
+        data_sharing_consent: "1",
       }),
       redirect: "manual",
     });
@@ -347,7 +348,7 @@ test("P1-3 checkout stamps tenant_id and complete/paid upgrades the tenant", asy
       const checkout = await fetch(`${base}/billing/checkout`, {
         method: "POST",
         headers: { "content-type": "application/json", cookie },
-        body: JSON.stringify({ tier: "agency" }),
+        body: JSON.stringify({ tier: "agency", renewal_consent: "1" }),
       }).then((res) => res.json());
       assert.equal(checkout.checkout.draft.metadata.tenant_id, created.tenant.id);
       assert.equal(checkout.checkout.draft.client_reference_id, created.tenant.id);
@@ -594,6 +595,7 @@ test("P1-10 consent decision rejects a tenant mismatch", async () => {
         decision: "approve",
         scope: "posts:read",
         owner_pin: "zzzz-pin",
+        data_sharing_consent: "1",
       }),
       redirect: "manual",
     });
