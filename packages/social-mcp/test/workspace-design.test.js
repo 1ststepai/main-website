@@ -69,6 +69,20 @@ test("email alerts are switches with the quiet defaults on", () => {
   assert.doesNotMatch(html, /name="(?:approvals|published)" value="1" checked/);
 });
 
+test("Socials rows use the brand logo when a channel has no picture", () => {
+  const html = workspacePage({
+    tab: "socials",
+    profiles: [{ id: "acme", name: "Acme Coffee", logo_path: "/brand-logo/acme?v=logo" }],
+    connections: [{ profile_id: "acme", platform: "facebook", account_label: "Acme Page", status: "connected", avatar: "https://cdn.example.com/page.jpg" }],
+    selectedBrandId: "acme",
+  });
+  assert.match(html, /src="\/brand-logo\/acme\?channel=facebook&amp;v=[^"]+"/);
+  assert.match(html, /data-avatar-fallback="\/brand-logo\/acme\?v=logo"/);
+  assert.match(html, /src="\/brand-logo\/acme\?v=logo"/);
+  assert.doesNotMatch(html, /https:\/\/cdn\.example\.com/);
+  assert.doesNotMatch(html, /\son[a-z]+=/i);
+});
+
 test("only the live networks have connect cards", () => {
   const html = workspace("socials");
   assert.deepEqual([...new Set([...html.matchAll(/\/assets\/brands\/([a-z]+)\.svg/g)].map((match) => match[1]))].sort(), ["facebook", "instagram", "youtube"]);
@@ -114,7 +128,7 @@ test("queue cards show the brand logo, content type, exact time, and what is alr
     posts: [{ id: "p2", profile_id: "acme", platform: "facebook", status: "scheduled", caption: "Next", scheduled_at: at }],
   });
   const card = html.slice(html.indexOf('class="queue-card'));
-  assert.match(card, /<img src="\/brand-logo\/acme\?v=1" alt="" \/>/);
+  assert.match(card, /<img src="\/brand-logo\/acme\?v=1" alt=""[^>]*>/);
   assert.match(card, /Carousel<\/span>/);
   assert.match(card, /Scheduled: <time datetime="2099-12-25T09:00:00\.000Z" data-local-time>Fri, Dec 25, 2099 · 9:00 AM UTC<\/time>/);
   assert.match(html, /1 already scheduled<\/strong><span class="note">1 × Text post/);

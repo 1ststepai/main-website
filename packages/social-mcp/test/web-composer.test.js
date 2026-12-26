@@ -71,11 +71,11 @@ test("the composer page has a dropzone, New Post entry, and ranked suggestion gr
   await withComposer(49512, async ({ open }) => {
     const home = await open("/");
     const homeHtml = await home.text();
-    assert.match(homeHtml, /\+ New Post/);
+    assert.match(homeHtml, /New Post/);
     const queue = await open("/owner");
-    assert.match(await queue.text(), /\+ New Post/);
+    assert.match(await queue.text(), /New Post/);
     const calendar = await open("/?tab=calendar");
-    assert.match(await calendar.text(), /\+ New Post/);
+    assert.match(await calendar.text(), /New Post/);
     const page = await open("/workspace/compose?brand=acme");
     const html = await page.text();
     assert.equal(page.status, 200);

@@ -30,7 +30,9 @@ test("desktop primary nav stays at five items and keeps every tab route", () => 
   assert.match(html, /class="menu more-menu[\s\S]*Get Started[\s\S]*Socials[\s\S]*Live Studio[\s\S]*Billing[\s\S]*Settings/);
   assert.match(html, /href="\/workspace\/live"/);
   assert.match(html, /aria-haspopup="true"/);
-  assert.match(html, /\+ New Post/);
+  assert.match(html, /compose-launch[\s\S]*New Post/);
+  assert.doesNotMatch(html, /\+ New Post/);
+  assert.doesNotMatch(html, /\+ \+/);
   assert.match(html, /class="count">3/);
 });
 
@@ -38,10 +40,37 @@ test("mobile chrome keeps a five-item bottom bar and a More sheet", () => {
   const html = page("queue");
   assert.match(html, /class="phone-nav"/);
   assert.match(html, /phone-nav[\s\S]*Command[\s\S]*Calendar[\s\S]*Approvals[\s\S]*Accounts[\s\S]*More/);
-  assert.match(html, /id="phone-more"/);
+  assert.match(html, /<dialog class="phone-sheet" id="phone-more"/);
+  assert.match(html, /aria-modal="true"/);
   assert.match(html, /data-phone-more/);
-  assert.match(html, /\+.*Post/);
-  assert.match(html, /Sign out/);
+  assert.doesNotMatch(html, /phone-menu/);
+  const nav = html.match(/<nav class="phone-nav"[\s\S]*?<\/nav>/)?.[0] || "";
+  const sheet = html.match(/<dialog class="phone-sheet" id="phone-more"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.doesNotMatch(nav, /<dialog/);
+  assert.match(html, /<\/nav>\s*<dialog class="phone-sheet"/);
+  assert.match(html, /compose-launch[\s\S]*Post/);
+  assert.match(sheet, /Sign out/);
+  assert.match(sheet, /Appearance/);
+  assert.doesNotMatch(sheet, /Socials/);
+  assert.match(html, /viewport-fit=cover/);
+  assert.doesNotMatch(html, /by 1stStep\.ai/);
+  assert.match(html, /<span>PostPath<\/span>/);
+});
+
+test("Accounts stays selected on Socials and More is not dual-selected", () => {
+  const html = page("socials");
+  const nav = html.match(/<nav class="phone-nav"[\s\S]*?<\/nav>/)?.[0] || "";
+  assert.match(nav, /href="\/\?tab=accounts[^"]*"[^>]*aria-current="page"/);
+  assert.doesNotMatch(nav, /phone-more-btn[^>]*aria-current="page"/);
+  assert.equal((nav.match(/aria-current="page"/g) || []).length, 1);
+});
+
+test("More is the only selected phone tab on settings", () => {
+  const html = page("settings");
+  const nav = html.match(/<nav class="phone-nav"[\s\S]*?<\/nav>/)?.[0] || "";
+  assert.match(nav, /phone-more-btn[^>]*aria-current="page"/);
+  assert.equal((nav.match(/aria-current="page"/g) || []).length, 1);
+  assert.match(html, /<h1>Settings<\/h1>/);
 });
 
 test("tab aliases resolve to the existing workspace tabs", () => {

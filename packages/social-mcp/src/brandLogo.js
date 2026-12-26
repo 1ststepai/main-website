@@ -16,6 +16,25 @@ export function brandLogoPath(profile, connections) {
   return url ? `/brand-logo/${encodeURIComponent(profile.id)}?v=${digest(url)}` : "";
 }
 
+/** Same-origin path for a connected channel picture. Remote avatar URLs cannot be shown directly because the page CSP only allows PostPath images. */
+export function channelAvatarPath(profileId, platform, avatar) {
+  if (!profileId || !platform || !/^https:\/\//i.test(avatar || "")) return "";
+  return `/brand-logo/${encodeURIComponent(profileId)}?channel=${encodeURIComponent(platform)}&v=${digest(avatar)}`;
+}
+
+export async function loadChannelAvatar({ mediaDir, profile, connection, fetchImpl, now }) {
+  const url = /^https:\/\//i.test(connection?.avatar || "") ? connection.avatar : "";
+  if (!url || !profile?.id || !connection?.platform) return null;
+  return loadRemoteImage({
+    dir: join(mediaDir, "channel-avatars"),
+    ownerId: `${profile.id}-${connection.platform}`,
+    url,
+    fetchImpl,
+    maxBytes: MAX_LOGO_BYTES,
+    now,
+  });
+}
+
 /** Drawn in place of a logo that cannot be loaded, so a page never shows a broken image. */
 export function monogramSvg(profile) {
   const letter = String(profile?.name || profile?.id || "?").trim().charAt(0).toUpperCase().replace(/[<>&"']/g, "") || "?";

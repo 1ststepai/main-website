@@ -66,6 +66,34 @@ test("filters keep brand, platform, and needs-attention rows", () => {
   assert.deepEqual(attention.rows.map((row) => `${row.profile_id}:${row.platform}`), ["acme:instagram"]);
 });
 
+test("channel rows use the connected picture, then the brand logo, then the initial", () => {
+  const model = buildAccountsHub({
+    profiles: [
+      { id: "acme", name: "Acme Coffee", logo_path: "/brand-logo/acme?v=logo" },
+      { id: "harbor", name: "Harbor Fitness" },
+    ],
+    connections: [
+      { profile_id: "acme", platform: "facebook", account_label: "Acme Page", status: "connected", avatar: "https://cdn.example.com/acme.jpg" },
+      { profile_id: "acme", platform: "instagram", account_label: "@acmecoffee", status: "needs_reconnect" },
+    ],
+    configured: { linkedin: true, pinterest: true, tiktok: true },
+  });
+  const facebook = model.rows.find((row) => row.profile_id === "acme" && row.platform === "facebook");
+  const instagram = model.rows.find((row) => row.profile_id === "acme" && row.platform === "instagram");
+  const harborYoutube = model.rows.find((row) => row.profile_id === "harbor" && row.platform === "youtube");
+  assert.match(facebook.avatar_path, /^\/brand-logo\/acme\?channel=facebook&v=/);
+  assert.equal(instagram.avatar_path, "");
+  assert.equal(harborYoutube.logo_path, "");
+
+  const html = accountsHubBody({ model, manage: true });
+  assert.match(html, /src="\/brand-logo\/acme\?channel=facebook&amp;v=[^"]+"/);
+  assert.match(html, /data-avatar-fallback="\/brand-logo\/acme\?v=logo"/);
+  assert.match(html, /src="\/brand-logo\/acme\?v=logo"/);
+  assert.match(html, /hub-avatar mono avatar" aria-hidden="true">H</);
+  assert.doesNotMatch(html, /https:\/\/cdn\.example\.com/);
+  assert.doesNotMatch(html, /\son[a-z]+=/i);
+});
+
 test("Accounts Hub HTML shows health, filters, actions, and no tokens", () => {
   const model = hub();
   const html = accountsHubBody({ model, manage: true });

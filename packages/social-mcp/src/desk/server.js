@@ -107,7 +107,7 @@ import {
 import { assertPublicHttpsUrl, uploadTokenTenantId, verifyMediaQuery } from "../mediaAssets.js";
 import { normalizePrivacyStatus } from "../privacy.js";
 import { awaitsApproval, verifyApprovalToken } from "../approval.js";
-import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
+import { brandLogoPath, loadBrandLogo, loadChannelAvatar, monogramSvg } from "../brandLogo.js";
 import { loadPostThumbnail, postThumbnailPath } from "../postThumbnail.js";
 import { linkedinConfigured, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
 import { ONE_BRAND_LOGINS, PLATFORM_LABELS } from "../platforms.js";
@@ -1164,6 +1164,7 @@ export function createDeskServer({
       },
       commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
       ...accountView(engine.tenantId),
+      team: teamView(engine, extra),
       aiCredits: engine.getAiCredits(),
       ...extra,
     });
@@ -1199,6 +1200,7 @@ export function createDeskServer({
       },
       commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
       ...accountView(engine.tenantId),
+      team: teamView(engine, extra),
       aiCredits: engine.getAiCredits(),
       ...extra,
     });
@@ -1221,6 +1223,7 @@ export function createDeskServer({
       trial: deskRuntime.enabled ? publicTrialState(deskRuntime.tenants.getTenant(engine.tenantId)) : null,
       selectedBrandId,
       ...accountView(engine.tenantId),
+      team: teamView(engine, extra),
       commandCenter: {
         entitled: true,
         body: commandCenterBody({
@@ -2866,7 +2869,13 @@ export function createDeskServer({
           sendText(res, 404, "Not found");
           return;
         }
-        const logo = await loadBrandLogo({ mediaDir: engine.store.homePaths.mediaDir, profile, connections: engine.store.listConnections(profile.id), fetchImpl });
+        const channel = String(url.searchParams.get("channel") || "");
+        const connections = engine.store.listConnections(profile.id);
+        const channelRow = channel ? connections.find((row) => row.platform === channel) : null;
+        const channelPicture = channelRow
+          ? await loadChannelAvatar({ mediaDir: engine.store.homePaths.mediaDir, profile, connection: channelRow, fetchImpl })
+          : null;
+        const logo = channelPicture || (await loadBrandLogo({ mediaDir: engine.store.homePaths.mediaDir, profile, connections, fetchImpl }));
         const body = logo ? logo.bytes : Buffer.from(monogramSvg(profile));
         res.writeHead(200, { "content-type": logo ? logo.mime : "image/svg+xml", "cache-control": logo ? "private, max-age=86400" : "no-store", "content-length": body.length, ...MEDIA_HEADERS });
         res.end(body);
