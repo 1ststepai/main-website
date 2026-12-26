@@ -236,10 +236,19 @@ function problemEvents(engine, { since, baseUrl }) {
       const held = engine.store.listPosts({ profileId: row.profile_id, status: "on_hold" }).filter((post) => post.platform === row.platform && !heldForPayment(post)).length;
       const lines = [`${networkName(row.platform)}${row.account_label ? ` (${row.account_label})` : ""} needs to be reconnected.`];
       if (held) lines.push(`${held} scheduled post${held === 1 ? " is" : "s are"} on hold until you do.`);
-      lines.push(`Reconnect: ${baseUrl}/?tab=socials`);
+      lines.push(`Reconnect: ${baseUrl}/?tab=accounts`);
       return { key: `reconnect:${row.profile_id}:${row.platform}:${row.status_changed_at}`, brand: brandName(engine, row.profile_id), network: networkName(row.platform), lines };
     });
-  return [...failed, ...disconnected];
+  const expiring = (engine.publicStatus?.().connections || [])
+    .filter((row) => row.token_expiring && (!row.status || row.status === "connected"))
+    .map((row) => {
+      const lines = [
+        row.expiry_warning || `${networkName(row.platform)} login expires soon. Reconnect so scheduled posts keep going out.`,
+        `Reconnect: ${baseUrl}/?tab=accounts`,
+      ];
+      return { key: `expiring:${row.profile_id}:${row.platform}:${row.token_expires_at}`, brand: brandName(engine, row.profile_id), network: networkName(row.platform), lines };
+    });
+  return [...failed, ...disconnected, ...expiring];
 }
 
 function queueCta(baseUrl) {

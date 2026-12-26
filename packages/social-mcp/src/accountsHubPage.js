@@ -31,7 +31,8 @@ function statusPill(status) {
 function healthBar(model) {
   const { connected, needs_reconnect: broken, not_connected: missing } = model.health;
   const next = model.next;
-  const tone = broken ? "warn" : missing && next.kind !== "ok" ? "" : "on";
+  const soon = (model.rows || []).some((row) => row.token_expiring);
+  const tone = broken || soon ? "warn" : missing && next.kind !== "ok" ? "" : "on";
   return `<section class="hub-health panel reveal" style="--i:1" aria-labelledby="hub-health-title">
 <div class="hub-health-copy">
 <p class="eyebrow" id="hub-health-title">Channel health</p>
@@ -117,7 +118,7 @@ function accountRow(row, context) {
   const when = row.updated_at ? whenTag(row.updated_at) : "";
   const stamp = row.status === "not_connected" ? "No account linked yet" : when ? `Updated ${when}` : "Connected";
   const handle = row.handle ? `<span class="hub-handle">${esc(row.handle)}</span>` : "";
-  const reason = row.status_reason ? `<span class="note">${esc(row.status_reason)}</span>` : "";
+  const reason = row.status_reason || row.expiry_warning ? `<span class="note">${esc(row.status_reason || row.expiry_warning)}</span>` : "";
   return `<article class="hub-row item">
 <div class="hub-who">
 ${channelFace(row)}
@@ -150,6 +151,10 @@ export function accountsHubBody({ model, manage = true } = {}) {
   const brandCount = model.brands.length;
   const returnTo = model.href;
   const context = { manage, returnTo, brandCount };
+  const expiring = (model.rows || []).filter((row) => row.token_expiring && row.status === "connected");
+  const expiryBanner = expiring.length
+    ? `<section class="cadence-banner" role="status"><div><strong>A login expires soon</strong><p>${esc(expiring[0].expiry_warning || "Reconnect the account so scheduled posts keep going out.")}</p></div><div class="cadence-banner-actions">${manage && expiring[0].reconnect_href ? `<a class="btn yes" href="${esc(expiring[0].reconnect_href)}">Reconnect</a>` : ""}</div></section>`
+    : "";
   if (!model.brands.length) {
     return `<header class="page-head reveal"><div><h1>Accounts</h1><p>See every channel for every brand in this workspace.</p></div></header>
 ${emptyState(model, manage)}`;
@@ -158,6 +163,7 @@ ${emptyState(model, manage)}`;
     ? `<div class="hub-list reveal" style="--i:3">${model.rows.map((row) => accountRow(row, context)).join("")}</div>`
     : emptyState(model, manage);
   return `<header class="page-head reveal"><div><h1>Accounts</h1><p>See every channel for every brand in this workspace. Connect, reconnect, or disconnect from this list.</p></div></header>
+${expiryBanner}
 ${healthBar(model)}
 ${filters(model)}
 ${list}`;

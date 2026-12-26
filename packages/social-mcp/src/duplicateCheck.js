@@ -31,6 +31,7 @@ function fileHash(path) {
 
 function assetFileHash(asset, store) {
   if (!asset) return "";
+  if (asset.media_sha256) return asset.media_sha256;
   if (asset.content_sha256) return asset.content_sha256;
   if (!asset.media_path) return "";
   const hash = fileHash(asset.media_path);

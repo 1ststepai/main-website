@@ -164,6 +164,8 @@ ${draft.tab === "csv" ? "" : `${error ? `<p class="error" role="alert">${esc(err
 ${spaced ? `<p class="ok" role="status">This time was moved from ${esc(spaced.original_scheduled_at)} to ${esc(spaced.adjusted_scheduled_at)} so it stays at least ${esc(String(spaced.min_gap_hours))} hours from another post on this brand and platform.</p>` : ""}
 ${duplicateNotice ? `<div class="note" role="status"><p>${esc(duplicateNotice.message || duplicateNotice.reason)}</p>${(duplicateNotice.fix_hints || []).map((hint) => `<p>${esc(hint)}</p>`).join("")}<p>Change the caption or media, or queue it anyway if you meant to repeat it.</p></div>` : ""}
 ${floor ? `<p class="note" role="status">This draft is still under 85 after automatic polish. ${(floor.remaining || []).map((line) => esc(line)).join(" ")}</p>` : ""}
+<div class="note" data-compliance hidden role="status"></div>
+<p class="error" data-upload-warnings hidden role="status"></p>
 <form class="composer panel" method="post" action="/workspace/compose" data-composer enctype="application/x-www-form-urlencoded">
 ${editing ? `<input type="hidden" name="post_id" value="${esc(post.id)}" />` : ""}
 <div class="composer-grid">
@@ -281,6 +283,7 @@ ${suggestionGroup("mention", "Ranked @Mentions", suggestions.mentions)}
 <label>Date and time
 <input name="local_time" type="datetime-local" value="${esc(whenValue)}"${post?.scheduled_at ? ` data-utc="${esc(post.scheduled_at)}"` : ""} />
 </label>
+<p class="note" data-zone></p>
 <input type="hidden" name="utc_at" value="" />
 <label class="confirm-row"><input type="checkbox" name="evergreen" value="1"${evergreenOn ? " checked" : ""} data-evergreen-toggle /><span>Save as Evergreen</span></label>
 <p class="note">Evergreen posts can refill a cadence gap later with no AI calls. Recycled copies wait for Review unless Auto-post is on and the score is 90 or higher.</p>
@@ -290,6 +293,7 @@ ${suggestionGroup("mention", "Ranked @Mentions", suggestions.mentions)}
 <label>Cooldown days
 <input type="number" name="evergreen_cooldown_days" min="1" max="365" value="${esc(String(evergreenCooldown))}" />
 </label>
+<p class="composer-format"><button class="btn no" type="button" data-auto-format>Auto-format for platform</button></p>
 <div class="composer-actions compose-save">
 <a class="btn quiet" href="/owner">Cancel</a>
 <button class="btn yes" type="submit" data-busy-label="Saving"${selectedChoice && !selectedChoice.live && !editing ? " disabled" : ""}><span data-label>${editing ? "Save changes" : "Save draft"}</span></button>

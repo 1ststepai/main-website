@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath upload inspection, platform compliance, and publish reliability
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/upload-inspect-compliance-a42b`. No merge and no public deploy.
+- **Decision:** Every uploaded image or video is hashed and, when ffprobe/ffmpeg are present, measured for size, length, and an audio fingerprint. Upload and draft responses warn about duplicate files, reused background music, silent video audio, and off-spec ratios or lengths. Draft create, update, score, and the web composer return plain `compliance_issues` and `fix_hints`, plus a safe Auto-format action. The desk drains in-flight publishes on shutdown, Meta `delivery_uncertain` posts are reconciled against recent live media, expiring Meta/LinkedIn/Google logins show a Reconnect banner and problem email, and new brands default to the browser time zone.
+- **Why:** Reused files and music were slipping through without labels, platform rules were scattered, and deploy restarts could leave Instagram posts in `delivery_uncertain`.
+- **Affected systems:** `packages/social-mcp` media upload, drafts, composer, Accounts Hub, notifications, desk shutdown, and Meta delivery checks.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath public roadmap is a compact Linear-style changelog
 
 - **Owner / status:** Model Council redesign requested for Evan's review. Local implementation on `cursor/postpath-roadmap-redesign-0d4f`. No merge and no public deploy.

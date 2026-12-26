@@ -210,9 +210,17 @@ function syncMenuState(menu) {
   if (summary) summary.setAttribute("aria-expanded", menu.open ? "true" : "false");
 }
 
+function syncMenuScrim() {
+  const open = menus.some((menu) => menu.open && menu.closest(".phone-brand"));
+  document.documentElement.classList.toggle("menu-open", open);
+}
+
 menus.forEach((menu) => {
   syncMenuState(menu);
-  menu.addEventListener("toggle", () => syncMenuState(menu));
+  menu.addEventListener("toggle", () => {
+    syncMenuState(menu);
+    syncMenuScrim();
+  });
 });
 
 const phoneMoreButton = document.querySelector("[data-phone-more]");
@@ -270,8 +278,18 @@ phoneMoreSheet?.addEventListener("close", () => {
 });
 
 document.addEventListener("click", (event) => {
+  const path = typeof event.composedPath === "function" ? event.composedPath() : [];
   menus.forEach((menu) => {
-    if (menu.open && !menu.contains(event.target)) menu.open = false;
+    if (!menu.open) return;
+    if (menu.contains(event.target) || path.includes(menu)) return;
+    menu.open = false;
+  });
+  syncMenuScrim();
+});
+
+document.querySelectorAll(".phone-brand .pop a[href]").forEach((link) => {
+  link.addEventListener("click", (event) => {
+    event.stopPropagation();
   });
 });
 
@@ -285,6 +303,7 @@ document.addEventListener("keydown", (event) => {
     menu.open = false;
     menu.querySelector("summary")?.focus();
   });
+  syncMenuScrim();
 });
 
 function openDialog(dialog) {
@@ -525,6 +544,27 @@ document.querySelectorAll("[data-zone]").forEach((el) => {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (zone) el.textContent = `Times are in your time zone (${zone.replaceAll("_", " ")})`;
 });
+(() => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!zone) return;
+  document.querySelectorAll("[data-timezone-select]").forEach((select) => {
+    const current = select.dataset.timezoneCurrent || select.value || zone;
+    if (![...select.options].some((option) => option.value === zone)) {
+      const option = document.createElement("option");
+      option.value = zone;
+      option.textContent = zone.replaceAll("_", " ");
+      select.prepend(option);
+    }
+    select.value = current || zone;
+    if (!select.value) select.value = zone;
+  });
+  document.querySelectorAll("[data-timezone-note]").forEach((el) => {
+    el.textContent = `Scheduled times use ${zone.replaceAll("_", " ")}.`;
+  });
+  document.querySelectorAll("[data-timezone-active]").forEach((el) => {
+    el.textContent = (el.textContent && el.textContent !== "this device" ? el.textContent : zone).replaceAll("_", " ");
+  });
+})();
 
 /** Calendar filters keep every choice in the address. Changing a select reloads with the new query. */
 document.querySelectorAll("select[data-auto-submit]").forEach((select) => {
@@ -822,3 +862,69 @@ document.querySelectorAll("[data-tiktok-publish]").forEach((root) => {
   syncMode();
   syncCommercial();
 });
+
+function phoneQueue() {
+  return window.matchMedia("(max-width: 767px)").matches;
+}
+
+function setupCaptionToggles() {
+  document.querySelectorAll("[data-caption]").forEach((caption) => {
+    const wrap = caption.parentElement;
+    const toggle = wrap?.querySelector("[data-caption-toggle]");
+    if (!toggle) return;
+    const sync = () => {
+      if (!phoneQueue() || caption.hidden) {
+        toggle.hidden = true;
+        wrap.classList.remove("is-expanded");
+        return;
+      }
+      const expanded = wrap.classList.contains("is-expanded");
+      toggle.hidden = !expanded && caption.scrollHeight <= caption.clientHeight + 2;
+      toggle.textContent = expanded ? "Show less" : "Show more";
+    };
+    if (!toggle.dataset.bound) {
+      toggle.dataset.bound = "1";
+      toggle.addEventListener("click", () => {
+        wrap.classList.toggle("is-expanded");
+        sync();
+      });
+    }
+    sync();
+  });
+}
+
+function pendingCountValue() {
+  const badge = document.querySelector(".phone-nav .count, .nav .count");
+  return badge ? Number.parseInt(badge.textContent, 10) || 0 : 0;
+}
+
+function writePendingCount(next) {
+  const count = Math.max(0, next);
+  document.querySelectorAll(".phone-nav .count, .nav .count").forEach((badge) => {
+    if (!count) {
+      badge.remove();
+      return;
+    }
+    const label = badge.querySelector(".sr-only");
+    badge.textContent = String(count);
+    if (label) badge.append(label);
+    else badge.insertAdjacentHTML("beforeend", '<span class="sr-only"> waiting</span>');
+  });
+  const approveCount = document.querySelector("[data-approve-count]");
+  if (approveCount) approveCount.textContent = String(count);
+}
+
+document.querySelectorAll("form").forEach((form) => {
+  form.addEventListener("submit", (event) => {
+    if (!phoneQueue() || form.dataset.sent !== "1") return;
+    const submitter = event.submitter;
+    const approveOne = submitter?.getAttribute("name") === "decision" && submitter?.value === "approve";
+    const sendBack = form.getAttribute("action") === "/owner/posts/send-back";
+    const approveAll = form.id === "approve-all";
+    if (approveOne || sendBack) writePendingCount(pendingCountValue() - 1);
+    if (approveAll) writePendingCount(pendingCountValue() - (Number(form.querySelector("[data-approve-count]")?.textContent) || 0));
+  });
+});
+
+setupCaptionToggles();
+window.matchMedia("(max-width: 767px)").addEventListener("change", setupCaptionToggles);

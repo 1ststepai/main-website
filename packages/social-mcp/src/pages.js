@@ -520,6 +520,8 @@ function phoneBrandBar({ profiles, selected, tab, allBrands = false, manage = tr
 
 function withPhoneBrandBar(body, bar) {
   if (!bar) return body;
+  const headerEnd = body.search(/<\/header>/i);
+  if (headerEnd !== -1) return `${body.slice(0, headerEnd + 9)}${bar}${body.slice(headerEnd + 9)}`;
   const at = body.search(/<\/h1>/i);
   if (at === -1) return `${bar}${body}`;
   return `${body.slice(0, at + 5)}${bar}${body.slice(at + 5)}`;
@@ -639,10 +641,20 @@ function upgradeHref(trial) {
   return tier ? `/billing/checkout?tier=${tier}` : "/?tab=billing";
 }
 
+function timezoneField() {
+  return `<label>Time zone
+<select name="timezone" data-timezone-select>
+<option value="">Use this device's time zone</option>
+</select>
+</label>
+<p class="note" data-timezone-note>Scheduled times use this time zone.</p>`;
+}
+
 function firstBrandForm() {
   return `<form method="post" action="/workspace/brand">
 <div class="fields"><label>What's your brand or business name? <input name="name" type="text" autocomplete="organization" required maxlength="80" placeholder="Northside Coffee" /></label>
 <label>Short description or voice note (optional) <textarea name="voice" maxlength="280" rows="3" placeholder="Warm, local, and short."></textarea></label>
+${timezoneField()}
 <div><button class="btn yes big" type="submit">Create Brand</button></div></div>
 </form>`;
 }
@@ -662,6 +674,7 @@ ${subscribed ? `<a class="btn no" href="/billing/portal">Manage billing</a>` : "
 <form method="post" action="/workspace/brand">
 <div class="fields"><label>Brand or business name <input name="name" type="text" autocomplete="organization" required maxlength="80" placeholder="Harbor Fitness" /></label>
 <label>Short description or voice note (optional) <textarea name="voice" maxlength="280" rows="3" placeholder="Friendly coach, plain language."></textarea></label>
+${timezoneField()}
 <div><button class="btn yes block" type="submit">Add brand</button></div></div>
 </form>`;
   return `<dialog id="add-brand" aria-labelledby="add-brand-title"${brandLimitHit ? " data-open" : ""}>
@@ -872,7 +885,7 @@ function mediaItem(item, index, total) {
   const count = total > 1 ? `<span class="pill more">${index + 1} of ${total}</span>` : "";
   return `<div class="frame">${
     item.type === "video"
-      ? `<video src="${esc(item.url)}" controls preload="metadata"></video>`
+      ? `<video src="${esc(item.url)}" controls playsinline webkit-playsinline preload="metadata"></video>`
       : `<img src="${esc(item.url)}" alt="${total > 1 ? `Image ${index + 1} of ${total}` : "Image attached to this post"}" />`
   }${count}</div>`;
 }
@@ -930,8 +943,10 @@ export function postPreview(item, profile, editing = null) {
   const media = `${mediaFrame(item.previews)}${linkCard(item.link)}`;
   const text = item.text ?? item.title ?? "";
   const editor = editing ? wordsEditor(item, editing) : "";
-  const words = `${item.headline ? `<p class="headline" data-live="title">${esc(item.headline)}</p>` : ""}${text || editor ? `<p class="caption${media ? "" : " only"}" data-live="text"${text ? "" : " hidden"}>${esc(text)}</p>` : ""}${editor}`;
-  return `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brand)}</strong><span>${esc(network)}${esc(account)}</span></div>${typePill(type)}</div>
+  const caption = text || editor ? `<div class="caption-wrap"><p class="caption${media ? "" : " only"}" data-live="text" data-caption${text ? "" : " hidden"}>${esc(text)}</p>${text ? `<button type="button" class="caption-more phone-only" data-caption-toggle hidden>Show more</button>` : ""}</div>` : "";
+  const words = `${item.headline ? `<p class="headline" data-live="title">${esc(item.headline)}</p>` : ""}${caption}${editor}`;
+  const score = item.quality_score?.total != null ? `<span class="score-pill" data-bracket="${esc(item.quality_score.bracket || "")}">${esc(String(item.quality_score.total))}</span>` : "";
+  return `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brand)}</strong><span>${esc(network)}${esc(account)}</span></div><span class="post-badges">${typePill(type)}${score}</span></div>
 ${["facebook", "linkedin"].includes(item.platform) ? `${words}${media}` : `${media}${words}`}${pinFacts(item.pin)}`;
 }
 
@@ -1122,7 +1137,7 @@ function clientReplies(replies, profiles) {
   return `<section class="panel reveal" id="client-replies"><h2>Client replies</h2><ul class="history">${rows.join("")}</ul></section>`;
 }
 
-function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false, env = process.env } = {}) {
+function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false, env = process.env, brandFiltered = false } = {}) {
   const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
   if (!items?.length) {
     return `<section class="panel empty reveal" style="--i:1">
@@ -1159,11 +1174,11 @@ ${item.kind === "post" && access.manage && ownerSignedIn ? deletePostForm(item.i
   const youtubeNote = items.some((item) => item.kind === "post" && item.platform === "youtube")
     ? `<p class="note">YouTube videos need individual approval.</p>`
     : "";
-  return `<section><form class="section-head" id="approve-all" method="post" action="/owner/approve-all">
+  return `<section class="queue-board"><form class="section-head" id="approve-all" method="post" action="/owner/approve-all">
 <input type="hidden" name="item_count" value="${bulkItems.length}" />
-<p class="note">Showing drafts for every brand. Check the brand before you ${access.approve ? "approve" : "edit"}.</p>
+${brandFiltered ? "" : `<p class="note">Showing drafts for every brand. Check the brand before you ${access.approve ? "approve" : "edit"}.</p>`}
 ${youtubeNote}
-${access.approve && bulkItems.length ? `<button class="btn no" type="submit" data-busy-label="Approving" data-confirm="${esc(question)}">${icon("check")}<span data-label>Approve all &amp; publish</span></button>` : ""}</form>
+${access.approve && bulkItems.length ? `<button class="btn no" type="submit" data-busy-label="Approving" data-confirm="${esc(question)}">${icon("check")}<span data-label>Approve all &amp; publish · <span data-approve-count>${bulkItems.length}</span></span></button>` : ""}</form>
 <div class="posts${items.length === 1 ? " single" : ""}">${cards}</div>
 </section>`;
 }
@@ -1325,6 +1340,12 @@ function cadenceSettingsForm(profile) {
   return `<details class="setup" id="brand-cadence"><summary>${icon("calendar")}Posting cadence</summary>
 <p class="note">These defaults keep each network from flooding. Change them only if this brand needs a different pace. LinkedIn prefers weekdays.</p>
 <form method="post" action="/workspace/brand/cadence"><input type="hidden" name="profile_id" value="${esc(profile.id)}" />
+<label>Time zone
+<select name="timezone" data-timezone-select data-timezone-current="${esc(profile.timezone || "")}">
+<option value="${esc(profile.timezone || "")}">${esc(profile.timezone || "Use this device's time zone")}</option>
+</select>
+</label>
+<p class="note">Active time zone: <span data-timezone-active>${esc(profile.timezone || "this device")}</span></p>
 <div class="cadence-settings">${rows}</div>
 <button class="btn no" type="submit">Save cadence</button></form></details>`;
 }
@@ -1697,6 +1718,9 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true, ap
   } else if (post.status === "delivery_uncertain") {
     tone = "warn";
     status = `We could not confirm it went out. Check ${network} before sending it again.`;
+    action = manage
+      ? `<form method="post" action="/owner/posts/check-delivery"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn no" type="submit">Check ${esc(network)}</button></form><form method="post" action="/owner/posts/retry"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn quiet" type="submit">Retry send</button></form><form method="post" action="/owner/posts/move-to-draft"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn quiet" type="submit">Move to Drafts</button></form>`
+      : "";
   } else {
     status = "Approved, not sent yet.";
     action = retry("Publish now");
@@ -1821,7 +1845,7 @@ export function workspacePage({
   const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" || wanted === "compose" ? wanted : "start";
   const { manage } = access;
   const canCompose = Boolean(access.edit ?? manage);
-  const acrossBrands = (currentTab === "command-center" && Boolean(commandCenter?.entitled)) || currentTab === "calendar" || currentTab === "accounts";
+  const acrossBrands = (currentTab === "command-center" && Boolean(commandCenter?.entitled)) || currentTab === "calendar" || currentTab === "accounts" || currentTab === "queue";
   const picked = selectedBrand(profiles, selectedBrandId);
   const brand = acrossBrands && picked?.id !== selectedBrandId ? null : picked;
   const brandCount = (profiles || []).length;
@@ -1874,7 +1898,7 @@ ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your
 ${done === "post" ? savedNote("Post deleted.") : ""}
 ${respaced ? savedNote(`Re-spaced ${esc(respaced)} queued post${respaced === "1" ? "" : "s"}.`) : ""}
 ${chosenBrandId ? `<p class="note">Showing drafts for ${esc(brandName(brand))}. <a href="/owner">Show every brand</a></p>` : ""}
-${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env })}
+${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env, brandFiltered: Boolean(chosenBrandId) })}
 ${scheduledOverview({ profiles, posts, pendingItems: queueItems, approve: access.approve, cadenceQueue })}
 ${needsRevisionList({ posts, profiles, access })}
 ${clientReplies(clientLinks?.replies, profiles)}
@@ -2119,7 +2143,7 @@ export function sendBackForm(post, { returnTo = "" } = {}) {
 <input type="hidden" name="post_id" value="${esc(post.id)}" />
 ${returnTo ? `<input type="hidden" name="return" value="${esc(returnTo)}" />` : ""}
 ${rejectReasons()}
-<button class="no" type="submit">Send back to AI</button>
+<button class="no" type="submit" data-busy-label="Sending back"><span data-label>Send back to AI</span></button>
 </form></details>`;
 }
 

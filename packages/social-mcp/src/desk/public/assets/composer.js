@@ -96,6 +96,22 @@
     errorBox.textContent = message || "";
   }
 
+  function showUploadWarnings(warnings) {
+    const box = form.querySelector("[data-upload-warnings]");
+    if (!box) return;
+    const lines = Array.isArray(warnings) ? warnings.filter(Boolean) : [];
+    box.hidden = !lines.length;
+    box.textContent = lines.join(" ");
+  }
+
+  function showCompliance(issues, hints) {
+    const box = form.querySelector("[data-compliance]");
+    if (!box) return;
+    const lines = [...(issues || []), ...(hints || [])].filter(Boolean);
+    box.hidden = !lines.length;
+    box.innerHTML = lines.map((line) => `<p>${line.replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[ch]))}</p>`).join("");
+  }
+
   function formatSize(bytes) {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -352,6 +368,7 @@
       }
       const next = form.querySelector("[data-next-slot]");
       if (next) next.textContent = score.subscores?.timing?.recommended_next_slot || "";
+      showCompliance(data.compliance_issues, data.fix_hints);
       const tagSuggest = form.querySelector("[data-youtube-tag-suggest]");
       if (tagSuggest && platform.value === "youtube") {
         tagSuggest.hidden = false;
@@ -451,7 +468,7 @@
         const start = await fetch("/workspace/media/upload-url", {
           method: "POST",
           headers: { "content-type": "application/json", accept: "application/json" },
-          body: JSON.stringify({ filename: file.name, mime, size: file.size }),
+          body: JSON.stringify({ filename: file.name, mime, size: file.size, profile_id: brand.value }),
         });
         const started = await start.json();
         if (!start.ok) throw new Error(started.message || "The upload could not start.");
@@ -483,6 +500,7 @@
           if (preview) preview.innerHTML = `<img src="/media/assets/${encodeURIComponent(asset.id)}" alt="Current cover" />`;
         } else {
           addMediaCard({ ...asset, url: `/media/assets/${encodeURIComponent(asset.id)}` }, file);
+          showUploadWarnings(asset.warnings);
         }
         syncPlatform();
         resolve(asset);
@@ -762,6 +780,41 @@
     } catch (error) {
       showError(error.message);
     }
+  });
+
+  const zoneNote = form.querySelector("[data-zone]");
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zoneNote && zone) zoneNote.textContent = `Times are in your time zone (${zone.replaceAll("_", " ")}).`;
+
+  form.querySelector("[data-auto-format]")?.addEventListener("click", async () => {
+    const postId = form.querySelector('input[name="post_id"]')?.value || "";
+    if (postId) {
+      const response = await fetch("/workspace/compose/auto-format", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ post_id: postId }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        showError(data.message || "Could not auto-format this draft.");
+        return;
+      }
+      location.reload();
+      return;
+    }
+    caption.value = caption.value.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/[ \t]{2,}/g, " ").trim();
+    if (platform.value === "facebook") caption.value = caption.value.replace(/\blink in bio\b/gi, "").replace(/[ \t]{2,}/g, " ").trim();
+    const caps = { instagram: 5, facebook: 2, linkedin: 5, tiktok: 5, youtube: 8, pinterest: 3 };
+    const max = caps[platform.value] || 8;
+    let kept = 0;
+    caption.value = caption.value.replace(/#([\p{L}\p{N}_]{2,40})/gu, (full) => {
+      kept += 1;
+      return kept <= max ? full : "";
+    }).replace(/[ \t]{2,}/g, " ").trim();
+    if (title) title.value = title.value.trim().slice(0, 100);
+    if (coverMs && !coverMs.value && mediaList.querySelector("video")) coverMs.value = "0";
+    caption.dispatchEvent(new Event("input"));
+    queueScore();
   });
 
   form.querySelector("[data-use-best-time]")?.addEventListener("click", () => {
