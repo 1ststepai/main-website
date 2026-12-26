@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath homepage FAQ is compact with a crawlable see-all disclosure
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-faq-collapse-785f`. No merge and no public deploy.
+- **Decision:** The PostPath FAQ shows the first category (4 questions) by default. A native `<details>` control labeled “View all 14 questions” reveals the remaining categories. All 14 questions and answers stay in the rendered HTML, and the existing `FAQPage` JSON-LD stays unchanged.
+- **Why:** The stacked 5-category FAQ was too long to scan. Compact default height still has to keep Google and AI-search indexing of every Q&A.
+- **Affected systems:** `src/partials/postpath-faq.html`, PostPath homepage and developers FAQ, `postpath/postpath.css`, `postpath/postpath.js`.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath failed-post recovery and not-live platform guard
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-failed-post-recovery-1de0`. No merge and no public deploy.

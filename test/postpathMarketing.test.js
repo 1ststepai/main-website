@@ -567,6 +567,27 @@ test("PostPath FAQ JSON-LD matches the visible FAQ answers", async () => {
   }
 });
 
+test("PostPath FAQ stays compact by default and keeps every Q&A in the HTML", async () => {
+  const faqHtml = await source("src/partials/postpath-faq.html");
+  const css = await source("postpath/postpath.css");
+  const js = await source("postpath/postpath.js");
+  const home = await source("postpath/index.html");
+  assert.match(faqHtml, /<details class="faq-more" id="faq-all">/);
+  assert.match(faqHtml, /View all 14 questions/);
+  assert.match(faqHtml, /Show fewer questions/);
+  assert.match(faqHtml, /id="faq-what-is-postpath"/);
+  assert.ok(faqHtml.indexOf('id="faq-brand-isolation"') < faqHtml.indexOf('id="faq-all"'));
+  assert.ok(faqHtml.indexOf('id="faq-all"') < faqHtml.indexOf('id="faq-networks"'));
+  assert.equal([...faqHtml.matchAll(/<details id="faq-/g)].length, 14);
+  assert.equal([...faqHtml.matchAll(/<summary>[^<]+\?<\/summary>/g)].length, 14);
+  assert.match(css, /\.faq-more > \.faq-more-toggle/);
+  assert.match(css, /\.faq details\[open\] > summary::after/);
+  assert.match(js, /details\.faq-more/);
+  assert.match(home, /"@type":"FAQPage"/);
+  assert.doesNotMatch(faqHtml, /display:\s*none/);
+  assert.doesNotMatch(faqHtml, /\shidden(?:=|\s|>)/);
+});
+
 test("PostPath pricing FAQ states daily post limits in plain English", async () => {
   const limits = [
     "Free includes up to 5 publishes per day and 20 drafts per day.",

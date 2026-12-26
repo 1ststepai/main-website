@@ -3104,14 +3104,72 @@ body { font-weight: 400; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.85rem;
   min-height: 56px;
   list-style: none;
   font-weight: 600;
 }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; color: #93C5FD; font-weight: 500; }
-.faq details[open] summary::after { content: "−"; }
+.faq details > summary::after {
+  content: "+";
+  flex: 0 0 auto;
+  color: #93C5FD;
+  font-weight: 500;
+}
+.faq details[open] > summary::after { content: "−"; }
 .faq details p { padding: 0 0 0.9rem; }
+.faq-more {
+  margin-top: 1.15rem;
+  border: 0;
+  border-bottom: 0;
+  background: transparent;
+}
+.faq-more > .faq-more-toggle {
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 48px;
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid rgba(147, 197, 253, 0.38);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.45);
+  color: #DBEAFE;
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.faq-more > .faq-more-toggle:hover {
+  border-color: rgba(147, 197, 253, 0.7);
+  background: rgba(30, 41, 59, 0.7);
+}
+.faq details.faq-more > .faq-more-toggle::after,
+.faq details.faq-more[open] > .faq-more-toggle::after {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-top: -0.18rem;
+  border-right: 1.5px solid #93C5FD;
+  border-bottom: 1.5px solid #93C5FD;
+  transform: rotate(45deg);
+}
+.faq details.faq-more[open] > .faq-more-toggle::after {
+  margin-top: 0.18rem;
+  transform: rotate(-135deg);
+}
+.faq-more-label-open { display: none; }
+.faq-more[open] > .faq-more-toggle .faq-more-label-closed { display: none; }
+.faq-more[open] > .faq-more-toggle .faq-more-label-open { display: inline; }
+.faq-more-rest { padding-top: 0.15rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .faq-more[open] .faq-more-rest {
+    animation: faqMoreReveal 220ms ease;
+  }
+}
+@keyframes faqMoreReveal {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
 
 @media (max-width: 900px) {
   .feature-pair, .story-disclosures, .feature-compact, .workflow-strip { grid-template-columns: 1fr 1fr; }

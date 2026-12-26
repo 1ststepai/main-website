@@ -341,5 +341,20 @@ if (story && !reduceMotion && "IntersectionObserver" in window) {
 document.querySelectorAll('a[href^="https://mcp.postpath.dev/workspace"]').forEach((link) => {
   link.setAttribute("href", withClientRef(link.href, analytics().getAttribution()));
 });
+
+function revealFaqTarget() {
+  const id = decodeURIComponent((window.location.hash || "").slice(1));
+  if (!id) return;
+  const target = document.getElementById(id);
+  if (!target) return;
+  const more = target.closest("details.faq-more");
+  if (more) more.open = true;
+  if (target instanceof HTMLDetailsElement) target.open = true;
+  target.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+}
+
+window.addEventListener("hashchange", revealFaqTarget);
+revealFaqTarget();
+
 void loadProof();
 void loadLiveStats();
