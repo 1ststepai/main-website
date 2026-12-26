@@ -374,6 +374,11 @@ test("PostPath logo assets exist", async () => {
   assert.equal(await exists("public/assets/postpath/postpath-mark.svg"), true);
   assert.equal(await exists("public/assets/postpath/postpath-mark-on-dark.svg"), true);
   assert.equal(await exists("public/assets/postpath/postpath-lockup.svg"), true);
+  const lockup = await source("public/assets/postpath/postpath-lockup.svg");
+  assert.match(lockup, /aria-label="PostPath"/);
+  assert.match(lockup, /<title>PostPath<\/title>/);
+  assert.doesNotMatch(lockup, /1stStep\.ai/);
+  assert.doesNotMatch(lockup, /fill="#94A3B8"/);
   assert.equal(await exists("public/assets/postpath/postpath-mark-3d.png"), true);
   assert.equal(await exists("public/assets/postpath/postpath-hero-banner.png"), true);
   assert.equal(await exists("public/assets/postpath/postpath-brand-board.png"), true);

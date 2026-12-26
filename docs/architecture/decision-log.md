@@ -12,9 +12,9 @@
 ## 2026-12-26: PostPath marketing lockup is standalone PostPath
 
 - **Owner / status:** Evan confirmed YES. Local implementation on `cursor/proof-ledger-redesign-3f67`. No merge and no public deploy.
-- **Decision:** Remove `by 1stStep.ai` from the PostPath header and footer logo on postpath.dev marketing pages, including `/`, `/proof`, `/roadmap`, and the shared legal/site chrome. Keep `Pancis Financial Consulting LLC d/b/a PostPath` in the footer. Desk, email, and MCP product-title strings are unchanged.
+- **Decision:** Remove `by 1stStep.ai` from the PostPath header and footer logo on postpath.dev marketing pages, including `/`, `/proof`, `/roadmap`, and the shared legal/site chrome. Also remove the outlined byline from `public/assets/postpath/postpath-lockup.svg` so the master lockup reads as PostPath only. Keep `Pancis Financial Consulting LLC d/b/a PostPath` in the footer. Desk, email, and MCP product-title strings are unchanged.
 - **Why:** postpath.dev should read as a standalone PostPath product. This updates the 2026-10-27 “PostPath by 1stStep.ai” naming decision for the public marketing lockup only.
-- **Affected systems:** `postpath/` marketing pages, shared PostPath header/footer partials, `docs/POSTPATH_BRAND.md`.
+- **Affected systems:** `postpath/` marketing pages, shared PostPath header/footer partials, `public/assets/postpath/postpath-lockup.svg`, `docs/POSTPATH_BRAND.md`.
 - **Supersedes:** Marketing-lockup byline from “Product name is PostPath by 1stStep.ai” (2026-10-27). Product/desk naming is otherwise unchanged.
 - **Rollback:** Revert the PR commits.
 

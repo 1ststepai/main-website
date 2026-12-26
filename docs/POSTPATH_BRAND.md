@@ -11,7 +11,7 @@ PostPath has its **own product logo and system**. It does not replace the locked
 | `public/assets/postpath/postpath-favicon-32.png` | PNG favicon fallback |
 | `public/assets/postpath/postpath-touch-180.png` | Apple touch icon |
 | `public/assets/postpath/postpath-mark-on-dark.svg`, `postpath-mark-512.png` | App icon tile |
-| `public/assets/postpath/postpath-lockup.svg` | Mark, wordmark, and byline with outlined text, for dark backgrounds |
+| `public/assets/postpath/postpath-lockup.svg` | Mark and wordmark with outlined text, for dark backgrounds |
 | `public/assets/postpath/postpath-brand-board.png`, `postpath-hero-banner.png`, `postpath-mark-3d.png` | Earlier kit, kept for reference. The mark in these files is retired |
 
 The SVG files are the masters. After editing one, run
