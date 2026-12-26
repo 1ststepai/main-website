@@ -7,7 +7,7 @@ import { MIN_DECISIONS } from "./brandMemory.js";
 import { WEEKDAYS, contentType, hasTitle } from "./postView.js";
 
 export const CALENDAR_PATH = "/?tab=calendar";
-export const CALENDAR_PLATFORMS = Object.freeze(["facebook", "instagram", "youtube", "linkedin", "pinterest"]);
+export const CALENDAR_PLATFORMS = Object.freeze(["facebook", "instagram", "youtube", "linkedin", "pinterest", "tiktok"]);
 /** Networks that may show a learned best-time window. YouTube never gets derived scoring. */
 export const BEST_TIME_PLATFORMS = Object.freeze(["facebook", "instagram", "linkedin", "pinterest"]);
 export const OPEN_GAP_DAYS = 3;

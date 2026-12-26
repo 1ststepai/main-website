@@ -123,6 +123,9 @@ export function createOAuthRuntime({
     if (state.provider === "pinterest") {
       bindOAuthIdentity({ tenantId, provider: "pinterest", accountId: exchanged.platforms.pinterest.record.pinterest_user_id });
     }
+    if (state.provider === "tiktok") {
+      bindOAuthIdentity({ tenantId, provider: "tiktok", accountId: exchanged.platforms.tiktok.record.open_id });
+    }
   }
 
   async function readMetaUserId(token, fetchImpl) {
@@ -247,7 +250,9 @@ export function createOAuthRuntime({
             ? "LinkedIn connected!"
             : state.provider === "pinterest"
               ? "Pinterest connected!"
-              : "Accounts connected!";
+              : state.provider === "tiktok"
+                ? "TikTok connected!"
+                : "Accounts connected!";
     return {
       status: 200,
       html: oauthResultPage({
@@ -317,7 +322,7 @@ export function createOAuthRuntime({
     await ensureListening();
     refreshRedirect();
     const config = oauthConfig(env, redirectUri);
-    const pkce = provider === "x" ? createPkcePair() : null;
+    const pkce = provider === "x" || provider === "tiktok" ? createPkcePair() : null;
     const nonce = store.newId("nonce");
     const browserNonce = store.newId("oauthnonce");
     pendingStates.set(nonce, {

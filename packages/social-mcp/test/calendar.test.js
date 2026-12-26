@@ -68,9 +68,11 @@ test("parseCalendarState filters brand and platform against known values", () =>
   assert.equal(state.week, "2026-12-21");
   const thisWeek = parseCalendarState(new URLSearchParams("view=week"), { now: NOW, brandIds: ["acme"] });
   assert.equal(thisWeek.week, "2026-12-21", "week view defaults to the week that contains now");
-  const unknown = parseCalendarState(new URLSearchParams("brand=rival&platform=tiktok"), { now: NOW, brandIds: ["acme"] });
+  const unknown = parseCalendarState(new URLSearchParams("brand=rival&platform=snapchat"), { now: NOW, brandIds: ["acme"] });
   assert.equal(unknown.brandId, "");
   assert.equal(unknown.platform, "all");
+  const tiktok = parseCalendarState(new URLSearchParams("platform=tiktok"), { now: NOW, brandIds: ["acme"] });
+  assert.equal(tiktok.platform, "tiktok");
 });
 
 test("collectCalendarPosts buckets scheduled, pending, published, and held posts without inventing rows", () => {

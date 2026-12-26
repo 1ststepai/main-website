@@ -36,15 +36,16 @@ async function main() {
   if (command === "init") {
     const homePaths = paths();
     const example = `# ${PRODUCT_NAME} OAuth apps — local only.
-# Redirect URI for every provider:
+# Redirect URI for Meta / YouTube / X:
 # http://127.0.0.1:47831/oauth/callback
+# TikTok: http://127.0.0.1:47831/connect/tiktok/callback
 
 GOOGLE_OAUTH_CLIENT_ID=
 GOOGLE_OAUTH_CLIENT_SECRET=
 META_APP_ID=
 META_APP_SECRET=
-TIKTOK_CLIENT_KEY=
-TIKTOK_CLIENT_SECRET=
+POSTPATH_TIKTOK_CLIENT_KEY=
+POSTPATH_TIKTOK_CLIENT_SECRET=
 `;
     writeFileSync(homePaths.envExample, example, { encoding: "utf8", mode: 0o600 });
     bootEngine();

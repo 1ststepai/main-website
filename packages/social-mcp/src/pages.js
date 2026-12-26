@@ -7,6 +7,7 @@ import { POSTPATH_TIERS } from "./billing.js";
 import { GOOGLE_G, MARK_SVG, QUEUE_EMPTY_ART, brandTile, icon } from "./icons.js";
 import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, heldForPayment, networkName, plainReason } from "./notifications.js";
 import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
+import { TIKTOK_MUSIC_CONFIRMATION, TIKTOK_PRIVACY_LABELS } from "./publish/tiktok.js";
 import { WEEKDAYS, contentType, hasTitle, isLater, textLimit, upcomingPosts } from "./postView.js";
 import { ONE_BRAND_LOGINS } from "./platforms.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
@@ -51,11 +52,23 @@ export const EVERYDAY_PROMPTS = [
 export const LIVE_NETWORKS_NOTE = "Facebook, Instagram, and YouTube are live today.";
 export const ROADMAP_NOTE = "More platforms (LinkedIn, X, TikTok, Pinterest, and more) are coming soon.";
 
-/** Names LinkedIn and Pinterest only on a server where they can be connected. */
-function networksNote({ linkedin, pinterest }) {
-  if (!linkedin && !pinterest) return `${LIVE_NETWORKS_NOTE} ${ROADMAP_NOTE}`;
-  const live = ["Facebook", "Instagram", "YouTube", linkedin && "LinkedIn personal profiles", pinterest && "Pinterest"].filter(Boolean);
-  const later = [linkedin ? "LinkedIn Company Pages" : "LinkedIn", "X", "TikTok", !pinterest && "Pinterest"].filter(Boolean);
+/** Names LinkedIn, Pinterest, and TikTok only on a server where they can be connected. */
+function networksNote({ linkedin, pinterest, tiktok } = {}) {
+  if (!linkedin && !pinterest && !tiktok) return `${LIVE_NETWORKS_NOTE} ${ROADMAP_NOTE}`;
+  const live = [
+    "Facebook",
+    "Instagram",
+    "YouTube",
+    linkedin && "LinkedIn personal profiles",
+    pinterest && "Pinterest",
+    tiktok && "TikTok",
+  ].filter(Boolean);
+  const later = [
+    linkedin ? "LinkedIn Company Pages" : "LinkedIn",
+    "X",
+    !tiktok && "TikTok",
+    !pinterest && "Pinterest",
+  ].filter(Boolean);
   return `Connect ${live.slice(0, -1).join(", ")}, and ${live.at(-1)}. ${later.join(", ")}, and more are not available yet.`;
 }
 
@@ -156,13 +169,15 @@ function liveNetworkState(connections) {
   const youtube = networkState(connections, "youtube");
   const linkedin = networkState(connections, "linkedin");
   const pinterest = networkState(connections, "pinterest");
-  const all = [facebook, instagram, youtube, linkedin, pinterest];
+  const tiktok = networkState(connections, "tiktok");
+  const all = [facebook, instagram, youtube, linkedin, pinterest, tiktok];
   return {
     facebook,
     instagram,
     youtube,
     linkedin,
     pinterest,
+    tiktok,
     metaConnected: facebook.state === "connected" || instagram.state === "connected",
     youtubeConnected: youtube.state === "connected",
     any: all.some((row) => row.state === "connected"),
@@ -581,7 +596,7 @@ function boardOptions(boards, chosen) {
   return `${chosen ? "" : `<option value="" selected>Choose a board</option>`}${options}`;
 }
 
-function socialCards(connections, { setupBlocked = false, brand = null, brandCount = 1, linkedin = false, pinterest = false, boardsOf = () => [] } = {}) {
+function socialCards(connections, { setupBlocked = false, brand = null, brandCount = 1, linkedin = false, pinterest = false, tiktok = false, boardsOf = () => [] } = {}) {
   const state = liveNetworkState(brandScope(connections, brand));
   const name = brandName(brand);
   const brandQuery = brand?.id ? `&brand=${encodeURIComponent(brand.id)}` : "";
@@ -637,9 +652,22 @@ ${pinterest || state.pinterest.state !== "none" ? card({
   canDisconnect: state.pinterest.state !== "none",
   extra: pinterest && brand && state.pinterest.state === "connected" ? boardForm(brand, state.pinterest.row, boardsOf(brand.id)) : "",
 }) : ""}
+${tiktok || state.tiktok.state !== "none" ? card({
+  provider: "tiktok",
+  platform: [state.tiktok],
+  title: "TikTok",
+  action: "TikTok",
+  about: tiktok
+    ? `Connect one TikTok account for ${name}. You choose Direct Post or Draft Inbox when you approve each video.`
+    : "TikTok is turned off on this PostPath server, so videos will not go out. You can still disconnect this account.",
+  rows: accountRow(state.tiktok, "No account connected yet"),
+  connected: state.tiktok.state === "connected",
+  canConnect: tiktok,
+  canDisconnect: state.tiktok.state !== "none",
+}) : ""}
 </div>
 ${setupBlocked ? `<p class="error">PostPath isn't finished setting up connections yet. Try again later.</p>` : ""}
-<p class="note">${esc(networksNote({ linkedin, pinterest }))}</p>`;
+<p class="note">${esc(networksNote({ linkedin, pinterest, tiktok }))}</p>`;
 }
 
 /** Names in a step are written **like this**, as they appear on screen. */
@@ -818,6 +846,45 @@ function reviewFacts(item, profile) {
     item.platform === "youtube" ? `<li>${icon("eye")}YouTube visibility: ${esc(item.privacy_status || "private")}</li>` : "",
   ].join("");
   return facts ? `<ul class="facts">${facts}</ul>` : "";
+}
+
+/** TikTok Content Sharing UX: creator, mode, privacy, interactions, commercial disclosure, music confirmation. */
+function tiktokPublishControls(tiktok, draft = null) {
+  if (!tiktok) return "";
+  const mode = draft?.publish_mode === "inbox" || draft?.tiktok_publish_mode === "inbox" ? "inbox" : "direct";
+  const privacy = String(draft?.privacy_level || draft?.tiktok_privacy_level || "");
+  const disclose = draft?.commercial_disclosure === "on" || draft?.commercial_disclosure === "1" || draft?.tiktok_commercial_disclosure;
+  const options = (tiktok.privacy_level_options || [])
+    .map((value) => `<option value="${esc(value)}"${privacy === value ? " selected" : ""}>${esc(TIKTOK_PRIVACY_LABELS[value] || value)}</option>`)
+    .join("");
+  const nick = tiktok.creator_nickname || tiktok.creator_username || "TikTok";
+  const handle = tiktok.creator_username ? `@${String(tiktok.creator_username).replace(/^@/, "")}` : "";
+  const check = (name, label, disabled, checked) =>
+    `<label class="confirm-row"><input type="checkbox" name="${name}" value="1"${checked ? " checked" : ""}${disabled ? " disabled" : ""} /><span>${esc(label)}${disabled ? " (unavailable on this account)" : ""}</span></label>`;
+  return `<div class="tiktok-publish fields" data-tiktok-publish>
+<p class="note"><strong>Posting as ${esc(nick)}</strong>${handle ? ` (${esc(handle)})` : ""} on TikTok</p>
+<fieldset class="mode-switch">
+<legend>How should this go to TikTok?</legend>
+<label class="confirm-row"><input type="radio" name="publish_mode" value="direct"${mode === "direct" ? " checked" : ""} data-tiktok-mode /><span>Direct Post</span></label>
+<label class="confirm-row"><input type="radio" name="publish_mode" value="inbox"${mode === "inbox" ? " checked" : ""} data-tiktok-mode /><span>Send to TikTok Drafts / Inbox</span></label>
+</fieldset>
+<div class="tiktok-direct"${mode === "inbox" ? " hidden" : ""} data-tiktok-direct>
+<label>Who can view this video
+<select name="privacy_level" aria-label="TikTok privacy level">
+<option value=""${privacy ? "" : " selected"} disabled>Choose privacy level</option>
+${options}
+</select></label>
+${check("allow_comment", "Allow Comment", tiktok.comment_disabled, false)}
+${check("allow_duet", "Allow Duet", tiktok.duet_disabled, false)}
+${check("allow_stitch", "Allow Stitch", tiktok.stitch_disabled, false)}
+<label class="confirm-row"><input type="checkbox" name="commercial_disclosure" value="1" role="switch" data-tiktok-commercial${disclose ? " checked" : ""} /><span>Commercial Content Disclosure</span></label>
+<div class="tiktok-commercial"${disclose ? "" : " hidden"} data-tiktok-commercial-fields>
+${check("your_brand", "Your Brand", false, Boolean(draft?.your_brand || draft?.tiktok_your_brand))}
+${check("branded_content", "Branded Content", false, Boolean(draft?.branded_content || draft?.tiktok_branded_content))}
+</div>
+<label class="confirm-row music"><input type="checkbox" name="music_confirmation" value="1" /><span>${esc(TIKTOK_MUSIC_CONFIRMATION)}</span></label>
+</div>
+</div>`;
 }
 
 function approvePath(approvalUrl) {
@@ -1072,7 +1139,7 @@ function otherBrands(profiles, selected, { connections, posts, pendingItems, mem
   if (!rest.length) return "";
   return `<section class="stack tight reveal" style="--i:3"><h2>Your other brands</h2><div class="grid">${rest
     .map((profile) => {
-      const networks = ["facebook", "instagram", "youtube", "linkedin", "pinterest"].filter((platform) => networkState(brandScope(connections, profile), platform).state === "connected");
+      const networks = ["facebook", "instagram", "youtube", "linkedin", "pinterest", "tiktok"].filter((platform) => networkState(brandScope(connections, profile), platform).state === "connected");
       const memory = memoryOf?.(profile);
       return `<article class="panel item brand-card"><div class="brand-row">${brandAvatar(profile, "xl")}<div class="who"><h3>${esc(brandName(profile))}</h3><span class="nets">${networks.map((platform) => brandTile(platform, 20)).join("") || '<span class="note">No accounts connected</span>'}</span></div><a class="btn quiet" href="/?tab=socials&brand=${encodeURIComponent(profile.id)}">Manage</a></div>
 ${trustControl(profile)}
@@ -1381,6 +1448,7 @@ export function workspacePage({
   done = "",
   linkedin = false,
   pinterest = false,
+  tiktok = false,
   boardsOf,
   theme = "dark",
 } = {}) {
@@ -1424,7 +1492,7 @@ export function workspacePage({
     body = `<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
 ${done === "brand" ? savedNote("Brand deleted.") : ""}
 ${brand ? brandCard(brand, { connections, posts, pendingItems, memoryOf, memoryDone }) : ""}
-<section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount, linkedin, pinterest, boardsOf }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
+<section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount, linkedin, pinterest, tiktok, boardsOf }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
 ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`;
   } else if (currentTab === "ai") {
     body = aiPanel(mcpUrl, { apps: connectedApps, done, manage: access.manage });
@@ -1448,14 +1516,14 @@ ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</s
     body = developerPanel({ mcpUrl, tenantId, profiles });
   } else if (currentTab === "guide") {
     body = `<header class="page-head reveal"><div><h1>How to use PostPath</h1><p>Ask AI to write a post. You tap Approve. Facebook, Instagram, and YouTube are live today.</p></div><a class="btn no" href="https://postpath.dev/guide">Open the public guide</a></header>
-${guideBlocks({ networks: networksNote({ linkedin, pinterest }) })}`;
+${guideBlocks({ networks: networksNote({ linkedin, pinterest, tiktok }) })}`;
   } else {
     body = `${spotlight
       ? `${progressBar({ socialsDone, aiDone, approveDone, active })}
 ${spotlight}`
       : `<header class="page-head reveal"><div><h1>You're all set</h1><p>Your accounts and your AI are connected. New drafts wait for you in the Approval Queue.</p></div><a class="btn yes" href="/owner">Open Approval Queue${icon("arrow")}</a></header>`}
-${profiles.length ? `<section class="stack reveal" style="--i:2"><div class="section-head"><h2>Accounts for ${esc(brandName(brand))}</h2>${addBrandButton()}</div>${socialCards(connections, { setupBlocked, brand, brandCount, linkedin, pinterest, boardsOf })}</section>` : ""}
-${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinterest }) })}`;
+${profiles.length ? `<section class="stack reveal" style="--i:2"><div class="section-head"><h2>Accounts for ${esc(brandName(brand))}</h2>${addBrandButton()}</div>${socialCards(connections, { setupBlocked, brand, brandCount, linkedin, pinterest, tiktok, boardsOf })}</section>` : ""}
+${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinterest, tiktok }) })}`;
   }
 
   const showSettings = Boolean(userEmail || notifications || team);
@@ -1729,6 +1797,7 @@ export function approvalPage({
   draft = null,
   invalid = "",
   newerText = null,
+  tiktok = null,
 }) {
   const profile = (profiles || []).find((row) => row.id === post.profile_id) || { id: post.profile_id };
   const name = brandName(profile);
@@ -1755,6 +1824,7 @@ ${access.approve ? approvalRemovedCard(post) : ""}
 <section class="panel decide reveal" style="--i:2">
 ${editing ? timeEditor(item, editing) : scheduleRow(item, access)}
 ${reviewFacts(item, profile)}
+${access.approve && !item.sample_only ? tiktokPublishControls(tiktok, draft) : ""}
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 ${!access.approve ? `<p class="settled">You can edit this draft. An Owner or Approver decides if it goes live.</p>` : `<div class="fields settled">
 <button class="glow big" name="decision" value="approve" data-busy-label="${item.sample_only ? "Approving" : later ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>${action}</span></button>
@@ -1780,7 +1850,7 @@ function boardPicker({ name, boards, board_id }, index) {
   return `<label class="board">Default board <select name="board_id_${index}" data-board aria-label="Default board for ${esc(name)}">${boardOptions(boards, chosen)}</select></label>`;
 }
 
-export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false, setupMessage = "", linkedin = false, pinterest = false }) {
+export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = false, needsOwnerConfirm = false, setupMessage = "", linkedin = false, pinterest = false, tiktok = false }) {
   if (setupMessage) {
     return messagePage({
       title: "Connect socials",
@@ -1804,7 +1874,9 @@ export function connectPage({ discovery, profiles, pinRequired, ownerSignedIn = 
           ? `<input type="hidden" name="person_urn_${index}" value="${esc(account.person_urn)}" />`
           : account.pinterest_user_id
             ? `<input type="hidden" name="pinterest_user_id_${index}" value="${esc(account.pinterest_user_id)}" />`
-            : `<input type="hidden" name="page_id_${index}" value="${esc(account.page_id || "")}" />`;
+            : account.open_id
+              ? `<input type="hidden" name="open_id_${index}" value="${esc(account.open_id)}" />`
+              : `<input type="hidden" name="page_id_${index}" value="${esc(account.page_id || "")}" />`;
       const platform = account.platform || (account.channel_id ? "youtube" : "facebook");
       const accountKey = account.account_id || account.page_id || account.channel_id || "";
       const rowKey = `${account.name} ${platform} ${accountKey}`;
@@ -1830,6 +1902,7 @@ ${idField}</td>
   const unresolved = discovery?.unresolved ? `<p>Some accounts changed. Review the new or missing accounts below.</p>` : "";
   const linkedinStart = `<a class="btn yes" href="/connect/${esc(discovery?.id)}/start?provider=linkedin">Connect LinkedIn (Personal Profile)</a>`;
   const pinterestStart = `<a class="btn yes" href="/connect/${esc(discovery?.id)}/start?provider=pinterest">Connect Pinterest</a>`;
+  const tiktokStart = `<a class="btn yes" href="/connect/${esc(discovery?.id)}/start?provider=tiktok">Connect TikTok</a>`;
   const start =
     discovery?.status === "discovered" || discovery?.status === "linked"
       ? `${unresolved}<section class="panel"><label>Search accounts <input id="account-filter" type="search" /></label>
@@ -1848,10 +1921,13 @@ ${linkedin ? `<div class="actions">${linkedinStart}</div>` : ""}</section>`
         : discovery?.network === "pinterest"
         ? `<section class="panel"><p>${pinterest ? "Sign in to the Pinterest account this brand should pin from." : "Pinterest is not set up on this PostPath server yet."}</p>
 ${pinterest ? `<div class="actions">${pinterestStart}</div>` : ""}</section>`
+        : discovery?.network === "tiktok"
+        ? `<section class="panel"><p>${tiktok ? "Sign in to the TikTok account this brand should post from." : "TikTok is not set up on this PostPath server yet."}</p>
+${tiktok ? `<div class="actions">${tiktokStart}</div>` : ""}</section>`
         : `<section class="panel"><p>Connect Facebook, Instagram, or YouTube. One login lists every Page, Instagram account, or YouTube channel you can manage.</p>
 <div class="actions"><a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=meta">Connect Facebook &amp; Instagram</a>
-<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a>${linkedin ? `\n${linkedinStart}` : ""}${pinterest ? `\n${pinterestStart}` : ""}</div></section>
-<p class="note">${esc(networksNote({ linkedin, pinterest }))}</p>`;
+<a class="btn yes" href="/connect/${esc(discovery.id)}/start?provider=youtube">Connect YouTube</a>${linkedin ? `\n${linkedinStart}` : ""}${pinterest ? `\n${pinterestStart}` : ""}${tiktok ? `\n${tiktokStart}` : ""}</div></section>
+<p class="note">${esc(networksNote({ linkedin, pinterest, tiktok }))}</p>`;
   return htmlShell(
     "Connect socials",
     `<main class="wrap"><div class="simple-top">${brandLockup("/")}<a class="btn no" href="/">Back to workspace</a></div><div class="stack"><header class="page-head"><div><h1>Connect your socials</h1><p>Match each account to the brand that should post to it.</p></div></header>${start}</div></main>`,

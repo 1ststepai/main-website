@@ -83,6 +83,9 @@ export function classifyAuthFailure({ platform, error, payload, status } = {}) {
   if (platform === "pinterest" && (["pinterest_auth_failed", "pinterest_not_connected"].includes(error?.code) || Number(httpStatus) === 401)) {
     return { status: "needs_reconnect", reason: message || "The Pinterest login expired. Reconnect Pinterest.", provider_code: 401 };
   }
+  if (platform === "tiktok" && (["tiktok_auth_failed", "tiktok_not_connected"].includes(error?.code) || Number(httpStatus) === 401)) {
+    return { status: "needs_reconnect", reason: message || "The TikTok login expired. Reconnect TikTok.", provider_code: 401 };
+  }
   return null;
 }
 

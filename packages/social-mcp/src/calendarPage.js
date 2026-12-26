@@ -28,6 +28,7 @@ const PLATFORM_LABELS = {
   youtube: "YouTube",
   linkedin: "LinkedIn",
   pinterest: "Pinterest",
+  tiktok: "TikTok",
 };
 
 const segment = (label, links) =>
@@ -111,7 +112,7 @@ function dayCell(day, { postsByDay, nudges, profiles, colors, returnTo, today })
 </section>`;
 }
 
-function filters({ state, brands }) {
+function filters({ state, brands, platforms = CALENDAR_PLATFORMS }) {
   const viewLinks = [
     { href: hrefOf(state, { view: "month" }), text: "Month", on: state.view === "month" },
     { href: hrefOf(state, { view: "week" }), text: "Week", on: state.view === "week" },
@@ -120,7 +121,7 @@ function filters({ state, brands }) {
     `<option value=""${!state.brandId ? " selected" : ""}>All brands</option>`,
     ...brands.map((brand) => `<option value="${esc(brand.id)}"${state.brandId === brand.id ? " selected" : ""}>${esc(brand.name)}</option>`),
   ].join("");
-  const platformOptions = ["all", ...CALENDAR_PLATFORMS]
+  const platformOptions = ["all", ...platforms]
     .map((id) => `<option value="${esc(id)}"${state.platform === id ? " selected" : ""}>${esc(PLATFORM_LABELS[id])}</option>`)
     .join("");
   // GET form keeps CSP clean: no inline handlers; changing a select submits.
@@ -212,7 +213,7 @@ function agendaList({ items, profiles, colors, returnTo }) {
 }
 
 /** Full calendar tab body. */
-export function calendarBody({ model, profiles = [], access = { manage: true } }) {
+export function calendarBody({ model, profiles = [], access = { manage: true }, platforms = CALENDAR_PLATFORMS }) {
   const { state, brands, days, items, postsByDay, nudges, bestTimes } = model;
   const profileMap = new Map(profiles.map((profile) => [profile.id, profile]));
   for (const brand of brands) if (!profileMap.has(brand.id)) profileMap.set(brand.id, brand);
@@ -229,7 +230,7 @@ export function calendarBody({ model, profiles = [], access = { manage: true } }
     : `<div class="panel all-clear"><div><h3>No posts in this ${esc(state.view)}</h3><p class="note">Switch brands or platforms, or draft the next post from Connect AI.</p></div></div>`;
 
   return `<header class="page-head cal-head reveal"><div><h1>Calendar</h1><p>Scheduled, pending, and recently published posts across your brands. <span data-zone>Times convert to your time zone</span>.</p></div>
-${filters({ state, brands })}</header>
+${filters({ state, brands, platforms })}</header>
 <div class="cal-nav reveal" style="--i:1">
 <a class="btn quiet" href="${esc(nav.prev)}" aria-label="Previous">${icon("back")}</a>
 <h2>${esc(title)}</h2>

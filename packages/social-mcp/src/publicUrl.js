@@ -65,7 +65,8 @@ export function socialRedirectUri(env = process.env, oauthPort = Number(env.SOCI
 
 export const LINKEDIN_CALLBACK_PATH = "/connect/linkedin/callback";
 export const PINTEREST_CALLBACK_PATH = "/connect/pinterest/callback";
-export const SOCIAL_CALLBACK_PATHS = ["/oauth/callback", LINKEDIN_CALLBACK_PATH, PINTEREST_CALLBACK_PATH];
+export const TIKTOK_CALLBACK_PATH = "/connect/tiktok/callback";
+export const SOCIAL_CALLBACK_PATHS = ["/oauth/callback", LINKEDIN_CALLBACK_PATH, PINTEREST_CALLBACK_PATH, TIKTOK_CALLBACK_PATH];
 
 /**
  * Where a network sends people back. An override must be one of this server's own callback addresses: anywhere
@@ -84,6 +85,10 @@ export function linkedinRedirectUri(env = process.env, sharedRedirectUri = socia
 
 export function pinterestRedirectUri(env = process.env, sharedRedirectUri = socialRedirectUri(env)) {
   return ownRedirectUri(env, sharedRedirectUri, PINTEREST_CALLBACK_PATH, env.POSTPATH_PINTEREST_REDIRECT_URI);
+}
+
+export function tiktokRedirectUri(env = process.env, sharedRedirectUri = socialRedirectUri(env)) {
+  return ownRedirectUri(env, sharedRedirectUri, TIKTOK_CALLBACK_PATH, env.POSTPATH_TIKTOK_REDIRECT_URI);
 }
 
 export function bindHost(env = process.env) {
