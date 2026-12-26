@@ -9,6 +9,7 @@ import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, heldForPayment, networkName, pla
 import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
 import { TIKTOK_MUSIC_CONFIRMATION, TIKTOK_PRIVACY_LABELS } from "./publish/tiktok.js";
 import { WEEKDAYS, contentType, hasTitle, isLater, textLimit, upcomingPosts } from "./postView.js";
+import { channelAvatarPath } from "./brandLogo.js";
 import { ONE_BRAND_LOGINS } from "./platforms.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 import { CLIENT_LINK_DAYS, CLIENT_NAME_MAX, DEFAULT_CLIENT_LINK_DAYS } from "./clientLinks.js";
@@ -78,8 +79,8 @@ const ASSET_VERSION = createHash("sha256").update(readPublic("assets/workspace.c
 
 const MARK_IMG = '<img src="/assets/postpath-mark.svg" width="34" height="34" alt="" />';
 
-export function brandLockup(href = "https://postpath.dev/", { className = "", mark = MARK_IMG, byline = true } = {}) {
-  return `<a class="brand${className ? ` ${className}` : ""}" href="${esc(href)}">${mark}<span class="brand-copy"><span class="wordmark">Post<span>Path</span></span>${byline ? "<em>by 1stStep.ai</em>" : ""}</span></a>`;
+export function brandLockup(href = "https://postpath.dev/", { className = "", mark = MARK_IMG } = {}) {
+  return `<a class="brand${className ? ` ${className}` : ""}" href="${esc(href)}">${mark}<span class="brand-copy"><span class="wordmark">Post<span>Path</span></span></span></a>`;
 }
 
 export function themeToggle({ current = "dark", id = "theme" } = {}) {
@@ -92,7 +93,7 @@ export function themeToggle({ current = "dark", id = "theme" } = {}) {
 export function htmlShell(title, body, { wide = false, home = "/", branded = true, theme = "dark" } = {}) {
   const value = normalizeTheme(theme);
   const main = wide ? body : `<main class="card reveal">${branded ? brandLockup(home) : ""}${body}</main>`;
-  return `<!doctype html><html lang="en" data-theme="${value}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="${themeColorFor(value)}"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script><script src="/assets/composer.js?v=${ASSET_VERSION}"></script></body></html>`;
+  return `<!doctype html><html lang="en" data-theme="${value}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="${themeColorFor(value)}"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script><script src="/assets/composer.js?v=${ASSET_VERSION}"></script></body></html>`;
 }
 
 /** The OAuth callback runs under a sandboxed CSP that blocks every external file, so it carries its own styles. */
@@ -263,9 +264,10 @@ export function whenTag(value) {
 }
 
 export function brandAvatar(profile, size = "") {
+  const letter = initial(brandName(profile));
   return profile?.logo_path
-    ? `<span class="mono logo ${size}"><img src="${esc(profile.logo_path)}" alt="" /></span>`
-    : `<span class="mono ${size}" aria-hidden="true">${initial(brandName(profile))}</span>`;
+    ? `<span class="mono logo ${size}"><img src="${esc(profile.logo_path)}" alt="" data-avatar data-avatar-initial="${esc(letter)}" /></span>`
+    : `<span class="mono ${size}" aria-hidden="true">${letter}</span>`;
 }
 
 /** Brand logo with the network it posts to pinned on the corner. */
@@ -380,6 +382,10 @@ function tabIsCurrent(tab, id) {
   return tab === id || (id === "settings" && tab === "team") || (id === "accounts" && tab === "socials");
 }
 
+function moreRouteIsCurrent(tab) {
+  return MORE_TABS.has(tab);
+}
+
 /** Everyday destinations. Setup tabs live in the More menu so the bar stays at five items. */
 function primaryNavTabs(access, { commandCenter }) {
   if (!access.manage) {
@@ -410,7 +416,7 @@ const PHONE_LABELS = {
   guide: "Guide",
 };
 
-const MORE_TABS = new Set(["start", "socials", "live", "billing", "settings", "team", "guide", "ai"]);
+const MORE_TABS = new Set(["start", "live", "billing", "settings", "team", "guide", "ai"]);
 
 function navLink(id, { tab, brandId = "", pendingCount = 0, label = TABS[id][1] } = {}) {
   const [href, full, glyph] = TABS[id];
@@ -446,26 +452,51 @@ ${items.map((id) => moreLink(id, { tab, brandId })).join("\n")}
 </div></details>`;
 }
 
-function phoneMoreSheet(tab, { access = OWNER_ACCESS, showSettings = false, showTeam = false, brandId = "", profiles = [], selected = null, manage = true, theme = "dark", userEmail = "", aiCredits = null } = {}) {
-  const items = access.manage
-    ? ["start", "socials", "live", "ai", "billing", showSettings && "settings", showTeam && "team", "guide"].filter(Boolean)
+function billingBadge(trial, aiCredits) {
+  if (aiCredits && !(aiCredits.plan_tier === "free" && !aiCredits.bonus_credits)) {
+    const remaining = Number(aiCredits.monthly_remaining);
+    if (Number.isFinite(remaining)) return `${remaining} credit${remaining === 1 ? "" : "s"}`;
+  }
+  return planLabel(trial);
+}
+
+function sheetRow(id, { tab, brandId = "", badge = "" } = {}) {
+  const [href, label, glyph] = TABS[id];
+  const current = tabIsCurrent(tab, id);
+  const to = id === "guide" || id === "command-center" || id === "live" ? href : withBrand(href, brandId);
+  return `<a class="sheet-row" href="${to}"${current ? ' aria-current="page"' : ""}>${icon(glyph)}<span class="sheet-label">${esc(label)}</span>${badge ? `<span class="sheet-badge">${esc(badge)}</span>` : ""}${icon("next", "sheet-chevron")}</a>`;
+}
+
+function phoneMoreButton(tab) {
+  const current = moreRouteIsCurrent(tab);
+  return `<button type="button" class="phone-more-btn" data-phone-more aria-controls="phone-more" aria-haspopup="dialog" aria-expanded="false"${current ? ' aria-current="page"' : ""}>${icon("more")}<span class="label">More</span></button>`;
+}
+
+function phoneMoreSheet(tab, { access = OWNER_ACCESS, showSettings = false, showTeam = false, brandId = "", theme = "dark", userEmail = "", aiCredits = null, trial = null } = {}) {
+  const setup = access.manage
+    ? ["start", "live", "ai", "guide"].filter(Boolean)
     : [access.edit && "live", access.connectAi && "ai", "guide"].filter(Boolean);
-  const current = items.some((id) => tabIsCurrent(tab, id)) || MORE_TABS.has(tab);
-  return `<details class="menu phone-more" id="phone-more">
-<summary aria-label="More" aria-haspopup="true" aria-expanded="false"${current ? ' aria-current="page"' : ""}>${icon("more")}<span class="label">More</span></summary>
-<div class="sheet" role="dialog" aria-label="More">
-<p class="sheet-handle" aria-hidden="true"></p>
-${manage && profiles.length ? `<div class="sheet-brand">${brandSwitcher({ profiles, selected, tab, allBrands: tab === "command-center" || tab === "calendar" || tab === "accounts", manage })}</div>` : ""}
-<nav class="sheet-nav" aria-label="More destinations">
-${items.map((id) => moreLink(id, { tab, brandId })).join("\n")}
-${aiCredits ? `<a href="/?tab=settings#ai-credits">${esc(creditPillLabel(aiCredits))}</a>` : ""}
-</nav>
-<hr>
-${userEmail ? `<div class="who">Signed in as <span class="account">${esc(userEmail)}</span></div>` : ""}
-<div class="who theme-label">Theme</div>
-${themeToggle({ current: theme, id: "phone-theme" })}
+  const account = access.manage ? ["billing", showSettings && "settings", showTeam && "team"].filter(Boolean) : [];
+  const group = (rows) => (rows.length ? `<div class="sheet-group">${rows.join("\n")}</div>` : "");
+  return `<dialog class="phone-sheet" id="phone-more" aria-modal="true" aria-labelledby="phone-more-title">
+<div class="sheet-frame">
+<header class="sheet-head">
+<div>
+<h2 id="phone-more-title">More</h2>
+${userEmail ? `<p class="sheet-email">${esc(userEmail)}</p>` : ""}
+</div>
+<button type="button" class="sheet-close" data-phone-more-close aria-label="Close">${icon("close")}</button>
+</header>
+<div class="sheet-scroll">
+${group(setup.map((id) => sheetRow(id, { tab, brandId })))}
+${group(account.map((id) => sheetRow(id, { tab, brandId, badge: id === "billing" ? billingBadge(trial, aiCredits) : "" })))}
+</div>
+<footer class="sheet-foot">
+<div class="sheet-appearance"><span>Appearance</span>${themeToggle({ current: theme, id: "phone-theme" })}</div>
 <form method="post" action="/workspace/logout"><button class="signout" type="submit">${icon("signout")}Sign out</button></form>
-</div></details>`;
+</footer>
+</div>
+</dialog>`;
 }
 
 /** Kept outside `.shell` so `position: fixed` is not trapped by the shell backdrop-filter. */
@@ -474,8 +505,23 @@ function phoneNav(tab, opts = {}) {
   const phone = phoneNavTabs(access, { commandCenter });
   return `<nav class="phone-nav" aria-label="Primary">
 ${phone.map((id) => navLink(id, { tab, brandId, pendingCount, label: PHONE_LABELS[id] || TABS[id][1] })).join("\n")}
-${phoneMoreSheet(tab, opts)}
-</nav>`;
+${phoneMoreButton(tab)}
+</nav>
+${phoneMoreSheet(tab, opts)}`;
+}
+
+function phoneBrandBar({ profiles, selected, tab, allBrands = false, manage = true }) {
+  if (!profiles?.length) return "";
+  const switcher = brandSwitcher({ profiles, selected, tab, allBrands, manage });
+  if (!switcher) return "";
+  return `<div class="phone-brand phone-only">${switcher}</div>`;
+}
+
+function withPhoneBrandBar(body, bar) {
+  if (!bar) return body;
+  const at = body.search(/<\/h1>/i);
+  if (at === -1) return `${bar}${body}`;
+  return `${body.slice(0, at + 5)}${bar}${body.slice(at + 5)}`;
 }
 
 function accountsSocialsSwitch(tab, brandId = "") {
@@ -644,8 +690,18 @@ const STATE_PILLS = {
   none: '<span class="pill">Not connected</span>',
 };
 
-function accountRow({ platform, state, label }, empty) {
-  return `<li>${brandTile(platform, 40)}<div class="who"><strong>${esc(networkName(platform))}</strong><span>${esc(label || empty)}</span></div>${STATE_PILLS[state]}</li>`;
+function channelFace({ brand, platform, avatar, letter }) {
+  const brandLogo = brand?.logo_path || "";
+  const channel = channelAvatarPath(brand?.id, platform, avatar);
+  const src = channel || brandLogo;
+  if (!src) return `<span class="hub-avatar mono avatar" aria-hidden="true">${esc(letter)}</span>`;
+  const fallback = channel && brandLogo && brandLogo !== channel ? brandLogo : "";
+  return `<span class="hub-avatar mono avatar logo" aria-hidden="true"><img src="${esc(src)}" alt="" data-avatar data-avatar-fallback="${esc(fallback)}" data-avatar-initial="${esc(letter)}" /></span>`;
+}
+
+function accountRow({ platform, state, label, row }, empty, brand) {
+  const letter = initial(label || brandName(brand) || networkName(platform));
+  return `<li>${channelFace({ brand, platform, avatar: row?.avatar, letter })}${brandTile(platform, 28)}<div class="who"><strong>${esc(networkName(platform))}</strong><span>${esc(label || empty)}</span></div>${STATE_PILLS[state]}</li>`;
 }
 
 /** The owner's default board for new Pins. A Pin already approved keeps the board it was approved for. */
@@ -685,7 +741,7 @@ ${card({
   platform: [state.facebook, state.instagram],
   title: "Facebook & Instagram",
   about: `One Meta sign-in connects the Facebook Page and Instagram account for ${name}.`,
-  rows: accountRow(state.facebook, "No Page connected yet") + accountRow(state.instagram, "No account connected yet"),
+  rows: accountRow(state.facebook, "No Page connected yet", brand) + accountRow(state.instagram, "No account connected yet", brand),
   connected: state.metaConnected,
 })}
 ${card({
@@ -693,7 +749,7 @@ ${card({
   platform: [state.youtube],
   title: "YouTube",
   about: `Connect the YouTube channel for ${name}. Uploads stay private unless the draft says otherwise.`,
-  rows: accountRow(state.youtube, "No channel connected yet"),
+  rows: accountRow(state.youtube, "No channel connected yet", brand),
   connected: state.youtubeConnected,
 })}
 ${linkedin || state.linkedin.state !== "none" ? card({
@@ -704,7 +760,7 @@ ${linkedin || state.linkedin.state !== "none" ? card({
   about: linkedin
     ? `Connect one person's LinkedIn profile for ${name}. Posts are public and go out under that person's name. Company Pages are not supported.`
     : "LinkedIn is turned off on this PostPath server, so posts to it will not go out. You can still disconnect this profile.",
-  rows: accountRow(state.linkedin, "No profile connected yet"),
+  rows: accountRow(state.linkedin, "No profile connected yet", brand),
   connected: state.linkedin.state === "connected",
   canConnect: linkedin,
   canDisconnect: state.linkedin.state !== "none",
@@ -717,7 +773,7 @@ ${pinterest || state.pinterest.state !== "none" ? card({
   about: pinterest
     ? `Connect one Pinterest account for ${name}. Pins go to the board you choose.`
     : "Pinterest is turned off on this PostPath server, so Pins will not go out. You can still disconnect this account.",
-  rows: accountRow(state.pinterest, "No account connected yet"),
+  rows: accountRow(state.pinterest, "No account connected yet", brand),
   connected: state.pinterest.state === "connected",
   canConnect: pinterest,
   canDisconnect: state.pinterest.state !== "none",
@@ -731,7 +787,7 @@ ${tiktok || state.tiktok.state !== "none" ? card({
   about: tiktok
     ? `Connect one TikTok account for ${name}. You choose Direct Post or Draft Inbox when you approve each video.`
     : "TikTok is turned off on this PostPath server, so videos will not go out. You can still disconnect this account.",
-  rows: accountRow(state.tiktok, "No account connected yet"),
+  rows: accountRow(state.tiktok, "No account connected yet", brand),
   connected: state.tiktok.state === "connected",
   canConnect: tiktok,
   canDisconnect: state.tiktok.state !== "none",
@@ -1033,9 +1089,13 @@ ${reviewFacts(item, profile)}
 ${editable ? editActions({ approve: Boolean(direct), discardHref: "/owner", name: brand, className: "queue-actions" }) : ""}
 <div class="queue-actions settled">${
     direct
-      ? `<button class="btn glow" type="submit" name="decision" value="approve" data-busy-label="${verb === "schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb}<span class="sr-only"> to ${esc(brand)}</span></span></button><a class="btn no" href="${esc(item.approval_url)}">Review</a>`
-      : `<a class="btn yes" href="${esc(item.approval_url || "/owner")}">Review &amp; ${access.approve ? "approve" : "edit"}<span class="sr-only"> for ${esc(brand)}</span></a>`
-  }${item.editable ? `<a class="btn no" href="/workspace/compose?post=${encodeURIComponent(item.id)}">Edit media</a>` : ""}${canSend && reviewPath && !item.sample_only && !profile.read_only && item.platform !== "youtube" ? `<a class="btn quiet" href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}${access.manage && ownerSignedIn ? deletePostButton(item, { brand, question: DELETE_DRAFT }) : ""}</div></div>`;
+      ? `<button class="btn glow queue-approve" type="submit" name="decision" value="approve" data-busy-label="${verb === "schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb}<span class="sr-only"> to ${esc(brand)}</span></span></button><a class="btn no desk-only" href="${esc(item.approval_url)}">Review</a>`
+      : `<a class="btn yes queue-approve" href="${esc(item.approval_url || "/owner")}">Review &amp; ${access.approve ? "approve" : "edit"}<span class="sr-only"> for ${esc(brand)}</span></a>`
+  }${item.editable ? `<a class="btn no queue-edit" href="/workspace/compose?post=${encodeURIComponent(item.id)}">Edit</a>` : ""}${
+    (canSend && reviewPath && !item.sample_only && !profile.read_only && item.platform !== "youtube") || (access.manage && ownerSignedIn) || (direct && item.approval_url)
+      ? `<details class="menu queue-more"><summary aria-label="More actions">${icon("more")}<span class="phone-only">More</span></summary><div class="pop right">${direct && item.approval_url ? `<a class="phone-only" href="${esc(item.approval_url)}">Review</a>` : ""}${canSend && reviewPath && !item.sample_only && !profile.read_only && item.platform !== "youtube" ? `<a href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}${access.manage && ownerSignedIn ? deletePostButton(item, { brand, question: DELETE_DRAFT }) : ""}</div></details>`
+      : ""
+  }<span class="desk-only queue-desk-actions">${item.editable ? `<a class="btn no" href="/workspace/compose?post=${encodeURIComponent(item.id)}">Edit media</a>` : ""}${canSend && reviewPath && !item.sample_only && !profile.read_only && item.platform !== "youtube" ? `<a class="btn quiet" href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}${access.manage && ownerSignedIn ? deletePostButton(item, { brand, question: DELETE_DRAFT }) : ""}</span></div></div>`;
   if (!editable && !direct) return card;
   return `<form method="post" action="${esc(reviewPath)}"${editable ? ' data-editable autocomplete="off"' : ""}>${editable ? ENTER_SAVES : ""}<input type="hidden" name="from" value="queue" />${card}</form>`;
 }
@@ -1060,9 +1120,9 @@ function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access
   if (!items?.length) {
     return `<section class="panel empty reveal" style="--i:1">
 ${QUEUE_EMPTY_ART}
-${access.connectAi ? `<h2>All caught up — ask your AI to draft your next post</h2>
-<p>Your AI drafts posts and puts them here. Nothing goes live until ${access.approve ? "you tap Approve" : "an Owner or Approver approves it"}.</p>
-${promptCard("starter-prompt-queue", "Copy starter prompt", "Draft a short post for my brand and save it to PostPath for my approval")}` : `<h2>All caught up</h2><p>New drafts from your team show up here for you to approve.</p>`}
+<h2>All caught up</h2>
+<p>${access.connectAi ? "Ask your AI to draft the next post. Nothing goes live until you tap Approve." : "New drafts from your team show up here for you to approve."}</p>
+${access.connectAi ? `<a class="btn yes" href="/?tab=ai">Connect AI</a>` : ""}
 </section>`;
   }
   const cards = items
@@ -1305,16 +1365,16 @@ function planAction(tier, { plan, subscribed, recommended }) {
 function creditPillLabel(aiCredits) {
   if (!aiCredits) return "";
   if (aiCredits.plan_tier === "free" && !aiCredits.bonus_credits) {
-    return "Free · Your own AI key / Connected AI apps";
+    return aiCredits.byok_configured ? "BYOK" : "Free";
   }
-  const monthly = `${aiCredits.monthly_remaining} / ${aiCredits.monthly_allowance} credits`;
-  return aiCredits.bonus_credits ? `${monthly} + ${aiCredits.bonus_credits} bonus` : monthly;
+  const allowance = Number(aiCredits.monthly_allowance || 0).toLocaleString("en-US");
+  return `${allowance} credits`;
 }
 
 function creditTopupButton(aiCredits) {
   if (!aiCredits?.topup) return "";
   const disclosure = `<p class="note">250 AI Credits — $15 one-time purchase. Does not renew automatically.</p>`;
-  if (!aiCredits.topup.available) return `<span class="note">${esc(aiCredits.topup.label)}</span>${disclosure}`;
+  if (!aiCredits.topup.available) return "";
   return `<form method="post" action="/api/ai/credits/topup"><button class="btn no" type="submit">${esc(aiCredits.topup.label)}</button>${disclosure}</form>`;
 }
 
@@ -1336,7 +1396,7 @@ ${manage ? `<form method="post" action="/api/ai/keys/${encodeURIComponent(row.pr
   ];
   return `<section class="panel reveal" id="ai-credits">
 <h2>AI &amp; Credits</h2>
-<p class="note">${esc(creditPillLabel(aiCredits) || "Free · Your own AI key / Connected AI apps")}. Hosted copy costs 1 credit and images cost 5. Your own AI key and connected AI apps stay unlimited.</p>
+<p class="note">${esc(creditPillLabel(aiCredits) || "Free")}. Hosted copy costs 1 credit and images cost 5. Your own AI key and connected AI apps stay unlimited.</p>
 ${creditTopupButton(aiCredits)}
 ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <label>Provider
@@ -1345,7 +1405,7 @@ ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <label>API key
 <input name="api_key" type="password" autocomplete="off" placeholder="Paste a key. PostPath stores it encrypted." />
 </label>
-<label>Ollama or custom URL
+<label data-ai-url>Ollama or custom URL
 <input name="base_url" type="url" placeholder="http://127.0.0.1:11434" />
 </label>
 <label>Default model (optional)
@@ -1477,8 +1537,9 @@ function appearancePanel(theme = "dark") {
 }
 
 function settingsPanel(notifications, saved, { team = false, theme = "dark", aiCredits = null, manage = true } = {}) {
-  const head = (text) => `<header class="page-head reveal"><div><h1>Email alerts</h1><p>${text}</p></div>${team ? settingsNav("settings") : ""}</header>`;
-  const appearance = `${appearancePanel(theme)}${aiCreditsPanel(aiCredits, { manage })}`;
+  const title = `<header class="page-head reveal"><div><h1>Settings</h1><p>Appearance, AI credits, and the emails this workspace sends you.</p></div>${team ? settingsNav("settings") : ""}</header>`;
+  const head = (text) => `<header class="page-head reveal settings-sub"><div><h2>Email alerts</h2><p>${text}</p></div></header>`;
+  const appearance = `${title}${appearancePanel(theme)}${aiCreditsPanel(aiCredits, { manage })}`;
   if (!notifications) {
     return `${appearance}${head("Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.")}`;
   }
@@ -1681,7 +1742,7 @@ export function workspacePage({
     body = `${accountsSocialsSwitch("socials", chosenBrandId)}<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
 ${done === "brand" ? savedNote("Brand deleted.") : ""}
 ${brand ? brandCard(brand, { connections, posts, pendingItems, memoryOf, memoryDone }) : ""}
-<section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount, linkedin, pinterest, tiktok, boardsOf }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
+<section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount, linkedin, pinterest, tiktok, boardsOf }) : `<div class="panel empty-action"><h2>Create your first brand</h2><p>Then you can connect the accounts it posts to.</p>${firstBrandForm()}</div>`}</section>
 ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`;
   } else if (currentTab === "ai") {
     body = aiPanel(mcpUrl, { apps: connectedApps, done, manage: access.manage, mcpConsentAt });
@@ -1689,7 +1750,7 @@ ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`
     body = compose;
   } else if (currentTab === "queue") {
     const queueItems = chosenBrandId ? pendingItems.filter((item) => item.profile_id === chosenBrandId) : pendingItems;
-    body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you tap Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div>${canCompose ? `<a class="btn yes" href="/workspace/compose">${icon("plus")}+ New Post</a>` : ""}</header>
+    body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you tap Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div>${canCompose ? `<a class="btn yes desk-only" href="/workspace/compose">${icon("plus")}New Post</a>` : ""}</header>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
@@ -1721,19 +1782,21 @@ ${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinter
 
   const showSettings = Boolean(userEmail || notifications || team);
   const label = currentTab === "team" ? "Team" : currentTab === "compose" ? "New Post" : TABS[currentTab]?.[1] || "Developer details";
+  const brandBar = phoneBrandBar({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage });
+  const pageBody = withPhoneBrandBar(body, brandBar);
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
-<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span>${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}"><span class="desk-only">${icon("plus")}+ New Post</span><span class="phone-only">${icon("plus")}Post</span></a>` : ""}<span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${aiCredits ? `<a class="ai-credit-pill" href="/?tab=settings#ai-credits">${esc(creditPillLabel(aiCredits))}</a>` : ""}${workspaceMoreMenu(currentTab, { access, showSettings, brandId: chosenBrandId })}${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance })}<button type="button" class="phone-menu phone-only" data-phone-more aria-controls="phone-more" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div>
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}<span class="desk-only">${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}</span>${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span>${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}"><span class="desk-only">${icon("plus")}New Post</span><span class="phone-only">${icon("plus")}Post</span></a>` : ""}<span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${aiCredits ? `<a class="ai-credit-pill" href="/?tab=settings#ai-credits">${esc(creditPillLabel(aiCredits))}</a>` : ""}${workspaceMoreMenu(currentTab, { access, showSettings, brandId: chosenBrandId })}${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance })}</div>
 ${workspaceNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
-${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), showSettings, showTeam: Boolean(team), profiles, selected: brand, manage, theme: appearance, userEmail: access.member ? access.email : userEmail, aiCredits })}
+${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), showSettings, showTeam: Boolean(team), theme: appearance, userEmail: access.member ? access.email : userEmail, aiCredits, trial })}
 <main class="wrap" id="main"><div class="stack">
 ${paymentDue && manage ? paymentBanner(paymentDue) : ""}
 ${upgraded && manage ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}
 ${error && currentTab !== "queue" ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
-${body}
+${pageBody}
 </div>
-<footer class="quiet-foot"><span>PostPath by 1stStep.ai</span></footer></main>
+<footer class="quiet-foot"><span>PostPath</span></footer></main>
 ${manage ? addBrandDialog({ profiles, trial, subscribed, brandLimitHit }) : ""}`,
     { wide: true, theme: appearance },
   );

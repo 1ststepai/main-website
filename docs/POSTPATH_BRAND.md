@@ -29,6 +29,7 @@ A folded ribbon **P** with a play arrow in the bowl. The gradient runs cyan `#22
 - **Path** — cyan `#22D3EE` to violet `#8B5CF6` gradient
 - Inter, weight 800, tracking `-0.03em`
 - Marketing header and footer lockup — **PostPath** only. Evan approved removing the `by 1stStep.ai` byline from postpath.dev marketing pages.
+- Signed-in workspace header, sign-in, compose/review, client pages, and footer — **PostPath** only. Email, MCP product-title, and launcher strings stay `PostPath by 1stStep.ai`.
 
 ## Tagline
 

@@ -102,6 +102,16 @@ function accountActions(row, { manage, returnTo, brandCount }) {
   return "";
 }
 
+function channelFace(row) {
+  const letter = row.initial || "?";
+  const brandLogo = row.logo_path || "";
+  const channel = row.avatar_path || "";
+  const src = channel || brandLogo;
+  if (!src) return `<span class="hub-avatar mono avatar" aria-hidden="true">${esc(letter)}</span>`;
+  const fallback = channel && brandLogo && brandLogo !== channel ? brandLogo : "";
+  return `<span class="hub-avatar mono avatar logo" aria-hidden="true"><img src="${esc(src)}" alt="" data-avatar data-avatar-fallback="${esc(fallback)}" data-avatar-initial="${esc(letter)}" /></span>`;
+}
+
 function accountRow(row, context) {
   const brand = { id: row.profile_id, name: row.brand_name, logo_path: row.logo_path };
   const when = row.updated_at ? whenTag(row.updated_at) : "";
@@ -110,7 +120,7 @@ function accountRow(row, context) {
   const reason = row.status_reason ? `<span class="note">${esc(row.status_reason)}</span>` : "";
   return `<article class="hub-row item">
 <div class="hub-who">
-<span class="hub-avatar mono avatar" aria-hidden="true">${esc(row.initial)}</span>
+${channelFace(row)}
 ${brandTile(row.platform, 28)}
 <div class="who">
 <strong>${esc(row.display_name)}</strong>
@@ -140,11 +150,15 @@ export function accountsHubBody({ model, manage = true } = {}) {
   const brandCount = model.brands.length;
   const returnTo = model.href;
   const context = { manage, returnTo, brandCount };
+  if (!model.brands.length) {
+    return `<header class="page-head reveal"><div><h1>Accounts</h1><p>See every channel for every brand in this workspace.</p></div></header>
+${emptyState(model, manage)}`;
+  }
   const list = model.rows.length
     ? `<div class="hub-list reveal" style="--i:3">${model.rows.map((row) => accountRow(row, context)).join("")}</div>`
     : emptyState(model, manage);
   return `<header class="page-head reveal"><div><h1>Accounts</h1><p>See every channel for every brand in this workspace. Connect, reconnect, or disconnect from this list.</p></div></header>
 ${healthBar(model)}
-${model.brands.length ? filters(model) : ""}
+${filters(model)}
 ${list}`;
 }

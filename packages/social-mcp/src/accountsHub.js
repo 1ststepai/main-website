@@ -2,6 +2,7 @@
  * Accounts Hub: every brand's Facebook, Instagram, YouTube, LinkedIn, TikTok, and Pinterest
  * channels in one list. Reads only the signed-in workspace's public connection rows.
  */
+import { channelAvatarPath } from "./brandLogo.js";
 import { PLATFORM_LABELS, providerForPlatform } from "./platforms.js";
 
 export const ACCOUNTS_PATH = "/?tab=accounts";
@@ -153,6 +154,7 @@ export function buildAccountsHub({
         profile_id: brand.id,
         brand_name: brand.name,
         logo_path: brand.logo_path,
+        avatar_path: channelAvatarPath(brand.id, platform, connection?.avatar),
         platform,
         platform_label: PLATFORM_LABELS[platform],
         status,

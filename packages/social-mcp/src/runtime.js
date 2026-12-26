@@ -52,6 +52,7 @@ export function createRuntime({ home, env = process.env, fetchImpl = fetch, now 
       publishGuard,
       ...billingHooks(OWNER_TENANT_ID),
     });
+  if (engine && typeof ownerEngine.bindBilling === "function") ownerEngine.bindBilling(billingHooks(OWNER_TENANT_ID));
   engines.set(OWNER_TENANT_ID, ownerEngine);
   const team = tenants.enabled ? createTeamStore({ tenants, key: ownerEngine.store.key, env, now }) : null;
   const googleAccounts = team ? createGoogleAccounts({ tenants, team, now }) : null;

@@ -68,6 +68,7 @@ export function normalizeProfileId(id) {
 }
 
 export function createStore({ home, env = process.env, now = () => Date.now(), getBillingPolicy, tenantId = "owner" } = {}) {
+  let billingPolicyFn = getBillingPolicy;
   const homePaths = paths(home);
   const key = loadOrCreateKey(homePaths, env);
   const sqlite = openSqlite(homePaths);
@@ -113,7 +114,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   }
 
   function billingPolicy() {
-    return typeof getBillingPolicy === "function" ? getBillingPolicy() : null;
+    return typeof billingPolicyFn === "function" ? billingPolicyFn() : null;
   }
 
   function assertBrandSlotAvailable() {
@@ -613,6 +614,9 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     readCounter: (scope, name, period) => readCounter(sqlite, scope, name, period),
     assertBrandSlotAvailable,
     assertProfileWritable,
+    bindBillingPolicy: (next) => {
+      billingPolicyFn = next;
+    },
     applyReadOnlyOverflow: () => {
       reload();
       // Runs on every request, so it only writes when a brand actually changed.
