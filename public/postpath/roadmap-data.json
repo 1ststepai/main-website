@@ -345,7 +345,7 @@
       "title": "Web composer and media upload",
       "summary": "Write a text, image, carousel, or video post in the browser, drop files into the composer, and send it to the Approval Queue.",
       "date": "2026-12-26",
-      "pr": 0,
+      "pr": 172,
       "room": 1,
       "phase": "Room 1"
     },
