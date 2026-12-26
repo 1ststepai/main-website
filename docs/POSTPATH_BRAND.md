@@ -11,7 +11,7 @@ PostPath has its **own product logo and system**. It does not replace the locked
 | `public/assets/postpath/postpath-favicon-32.png` | PNG favicon fallback |
 | `public/assets/postpath/postpath-touch-180.png` | Apple touch icon |
 | `public/assets/postpath/postpath-mark-on-dark.svg`, `postpath-mark-512.png` | App icon tile |
-| `public/assets/postpath/postpath-lockup.svg` | Mark, wordmark, and byline with outlined text, for dark backgrounds |
+| `public/assets/postpath/postpath-lockup.svg` | Mark and wordmark with outlined text, for dark backgrounds |
 | `public/assets/postpath/postpath-brand-board.png`, `postpath-hero-banner.png`, `postpath-mark-3d.png` | Earlier kit, kept for reference. The mark in these files is retired |
 
 The SVG files are the masters. After editing one, run
@@ -28,7 +28,7 @@ A folded ribbon **P** with a play arrow in the bowl. The gradient runs cyan `#22
 - **Post** — cloud white (`#F8FAFC`)
 - **Path** — cyan `#22D3EE` to violet `#8B5CF6` gradient
 - Inter, weight 800, tracking `-0.03em`
-- Byline — `by 1stStep.ai` (lowercase)
+- Marketing header and footer lockup — **PostPath** only. Evan approved removing the `by 1stStep.ai` byline from postpath.dev marketing pages.
 
 ## Tagline
 
@@ -52,6 +52,6 @@ A folded ribbon **P** with a play arrow in the bowl. The gradient runs cyan `#22
 
 ## Hierarchy with 1stStep
 
-1. PostPath mark + wordmark = product identity  
-2. `by 1stStep.ai` = parent attribution  
+1. PostPath mark + wordmark = product identity on postpath.dev  
+2. Footer keeps `Pancis Financial Consulting LLC d/b/a PostPath`  
 3. Never redraw the locked 1stStep logo artwork (`public/assets/firststep-logo-transparent-cleaned.png`)
