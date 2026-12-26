@@ -10,6 +10,9 @@ import {
   publicComposerAsset,
 } from "./webMediaUpload.js";
 import { composerSuggestionPayload } from "./webMediaUpload.js";
+import { YOUTUBE_CATEGORIES } from "../videoCover.js";
+import { scoreDraft } from "../qualityScorer.js";
+import { readFileSync } from "node:fs";
 
 function option(value, label, selected) {
   return `<option value="${esc(value)}"${selected ? " selected" : ""}>${esc(label)}</option>`;
@@ -69,9 +72,10 @@ export function composerBody({
   error = "",
   draft = {},
 } = {}) {
+  if (draft.scheduled_at && !draft.when) draft = { ...draft, when: "later", local_time: String(draft.scheduled_at).slice(0, 16) };
   const platforms = composerPlatforms(env);
   const brandId = draft.profile_id || post?.profile_id || selectedBrandId || profiles[0]?.id || "";
-  const platform = draft.platform || post?.platform || platforms[0] || "facebook";
+  const platform = draft.platform || post?.platform || (platforms.includes(draft.requested_platform) ? draft.requested_platform : "") || platforms[0] || "facebook";
   const limits = composerCharLimits(platform);
   const caption = draft.caption ?? (post ? (platform === "youtube" || platform === "pinterest" ? post.description || post.caption : post.caption) : "") ?? "";
   const title = draft.title ?? post?.title ?? "";
@@ -87,10 +91,44 @@ export function composerBody({
     title,
     tags,
   });
-  const later = Boolean(draft.when === "later" || post?.scheduled_at);
+  const later = Boolean(draft.when === "later" || draft.scheduled_at || post?.scheduled_at);
   const whenValue = draft.local_time || (post?.scheduled_at ? post.scheduled_at.slice(0, 16) : "");
   const madeWithAi = draft.made_with_ai === "1" || draft.made_with_ai === "on" || Boolean(post?.made_with_ai);
   const madeForKids = draft.made_for_kids === "1" || draft.made_for_kids === "on" || Boolean(post?.made_for_kids);
+  const category = draft.youtube_category_id || post?.youtube_category_id || "";
+  const playlist = draft.youtube_playlist_id || post?.youtube_playlist_id || "";
+  const thumbId = draft.thumbnail_asset_id || post?.thumbnail_asset_id || "";
+  const overlay = draft.thumbnail_overlay_text || post?.thumbnail_overlay_text || "";
+  const coverMs = draft.cover_timestamp_ms ?? post?.cover_timestamp_ms ?? "";
+  const thumbAsset = thumbId ? engine.store.getAsset(thumbId) : null;
+  const mediaAsset = assets[0];
+  const liveScore =
+    post?.quality_score ||
+    scoreDraft(
+      {
+        platform,
+        title,
+        description: caption,
+        caption,
+        tags: String(tags)
+          .split(/[,\s]+/)
+          .filter(Boolean),
+        media: mediaIds,
+        media_content_type: mediaAsset?.mime,
+        thumbnail_asset_id: thumbId,
+        thumbnail_overlay_text: overlay,
+        cover_timestamp_ms: coverMs === "" ? null : Number(coverMs),
+        youtube_category_id: category,
+        youtube_playlist_id: playlist,
+        scheduled_at: post?.scheduled_at || null,
+      },
+      {
+        brand: engine.store.getProfile(brandId) || {},
+        memory: engine.store.getProfile(brandId) ? engine.store.brandMemory.view(engine.store.getProfile(brandId)) : {},
+        thumbnailBytes: thumbAsset?.media_path ? readFileSync(thumbAsset.media_path) : null,
+        mediaBytes: mediaAsset?.media_path ? readFileSync(mediaAsset.media_path) : null,
+      },
+    );
 
   if (!profiles.length) {
     return `<header class="page-head reveal"><div><h1>New Post</h1><p>Create a brand first. Then you can write a post here.</p></div></header>
@@ -110,9 +148,29 @@ ${editing ? `<input type="hidden" name="post_id" value="${esc(post.id)}" />` : "
 </label>
 </div>
 <p class="hint" data-media-hint${hint ? "" : " hidden"}>${esc(hint || "")}</p>
+<div class="score-board" data-score-board>
+<div class="score-row"><span class="score-pill" data-score-pill data-bracket="${esc(liveScore.bracket)}">${esc(String(liveScore.total))} / 100</span>
+<span class="note" data-score-subs>Title ${esc(String(liveScore.title_score ?? liveScore.subscores?.title ?? "—"))} · Thumbnail ${esc(String(liveScore.thumbnail_score ?? "—"))}</span></div>
+<details class="score-hints"><summary>What would raise this score</summary><ul data-score-hints>${(liveScore.improvements || []).map((line) => `<li>${esc(line)}</li>`).join("") || "<li>This draft is in good shape.</li>"}</ul></details>
+<p class="note" data-best-slot>Next peak window: <time data-next-slot>${esc(liveScore.subscores?.timing?.recommended_next_slot || "")}</time> <button type="button" class="btn quiet" data-use-best-time>Use best time</button></p>
+</div>
 <div data-youtube-fields${platform === "youtube" ? "" : " hidden"}>
-<div class="field-head"><label for="composer-title">Title</label><span class="counter" data-count-for="title"><b data-count>${String(title).length}</b> / 100</span></div>
+<div class="field-head"><label for="composer-title">Title</label><span class="counter" data-count-for="title"><b data-count>${String(title).length}</b> / 100 · 60 visible</span></div>
 <input id="composer-title" name="title" type="text" maxlength="100" value="${esc(title)}" data-limit="100" />
+<p class="note" data-title-visible>${esc(String(title).slice(0, 60))}${String(title).length > 60 ? "…" : ""}</p>
+<label>Category
+<select name="youtube_category_id" data-youtube-category>
+<option value="">Choose a category</option>
+${YOUTUBE_CATEGORIES.map((row) => option(row.id, `${row.label}`, row.id === category)).join("")}
+</select>
+</label>
+<label>Playlist
+<select name="youtube_playlist_id" data-youtube-playlist>
+<option value="">No playlist</option>
+${playlist ? `<option value="${esc(playlist)}" selected>${esc(playlist)}</option>` : ""}
+</select>
+</label>
+<p class="note" data-shorts-note hidden>YouTube custom thumbnails apply to long-form videos. Shorts use frame-picking in the YouTube mobile app.</p>
 <label class="confirm-row"><input type="checkbox" name="made_for_kids" value="1"${madeForKids ? " checked" : ""} /><span>Made for kids</span></label>
 <p class="note">Leave this off unless the video is made for kids. The default is Not made for kids.</p>
 </div>
@@ -120,6 +178,7 @@ ${editing ? `<input type="hidden" name="post_id" value="${esc(post.id)}" />` : "
 <p class="note">Optional. Instagram, TikTok, and YouTube receive this disclosure when their APIs support it.</p>
 <div class="field-head"><label for="composer-caption" data-caption-label>${esc(limits.label)}</label><span class="counter" data-count-for="caption"><b data-count>${String(caption).length.toLocaleString("en-US")}</b> / ${limits.text.toLocaleString("en-US")}<span class="sr-only"> characters for ${esc(PLATFORM_LABELS[platform] || platform)}</span></span></div>
 <textarea id="composer-caption" name="caption" rows="7" data-composer-caption data-limit="${limits.text}">${esc(caption)}</textarea>
+<p class="note" data-above-fold hidden>Above the fold (first 150 characters): <span data-fold-preview>${esc(String(caption).slice(0, 150))}</span></p>
 <section class="dropzone" data-dropzone tabindex="0">
 <input class="sr-only" id="composer-files" type="file" accept="${WEB_MEDIA_ACCEPT}" multiple data-file-input />
 <p><strong>Drag &amp; drop images or videos here, or click to browse</strong></p>
@@ -128,6 +187,33 @@ ${editing ? `<input type="hidden" name="post_id" value="${esc(post.id)}" />` : "
 <div class="upload-progress" data-upload-progress hidden><span data-upload-label>Uploading…</span><progress max="100" value="0" data-upload-bar></progress></div>
 </section>
 <ol class="media-list" data-media-list>${assets.map((asset, index) => mediaCard(asset, index)).join("")}</ol>
+<section class="cover-studio" data-cover-studio hidden>
+<h2>Video Cover / Thumbnail</h2>
+<div class="cover-tabs" role="tablist">
+<button type="button" class="btn quiet" data-cover-tab="upload" aria-pressed="true">Upload custom thumbnail</button>
+<button type="button" class="btn quiet" data-cover-tab="frame" aria-pressed="false">Grab frame &amp; add text</button>
+</div>
+<div data-cover-upload>
+<label class="dropzone" data-thumb-drop tabindex="0">
+<input class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" data-thumb-input />
+<p><strong>Drop a JPG, PNG, or WebP under 2 MB, or click to browse</strong></p>
+<p class="note">1280×720 is the YouTube 16:9 recommendation. AI-generated covers work here.</p>
+</label>
+</div>
+<div data-cover-frame hidden>
+<video data-cover-video muted playsinline controls></video>
+<label>Frame <input type="range" min="0" max="1000" value="0" data-cover-scrub /></label>
+<label>Headline <input type="text" maxlength="40" name="thumbnail_overlay_text" value="${esc(overlay)}" data-overlay-text placeholder="0–5 punchy words" /></label>
+<label class="confirm-row"><input type="checkbox" data-safe-zone checked /><span>Show 16:9 / 9:16 safe-zone guide</span></label>
+<canvas data-cover-canvas width="1280" height="720"></canvas>
+<button type="button" class="btn yes" data-save-frame>Save this cover</button>
+</div>
+<p class="note" data-tiktok-cover-note hidden>TikTok uses a frame timestamp rather than an uploaded cover image.</p>
+<div class="cover-preview-row" data-cover-preview>${thumbAsset ? `<img src="/media/assets/${esc(thumbAsset.id)}" alt="Current cover" />` : ""}</div>
+<input type="hidden" name="thumbnail_asset_id" value="${esc(thumbId)}" data-thumb-id />
+<input type="hidden" name="cover_timestamp_ms" value="${esc(String(coverMs))}" data-cover-ms />
+<input type="hidden" name="video_duration_ms" value="${esc(String(draft.video_duration_ms || post?.video_duration_ms || ""))}" data-video-duration />
+</section>
 <div class="suggest-board" data-suggest-board>
 <div class="suggest-head"><strong>Suggested for this draft</strong><button type="button" class="btn quiet" data-refresh-suggest>Refresh suggestions</button></div>
 ${suggestionGroup("hashtag", "Ranked #Hashtags", suggestions.hashtags)}
@@ -148,6 +234,7 @@ ${suggestionGroup("mention", "Ranked @Mentions", suggestions.mentions)}
 <label data-youtube-tags${platform === "youtube" ? "" : " hidden"}>YouTube tags
 <input type="text" name="tags" value="${esc(Array.isArray(tags) ? tags.join(", ") : tags)}" data-youtube-tag-field />
 </label>
+<div class="chip-row" data-youtube-tag-suggest hidden></div>
 </div>
 <fieldset class="choices"><legend>When should this post go out?</legend>
 <label class="choice"><input type="radio" name="when" value="now"${later ? "" : " checked"} /><span><strong>Publish immediately on Approve</strong></span></label>

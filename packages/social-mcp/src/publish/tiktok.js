@@ -368,6 +368,9 @@ function postInfoFromOptions(post, options) {
     info.brand_organic_toggle = Boolean(options.your_brand);
   }
   if (post.made_with_ai) info.is_aigc = true;
+  if (post.cover_timestamp_ms != null && post.cover_timestamp_ms !== "") {
+    info.video_cover_timestamp_ms = Math.round(Number(post.cover_timestamp_ms));
+  }
   return info;
 }
 

@@ -849,10 +849,13 @@ const ENTER_SAVES = `<button class="sr-only" type="submit" name="decision" value
 function reviewFacts(item, profile) {
   const brand = brandName(profile);
   const network = networkName(item.platform) || item.platform;
+  const score = item.quality_score;
   const facts = [
     item.connected === false && !item.sample_only ? `<li class="warn">${icon("alert")}${esc(network)} is not connected for ${esc(brand)}</li>` : "",
     item.publishing_on === false && !item.sample_only ? `<li class="warn">${icon("alert")}Publishing is currently off for ${esc(brand)}. Approving turns it on.</li>` : "",
     item.platform === "youtube" ? `<li>${icon("eye")}YouTube visibility: ${esc(item.privacy_status || "private")}</li>` : "",
+    score ? `<li><span class="score-pill" data-bracket="${esc(score.bracket || "")}">${esc(String(score.total))} / 100</span>${score.thumbnail_score != null ? ` · Thumbnail ${esc(String(score.thumbnail_score))}` : ""}${item.hold_reason ? ` · ${esc(item.hold_reason)}` : ""}</li>` : "",
+    item.cover_url ? `<li><img class="cover-preview" src="${esc(item.cover_url)}" alt="Video cover" /></li>` : "",
   ].join("");
   return facts ? `<ul class="facts">${facts}</ul>` : "";
 }

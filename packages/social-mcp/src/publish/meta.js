@@ -196,6 +196,11 @@ export async function publishMetaReel({
               caption,
               access_token: token,
               ...(post.made_with_ai ? { is_ai_generated: "true" } : {}),
+              ...(/^https:\/\//i.test(String(post.thumbnail_url || ""))
+                ? { cover_url: String(post.thumbnail_url) }
+                : post.cover_timestamp_ms != null && post.cover_timestamp_ms !== ""
+                  ? { thumb_offset: String(Math.round(Number(post.cover_timestamp_ms))) }
+                  : {}),
             }
           : {
               image_url: mediaUrl,
@@ -270,6 +275,8 @@ export async function publishMetaReel({
       description: caption,
       published: String((post.privacy_status || "public") === "public"),
       access_token: token,
+      ...(/^https:\/\//i.test(String(post.thumbnail_url || "")) ? { thumb: String(post.thumbnail_url) } : {}),
+      ...(post.cover_timestamp_ms != null && post.cover_timestamp_ms !== "" ? { thumb_offset: String(Math.round(Number(post.cover_timestamp_ms))) } : {}),
     }),
   });
   const payload = await readJson(video);

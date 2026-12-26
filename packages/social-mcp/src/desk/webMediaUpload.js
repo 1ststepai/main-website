@@ -206,6 +206,13 @@ export function validateComposeInput(engine, body, env) {
     scheduled_at: scheduled,
     made_with_ai: body.made_with_ai === "1" || body.made_with_ai === "on" || body.made_with_ai === true,
     made_for_kids: platform === "youtube" && (body.made_for_kids === "1" || body.made_for_kids === "on" || body.made_for_kids === true),
+    thumbnail_asset_id: String(body.thumbnail_asset_id || "").trim(),
+    thumbnail_url: String(body.thumbnail_url || "").trim(),
+    cover_timestamp_ms: body.cover_timestamp_ms === "" || body.cover_timestamp_ms == null ? undefined : Number(body.cover_timestamp_ms),
+    thumbnail_overlay_text: String(body.thumbnail_overlay_text || "").trim(),
+    video_duration_ms: body.video_duration_ms ? Number(body.video_duration_ms) : undefined,
+    youtube_category_id: platform === "youtube" ? String(body.youtube_category_id || "").trim() : "",
+    youtube_playlist_id: platform === "youtube" ? String(body.youtube_playlist_id || "").trim() : "",
   };
 }
 
@@ -228,6 +235,13 @@ export async function saveComposerDraft(engine, body, env) {
       scheduled_at: input.scheduled_at,
       made_with_ai: input.made_with_ai,
       made_for_kids: input.made_for_kids,
+      thumbnail_asset_id: input.thumbnail_asset_id,
+      thumbnail_url: input.thumbnail_url,
+      cover_timestamp_ms: input.cover_timestamp_ms,
+      thumbnail_overlay_text: input.thumbnail_overlay_text,
+      video_duration_ms: input.video_duration_ms,
+      youtube_category_id: input.youtube_category_id,
+      youtube_playlist_id: input.youtube_playlist_id,
     });
     return updated;
   }

@@ -79,6 +79,7 @@ import { CALENDAR_PLATFORMS, buildCalendarModel } from "../calendar.js";
 import { calendarBody } from "../calendarPage.js";
 import { accountsReturnPath, buildAccountsHub } from "../accountsHub.js";
 import { composerBody } from "./composerPage.js";
+import { cadenceStatus, cadenceStripHtml } from "../cadenceTracker.js";
 import { composerSuggestionPayload, issueWorkspaceUpload, saveComposerDraft } from "./webMediaUpload.js";
 import { accountsHubBody } from "../accountsHubPage.js";
 import { readPortfolio } from "../portfolio.js";
@@ -434,6 +435,10 @@ function reviewItem(engine, post) {
     content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
     scheduled_at: post.scheduled_at,
     privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
+    quality_score: post.quality_score || null,
+    thumbnail_score: post.thumbnail_score || null,
+    cover_url: post.thumbnail_asset_id ? `/media/assets/${encodeURIComponent(post.thumbnail_asset_id)}` : post.thumbnail_url || "",
+    hold_reason: post.hold_reason || "",
     previews,
     link: postLink(post),
     pin: pinDetails(post),
@@ -1114,6 +1119,7 @@ export function createDeskServer({
           profiles,
           access: extra.access,
           platforms: CALENDAR_PLATFORMS.filter((platform) => platform !== "tiktok" || engine.tiktokConfigured()),
+          cadenceHtml: cadenceStripHtml(cadenceStatus(engine, { brand_id: model.state.brandId, now: engine.now() }), { esc }),
           actions: Object.fromEntries(
             posts
               .filter((post) => model.items.some((row) => row.id === post.id))
@@ -1279,8 +1285,13 @@ export function createDeskServer({
               profiles: brandProfiles(engine),
               selectedBrandId: String(url.searchParams.get("brand") || extra.selectedBrandId || composePost?.profile_id || ""),
               post: composePost,
+              draft: {
+                ...(extra.draft || {}),
+                requested_platform: extra.draft?.platform || url.searchParams.get("platform") || "",
+                scheduled_at: extra.draft?.scheduled_at || url.searchParams.get("scheduled_at") || "",
+                when: extra.draft?.when || (url.searchParams.get("scheduled_at") ? "later" : extra.draft?.when),
+              },
               error: extra.error || "",
-              draft: extra.draft || {},
             })
           : "",
       commandCenter: { entitled, body: tab === "command-center" ? commandCenterOffer(engine.tenantId) : "" },
@@ -2701,6 +2712,43 @@ export function createDeskServer({
           );
           return;
         }
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/compose/score") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const body = await readForm(req);
+        const profile = engine.store.getProfile(String(body.profile_id || ""));
+        const post = {
+          ...body,
+          tags: Array.isArray(body.tags) ? body.tags : String(body.tags || "").split(/[,\s]+/).filter(Boolean),
+          media: Array.isArray(body.media) ? body.media : body.media ? [body.media] : [],
+        };
+        const thumb = post.thumbnail_asset_id ? engine.store.getAsset(post.thumbnail_asset_id) : null;
+        const media = post.media?.[0] ? engine.store.getAsset(post.media[0]) : null;
+        const { readFileSync } = await import("node:fs");
+        const thumbnailBytes = thumb?.media_path ? readFileSync(thumb.media_path) : null;
+        const mediaBytes = media?.media_path ? readFileSync(media.media_path) : null;
+        const { scoreDraft } = await import("../qualityScorer.js");
+        sendJson(res, 200, {
+          ok: true,
+          quality_score: scoreDraft(post, {
+            brand: profile || {},
+            memory: profile ? engine.store.brandMemory.view(profile) : {},
+            thumbnailBytes,
+            mediaBytes,
+            now: engine.now(),
+            publishNow: body.when === "now",
+          }),
+        });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/workspace/compose/playlists") {
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const brand = String(url.searchParams.get("brand") || "");
+        sendJson(res, 200, { ok: true, ...(await engine.listYouTubePlaylistsForBrand(brand)) });
+        return;
       }
 
       if (req.method === "POST" && url.pathname === "/workspace/compose/suggest") {
