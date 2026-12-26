@@ -53,7 +53,10 @@
     "get_cadence_status",
     "get_ai_credits",
     "generate_post_copy",
-    "generate_post_image"
+    "generate_post_image",
+    "save_evergreen",
+    "list_evergreen",
+    "recycle_evergreen"
   ],
   "roadmap": [
     "Unified comment and DM inbox",

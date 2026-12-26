@@ -41,6 +41,9 @@ export const DEFAULT_MCP_TOOLS = [
   "get_ai_credits",
   "generate_post_copy",
   "generate_post_image",
+  "save_evergreen",
+  "list_evergreen",
+  "recycle_evergreen",
 ];
 
 function tool(handler, { auth, name, scope, onError, roots } = {}) {
@@ -474,6 +477,50 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     HINTS.read,
     async (args) => eng.cadenceStatus({ brand_id: args.brand_id || "" }),
     "posts:read",
+  );
+
+  add(
+    "save_evergreen",
+    "Save a post or draft into the Evergreen Vault so it can be recycled later with zero AI calls. Optional evergreen_hooks holds 2–3 alternate openings. Set evergreen to false to remove it from the vault.",
+    {
+      post_id: z.string().min(8).optional(),
+      profile_id: z.string().min(2).max(64).optional(),
+      platform: z.string().min(2).max(40).optional(),
+      caption: z.string().max(5000).optional(),
+      title: z.string().max(100).optional(),
+      description: z.string().max(5000).optional(),
+      evergreen_hooks: z.array(z.string().max(280)).max(3).optional(),
+      evergreen_cooldown_days: z.number().int().min(1).max(365).optional(),
+      evergreen: z.boolean().optional(),
+    },
+    HINTS.write,
+    async (args) => eng.saveEvergreen({ ...args, mcp: true }),
+    "drafts:write",
+  );
+
+  add(
+    "list_evergreen",
+    "List Evergreen Vault items for this workspace. Optional profile_id and platform narrow the list.",
+    {
+      profile_id: z.string().min(2).max(64).optional(),
+      platform: z.string().min(2).max(40).optional(),
+    },
+    HINTS.read,
+    async (args) => eng.listEvergreen({ ...args, mcp: true }),
+    "posts:read",
+  );
+
+  add(
+    "recycle_evergreen",
+    "Recycle one Evergreen item into a Review draft, or omit evergreen_id to fill cadence gaps from the vault. Never double-recycles inside the cooldown. Auto-post happens only when that brand has Auto-post on and the quality score is 90 or higher.",
+    {
+      evergreen_id: z.string().min(8).optional(),
+      brand_id: z.string().min(2).max(64).optional(),
+      profile_id: z.string().min(2).max(64).optional(),
+    },
+    HINTS.write,
+    async (args) => eng.recycleEvergreen({ ...args, mcp: true, allowSchedule: (auth?.role || "owner") === "owner" }),
+    "drafts:write",
   );
 
   add(

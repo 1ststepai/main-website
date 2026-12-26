@@ -337,6 +337,14 @@ function alreadySentPage(post, returnTo = "") {
 }
 
 /** Command Center and Calendar may ask to be returned to. Anything else keeps the normal result page. */
+function workspaceComposeReturn(value) {
+  const path = String(value || "").trim();
+  if (!path.startsWith("/workspace") || path.startsWith("//") || path.includes("://") || path.includes("\\") || /[\u0000-\u001f]/.test(path)) {
+    return "/workspace/compose";
+  }
+  return path;
+}
+
 function commandCenterReturn(value) {
   const path = safeOwnerReturnPath(value);
   if (path === COMMAND_CENTER_PATH || path.startsWith(`${COMMAND_CENTER_PATH}&`)) return path;
@@ -454,6 +462,7 @@ function reviewItem(engine, post) {
     publishing_on: engine.publishingEnabled(post.profile_id),
     changed: Boolean(post.approval_removed),
     sample_only: Boolean(post.sample_only),
+    evergreen: Boolean(post.evergreen || engine.store.evergreen.findByPost(post.id)),
     editable:
       !post.sample_only &&
       !engine.store.getProfile(post.profile_id)?.read_only &&
@@ -948,6 +957,11 @@ export function createDeskServer({
           // One broken workspace must not stop publishing or email for the others.
           try {
             await deskRuntime.withBackgroundEngine(tenant.id, async (tenantEngine) => {
+              try {
+                await tenantEngine.fillCadenceFromEvergreen();
+              } catch (error) {
+                console.error("[postpath] evergreen fill failed for", tenant.id, error.message);
+              }
               await tenantEngine.publishDue();
               await sendDueTrialReminders(tenant);
               await sendPostNotifications({
@@ -965,6 +979,11 @@ export function createDeskServer({
           }
         }
       } else {
+        try {
+          await rootEngine.fillCadenceFromEvergreen();
+        } catch (error) {
+          console.error("[postpath] evergreen fill failed", error.message);
+        }
         await rootEngine.publishDue();
       }
     } catch (error) {
@@ -1301,6 +1320,7 @@ export function createDeskServer({
                 requested_platform: extra.draft?.platform || url.searchParams.get("platform") || "",
                 scheduled_at: extra.draft?.scheduled_at || url.searchParams.get("scheduled_at") || "",
                 when: extra.draft?.when || (url.searchParams.get("scheduled_at") ? "later" : extra.draft?.when),
+                tab: extra.draft?.tab || url.searchParams.get("tab") || "",
               },
               error: extra.error || "",
               aiCredits: engine.getAiCredits(),
@@ -2902,6 +2922,91 @@ export function createDeskServer({
         if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
         const body = await readForm(req);
         sendJson(res, 200, { ok: true, ...composerSuggestionPayload(engine, body) });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/workspace/compose/sample-csv") {
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const csv = engine.sampleCsv();
+        res.writeHead(200, {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="postpath-sample.csv"',
+          "cache-control": "no-store",
+          ...SECURITY_HEADERS,
+        });
+        res.end(csv);
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/workspace/compose/evergreen") {
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        sendJson(res, 200, { ok: true, ...engine.listEvergreen({ profile_id: url.searchParams.get("brand") || "", platform: url.searchParams.get("platform") || "" }) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/compose/evergreen") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const body = await readForm(req);
+        const saved = await engine.saveEvergreen({
+          post_id: body.post_id,
+          evergreen: body.evergreen !== "0" && body.evergreen !== "false",
+          evergreen_hooks: String(body.evergreen_hooks || "")
+            .split(/\n/)
+            .map((line) => line.trim())
+            .filter(Boolean),
+          evergreen_cooldown_days: body.evergreen_cooldown_days,
+        });
+        if (wantsHtmlPage(req)) {
+          res.writeHead(303, { location: workspaceComposeReturn(body.return), ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...saved });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/compose/fill-evergreen") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const body = String(req.headers["content-type"] || "").includes("application/json") ? await readJson(req) : await readForm(req);
+        const allowSchedule = roleCan(viewer(req).role, "approve");
+        const filled = body.evergreen_id
+          ? await engine.recycleEvergreen({ evergreen_id: body.evergreen_id, allowSchedule })
+          : await engine.fillCadenceFromEvergreen({ brand_id: body.brand_id || body.profile_id || "", allowSchedule });
+        if (wantsHtmlPage(req)) {
+          res.writeHead(303, { location: "/owner?saved=1", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...filled });
+        return;
+      }
+
+      if (req.method === "POST" && (url.pathname === "/api/compose/import-csv" || url.pathname === "/workspace/compose/import-csv")) {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const raw = await readRaw(req, 1_000_000);
+        const contentType = String(req.headers["content-type"] || "");
+        let csv = "";
+        let previewOnly = url.searchParams.get("preview") === "1";
+        if (contentType.includes("application/json")) {
+          const body = parseJson(raw);
+          csv = String(body.csv || body.text || "");
+          previewOnly = previewOnly || Boolean(body.preview);
+        } else if (contentType.includes("text/csv") || contentType.includes("text/plain")) {
+          csv = raw;
+        } else {
+          const params = new URLSearchParams(raw);
+          csv = String(params.get("csv") || params.get("text") || "");
+          previewOnly = previewOnly || params.get("preview") === "1";
+        }
+        if (!csv.trim()) throw mcpError("invalid_csv", "Paste CSV text or upload a CSV file.", 400);
+        if (previewOnly) {
+          sendJson(res, 200, { ok: true, ...engine.previewCsvImport(csv) });
+          return;
+        }
+        sendJson(res, 200, { ok: true, ...(await engine.importCsv(csv)) });
         return;
       }
 

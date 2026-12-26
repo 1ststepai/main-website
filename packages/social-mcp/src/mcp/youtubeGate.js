@@ -137,6 +137,28 @@ export function gateEngineForExternal(engine) {
 
   gated.cadenceStatus = (input = {}) => stripYoutubeFromCadence(engine.cadenceStatus(input));
 
+  gated.saveEvergreen = (input = {}) => {
+    if (isYoutube(input.platform)) rejectYoutubeWebOnly();
+    if (input.post_id) rejectIfYoutubePost(engine, input.post_id);
+    return engine.saveEvergreen({ ...input, mcp: true });
+  };
+
+  gated.listEvergreen = (input = {}) => {
+    if (isYoutube(input.platform)) rejectYoutubeWebOnly();
+    const result = engine.listEvergreen({ ...input, mcp: true });
+    return { ...result, items: (result.items || []).filter((item) => !isYoutube(item.platform)) };
+  };
+
+  gated.recycleEvergreen = (input = {}) => {
+    if (input.evergreen_id) {
+      const item = engine.store.evergreen?.get(input.evergreen_id);
+      if (item && isYoutube(item.platform)) rejectYoutubeWebOnly();
+    }
+    return engine.recycleEvergreen({ ...input, mcp: true });
+  };
+
+  gated.fillCadenceFromEvergreen = (input = {}) => engine.fillCadenceFromEvergreen({ ...input, mcp: true });
+
   gated.commandCenterBrief = (input = {}) => buildCommandCenterBrief(engine, { ...input, skip_youtube: true });
 
   gated.generatePostCopy = async (input = {}) => {

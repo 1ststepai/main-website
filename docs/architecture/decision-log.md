@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath Evergreen Auto-Recycle Vault and Bulk CSV Import
+
+- **Owner / status:** Evan approved building the Zero-AI Fallback Stack. Local implementation on `cursor/postpath-evergreen-csv-feed`. No merge and no public deploy.
+- **Decision:** PostPath stores Evergreen items in SQLite per tenant, brand, and platform, with optional hook variations and a 30-day default cooldown. Cadence gaps can be filled from the vault with spaced peak slots. Recycled posts stay in Review unless Auto-post is on and the quality score is 90 or higher. Bulk CSV import previews scores and saves Review drafts only. MCP tools `save_evergreen`, `list_evergreen`, and `recycle_evergreen` join the default surface.
+- **Why:** Brands should keep a posting cadence even when every external AI subscription is exhausted.
+- **Affected systems:** `packages/social-mcp` vault, scheduler, composer, MCP tools, `postpath/roadmap.json`.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath homepage uses a trim Live Activity strip
 
 - **Owner / status:** Evan changed the public proof decision. Local implementation on `cursor/proof-ledger-redesign-3f67`. No merge and no public deploy.
