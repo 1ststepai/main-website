@@ -19,6 +19,10 @@ export const REJECT_REASONS = Object.freeze({
   too_many_hashtags: "Too many hashtags",
   wrong_media: "Wrong photo or video",
   wrong_time: "Wrong time",
+  quality_too_low: "Quality too low",
+  repeat_music: "Repeat music",
+  off_brand: "Off-brand",
+  wrong_info: "Wrong info",
 });
 
 export const MIN_DECISIONS = 5;
@@ -40,6 +44,10 @@ const AVOID_WORDS = {
   too_many_hashtags: "use fewer hashtags",
   wrong_media: "check which photo or video fits first",
   wrong_time: "check the posting time first",
+  quality_too_low: "raise the quality before sending it back",
+  repeat_music: "use different music",
+  off_brand: "stay closer to the brand voice",
+  wrong_info: "correct the facts",
 };
 const HASHTAG = /(?<![\p{L}\p{N}_&])#(?=[\p{N}_]*\p{L})[\p{L}\p{N}_]{2,30}(?![\p{L}\p{N}_])/gu;
 const EMOJI = /\p{Emoji_Presentation}|\p{Emoji}\uFE0F/u;

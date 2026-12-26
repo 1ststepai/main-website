@@ -225,6 +225,9 @@ export function validateComposeInput(engine, body, env) {
     video_duration_ms: body.video_duration_ms ? Number(body.video_duration_ms) : undefined,
     youtube_category_id: platform === "youtube" ? String(body.youtube_category_id || "").trim() : "",
     youtube_playlist_id: platform === "youtube" ? String(body.youtube_playlist_id || "").trim() : "",
+    allow_duplicate: body.allow_duplicate === "1" || body.allow_duplicate === "on" || body.allow_duplicate === true,
+    drafted_by: { source: "web", client: "PostPath composer" },
+    music_track: String(body.music_track || "").trim(),
   };
 }
 
@@ -254,6 +257,8 @@ export async function saveComposerDraft(engine, body, env) {
       video_duration_ms: input.video_duration_ms,
       youtube_category_id: input.youtube_category_id,
       youtube_playlist_id: input.youtube_playlist_id,
+      allow_duplicate: input.allow_duplicate,
+      music_track: input.music_track,
     });
     const evergreenOn = body.evergreen === "1" || body.evergreen === "on" || body.evergreen === true;
     await engine.saveEvergreen({

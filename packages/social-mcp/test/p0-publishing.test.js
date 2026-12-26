@@ -231,14 +231,14 @@ test("a post stuck at publishing after a restart is marked uncertain, never sent
 test("the same words can be drafted again after the owner rejected them", async () => {
   await withEngine(async (engine) => {
     const first = await facebookDraft(engine);
-    assert.equal((await facebookDraft(engine)).id, first.id, "an open draft is still reused");
+    await assert.rejects(() => engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Open late tonight" }), { code: "duplicate_post" });
     await engine.ownerDecide({ post_id: first.id, decision: "reject" });
 
     const again = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Open late tonight" });
     assert.notEqual(again.post.id, first.id);
     assert.equal(again.deduped, undefined);
     assert.equal(again.post.approval, null);
-    assert.equal((await facebookDraft(engine)).id, again.post.id, "the new draft is the one retries find");
+    await assert.rejects(() => facebookDraft(engine), { code: "duplicate_post" });
 
     const keyed = { caption: "Keyed", idempotency_key: "retry-1" };
     const one = await facebookDraft(engine, keyed);

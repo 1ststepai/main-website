@@ -104,16 +104,20 @@ function bindHover(section, points) {
   };
 }
 
+export function viralNote(payload = {}) {
+  const viral = Number(payload.viralPostsCount) || 0;
+  const opted = Number(payload.optedInWorkspacesCount) || 0;
+  if (viral === 0 && opted === 0) return "Opt in from Settings to count your viral wins";
+  if (opted > 0) return `From ${opted} opted-in workspace${opted === 1 ? "" : "s"}, excluding YouTube`;
+  return "From opted-in workspaces, excluding YouTube";
+}
+
 function render(section, payload) {
   const viral = Number(payload.viralPostsCount) || 0;
   setText(section, "[data-live-posts]", formatCount(payload.totalPostsAutomated));
   setText(section, "[data-live-viral]", formatCount(viral));
   setText(section, "[data-live-trend]", formatCount(payload.postsLast30Days));
-  setText(
-    section,
-    "[data-live-viral-note]",
-    viral === 0 ? "Opt in from Settings to count your viral wins" : "From opted-in workspaces, excluding YouTube",
-  );
+  setText(section, "[data-live-viral-note]", viralNote(payload));
   const series = Array.isArray(payload.dailySeries) ? payload.dailySeries : [];
   if (series.length) drawChart(section, series);
   const updated = Date.parse(payload.updatedAt || "");

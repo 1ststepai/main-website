@@ -55,7 +55,7 @@ test("the public ledger reads only the owner workspace's postpath brand", async 
 
     assert.equal(mcpStatus.healthy, true, "the real server passed its own check");
     assert.deepEqual(mcpStatus.hosts, HOSTS);
-    assert.equal(mcpStatus.toolsCount, 24);
+    assert.equal(mcpStatus.toolsCount, 25);
     assert.ok(Math.abs(Date.now() - Date.parse(mcpStatus.lastCheckedAt)) < 60_000);
 
     const stranger = await desk.open("/public/proof", "", { origin: "https://evil.example" });

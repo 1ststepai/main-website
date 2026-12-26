@@ -44,6 +44,7 @@
     "upload_media",
     "create_draft",
     "update_draft",
+    "score_draft",
     "request_approval",
     "schedule_post",
     "publish_post",

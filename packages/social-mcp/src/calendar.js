@@ -213,7 +213,7 @@ function isPublishedUrl(post) {
 }
 
 function postHref(post) {
-  if (awaitsApproval(post) || post.status === "draft") return `/owner/review/${encodeURIComponent(post.id)}`;
+  if (awaitsApproval(post) || post.status === "draft" || post.status === "scheduled") return `/owner/review/${encodeURIComponent(post.id)}`;
   if (isPublishedUrl(post)) return post.published_url;
   return `/owner#post-${encodeURIComponent(post.id)}`;
 }

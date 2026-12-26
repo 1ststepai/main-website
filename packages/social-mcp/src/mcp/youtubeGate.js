@@ -79,6 +79,12 @@ export function gateEngineForExternal(engine) {
     return engine.updateDraft(input);
   };
 
+  gated.scoreDraftPost = async (input = {}) => {
+    if (input.post_id) rejectIfYoutubePost(engine, input.post_id);
+    if (isYoutube(input.platform)) rejectYoutubeWebOnly();
+    return engine.scoreDraftPost(input);
+  };
+
   gated.requestApproval = async (input = {}) => {
     rejectIfYoutubePost(engine, input.post_id);
     return engine.requestApproval(input);

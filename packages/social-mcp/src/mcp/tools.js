@@ -31,6 +31,7 @@ export const DEFAULT_MCP_TOOLS = [
   "upload_media",
   "create_draft",
   "update_draft",
+  "score_draft",
   "request_approval",
   "schedule_post",
   "publish_post",
@@ -320,18 +321,26 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     thumbnail_overlay_text: z.string().max(80).optional().describe("Optional short overlay text used on a generated cover. Keep it to 0–5 words."),
     video_duration_ms: z.number().int().min(0).optional(),
     idempotency_key: z.string().min(4).max(120).optional(),
+    music_track: z.string().max(160).optional().describe("Optional background music track name. PostPath flags a reuse of the same track on this brand."),
+    audio_fingerprint: z.string().max(160).optional().describe("Optional audio fingerprint when the track name is unknown."),
+    allow_duplicate: z.boolean().optional().describe("Set true only when the owner asked to queue a repeated caption or media file."),
     ...linkField,
     ...pinFields,
   };
 
+  function mcpDraftedBy() {
+    const client = String(auth?.client_name || server.server.getClientVersion?.()?.name || "AI app").slice(0, 120);
+    return { source: "mcp", client };
+  }
+
   add(
     "create_draft",
-    `Create a draft for Facebook, Instagram${linkedin ? ", LinkedIn" : ""}${pinterest ? ", or Pinterest" : ""}${tiktok ? ", or TikTok" : ""}. YouTube is only available in the PostPath website. ${inWords(["Facebook", "Instagram", linkedin && "LinkedIn", pinterest && "Pinterest"])} are always Public.${tiktok ? " TikTok drafts need a video file; the owner chooses Direct Post or Draft Inbox, privacy, and interaction settings on Approve." : ""} Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
+    `Create a draft for Facebook, Instagram${linkedin ? ", LinkedIn" : ""}${pinterest ? ", or Pinterest" : ""}${tiktok ? ", or TikTok" : ""}. YouTube is only available in the PostPath website. ${inWords(["Facebook", "Instagram", linkedin && "LinkedIn", pinterest && "Pinterest"])} are always Public.${tiktok ? " TikTok drafts need a video file; the owner chooses Direct Post or Draft Inbox, privacy, and interaction settings on Approve." : ""} Pass scheduled_at to propose a date and time for the owner to approve with the post. A repeated caption or media file is refused unless allow_duplicate is true. brand_hints and fix_hints, when present, are concrete fixes to make before the owner reviews. Retrying the same idempotency_key returns the existing draft.`,
     draftFields,
     HINTS.write,
     async (args) => {
       assertWordsFit(args, args.platform);
-      return eng.createDraft(draftInput(args));
+      return eng.createDraft({ ...draftInput(args), drafted_by: mcpDraftedBy() });
     },
     "drafts:write",
   );
@@ -357,6 +366,9 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       cover_timestamp_ms: z.number().int().min(0).optional(),
       thumbnail_overlay_text: z.string().max(80).optional(),
       video_duration_ms: z.number().int().min(0).optional(),
+      music_track: z.string().max(160).optional(),
+      audio_fingerprint: z.string().max(160).optional(),
+      allow_duplicate: z.boolean().optional(),
       ...linkField,
       ...pinFields,
     },
@@ -365,7 +377,26 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       assertWordsFit(args, eng.store.getPost(args.post_id)?.platform);
       return eng.updateDraft(draftInput(args));
     },
-    "drafts:write",
+  );
+
+  add(
+    "score_draft",
+    "Score a draft and return concrete fix_hints before it reaches the owner. Pass post_id for a saved draft, or brand, platform, caption, and optional music_track. Does not create or publish.",
+    {
+      post_id: z.string().min(8).optional(),
+      profile_id: z.string().min(2).max(64).optional(),
+      platform: z.string().min(2).max(32).optional(),
+      caption: z.string().max(captionMax).optional(),
+      title: z.string().max(100).optional(),
+      description: z.string().max(5000).optional(),
+      music_track: z.string().max(160).optional(),
+      audio_fingerprint: z.string().max(160).optional(),
+      media: z.array(z.string().min(4).max(80)).max(10).optional(),
+      media_url: z.string().url().optional(),
+    },
+    HINTS.read,
+    async (args) => eng.scoreDraftPost(args),
+    "posts:read",
   );
 
   add(
@@ -380,7 +411,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   add(
     "schedule_post",
     "Schedule a draft. Review mode still needs owner approval.",
-    { post_id: z.string().min(8), scheduled_at: z.string(), confirm_private: z.boolean().optional() },
+    { post_id: z.string().min(8), scheduled_at: z.string(), confirm_private: z.boolean().optional(), allow_duplicate: z.boolean().optional() },
     HINTS.write,
     async (args) => {
       const post = eng.store.getPost(args.post_id);
@@ -403,7 +434,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   add(
     "publish_post",
     "Publish now. Review drafts still need owner approval. Assistants cannot self-approve.",
-    { post_id: z.string().min(8), force: z.boolean().optional() },
+    { post_id: z.string().min(8), force: z.boolean().optional(), allow_duplicate: z.boolean().optional() },
     HINTS.publish,
     async (args) => {
       const post = eng.store.getPost(args.post_id);
@@ -428,7 +459,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "List drafts and posts. Omit profile_id to list every brand.",
     {
       profile_id: z.string().min(2).max(64).optional(),
-      status: z.enum(["draft", "scheduled", "publishing", "published", "handed_off", "failed", "on_hold", "delivery_uncertain"]).optional(),
+      status: z.enum(["draft", "scheduled", "publishing", "published", "handed_off", "failed", "on_hold", "delivery_uncertain", "rejected", "needs_revision"]).optional(),
     },
     HINTS.read,
     async (args) => eng.listPosts(args),
