@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { POSTPATH_TIERS } from "./billing.js";
 import { GOOGLE_G, MARK_SVG, QUEUE_EMPTY_ART, brandTile, icon } from "./icons.js";
 import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, heldForPayment, networkName, plainReason } from "./notifications.js";
-import { recoveryCard } from "./recoveryView.js";
+import { recoveryCard, recoverySummary } from "./recoveryView.js";
 import { getPlatformPublishStatus } from "./platformReadiness.js";
 import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
 import { TIKTOK_MUSIC_CONFIRMATION, TIKTOK_PRIVACY_LABELS } from "./publish/tiktok.js";
@@ -1138,10 +1138,54 @@ function clientReplies(replies, profiles) {
   return `<section class="panel reveal" id="client-replies"><h2>Client replies</h2><ul class="history">${rows.join("")}</ul></section>`;
 }
 
+function queueAttentionPosts(posts, { brandId = "" } = {}) {
+  return (posts || []).filter((post) => !post.sample_only && post.status === "failed" && (!brandId || post.profile_id === brandId));
+}
+
+function needsAttentionSection({ posts = [], profiles = [], access = OWNER_ACCESS, env = process.env, brandId = "" } = {}) {
+  const rows = queueAttentionPosts(posts, { brandId });
+  if (!rows.length) return "";
+  const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
+  return `<section class="stack tight needs-attention" id="needs-attention" aria-labelledby="needs-attention-title">
+<div class="section-head"><h2 id="needs-attention-title">Needs attention</h2><p class="note">These posts did not go out. Retry, reconnect the account, or move them back to drafts.</p></div>
+<ul class="history">${rows
+    .map((post) => {
+      const profile = brands.get(post.profile_id) || { id: post.profile_id };
+      const brand = brandName(profile);
+      const network = networkName(post.platform) || post.platform || "Account";
+      const recovery = recoverySummary(post, env);
+      const reason = recovery?.explanation || plainReason(post) || post.error?.message || "The network did not accept this post.";
+      const reconnect = `/?tab=accounts${post.profile_id ? `&brand=${encodeURIComponent(post.profile_id)}` : ""}`;
+      const actions = access.manage
+        ? `<div class="recovery-actions attention-actions">
+<form method="post" action="/owner/posts/retry"><input type="hidden" name="post_id" value="${esc(post.id)}" /><input type="hidden" name="return" value="/owner" /><button class="btn no" type="submit" data-busy-label="Sending"><span data-label>Retry</span></button></form>
+<a class="btn no" href="${esc(reconnect)}">Reconnect account</a>
+<form method="post" action="/owner/posts/move-to-draft"><input type="hidden" name="post_id" value="${esc(post.id)}" /><input type="hidden" name="return" value="/owner" /><button class="btn quiet" type="submit">Move to draft</button></form>
+</div>`
+        : "";
+      return `<li class="failed-post">${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(post.caption || post.title || post.description || post.id)}</span><p class="said"><strong>${esc(recovery?.title || "Did not publish.")}</strong> ${esc(reason)}</p>${actions}</div></li>`;
+    })
+    .join("")}</ul>
+</section>`;
+}
+
+function sentBackBanner({ done = "", donePost = "", posts = [], profiles = [] } = {}) {
+  if (done !== "sent-back") return "";
+  const post = (posts || []).find((row) => row.id === donePost) || (posts || []).find((row) => needsRevision(row));
+  const profile = (profiles || []).find((row) => row.id === post?.profile_id) || { id: post?.profile_id };
+  const prompt = post ? rewritePromptCard(post, profile) : "";
+  return `<section class="panel sent-back-banner" id="sent-back-banner" role="status">
+<p class="ok">${icon("check")}Sent back to AI. Copy the rewrite prompt and paste it into your AI app.</p>
+${prompt}
+<p class="note"><a href="#needs-revision">Open Needs revision</a></p>
+</section>`;
+}
+
 function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false, env = process.env, brandFiltered = false, updatedLatestIds = [] } = {}) {
   const updatedLatest = new Set(updatedLatestIds);
   const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
-  if (!items?.length) {
+  const pending = (items || []).filter((item) => item.status !== "failed");
+  if (!pending?.length) {
     return `<section class="panel empty reveal" style="--i:1">
 ${QUEUE_EMPTY_ART}
 <h2>All caught up</h2>
@@ -1149,17 +1193,17 @@ ${QUEUE_EMPTY_ART}
 ${access.connectAi ? `<a class="btn yes" href="/?tab=ai">Connect AI</a>` : ""}
 </section>`;
   }
-  const cards = items
+  const cards = pending
     .map((item, index) => {
       const profile = brands.get(item.profile_id) || { id: item.profile_id || "Brand" };
       const content =
         item.kind === "post"
-          ? postQueueCard(item, profile, { ownerSignedIn, access, canSend, env, sent: waiting[item.id], scheduled: upcomingPosts({ posts, pendingItems: items, profileId: item.profile_id, excludeId: item.id }), updatedLatest: updatedLatest.has(item.id) })
+          ? postQueueCard(item, profile, { ownerSignedIn, access, canSend, env, sent: waiting[item.id], scheduled: upcomingPosts({ posts, pendingItems: pending, profileId: item.profile_id, excludeId: item.id }), updatedLatest: updatedLatest.has(item.id) })
           : `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brandName(profile))}</strong><span>${esc(networkName(item.platform) || item.platform || "Account")}</span></div><span class="pill info">Account change</span></div>
 <p class="caption">${esc(item.title || "")}</p>
 <div class="card-foot"><ul class="facts"><li>${icon("shield")}${access.manage ? "Waiting for your review. Use Approve all to accept it." : "Only the workspace owner can accept this."}</li></ul></div>`;
       const bulk = item.kind !== "post" || item.platform !== "youtube";
-      const bulkIndex = bulk ? items.slice(0, index).filter((row) => row.kind !== "post" || row.platform !== "youtube").length : -1;
+      const bulkIndex = bulk ? pending.slice(0, index).filter((row) => row.kind !== "post" || row.platform !== "youtube").length : -1;
       return `<article class="queue-card item reveal" id="post-${esc(item.id)}" style="--i:${Math.min(index + 1, 8)}">
 ${bulk ? `<input type="hidden" form="approve-all" name="kind_${bulkIndex}" value="${esc(item.kind)}" />
 <input type="hidden" form="approve-all" name="id_${bulkIndex}" value="${esc(item.id)}" />
@@ -1169,11 +1213,11 @@ ${item.kind === "post" && access.approve ? sendBackForm(item) : ""}
 ${item.kind === "post" && access.manage && ownerSignedIn ? deletePostForm(item.id) : ""}</article>`;
     })
     .join("");
-  const bulkItems = items.filter((item) => item.kind !== "post" || item.platform !== "youtube");
+  const bulkItems = pending.filter((item) => item.kind !== "post" || item.platform !== "youtube");
   const drafts = bulkItems.filter((item) => item.kind === "post");
   const forBrands = new Set(drafts.map((item) => item.profile_id)).size;
   const question = drafts.length ? `Publish ${drafts.length} post${drafts.length === 1 ? "" : "s"} to ${forBrands} brand${forBrands === 1 ? "" : "s"}?${drafts.some((item) => isLater(item.scheduled_at)) ? " Posts with a later time go out then." : ""}` : "Approve every change listed here?";
-  const youtubeNote = items.some((item) => item.kind === "post" && item.platform === "youtube")
+  const youtubeNote = pending.some((item) => item.kind === "post" && item.platform === "youtube")
     ? `<p class="note">YouTube videos need individual approval.</p>`
     : "";
   return `<section class="queue-board"><form class="section-head" id="approve-all" method="post" action="/owner/approve-all">
@@ -1181,7 +1225,7 @@ ${item.kind === "post" && access.manage && ownerSignedIn ? deletePostForm(item.i
 ${brandFiltered ? "" : `<p class="note">Showing drafts for every brand. Check the brand before you ${access.approve ? "approve" : "edit"}.</p>`}
 ${youtubeNote}
 ${access.approve && bulkItems.length ? `<button class="btn no" type="submit" data-busy-label="Approving" data-confirm="${esc(question)}">${icon("check")}<span data-label>Approve all &amp; publish · <span data-approve-count>${bulkItems.length}</span></span></button>` : ""}</form>
-<div class="posts${items.length === 1 ? " single" : ""}">${cards}</div>
+<div class="posts${pending.length === 1 ? " single" : ""}">${cards}</div>
 </section>`;
 }
 
@@ -1840,6 +1884,7 @@ export function workspacePage({
   cadenceWebhookUrl = "",
   cadenceEscalationMinutes = 60,
   respaced = "",
+  donePost = "",
   updatedLatestIds = [],
   approvedAll = "",
 } = {}) {
@@ -1895,14 +1940,16 @@ ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`
   } else if (currentTab === "compose") {
     body = compose;
   } else if (currentTab === "queue") {
-    const queueItems = chosenBrandId ? pendingItems.filter((item) => item.profile_id === chosenBrandId) : pendingItems;
+    const queueItems = (chosenBrandId ? pendingItems.filter((item) => item.profile_id === chosenBrandId) : pendingItems).filter((item) => item.status !== "failed");
     body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you tap Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div>${canCompose ? `<a class="btn yes desk-only" href="/workspace/compose">${icon("plus")}New Post</a>` : ""}</header>
+${sentBackBanner({ done, donePost, posts, profiles })}
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
 ${approvedAll ? savedNote(approvedAll) : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
 ${respaced ? savedNote(`Re-spaced ${esc(respaced)} queued post${respaced === "1" ? "" : "s"}.`) : ""}
 ${chosenBrandId ? `<p class="note">Showing drafts for ${esc(brandName(brand))}. <a href="/owner">Show every brand</a></p>` : ""}
+${needsAttentionSection({ posts, profiles, access, env, brandId: chosenBrandId })}
 ${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env, brandFiltered: Boolean(chosenBrandId), updatedLatestIds })}
 ${scheduledOverview({ profiles, posts, pendingItems: queueItems, approve: access.approve, cadenceQueue })}
 ${needsRevisionList({ posts, profiles, access })}

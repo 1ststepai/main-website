@@ -1870,6 +1870,9 @@ export function createEngine({
           if (post.platform === "youtube") {
             throw mcpError("youtube_individual_approval", "YouTube videos must be approved individually.", 409);
           }
+          if (post.status === "failed") {
+            throw mcpError("invalid_status", "Failed posts need recovery, not approval.", 409);
+          }
           const latest = draftContentHash(post);
           const decided = await ownerDecide({ post_id: id, decision: "approve", scheduled_at: post.scheduled_at, by });
           approved.push({ kind, id, content_hash: latest, ...(decided.idempotent ? { idempotent: true } : {}) });
