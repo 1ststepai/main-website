@@ -4,6 +4,7 @@ import { encodePng } from "../src/imageDecode.js";
 import {
   PLATFORM_WEIGHTS,
   YOUTUBE_WEIGHTS,
+  autoPolishDraft,
   nextBestSlotIso,
   scoreDraft,
   scoreThumbnail,
@@ -144,3 +145,37 @@ test("nextBestSlotIso lands on a future peak hour", () => {
 function videoFormat() {
   return "video";
 }
+
+test("text-only Facebook and LinkedIn posts do not get a thumbnail score", () => {
+  const facebook = scoreDraft({
+    platform: "facebook",
+    caption: "Saturday hours are 8 to 2. What should we pour first?",
+  });
+  const linkedin = scoreDraft({
+    platform: "linkedin",
+    caption: "Saturday service stays on time when the handoff is written down. What would you add?",
+  });
+  const photo = scoreDraft({
+    platform: "facebook",
+    caption: "Saturday hours are 8 to 2. What should we pour first?",
+    media_content_type: "image/png",
+    media_path: "latte.png",
+  });
+  assert.equal(facebook.thumbnail_score, undefined);
+  assert.equal(linkedin.thumbnail_score, undefined);
+  assert.equal(photo.thumbnail_score, undefined);
+  assert.doesNotMatch(JSON.stringify(facebook.improvements || []), /1280/);
+  assert.ok(facebook.total > 50);
+});
+
+test("autoPolishDraft lifts a sub-85 Facebook draft to at least 85", () => {
+  const weak = {
+    platform: "facebook",
+    caption: "Open",
+    scheduled_at: "2026-12-26T07:00:00.000Z",
+  };
+  const before = scoreDraft(weak, { now: Date.parse("2026-12-23T12:00:00.000Z"), brand: { timezone: "America/New_York" } });
+  assert.ok(before.total < 85);
+  const polished = autoPolishDraft(weak, { now: Date.parse("2026-12-23T12:00:00.000Z"), brand: { timezone: "America/New_York" } });
+  assert.ok(polished.score.total >= 85, `polished score was ${polished.score.total}`);
+});

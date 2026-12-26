@@ -146,7 +146,7 @@ test("the composer stores Made with AI and Made for kids on a YouTube draft", as
       when: "now",
     }, owner.cookie);
     assert.equal(saved.status, 303);
-    const draft = owner.engine.store.listPosts().find((post) => post.caption === "We opened.");
+    const draft = owner.engine.store.listPosts().find((post) => String(post.caption || "").includes("We opened."));
     assert.equal(draft.made_with_ai, true);
     assert.equal(draft.made_for_kids, false);
     const youtube = await owner.engine.createDraft({ profile_id: "acme", platform: "youtube", title: "Launch", caption: "Hello", made_for_kids: true, made_with_ai: true });

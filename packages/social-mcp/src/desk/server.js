@@ -34,6 +34,7 @@ import {
   sandboxSignInPage,
   workspacePage,
   workspaceSignInPage,
+  resolveWorkspaceTab,
 } from "../pages.js";
 import { SETUP_INCOMPLETE_COPY, connectionsSetupState, publicErrorPayload } from "../p0/index.js";
 import { clientVersion, createClientLinkStore } from "../clientLinks.js";
@@ -1082,7 +1083,7 @@ export function createDeskServer({
     if (url.pathname === "/owner") return "queue";
     if (url.pathname === "/workspace/compose") return "compose";
     const { access } = extra;
-    const asked = String(url.searchParams.get("tab") || extra.tab || "");
+    const asked = resolveWorkspaceTab(String(url.searchParams.get("tab") || extra.tab || ""));
     const home = access.commandCenter && commandCenterIsHome(engine) ? "command-center" : access.manage ? "start" : "queue";
     if (access.manage) return asked || home;
     const allowed = { queue: true, calendar: true, guide: true, compose: access.edit, ai: access.connectAi, "command-center": access.commandCenter && engine.commandCenterEntitled() };
@@ -2694,7 +2695,15 @@ export function createDeskServer({
         }
         try {
           const saved = await saveComposerDraft(engine, body, env);
-          res.writeHead(303, { location: `/owner?saved=1`, ...SECURITY_HEADERS });
+          const flags = [
+            "saved=1",
+            saved.schedule_adjusted ? "spaced=1" : "",
+            saved.duplicate_warning ? "dup=1" : "",
+          ].filter(Boolean).join("&");
+          const location = saved.schedule_adjusted || saved.duplicate_warning
+            ? `/workspace/compose?post=${encodeURIComponent(saved.post.id)}&${flags}`
+            : `/owner?saved=1`;
+          res.writeHead(303, { location, ...SECURITY_HEADERS });
           res.end();
           return saved;
         } catch (error) {

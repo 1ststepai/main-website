@@ -135,8 +135,14 @@ export function composerBody({
 <section class="panel"><p>Posts belong to a brand. Create one to start composing.</p><a class="btn yes" href="/?tab=start">Create a brand</a></section>`;
   }
 
+  const spaced = post?.schedule_adjusted;
+  const duplicate = post?.duplicate_warning;
+  const floor = post?.quality_floor;
   return `<header class="page-head reveal"><div><h1>${editing ? "Edit post" : "New Post"}</h1><p>Write the caption, add hashtags or mentions, and attach images or video. Nothing goes live until you approve it.</p></div></header>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+${spaced ? `<p class="ok" role="status">This time was moved from ${esc(spaced.original_scheduled_at)} to ${esc(spaced.adjusted_scheduled_at)} so it stays at least ${esc(String(spaced.min_gap_hours))} hours from another post on this brand and platform.</p>` : ""}
+${duplicate ? `<p class="note" role="status">${esc(duplicate.reason)}</p>` : ""}
+${floor ? `<p class="note" role="status">This draft is still under 85 after automatic polish. ${(floor.remaining || []).map((line) => esc(line)).join(" ")}</p>` : ""}
 <form class="composer panel" method="post" action="/workspace/compose" data-composer enctype="application/x-www-form-urlencoded">
 ${editing ? `<input type="hidden" name="post_id" value="${esc(post.id)}" />` : ""}
 <div class="composer-grid">
@@ -150,7 +156,7 @@ ${editing ? `<input type="hidden" name="post_id" value="${esc(post.id)}" />` : "
 <p class="hint" data-media-hint${hint ? "" : " hidden"}>${esc(hint || "")}</p>
 <div class="score-board" data-score-board>
 <div class="score-row"><span class="score-pill" data-score-pill data-bracket="${esc(liveScore.bracket)}">${esc(String(liveScore.total))} / 100</span>
-<span class="note" data-score-subs>Title ${esc(String(liveScore.title_score ?? liveScore.subscores?.title ?? "—"))} · Thumbnail ${esc(String(liveScore.thumbnail_score ?? "—"))}</span></div>
+<span class="note" data-score-subs>Title ${esc(String(liveScore.title_score ?? liveScore.subscores?.title ?? "—"))}${liveScore.thumbnail_score != null ? ` · Thumbnail ${esc(String(liveScore.thumbnail_score))}` : ""}</span></div>
 <details class="score-hints"><summary>What would raise this score</summary><ul data-score-hints>${(liveScore.improvements || []).map((line) => `<li>${esc(line)}</li>`).join("") || "<li>This draft is in good shape.</li>"}</ul></details>
 <p class="note" data-best-slot>Next peak window: <time data-next-slot>${esc(liveScore.subscores?.timing?.recommended_next_slot || "")}</time> <button type="button" class="btn quiet" data-use-best-time>Use best time</button></p>
 </div>
