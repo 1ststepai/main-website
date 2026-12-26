@@ -70,8 +70,53 @@ document.body.append(live);
 const editors = [];
 let leaving = false;
 
-function copyText(text) {
-  return navigator.clipboard.writeText(text);
+function copyTextFallback(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.setAttribute("aria-hidden", "true");
+  area.style.position = "fixed";
+  area.style.top = "0";
+  area.style.left = "-9999px";
+  document.body.append(area);
+  area.focus();
+  area.select();
+  area.setSelectionRange(0, text.length);
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  }
+  area.remove();
+  return copied;
+}
+
+function revealSelectablePrompt(target) {
+  if (!target) return;
+  target.classList.add("is-selectable");
+  target.setAttribute("tabindex", "0");
+  const range = document.createRange();
+  range.selectNodeContents(target);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  target.focus?.();
+}
+
+async function copyText(text, target) {
+  const value = String(text || "");
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Clipboard permission can be denied; the fallback still copies or selects the prompt.
+    }
+  }
+  if (copyTextFallback(value)) return true;
+  revealSelectablePrompt(target);
+  return false;
 }
 
 function confirmMessage(el) {
@@ -90,11 +135,12 @@ document.querySelectorAll("[data-copy-post]").forEach((button) => {
     const original = button.textContent;
     let copied = true;
     try {
-      await copyText(target?.textContent || "");
+      copied = await copyText(target?.textContent || "", target);
     } catch {
       copied = false;
+      revealSelectablePrompt(target);
     }
-    button.textContent = copied ? "Copied!" : "Copy failed";
+    button.textContent = copied ? "Copied!" : "Select and copy";
     setTimeout(() => {
       button.textContent = original;
     }, 1800);
@@ -109,12 +155,13 @@ document.querySelectorAll(".copy-btn").forEach((button) => {
     const target = document.getElementById(button.dataset.copyTarget || "");
     let copied = true;
     try {
-      await copyText(target?.textContent || "");
+      copied = await copyText(target?.textContent || "", target);
     } catch {
       copied = false;
+      revealSelectablePrompt(target);
     }
     button.classList.toggle("copied", copied);
-    label.textContent = copied ? "Copied!" : "Copy failed";
+    label.textContent = copied ? "Copied!" : "Select and copy";
     live.textContent = label.textContent;
     clearTimeout(reset);
     reset = setTimeout(() => {
@@ -378,15 +425,17 @@ function setUpEditor(form) {
   const { text, title, when, local_time: picker, utc_at: utc } = form.elements;
   const panels = [...form.querySelectorAll("details.edit")];
   const label = form.querySelector("[data-when-label]");
-  const row = label.closest("[data-when]");
+  const row = label?.closest("[data-when]");
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let unsaved = form.hasAttribute("data-unsaved");
+  if (!picker || !utc || !label || !row || !when) return { form, dirty: () => unsaved };
 
   if (picker.dataset.utc) {
     picker.defaultValue = pickerValue(new Date(picker.dataset.utc));
     picker.value = picker.defaultValue;
   }
-  if (zone) form.querySelector("[data-edit-zone]").textContent = `Your time zone: ${zone.replaceAll("_", " ")}`;
+  const zoneNote = form.querySelector("[data-edit-zone]");
+  if (zone && zoneNote) zoneNote.textContent = `Your time zone: ${zone.replaceAll("_", " ")}`;
 
   // An hour repeats when clocks go back, so an untouched time keeps its exact instant.
   const pickedTime = () => new Date(picker.dataset.utc && picker.value === picker.defaultValue ? picker.dataset.utc : picker.value);
@@ -445,7 +494,7 @@ function setUpEditor(form) {
   }, true);
 
   panels.forEach((panel) => {
-    panel.querySelector("summary").addEventListener("click", (event) => {
+    panel.querySelector("summary")?.addEventListener("click", (event) => {
       event.preventDefault();
       panel.open = !panel.open;
       if (!panel.open || !panel.contains(text)) return;
@@ -454,7 +503,7 @@ function setUpEditor(form) {
     });
   });
 
-  form.querySelector("[data-discard]").addEventListener("click", (event) => {
+  form.querySelector("[data-discard]")?.addEventListener("click", (event) => {
     if (unsaved) {
       leaving = true;
       return;
@@ -466,7 +515,7 @@ function setUpEditor(form) {
       panel.open = false;
     });
     sync();
-    last.querySelector("summary").focus();
+    last?.querySelector("summary")?.focus();
     live.textContent = "Edits discarded.";
   });
 
@@ -927,4 +976,6 @@ document.querySelectorAll("form").forEach((form) => {
 });
 
 setupCaptionToggles();
-window.matchMedia("(max-width: 767px)").addEventListener("change", setupCaptionToggles);
+const phoneViewport = window.matchMedia("(max-width: 767px)");
+if (phoneViewport?.addEventListener) phoneViewport.addEventListener("change", setupCaptionToggles);
+else phoneViewport?.addListener?.(setupCaptionToggles);

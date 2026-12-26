@@ -31,6 +31,7 @@
   const dropzone = form.querySelector("[data-dropzone]");
   const fileInput = form.querySelector("[data-file-input]");
   const mediaList = form.querySelector("[data-media-list]");
+  if (!caption || !platform || !brand || !dropzone || !fileInput || !mediaList) return;
   const errorBox = form.querySelector("[data-upload-error]");
   const progressWrap = form.querySelector("[data-upload-progress]");
   const progressBar = form.querySelector("[data-upload-bar]");
@@ -45,6 +46,7 @@
   const mentionChips = form.querySelector("[data-mention-chips]");
   const hashtagCount = form.querySelector("[data-hashtag-count]");
   const board = form.querySelector("[data-suggest-board]");
+  if (!board) return;
   const picker = form.querySelector('input[name="local_time"]');
   const utc = form.querySelector('input[name="utc_at"]');
   const coverStudio = form.querySelector("[data-cover-studio]");
@@ -527,35 +529,35 @@
     }
   }
 
-  dropzone.addEventListener("click", (event) => {
+  dropzone?.addEventListener("click", (event) => {
     if (event.target.closest("button")) return;
     fileInput.click();
   });
-  dropzone.addEventListener("keydown", (event) => {
+  dropzone?.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       fileInput.click();
     }
   });
   ["dragenter", "dragover"].forEach((name) => {
-    dropzone.addEventListener(name, (event) => {
+    dropzone?.addEventListener(name, (event) => {
       event.preventDefault();
       dropzone.classList.add("is-over");
     });
   });
   ["dragleave", "drop"].forEach((name) => {
-    dropzone.addEventListener(name, (event) => {
+    dropzone?.addEventListener(name, (event) => {
       event.preventDefault();
       dropzone.classList.remove("is-over");
     });
   });
-  dropzone.addEventListener("drop", (event) => handleFiles(event.dataTransfer.files));
-  fileInput.addEventListener("change", () => {
+  dropzone?.addEventListener("drop", (event) => handleFiles(event.dataTransfer.files));
+  fileInput?.addEventListener("change", () => {
     handleFiles(fileInput.files);
     fileInput.value = "";
   });
 
-  mediaList.addEventListener("click", (event) => {
+  mediaList?.addEventListener("click", (event) => {
     const card = event.target.closest("[data-media-id]");
     if (!card) return;
     if (event.target.closest("[data-remove-media]")) {
@@ -569,11 +571,11 @@
     if (step < 0 && card.previousElementSibling) card.previousElementSibling.before(card);
     if (step > 0 && card.nextElementSibling) card.nextElementSibling.after(card);
   });
-  mediaList.addEventListener("dragstart", (event) => {
+  mediaList?.addEventListener("dragstart", (event) => {
     dragId = event.target.closest("[data-media-id]")?.dataset.mediaId || "";
   });
-  mediaList.addEventListener("dragover", (event) => event.preventDefault());
-  mediaList.addEventListener("drop", (event) => {
+  mediaList?.addEventListener("dragover", (event) => event.preventDefault());
+  mediaList?.addEventListener("drop", (event) => {
     event.preventDefault();
     const target = event.target.closest("[data-media-id]");
     const source = mediaList.querySelector(`[data-media-id="${dragId}"]`);
@@ -615,7 +617,7 @@
     queueSuggest();
   });
 
-  board.addEventListener("click", (event) => {
+  board?.addEventListener("click", (event) => {
     const item = event.target.closest(".suggest-item");
     if (!item) return;
     const value = item.dataset.value;
@@ -641,7 +643,7 @@
   });
 
   form.querySelector("[data-refresh-suggest]")?.addEventListener("click", refreshSuggestions);
-  caption.addEventListener("input", () => {
+  caption?.addEventListener("input", () => {
     updateCounts();
     renderChips();
     queueSuggest();
@@ -650,8 +652,8 @@
     updateCounts();
     queueSuggest();
   });
-  platform.addEventListener("change", syncPlatform);
-  brand.addEventListener("change", queueSuggest);
+  platform?.addEventListener("change", syncPlatform);
+  brand?.addEventListener("change", queueSuggest);
 
   form.addEventListener("submit", (event) => {
     if (uploading) {
@@ -842,9 +844,9 @@
       // Playlist picker stays optional.
     }
   }
-  brand.addEventListener("change", loadPlaylists);
-  platform.addEventListener("change", loadPlaylists);
-  caption.addEventListener("input", queueScore);
+  brand?.addEventListener("change", loadPlaylists);
+  platform?.addEventListener("change", loadPlaylists);
+  caption?.addEventListener("input", queueScore);
   title?.addEventListener("input", queueScore);
   form.querySelector("[data-youtube-category]")?.addEventListener("change", queueScore);
 

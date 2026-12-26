@@ -416,11 +416,27 @@ ${
 }</section>`;
 }
 
+function portfolioHasNumbers(portfolio) {
+  if (!portfolio) return false;
+  if (portfolio.measured_at || portfolio.published > 0) return true;
+  return (portfolio.networks || []).some((card) =>
+    [card.followers, card.views, card.likes, card.comments].some((figure) => figure && figure.value !== null && figure.value !== undefined) ||
+    (card.channels || []).some((channel) => channel.followers?.value != null || channel.views?.value != null),
+  );
+}
+
 function pageHead({ brief, brands, portfolio, state, filtered, returnTo, manage }) {
   const title = filtered ? brief.brands[0].name : "Command Center";
   if (!brands.length) return `<header class="page-head reveal"><div><h1>${title}</h1><p>One place to see how every brand is doing, what needs you, and what goes out next.</p></div></header>`;
   const measurable = brief.brands.some((brand) => brand.channels.some(({ platform, status }) => METRIC_NETWORKS.includes(platform) && status !== "not_connected"));
-  const updated = portfolio.measured_at ? `Numbers updated ${whenTag(portfolio.measured_at)}` : measurable ? "Numbers have not been read yet" : "";
+  const numbersShown = portfolioHasNumbers(portfolio);
+  const updated = portfolio.measured_at
+    ? `Numbers updated ${whenTag(portfolio.measured_at)}`
+    : numbersShown
+      ? "Published counts are shown below."
+      : measurable
+        ? "Numbers have not been read yet"
+        : "";
   const range = Object.entries(RANGES).map(([value, days]) => ({ href: commandCenterHref({ ...state, range: value }), text: value, name: `Last ${days} days`, on: state.range === value }));
   return `<header class="page-head cc-head reveal"><div>${filtered ? `<a class="more" href="${esc(commandCenterHref({ ...state, brandId: "", all: false }))}">${icon("back")}All brands</a>` : ""}<h1>${esc(title)}</h1><p>${filtered ? "" : `${plural(brands.length, "brand")}. `}${updated}</p></div>
 <div class="cc-tools">${segment("Posts published in", range)}${manage && measurable ? `<form method="post" action="/owner/metrics/refresh"><input type="hidden" name="return" value="${esc(returnTo)}" /><button class="btn no" type="submit" data-busy-label="Refreshing">${icon("refresh")}<span data-label>Refresh</span></button></form>` : ""}</div></header>`;

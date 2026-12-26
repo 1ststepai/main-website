@@ -488,7 +488,7 @@ function submittedEdits(body) {
 function queueItems(engine) {
   return engine.listPendingApprovals().items.map((item) => {
     const post = item.kind === "post" ? engine.store.getPost(item.id) : null;
-    return post ? { ...item, ...reviewItem(engine, post) } : item;
+    return post ? { ...item, ...reviewItem(engine, post), status: post.status } : item;
   });
 }
 
@@ -1377,6 +1377,7 @@ export function createDeskServer({
       connectedApps: tab === "ai" && extra.access.manage ? connectedApps(engine) : null,
       mcpConsentAt: mcpConsentStamp(engine),
       done: url.searchParams.get("done") || "",
+      donePost: url.searchParams.get("post") || "",
       aiCredits: engine.getAiCredits(),
       env,
       sharePublicViralStats: Boolean(engine.store.workspaceSettings?.sharePublicViralStats?.()),
@@ -2305,7 +2306,7 @@ export function createDeskServer({
         const post = engine.store.getPost(String(body.post_id || ""));
         if (!post) throw mcpError("not_found", "Post not found.", 404);
         await engine.ownerDecide({ post_id: post.id, decision: "reject", reason: body.reason, note: body.note, by: actedBy(req) });
-        seeOther(res, commandCenterReturn(body.return) || "/owner?done=sent-back");
+        seeOther(res, commandCenterReturn(body.return) || `/owner?done=sent-back&post=${encodeURIComponent(post.id)}`);
         return;
       }
 
