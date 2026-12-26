@@ -329,7 +329,7 @@ test("P0.9 edit after approval records a diff and owner notice", async () => {
     assert.ok(edited.post.approval_diff.some((row) => row.field === "caption"));
     assert.ok(engine.store.listNotices().some((row) => row.kind === "approval_removed"));
     const restored = await engine.restoreApprovedVersion({ post_id: created.post.id });
-    assert.equal(restored.post.caption, "Hello");
+    assert.equal(restored.post.caption, created.post.caption);
     const diff = approvalFieldDiff({ caption: "Hello" }, { caption: "Changed" });
     assert.equal(diff[0].field, "caption");
   } finally {

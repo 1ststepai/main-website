@@ -72,7 +72,8 @@ test("rollups come out the same every time and carry only numbers, allowlisted v
     for (const [index, length] of lengths.entries()) {
       const tail = index < 2 ? " \u2615\uFE0F #Coffee #local" : index < 4 ? " #coffee" : " #once #coffee #local";
       const post = await draft(engine, { caption: caption(index, length, tail), scheduled_at: TUESDAY_2PM });
-      await engine.ownerDecide({ post_id: post.id, decision: "approve", scheduled_at: post.scheduled_at });
+      engine.store.savePost({ ...engine.store.getPost(post.id), scheduled_at: TUESDAY_2PM });
+      await engine.ownerDecide({ post_id: post.id, decision: "approve", scheduled_at: TUESDAY_2PM });
     }
     const { observed } = await brief(engine);
     assert.deepEqual(observed, {

@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { workspacePage, resolveWorkspaceTab } from "../src/pages.js";
+
+function page(tab, extra = {}) {
+  return workspacePage({
+    tab,
+    profiles: [{ id: "acme", name: "Acme Coffee" }],
+    connections: [],
+    pendingCount: 3,
+    userEmail: "ada@example.com",
+    notifications: { email: "ada@example.com", prefs: { problems: true, daily_recap: true } },
+    trial: { plan: "free", max_brands: 1 },
+    ...extra,
+  });
+}
+
+test("desktop primary nav stays at five items and keeps every tab route", () => {
+  const html = page("command-center");
+  const nav = html.match(/<nav class="nav"[\s\S]*?<\/nav>/)?.[0] || "";
+  for (const label of ["Command Center", "Calendar", "Approvals", "Accounts", "Connect AI"]) {
+    assert.match(nav, new RegExp(label));
+  }
+  assert.doesNotMatch(nav, /Get Started|Billing|Settings|Socials/);
+  assert.match(html, /href="\/\?tab=command-center"/);
+  assert.match(html, /href="\/\?tab=calendar"/);
+  assert.match(html, /href="\/owner"/);
+  assert.match(html, /href="\/\?tab=accounts"/);
+  assert.match(html, /href="\/\?tab=ai"/);
+  assert.match(html, /class="menu more-menu[\s\S]*Get Started[\s\S]*Socials[\s\S]*Billing[\s\S]*Settings/);
+  assert.match(html, /aria-haspopup="true"/);
+  assert.match(html, /\+ New Post/);
+  assert.match(html, /class="count">3/);
+});
+
+test("mobile chrome keeps a five-item bottom bar and a More sheet", () => {
+  const html = page("queue");
+  assert.match(html, /class="phone-nav"/);
+  assert.match(html, /phone-nav[\s\S]*Command[\s\S]*Calendar[\s\S]*Approvals[\s\S]*Accounts[\s\S]*More/);
+  assert.match(html, /id="phone-more"/);
+  assert.match(html, /data-phone-more/);
+  assert.match(html, /\+.*Post/);
+  assert.match(html, /Sign out/);
+});
+
+test("tab aliases resolve to the existing workspace tabs", () => {
+  assert.equal(resolveWorkspaceTab("get-started"), "start");
+  assert.equal(resolveWorkspaceTab("connect-ai"), "ai");
+  assert.equal(resolveWorkspaceTab("approvals"), "queue");
+  assert.equal(resolveWorkspaceTab("channels"), "socials");
+  assert.match(page("get-started"), /Get Started|Create your first brand|Connect your socials|You're all set/);
+  assert.match(page("socials"), /Accounts and Socials/);
+  assert.match(page("accounts"), /Accounts and Socials/);
+});
