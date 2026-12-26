@@ -29,6 +29,7 @@ STRIPE_PRICE_GROWTH=
 STRIPE_PRICE_AGENCY=
 STRIPE_PRICE_BRAND_COMMAND_CENTER=
 STRIPE_PRICE_FOUNDING=
+POSTPATH_STRIPE_CREDIT_PACK_PRICE_ID=
 POSTPATH_TIER=free
 POSTPATH_STRIPE_LIVE=false
 ```
@@ -63,7 +64,8 @@ Endpoints:
 
 - `GET/POST /billing/checkout` — dry-run JSON unless live; live browser requests 303 to `session.url`, JSON clients get `{ url }`
 - `GET/POST /billing/portal` — same dry-run / live redirect behavior
-- `POST /billing/webhook` — handles `checkout.session.completed`, `customer.subscription.created/updated/deleted`, `invoice.payment_failed`
+- `POST /billing/webhook` — handles `checkout.session.completed`, `customer.subscription.created/updated/deleted`, `invoice.payment_failed`. A paid Checkout Session with `metadata.postpath_credit_pack=1` grants bonus AI credits and does not change the plan.
+- `POST /api/ai/credits/topup` — creates a `$15 / 250` credit-pack Checkout Session when `POSTPATH_STRIPE_CREDIT_PACK_PRICE_ID` is set.
 
 Checkout Sessions stamp `client_reference_id` and `metadata.tenant_id` so the webhook can activate the tenant.
 
