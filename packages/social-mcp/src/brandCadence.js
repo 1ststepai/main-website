@@ -69,6 +69,7 @@ export function normalizeCadencePatch(input = {}) {
       max_per_day: clampInt(row.max_per_day, 1, 24, current.max_per_day),
       min_gap_hours: clampInt(row.min_gap_hours, 1, 72, current.min_gap_hours),
       weekdays_preferred: row.weekdays_preferred == null ? current.weekdays_preferred : Boolean(row.weekdays_preferred),
+      ...(row.weekly == null ? {} : { weekly: clampInt(row.weekly, 1, 50, current.max_per_day * 7) }),
     };
   }
   return next;

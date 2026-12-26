@@ -85,6 +85,7 @@ import { composerBody } from "./composerPage.js";
 import { handleLiveHttp, handleLiveUpgrade, rejectLiveUpgrade } from "./liveRoutes.js";
 import { releaseLiveRelaySignals, retainLiveRelaySignals, shutdownAllLiveRelays } from "../liveStudio.js";
 import { cadenceStatus, cadenceStripHtml } from "../cadenceTracker.js";
+import { weeklyGoalsCardHtml, weeklyGoalsFromEngine } from "../weeklyGoals.js";
 import { composerSuggestionPayload, issueWorkspaceUpload, saveComposerDraft } from "./webMediaUpload.js";
 import { accountsHubBody } from "../accountsHubPage.js";
 import { readPortfolio } from "../portfolio.js";
@@ -488,7 +489,7 @@ function submittedEdits(body) {
 function queueItems(engine) {
   return engine.listPendingApprovals().items.map((item) => {
     const post = item.kind === "post" ? engine.store.getPost(item.id) : null;
-    return post ? { ...item, ...reviewItem(engine, post) } : item;
+    return post ? { ...item, ...reviewItem(engine, post), status: post.status } : item;
   });
 }
 
@@ -1117,6 +1118,7 @@ export function createDeskServer({
         : status.profiles.length === 0
           ? "create_profile"
           : "connect",
+      weekly_goals: typeof activeEngine.weeklyGoals === "function" ? activeEngine.weeklyGoals() : null,
     };
   }
 
@@ -1401,10 +1403,15 @@ export function createDeskServer({
       connectedApps: tab === "ai" && extra.access.manage ? connectedApps(engine) : null,
       mcpConsentAt: mcpConsentStamp(engine),
       done: url.searchParams.get("done") || "",
+      donePost: url.searchParams.get("post") || "",
       aiCredits: engine.getAiCredits(),
       env,
       sharePublicViralStats: Boolean(engine.store.workspaceSettings?.sharePublicViralStats?.()),
       cadenceQueue: engine.queueCadenceConflicts(),
+      weeklyGoalsHtml: weeklyGoalsCardHtml(
+        weeklyGoalsFromEngine(engine, { profile_id: String(url.searchParams.get("brand") || extra.selectedBrandId || "") }),
+        { esc, brandId: String(url.searchParams.get("brand") || extra.selectedBrandId || "") },
+      ),
       cadenceWebhookUrl: engine.store.workspaceSettings?.cadenceWebhookUrl?.() || "",
       cadenceEscalationMinutes: engine.store.workspaceSettings?.cadenceEscalationMinutes?.() || 60,
       respaced: url.searchParams.get("respaced") || "",
@@ -2327,7 +2334,7 @@ export function createDeskServer({
         const post = engine.store.getPost(String(body.post_id || ""));
         if (!post) throw mcpError("not_found", "Post not found.", 404);
         await engine.ownerDecide({ post_id: post.id, decision: "reject", reason: body.reason, note: body.note, by: actedBy(req) });
-        seeOther(res, commandCenterReturn(body.return) || "/owner?done=sent-back");
+        seeOther(res, commandCenterReturn(body.return) || `/owner?done=sent-back&post=${encodeURIComponent(post.id)}`);
         return;
       }
 

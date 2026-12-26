@@ -39,6 +39,7 @@ export const DEFAULT_MCP_TOOLS = [
   "get_posting_permissions",
   "refresh_metrics",
   "get_cadence_status",
+  "get_weekly_goals",
   "get_ai_credits",
   "generate_post_copy",
   "generate_post_image",
@@ -513,6 +514,15 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     { brand_id: z.string().min(2).max(64).optional().describe("Brand id from status. Omit to see every brand.") },
     HINTS.read,
     async (args) => eng.cadenceStatus({ brand_id: args.brand_id || "" }),
+    "posts:read",
+  );
+
+  add(
+    "get_weekly_goals",
+    "Show this week's posting goals for each brand and connected platform: how many posts are already published or scheduled, and how many are still missing. Optional profile_id limits the report to one brand. Draft only what is still short.",
+    { profile_id: z.string().min(2).max(64).optional().describe("Brand id from status. Omit to see every brand.") },
+    HINTS.read,
+    async (args) => eng.weeklyGoals({ profile_id: args.profile_id || "" }),
     "posts:read",
   );
 

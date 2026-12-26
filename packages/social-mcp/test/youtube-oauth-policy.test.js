@@ -132,6 +132,9 @@ for (const mode of ["", "full"]) {
         assert.equal(posts.posts.some((row) => row.platform === "youtube"), false);
         assert.equal(posts.posts.some((row) => row.id === fb.post.id), true);
 
+        const weekly = await assistant.call("get_weekly_goals");
+        assert.equal((weekly.goals || []).some((row) => row.platform === "youtube"), false);
+
         if (mode === "full") {
           const missing = await assistant.call("get_post_status", { post_id: yt.post.id });
           assert.equal(missing.code, "not_found");
