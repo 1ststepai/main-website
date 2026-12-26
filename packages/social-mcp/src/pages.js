@@ -1081,7 +1081,7 @@ function waitingClient(links) {
   return `<p class="when">${icon("link")}<span>Waiting for ${esc(names.length ? [...new Set(names)].join(", ") : "your client")}. The link works until ${whenTag(Math.max(...links.map((link) => link.expires_at)))}.</span></p>`;
 }
 
-function postQueueCard(item, profile, { ownerSignedIn, scheduled, access = OWNER_ACCESS, sent = [], canSend = false, env = process.env }) {
+function postQueueCard(item, profile, { ownerSignedIn, scheduled, access = OWNER_ACCESS, sent = [], canSend = false, env = process.env, updatedLatest = false }) {
   const brand = brandName(profile);
   const verb = isLater(item.scheduled_at) ? "schedule" : "publish";
   const ready = getPlatformPublishStatus(item.platform, { env });
@@ -1095,6 +1095,7 @@ ${editable ? timeEditor(item, access) : scheduleRow(item, access)}
 ${waitingClient(sent)}
 ${scheduled.length ? `<p class="note">${scheduled.length} already scheduled for this brand. Next: ${whenTag(scheduled[0].scheduled_at)}</p>` : ""}
 ${item.changed ? `<ul class="facts"><li class="warn">${icon("alert")}This draft changed after you approved it</li></ul>` : ""}
+${updatedLatest ? `<p class="ok" role="status"><span class="pill on">Updated to latest — tap Approve</span></p>` : ""}
 ${!ready.live ? `<p class="note" role="status">${esc(ready.reason)}</p>` : ""}
 ${reviewFacts(item, profile)}
 ${editable ? editActions({ approve: Boolean(direct), discardHref: "/owner", name: brand, className: "queue-actions" }) : ""}
@@ -1108,7 +1109,7 @@ ${editable ? editActions({ approve: Boolean(direct), discardHref: "/owner", name
       : ""
   }<span class="desk-only queue-desk-actions">${item.editable ? `<a class="btn no" href="/workspace/compose?post=${encodeURIComponent(item.id)}">Edit media</a>` : ""}${canSend && reviewPath && !item.sample_only && !profile.read_only && item.platform !== "youtube" ? `<a class="btn quiet" href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}${access.manage && ownerSignedIn ? deletePostButton(item, { brand, question: DELETE_DRAFT }) : ""}</span></div></div>`;
   if (!editable && !direct) return card;
-  return `<form method="post" action="${esc(reviewPath)}"${editable ? ' data-editable autocomplete="off"' : ""}>${editable ? ENTER_SAVES : ""}<input type="hidden" name="from" value="queue" />${card}</form>`;
+  return `<form method="post" action="${esc(reviewPath)}"${editable ? ' data-editable autocomplete="off"' : ""}>${editable ? ENTER_SAVES : ""}<input type="hidden" name="from" value="queue" /><input type="hidden" name="seen_hash" value="${esc(item.content_hash || "")}" />${card}</form>`;
 }
 
 const REPLY_STATE = { approved: ["on", "Approved"], changes: ["warn", "Asked for changes"] };
@@ -1126,7 +1127,8 @@ function clientReplies(replies, profiles) {
   return `<section class="panel reveal" id="client-replies"><h2>Client replies</h2><ul class="history">${rows.join("")}</ul></section>`;
 }
 
-function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false, env = process.env, brandFiltered = false } = {}) {
+function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false, env = process.env, brandFiltered = false, updatedLatestIds = [] } = {}) {
+  const updatedLatest = new Set(updatedLatestIds);
   const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
   if (!items?.length) {
     return `<section class="panel empty reveal" style="--i:1">
@@ -1141,7 +1143,7 @@ ${access.connectAi ? `<a class="btn yes" href="/?tab=ai">Connect AI</a>` : ""}
       const profile = brands.get(item.profile_id) || { id: item.profile_id || "Brand" };
       const content =
         item.kind === "post"
-          ? postQueueCard(item, profile, { ownerSignedIn, access, canSend, env, sent: waiting[item.id], scheduled: upcomingPosts({ posts, pendingItems: items, profileId: item.profile_id, excludeId: item.id }) })
+          ? postQueueCard(item, profile, { ownerSignedIn, access, canSend, env, sent: waiting[item.id], scheduled: upcomingPosts({ posts, pendingItems: items, profileId: item.profile_id, excludeId: item.id }), updatedLatest: updatedLatest.has(item.id) })
           : `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brandName(profile))}</strong><span>${esc(networkName(item.platform) || item.platform || "Account")}</span></div><span class="pill info">Account change</span></div>
 <p class="caption">${esc(item.title || "")}</p>
 <div class="card-foot"><ul class="facts"><li>${icon("shield")}${access.manage ? "Waiting for your review. Use Approve all to accept it." : "Only the workspace owner can accept this."}</li></ul></div>`;
@@ -1818,6 +1820,8 @@ export function workspacePage({
   cadenceWebhookUrl = "",
   cadenceEscalationMinutes = 60,
   respaced = "",
+  updatedLatestIds = [],
+  approvedAll = "",
 } = {}) {
   let wanted = resolveWorkspaceTab(tab) || tab;
   if (wanted === "team" && !team) wanted = "settings";
@@ -1875,10 +1879,11 @@ ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`
     body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you tap Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div>${canCompose ? `<a class="btn yes desk-only" href="/workspace/compose">${icon("plus")}New Post</a>` : ""}</header>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
+${approvedAll ? savedNote(approvedAll) : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
 ${respaced ? savedNote(`Re-spaced ${esc(respaced)} queued post${respaced === "1" ? "" : "s"}.`) : ""}
 ${chosenBrandId ? `<p class="note">Showing drafts for ${esc(brandName(brand))}. <a href="/owner">Show every brand</a></p>` : ""}
-${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env, brandFiltered: Boolean(chosenBrandId) })}
+${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env, brandFiltered: Boolean(chosenBrandId), updatedLatestIds })}
 ${scheduledOverview({ profiles, posts, pendingItems: queueItems, approve: access.approve, cadenceQueue })}
 ${needsRevisionList({ posts, profiles, access })}
 ${clientReplies(clientLinks?.replies, profiles)}
@@ -2206,6 +2211,7 @@ export function approvalPage({
   invalid = "",
   newerText = null,
   tiktok = null,
+  updated = false,
 }) {
   const profile = (profiles || []).find((row) => row.id === post.profile_id) || { id: post.profile_id };
   const name = brandName(profile);
@@ -2226,6 +2232,7 @@ export function approvalPage({
 <main class="wrap narrow"><div class="stack">
 <h1 class="reveal">Review this post</h1>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+${updated && !error ? savedNote("Updated to latest version — meets your criteria and ready to approve") : ""}
 ${saved && !error ? savedNote(access.approve ? "Saved. Approve it when you are ready." : "Saved. The draft is waiting for approval.") : ""}
 ${newerText === null ? "" : `<details class="setup"><summary>${icon("text")}See the version that is saved now</summary><p class="saved-text">${esc(newerText)}</p></details>`}
 ${needsRevision(post) ? `<section class="panel"><h2>Sent back to AI</h2><p>Drafted by ${esc(draftedByLabel(post))}.</p>${rewritePromptCard(post, profile)}</section>` : ""}

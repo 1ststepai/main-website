@@ -107,7 +107,7 @@ import {
 } from "../rateLimit.js";
 import { assertPublicHttpsUrl, uploadTokenTenantId, verifyMediaQuery } from "../mediaAssets.js";
 import { normalizePrivacyStatus } from "../privacy.js";
-import { awaitsApproval, verifyApprovalToken } from "../approval.js";
+import { approvalAlreadySettled, awaitsApproval, verifyApprovalToken } from "../approval.js";
 import { brandLogoPath, loadBrandLogo, loadChannelAvatar, monogramSvg } from "../brandLogo.js";
 import { loadPostThumbnail, postThumbnailPath } from "../postThumbnail.js";
 import { linkedinConfigured, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
@@ -525,6 +525,30 @@ function attachOwnerCookie(res, engine, env, session, req) {
 
 function ownerConfirmFlag(body) {
   return body?.owner_confirm === "1" || body?.owner_confirm === "on" || body?.owner_confirm === true;
+}
+
+function countParam(params, name) {
+  const value = Number(params.get(name) || 0);
+  return Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+/** Flash copy for the queue after Approve all. Query values are counts, never draft text. */
+function approveAllBanner(params, manage) {
+  if (!params.has("approved")) return "";
+  const approved = Math.max(0, Number(params.get("approved") || 0) || 0);
+  const scheduled = countParam(params, "scheduled");
+  const youtube = countParam(params, "youtube");
+  const skipped = countParam(params, "skipped");
+  const waiting = countParam(params, "waiting");
+  return [
+    approved ? `${approved} approved.` : "Nothing was approved.",
+    scheduled ? `${scheduled} post${scheduled === 1 ? "" : "s"} scheduled into open cadence windows.` : "",
+    youtube ? "YouTube videos need individual approval." : "",
+    skipped ? `${skipped} item${skipped === 1 ? "" : "s"} ${skipped === 1 ? "was" : "were"} not approved.` : "",
+    params.get("sending") === "1" ? "Posts without a later time are being sent now." : "",
+    params.get("payment") === "1" ? (manage ? "Publishing is paused until you update your payment in Billing." : "Publishing is paused for this workspace. Ask its owner.") : "",
+    waiting ? `${waiting} need${waiting === 1 ? "s" : ""} a connected account first. ${manage ? "Connect it, then press Publish now in your Queue." : "Ask the workspace owner to connect it."}` : "",
+  ].filter(Boolean).join(" ");
 }
 
 /** The path always carries a link for the version on screen, so approving works after any earlier edit. */
@@ -1384,6 +1408,8 @@ export function createDeskServer({
       cadenceEscalationMinutes: engine.store.workspaceSettings?.cadenceEscalationMinutes?.() || 60,
       respaced: url.searchParams.get("respaced") || "",
       ...extra,
+      updatedLatestIds: extra.updatedLatestIds || (url.searchParams.get("updated") ? [url.searchParams.get("updated")] : []),
+      approvedAll: extra.approvedAll || approveAllBanner(url.searchParams, Boolean(extra.access?.manage)),
     });
   }
 
@@ -2181,15 +2207,14 @@ export function createDeskServer({
       }
 
       if (req.method === "GET" && url.pathname === "/owner/approve-link") {
-        // An open Queue page asks for this so its buttons outlive the 30 minutes a link lasts. It only ever renews a
-        // link for the version already on screen.
+        // An open Queue page asks for this so its buttons outlive the 30 minutes a link lasts. A changed draft
+        // comes back as stale so the page can refresh the card before anyone approves it.
         if (!ownerPageState(req, engine, env).ownerSignedIn) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
         const payload = verifyApprovalToken(url.searchParams.get("token"), engine.store.key, { allowExpired: true });
         const post = engine.store.getPost(payload.post_id);
-        if (!post || engine.approvalFields(post).content_hash !== payload.content_hash) {
-          throw mcpError("approval_void", "This draft changed. Reload the page to see the new version.", 409);
-        }
-        sendJson(res, 200, { ok: true, path: freshApprovePath(engine, post) });
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        const stale = engine.approvalFields(post).content_hash !== payload.content_hash;
+        sendJson(res, 200, { ok: true, stale, post_id: post.id, path: freshApprovePath(engine, post) });
         return;
       }
 
@@ -2262,36 +2287,33 @@ export function createDeskServer({
         const body = await readForm(req);
         const session = ownerActionSession(req, engine, body);
         attachOwnerCookie(res, engine, env, session, req);
-        const { manage } = viewer(req);
-        const listed = listedApprovalItems(body).filter((item) => manage || item.kind !== "account_action");
+        const listed = listedApprovalItems(body).filter((item) => viewer(req).manage || item.kind !== "account_action");
         const result = await engine.ownerApproveAll({ items: listed, by: actedBy(req) });
         const outcomes = [];
         for (const item of result.approved) {
           if (item.kind !== "post") continue;
-          outcomes.push(await sendApproved(engine, engine.store.getPost(item.id)));
+          const saved = engine.store.getPost(item.id);
+          if (item.idempotent) {
+            outcomes.push({
+              state: saved?.status === "scheduled" && Date.parse(saved.scheduled_at || "") > Date.now() ? "scheduled" : "unchanged",
+              post: saved,
+            });
+            continue;
+          }
+          outcomes.push(await sendApproved(engine, saved));
         }
         const waiting = outcomes.filter((outcome) => outcome.state === "not_connected").length;
-        const skipped = result.skipped.length
-          ? `<p>${result.skipped.length} item(s) changed and were not approved.</p>`
-          : "";
-        sendText(
-          res,
-          result.skipped.length ? 409 : 200,
-          messagePage({
-            title: "Approve all",
-            heading: `${result.approved.length} approved`,
-            tone: result.approved.length ? "success" : "problem",
-            body: [
-              skipped ? `${result.skipped.length} item(s) changed and were not approved.` : "Those drafts are approved.",
-              outcomes.some((outcome) => outcome.state === "sending") ? "Posts without a later time are being sent now." : "",
-              outcomes.some((outcome) => outcome.state === "payment_due") ? (manage ? "Publishing is paused until you update your payment in Billing." : "Publishing is paused for this workspace. Ask its owner.") : "",
-              waiting ? `${waiting} need${waiting === 1 ? "s" : ""} a connected account first. ${manage ? "Connect it, then press Publish now in your Queue." : "Ask the workspace owner to connect it."}` : "",
-            ].filter(Boolean).join(" "),
-            actionHref: "/owner",
-            actionLabel: "Back to Queue",
-          }),
-          "text/html; charset=utf-8",
-        );
+        const scheduled = outcomes.filter((outcome) => outcome.state === "scheduled").length;
+        const youtubeSkipped = result.skipped.filter((item) => item.code === "youtube_individual_approval").length;
+        const otherSkipped = result.skipped.length - youtubeSkipped;
+        const query = new URLSearchParams({ approved: String(result.approved.length) });
+        if (scheduled) query.set("scheduled", String(scheduled));
+        if (youtubeSkipped) query.set("youtube", String(youtubeSkipped));
+        if (otherSkipped) query.set("skipped", String(otherSkipped));
+        if (outcomes.some((outcome) => outcome.state === "sending")) query.set("sending", "1");
+        if (outcomes.some((outcome) => outcome.state === "payment_due")) query.set("payment", "1");
+        if (waiting) query.set("waiting", String(waiting));
+        seeOther(res, `/owner?${query}`);
         return;
       }
 
@@ -2420,6 +2442,7 @@ export function createDeskServer({
           clientLinks: clientLinkPanel(engine, post, access),
           returnTo: commandCenterReturn(url.searchParams.get("return")),
           saved: url.searchParams.get("saved") === "1",
+          updated: url.searchParams.get("updated") === "1" || (awaitsApproval(post) && engine.approvalFields(post).content_hash !== payload.content_hash),
         };
         sendText(res, 200, await reviewPageHtml(req, engine, env, post, view), "text/html; charset=utf-8");
         return;
@@ -2454,19 +2477,35 @@ export function createDeskServer({
         const signedIn = { ownerSignedIn: true, needsOwnerConfirm: false };
         const post = engine.store.getPost(payload.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
+        if (body.decision === "approve" && approvalAlreadySettled(post)) {
+          seeOther(res, returnTo || "/owner?approved=1");
+          return;
+        }
         if (["published", "publishing", "handed_off"].includes(post.status)) {
           sendText(res, 200, alreadySentPage(post, returnTo), "text/html; charset=utf-8");
           return;
         }
         if (!REVIEW_DECISIONS.includes(body.decision)) throw mcpError("invalid_decision", "Decision must be approve or reject.");
-        if (engine.approvalFields(post).content_hash !== payload.content_hash) {
-          if (!saving) throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
+        const currentHash = engine.approvalFields(post).content_hash;
+        const staleLink = currentHash !== payload.content_hash;
+        if (staleLink && saving) {
           await sendBack(409, "This draft changed while you were editing, so nothing was saved. Your version is below. Saving it replaces the newer one.", { ...signedIn, newerText: postedText(post) });
           return;
         }
         if (payload.expired) {
           await sendBack(410, `This page was open for a while, so nothing was ${saving ? "saved" : "sent"} yet. Check the post and press ${saving ? "Save" : body.decision === "reject" ? "Reject" : "Approve"} again.`, signedIn);
           return;
+        }
+        if (staleLink) {
+          const viewingLatest = body.from === "queue" && String(body.seen_hash || "") === currentHash && access.approve && awaitsApproval(post);
+          if (!viewingLatest) {
+            if (body.from === "queue" && access.approve) {
+              seeOther(res, `/owner?updated=${encodeURIComponent(post.id)}#post-${encodeURIComponent(post.id)}`);
+              return;
+            }
+            seeOther(res, freshApprovePath(engine, post, { updated: "1", return: returnTo }));
+            return;
+          }
         }
         let current = post;
         if (body.decision !== "reject") {

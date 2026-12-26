@@ -379,6 +379,49 @@ body {
 img, video { max-width: 100%; }
 
 .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+a.btn.yes.big.block { position: relative; z-index: 2; pointer-events: auto; touch-action: manipulation; }
+
+body.approve-busy { overflow: hidden; }
+.approve-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  background: rgba(6, 9, 19, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+.approve-overlay-card {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  width: min(360px, 100%);
+  padding: 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--glass);
+  text-align: center;
+}
+.approve-overlay-mark {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  animation: approve-spin 1.15s linear infinite, approve-glow 1.8s ease-in-out infinite;
+}
+.approve-overlay-mark img { width: 72px; height: 72px; }
+.approve-overlay p { margin: 0; color: var(--text); font-weight: 600; }
+@keyframes approve-spin { to { transform: rotate(360deg); } }
+@keyframes approve-glow {
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.28)); }
+  50% { filter: drop-shadow(0 0 22px rgba(34, 211, 238, 0.72)); }
+}
+@keyframes approve-pulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.28)); }
+  50% { transform: scale(1.04); filter: drop-shadow(0 0 18px rgba(34, 211, 238, 0.55)); }
+}
 .bg::before {
   content: "";
   position: absolute;
@@ -2326,6 +2369,7 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
   }
   .dot.on::after { display: none; }
   .is-loading::before { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+  .approve-overlay-mark { animation: approve-pulse 1.8s ease-in-out infinite !important; }
 }
 
 @media (forced-colors: active) {
