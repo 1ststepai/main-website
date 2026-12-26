@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath send-back, duplicate checks, and draft fix hints
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-reject-dedupe-stats-2db3`. No merge and no public deploy.
+- **Decision:** Owners and Approvers can send unapproved drafts and already-scheduled posts back to the drafting AI with one-tap reason chips and an optional free-text note. Rejected posts leave the schedule immediately, keep `approval.status = "rejected"`, and show up in `list_posts` with `drafted_by`, `approval.reason`, and `approval.note` / `feedback_note`. Draft create, update, schedule, publish, and `score_draft` refuse near-duplicate captions or reused media unless the caller passes `allow_duplicate`. Music-track reuse and close hooks return concrete `fix_hints` and Brand Memory `reuse_notes` before the owner reviews. The public live-stats viral note now distinguishes zero opt-in from opted-in workspaces with no viral posts yet. The default MCP surface adds `score_draft` and is 25 tools.
+- **Why:** Evan asked for a safer reject path, fewer accidental duplicate queue items, earlier AI direction on weak or repetitive drafts, and an honest viral-stats sub-label.
+- **Affected systems:** `packages/social-mcp` approval, queue, calendar, composer, MCP tools, Brand Memory, and `postpath.dev` live stats.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath homepage FAQ is compact with a crawlable see-all disclosure
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-faq-collapse-785f`. No merge and no public deploy.

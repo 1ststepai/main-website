@@ -973,6 +973,13 @@ details.manual { margin-top: 26px; }
 }
 
 .reject { display: grid; gap: 14px; }
+.feedback-note { display: grid; gap: 6px; }
+.feedback-note span { color: var(--muted); font-weight: 400; }
+.send-back { margin-top: 10px; }
+.send-back summary { cursor: pointer; color: var(--body); }
+.send-back form { display: grid; gap: 12px; margin-top: 10px; }
+.rewrite-prompt { display: grid; gap: 8px; margin-top: 8px; }
+.rewrite-prompt .prompt-text { white-space: pre-wrap; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .chips legend { margin-bottom: 9px; padding: 0; color: var(--body); font-size: 0.85rem; font-weight: 550; }
 .chips legend span { color: var(--muted); font-weight: 400; }

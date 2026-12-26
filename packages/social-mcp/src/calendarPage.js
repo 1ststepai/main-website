@@ -14,7 +14,7 @@ import { icon } from "./icons.js";
 import { TIKTOK_INBOX_LABEL } from "./tiktokInbox.js";
 import { networkName } from "./notifications.js";
 import { WEEKDAYS } from "./postView.js";
-import { copyButton, esc, typePill } from "./pages.js";
+import { copyButton, esc, sendBackForm, typePill } from "./pages.js";
 
 const COLORS = 8;
 const STATUS = {
@@ -329,7 +329,8 @@ function detailCard(row, { profiles, colors, returnTo, actions, access }) {
     access.approve && row.needs_approval && approve
       ? `<form method="post" action="${esc(approve)}"><button class="btn glow" type="submit" name="decision" value="approve">Approve</button></form>`
       : "";
-  const reviewLabel = row.needs_approval ? "Review / reject" : row.status === "scheduled" ? "Reschedule" : "View";
+  const reviewLabel = row.needs_approval ? "Review / send back" : row.status === "scheduled" ? "Open post" : "View";
+  const sendBack = access.approve && (row.status === "scheduled" || row.needs_approval) ? sendBackForm({ id: row.id }, { returnTo }) : "";
   const reviewBtn = row.external
     ? `<a class="btn no" href="${esc(row.href)}" target="_blank" rel="noopener noreferrer">View live</a>`
     : `<a class="btn no" href="${esc(review)}">${reviewLabel}</a>`;
@@ -344,7 +345,7 @@ function detailCard(row, { profiles, colors, returnTo, actions, access }) {
 ${media}
 <p class="cal-detail-caption">${esc(row.caption || row.excerpt)}</p>
 <p class="tags">${typePill({ id: row.type_id, label: row.type_label })}</p>
-<div class="cal-detail-actions">${approveBtn}${reviewBtn}${del}</div>
+<div class="cal-detail-actions">${approveBtn}${reviewBtn}${sendBack}${del}</div>
 </article>`;
 }
 

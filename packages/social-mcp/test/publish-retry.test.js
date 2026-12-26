@@ -32,7 +32,7 @@ async function withPage(answer, fn, options = {}) {
     engine.store.saveConnection({ profile_id: id, platform: "facebook", page_id: `page_${id}`, account_label: id }, { page_access_token: "t" });
   }
   const due = async (caption, fields = {}) => {
-    const { post } = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption, ...fields });
+    const { post } = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption, allow_duplicate: true, ...fields });
     await engine.ownerDecide({ post_id: post.id, decision: "approve", scheduled_at: new Date(clock.now).toISOString() });
     return post.id;
   };

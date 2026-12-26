@@ -67,6 +67,11 @@ export function formatToolError(error, { roots } = {}) {
   if (error?.reconnect_url) payload.reconnect_url = error.reconnect_url;
   if (error?.approval_url) payload.approval_url = error.approval_url;
   if (error?.earlier_post_id) payload.earlier_post_id = error.earlier_post_id;
+  if (error?.conflicting_post_id) payload.conflicting_post_id = error.conflicting_post_id;
+  if (error?.conflicting_status) payload.conflicting_status = error.conflicting_status;
+  if (error?.match) payload.match = error.match;
+  if (error?.match_reason) payload.match_reason = error.match_reason;
+  if (error?.fix_hints?.length) payload.fix_hints = error.fix_hints;
   return { content: assistantJson(payload, roots), isError: true };
 }
 

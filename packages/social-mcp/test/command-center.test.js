@@ -52,7 +52,8 @@ function connect(engine, profile_id, platform, status = "connected") {
 }
 
 /** Saves a post in a given state. approved posts go through the owner's decision like real ones. */
-async function addPost(engine, profile_id, { platform = "facebook", caption = "Hello", approved = false, ...patch } = {}) {
+let addPostCount = 0;
+async function addPost(engine, profile_id, { platform = "facebook", caption = `Hello ${++addPostCount}`, approved = false, ...patch } = {}) {
   const { post } = await engine.createDraft({ profile_id, platform, caption, ...(patch.scheduled_at && Date.parse(patch.scheduled_at) > NOW ? { scheduled_at: patch.scheduled_at } : {}) });
   const saved = engine.store.savePost({ ...engine.store.getPost(post.id), ...patch });
   if (approved) await engine.ownerDecide({ post_id: saved.id, decision: "approve", ...(saved.scheduled_at ? { scheduled_at: saved.scheduled_at } : {}) });

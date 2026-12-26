@@ -1334,6 +1334,7 @@ export function createDeskServer({
                 tab: extra.draft?.tab || url.searchParams.get("tab") || "",
               },
               error: extra.error || "",
+              duplicate: extra.duplicate || null,
               aiCredits: engine.getAiCredits(),
             })
           : "",
@@ -2240,6 +2241,19 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/owner/posts/send-back") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        if (!viewer(req).approve) throw mcpError("role_forbidden", "Your role can edit drafts, not approve or reject them. Ask an Owner or Approver.", 403);
+        const post = engine.store.getPost(String(body.post_id || ""));
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        await engine.ownerDecide({ post_id: post.id, decision: "reject", reason: body.reason, note: body.note, by: actedBy(req) });
+        seeOther(res, commandCenterReturn(body.return) || "/owner?done=sent-back");
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/owner/post/delete") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
@@ -2432,7 +2446,7 @@ export function createDeskServer({
               }
             : null;
         try {
-          await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason, by: actedBy(req), tiktok });
+          await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason, note: body.note, by: actedBy(req), tiktok });
         } catch (error) {
           if (!String(error.code || "").startsWith("tiktok_")) throw error;
           await sendBack(error.statusCode || 400, error.message, signedIn);
@@ -3007,12 +3021,13 @@ export function createDeskServer({
           if (!wantsHtmlPage(req)) throw error;
           sendText(
             res,
-            error.status || 400,
+            error.statusCode || error.status || 400,
             workspaceView(engine, new URL(`/workspace/compose${body.post_id ? `?post=${encodeURIComponent(body.post_id)}` : ""}`, publicBase(env, port)), {
               access: viewer(req),
               ...ownerPageState(req, engine, env),
               error: error.message,
               draft: body,
+              duplicate: error.code === "duplicate_post" ? { message: error.message, fix_hints: error.fix_hints || [], post_id: error.conflicting_post_id } : null,
             }),
             "text/html; charset=utf-8",
           );
@@ -3038,14 +3053,7 @@ export function createDeskServer({
         const { scoreDraft } = await import("../qualityScorer.js");
         sendJson(res, 200, {
           ok: true,
-          quality_score: scoreDraft(post, {
-            brand: profile || {},
-            memory: profile ? engine.store.brandMemory.view(profile) : {},
-            thumbnailBytes,
-            mediaBytes,
-            now: engine.now(),
-            publishNow: body.when === "now",
-          }),
+          ...(await engine.scoreDraftPost({ ...post, profile_id: profile?.id })),
         });
         return;
       }
@@ -3212,7 +3220,14 @@ export function createDeskServer({
       sendJson(
         res,
         status,
-        { ok: false, code, message, next_action: status === 500 ? undefined : error.next_action || publicErrorPayload(error).action?.label },
+        {
+          ok: false,
+          code,
+          message,
+          next_action: status === 500 ? undefined : error.next_action || publicErrorPayload(error).action?.label,
+          ...(error.conflicting_post_id ? { conflicting_post_id: error.conflicting_post_id, conflicting_status: error.conflicting_status, match: error.match, match_reason: error.match_reason } : {}),
+          ...(error.fix_hints?.length ? { fix_hints: error.fix_hints } : {}),
+        },
         error.retryAfter ? { "retry-after": String(error.retryAfter) } : {},
       );
     }

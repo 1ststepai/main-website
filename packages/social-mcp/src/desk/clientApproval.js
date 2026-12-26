@@ -141,6 +141,7 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
         decision: decision === "approve" ? "approve" : "reject",
         scheduled_at: post.scheduled_at,
         reason,
+        note,
         by: { role: "client", link_id: link.id, authorized: decision === "approve", authorized_at: authorizedAt, authorized_ip: authorizedIp, revision_hash: revisionHash },
       });
     } catch (error) {
