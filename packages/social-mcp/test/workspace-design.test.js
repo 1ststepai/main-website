@@ -248,6 +248,23 @@ test("desktop account dropdown stays anchored and the theme switcher keeps three
   assert.match(css, /@media \(max-width: 767px\) \{[\s\S]*\.phone-nav \{/);
 });
 
+test("mobile brand switcher popover matches the trigger and stacks above page cards", () => {
+  const css = readFileSync(join(here, "../src/desk/public/assets/workspace.css"), "utf8");
+  assert.match(css, /\.phone-brand \{ display: block; position: relative; z-index: 36;/);
+  assert.match(css, /\.phone-brand \.pop \{[\s\S]*width: 100%;[\s\S]*max-width: none;/);
+  assert.match(css, /html\.menu-open::before \{[\s\S]*position: fixed;/);
+  const html = workspacePage({
+    tab: "queue",
+    profiles: [
+      { id: "acme", name: "Acme Coffee" },
+      { id: "north", name: "Northside" },
+    ],
+    pendingItems: [],
+  });
+  assert.match(html, /<\/h1><div class="phone-brand phone-only">/);
+  assert.match(css, /\.page-head\.reveal \{ animation: none; \}/);
+});
+
 test("Command Center platform cards keep words intact and use a spacious grid", () => {
   const css = readFileSync(join(here, "../src/desk/public/assets/workspace.css"), "utf8");
   assert.match(css, /\.net-strip \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);

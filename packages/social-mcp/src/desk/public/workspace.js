@@ -210,9 +210,17 @@ function syncMenuState(menu) {
   if (summary) summary.setAttribute("aria-expanded", menu.open ? "true" : "false");
 }
 
+function syncMenuScrim() {
+  const open = menus.some((menu) => menu.open && menu.closest(".phone-brand"));
+  document.documentElement.classList.toggle("menu-open", open);
+}
+
 menus.forEach((menu) => {
   syncMenuState(menu);
-  menu.addEventListener("toggle", () => syncMenuState(menu));
+  menu.addEventListener("toggle", () => {
+    syncMenuState(menu);
+    syncMenuScrim();
+  });
 });
 
 const phoneMoreButton = document.querySelector("[data-phone-more]");
@@ -285,6 +293,7 @@ document.addEventListener("keydown", (event) => {
     menu.open = false;
     menu.querySelector("summary")?.focus();
   });
+  syncMenuScrim();
 });
 
 function openDialog(dialog) {
