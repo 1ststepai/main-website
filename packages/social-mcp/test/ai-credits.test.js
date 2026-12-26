@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { creditPackSessionPaid, monthlyAllowanceForPlan } from "../src/aiCredits.js";
 import { assertSafeAiBaseUrl, downloadImage } from "../src/aiProviders.js";
 import { createEngine } from "../src/engine.js";
-import { tempHome } from "./helpers/selfServeDesk.js";
+import { serverOwnerCookie, tempHome, withSelfServeDesk } from "./helpers/selfServeDesk.js";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -295,5 +295,18 @@ test("credit packs grant only when payment_status is paid and claw back on refun
     assert.equal(engine.getAiCredits().bonus_credits, 0);
     const again = engine.clawbackAiBonusCredits({ paymentIntent: "pi_1" });
     assert.equal(again.duplicate, true);
+  });
+});
+
+test("the owner workspace credit pill uses the Agency allowance, not Free", async () => {
+  await withSelfServeDesk({ port: 49881 }, async ({ base, runtime }) => {
+    const cookie = await serverOwnerCookie(base);
+    const html = await fetch(`${base}/?tab=settings`, { headers: { cookie, accept: "text/html" } }).then((res) => res.text());
+    assert.match(html, /class="plan">Agency</);
+    assert.match(html, /ai-credit-pill[^>]*>1,500 credits</);
+    assert.doesNotMatch(html, /Free · Your own AI key/);
+    assert.doesNotMatch(html, /Credit packs are not on sale yet/);
+    assert.match(html, /data-ai-url/);
+    assert.equal(runtime.engineFor("owner").getAiCredits().monthly_allowance, 1500);
   });
 });

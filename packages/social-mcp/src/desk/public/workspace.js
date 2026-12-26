@@ -680,6 +680,35 @@ document.querySelectorAll("img[data-optional]").forEach((image) => {
   else image.addEventListener("error", () => image.remove());
 });
 
+/** A broken channel picture falls back to the brand logo, then to the initial. */
+function recoverAvatar(image) {
+  const next = image.dataset.avatarFallback || "";
+  if (next && image.getAttribute("src") !== next) {
+    image.dataset.avatarFallback = "";
+    image.src = next;
+    return;
+  }
+  const face = image.parentElement;
+  if (!face) return;
+  face.classList.remove("logo");
+  face.textContent = image.dataset.avatarInitial || "?";
+}
+document.querySelectorAll("img[data-avatar]").forEach((image) => {
+  if (image.complete && !image.naturalWidth) recoverAvatar(image);
+  else image.addEventListener("error", () => recoverAvatar(image));
+});
+
+const aiProvider = document.querySelector(".ai-key-form select[name='provider']");
+const aiUrl = document.querySelector("[data-ai-url]");
+function syncAiUrl() {
+  if (!aiProvider || !aiUrl) return;
+  aiUrl.hidden = aiProvider.value !== "ollama";
+}
+if (aiProvider) {
+  aiProvider.addEventListener("change", syncAiUrl);
+  syncAiUrl();
+}
+
 const nav = document.querySelector(".nav");
 if (nav) nav.removeAttribute("data-more-left");
 

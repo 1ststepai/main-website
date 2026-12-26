@@ -9,6 +9,7 @@ import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, heldForPayment, networkName, pla
 import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
 import { TIKTOK_MUSIC_CONFIRMATION, TIKTOK_PRIVACY_LABELS } from "./publish/tiktok.js";
 import { WEEKDAYS, contentType, hasTitle, isLater, textLimit, upcomingPosts } from "./postView.js";
+import { channelAvatarPath } from "./brandLogo.js";
 import { ONE_BRAND_LOGINS } from "./platforms.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 import { CLIENT_LINK_DAYS, CLIENT_NAME_MAX, DEFAULT_CLIENT_LINK_DAYS } from "./clientLinks.js";
@@ -263,9 +264,10 @@ export function whenTag(value) {
 }
 
 export function brandAvatar(profile, size = "") {
+  const letter = initial(brandName(profile));
   return profile?.logo_path
-    ? `<span class="mono logo ${size}"><img src="${esc(profile.logo_path)}" alt="" /></span>`
-    : `<span class="mono ${size}" aria-hidden="true">${initial(brandName(profile))}</span>`;
+    ? `<span class="mono logo ${size}"><img src="${esc(profile.logo_path)}" alt="" data-avatar data-avatar-initial="${esc(letter)}" /></span>`
+    : `<span class="mono ${size}" aria-hidden="true">${letter}</span>`;
 }
 
 /** Brand logo with the network it posts to pinned on the corner. */
@@ -688,8 +690,18 @@ const STATE_PILLS = {
   none: '<span class="pill">Not connected</span>',
 };
 
-function accountRow({ platform, state, label }, empty) {
-  return `<li>${brandTile(platform, 40)}<div class="who"><strong>${esc(networkName(platform))}</strong><span>${esc(label || empty)}</span></div>${STATE_PILLS[state]}</li>`;
+function channelFace({ brand, platform, avatar, letter }) {
+  const brandLogo = brand?.logo_path || "";
+  const channel = channelAvatarPath(brand?.id, platform, avatar);
+  const src = channel || brandLogo;
+  if (!src) return `<span class="hub-avatar mono avatar" aria-hidden="true">${esc(letter)}</span>`;
+  const fallback = channel && brandLogo && brandLogo !== channel ? brandLogo : "";
+  return `<span class="hub-avatar mono avatar logo" aria-hidden="true"><img src="${esc(src)}" alt="" data-avatar data-avatar-fallback="${esc(fallback)}" data-avatar-initial="${esc(letter)}" /></span>`;
+}
+
+function accountRow({ platform, state, label, row }, empty, brand) {
+  const letter = initial(label || brandName(brand) || networkName(platform));
+  return `<li>${channelFace({ brand, platform, avatar: row?.avatar, letter })}${brandTile(platform, 28)}<div class="who"><strong>${esc(networkName(platform))}</strong><span>${esc(label || empty)}</span></div>${STATE_PILLS[state]}</li>`;
 }
 
 /** The owner's default board for new Pins. A Pin already approved keeps the board it was approved for. */
@@ -729,7 +741,7 @@ ${card({
   platform: [state.facebook, state.instagram],
   title: "Facebook & Instagram",
   about: `One Meta sign-in connects the Facebook Page and Instagram account for ${name}.`,
-  rows: accountRow(state.facebook, "No Page connected yet") + accountRow(state.instagram, "No account connected yet"),
+  rows: accountRow(state.facebook, "No Page connected yet", brand) + accountRow(state.instagram, "No account connected yet", brand),
   connected: state.metaConnected,
 })}
 ${card({
@@ -737,7 +749,7 @@ ${card({
   platform: [state.youtube],
   title: "YouTube",
   about: `Connect the YouTube channel for ${name}. Uploads stay private unless the draft says otherwise.`,
-  rows: accountRow(state.youtube, "No channel connected yet"),
+  rows: accountRow(state.youtube, "No channel connected yet", brand),
   connected: state.youtubeConnected,
 })}
 ${linkedin || state.linkedin.state !== "none" ? card({
@@ -748,7 +760,7 @@ ${linkedin || state.linkedin.state !== "none" ? card({
   about: linkedin
     ? `Connect one person's LinkedIn profile for ${name}. Posts are public and go out under that person's name. Company Pages are not supported.`
     : "LinkedIn is turned off on this PostPath server, so posts to it will not go out. You can still disconnect this profile.",
-  rows: accountRow(state.linkedin, "No profile connected yet"),
+  rows: accountRow(state.linkedin, "No profile connected yet", brand),
   connected: state.linkedin.state === "connected",
   canConnect: linkedin,
   canDisconnect: state.linkedin.state !== "none",
@@ -761,7 +773,7 @@ ${pinterest || state.pinterest.state !== "none" ? card({
   about: pinterest
     ? `Connect one Pinterest account for ${name}. Pins go to the board you choose.`
     : "Pinterest is turned off on this PostPath server, so Pins will not go out. You can still disconnect this account.",
-  rows: accountRow(state.pinterest, "No account connected yet"),
+  rows: accountRow(state.pinterest, "No account connected yet", brand),
   connected: state.pinterest.state === "connected",
   canConnect: pinterest,
   canDisconnect: state.pinterest.state !== "none",
@@ -775,7 +787,7 @@ ${tiktok || state.tiktok.state !== "none" ? card({
   about: tiktok
     ? `Connect one TikTok account for ${name}. You choose Direct Post or Draft Inbox when you approve each video.`
     : "TikTok is turned off on this PostPath server, so videos will not go out. You can still disconnect this account.",
-  rows: accountRow(state.tiktok, "No account connected yet"),
+  rows: accountRow(state.tiktok, "No account connected yet", brand),
   connected: state.tiktok.state === "connected",
   canConnect: tiktok,
   canDisconnect: state.tiktok.state !== "none",
@@ -1353,16 +1365,16 @@ function planAction(tier, { plan, subscribed, recommended }) {
 function creditPillLabel(aiCredits) {
   if (!aiCredits) return "";
   if (aiCredits.plan_tier === "free" && !aiCredits.bonus_credits) {
-    return "Free · Your own AI key / Connected AI apps";
+    return aiCredits.byok_configured ? "BYOK" : "Free";
   }
-  const monthly = `${aiCredits.monthly_remaining} / ${aiCredits.monthly_allowance} credits`;
-  return aiCredits.bonus_credits ? `${monthly} + ${aiCredits.bonus_credits} bonus` : monthly;
+  const allowance = Number(aiCredits.monthly_allowance || 0).toLocaleString("en-US");
+  return `${allowance} credits`;
 }
 
 function creditTopupButton(aiCredits) {
   if (!aiCredits?.topup) return "";
   const disclosure = `<p class="note">250 AI Credits — $15 one-time purchase. Does not renew automatically.</p>`;
-  if (!aiCredits.topup.available) return `<span class="note">${esc(aiCredits.topup.label)}</span>${disclosure}`;
+  if (!aiCredits.topup.available) return "";
   return `<form method="post" action="/api/ai/credits/topup"><button class="btn no" type="submit">${esc(aiCredits.topup.label)}</button>${disclosure}</form>`;
 }
 
@@ -1384,7 +1396,7 @@ ${manage ? `<form method="post" action="/api/ai/keys/${encodeURIComponent(row.pr
   ];
   return `<section class="panel reveal" id="ai-credits">
 <h2>AI &amp; Credits</h2>
-<p class="note">${esc(creditPillLabel(aiCredits) || "Free · Your own AI key / Connected AI apps")}. Hosted copy costs 1 credit and images cost 5. Your own AI key and connected AI apps stay unlimited.</p>
+<p class="note">${esc(creditPillLabel(aiCredits) || "Free")}. Hosted copy costs 1 credit and images cost 5. Your own AI key and connected AI apps stay unlimited.</p>
 ${creditTopupButton(aiCredits)}
 ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <label>Provider
@@ -1393,7 +1405,7 @@ ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <label>API key
 <input name="api_key" type="password" autocomplete="off" placeholder="Paste a key. PostPath stores it encrypted." />
 </label>
-<label>Ollama or custom URL
+<label data-ai-url>Ollama or custom URL
 <input name="base_url" type="url" placeholder="http://127.0.0.1:11434" />
 </label>
 <label>Default model (optional)

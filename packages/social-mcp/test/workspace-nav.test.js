@@ -30,7 +30,9 @@ test("desktop primary nav stays at five items and keeps every tab route", () => 
   assert.match(html, /class="menu more-menu[\s\S]*Get Started[\s\S]*Socials[\s\S]*Live Studio[\s\S]*Billing[\s\S]*Settings/);
   assert.match(html, /href="\/workspace\/live"/);
   assert.match(html, /aria-haspopup="true"/);
-  assert.match(html, /New Post/);
+  assert.match(html, /compose-launch[\s\S]*New Post/);
+  assert.doesNotMatch(html, /\+ New Post/);
+  assert.doesNotMatch(html, /\+ \+/);
   assert.match(html, /class="count">3/);
 });
 
