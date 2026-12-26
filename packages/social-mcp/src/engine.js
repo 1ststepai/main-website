@@ -51,6 +51,10 @@ import {
 import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
+import { applyCoverFields } from "./videoCover.js";
+import { DEFAULT_TIMEZONE, QUALITY_PLATFORMS, nextBestSlotIso, passesAutoPostGate, postFormat, qualityHoldReason, scoreDraft, scoreTiming } from "./qualityScorer.js";
+import { listYouTubePlaylists } from "./youtubeMeta.js";
+import { cadenceStatus as buildCadenceStatus } from "./cadenceTracker.js";
 import { googleRevokeTokenFromSecrets, revokeGoogleToken } from "./googleRevoke.js";
 import { flagOn } from "./complianceFlags.js";
 import {
@@ -623,6 +627,8 @@ export function createEngine({
     if (altText) post.alt_text = altText;
     Object.assign(post, board);
     applyMediaList(post, input.media);
+    applyCoverFields(post, input, { store });
+    refreshQuality(post);
     assertDraftAttachments(post);
     post.content_hash = draftContentHash(post);
     post.media_hash = contentMediaHash(post);
@@ -673,6 +679,8 @@ export function createEngine({
       ...(platform === "youtube" && post.privacy_status === "private"
         ? { privacy_note: "This YouTube video is Private until you choose Unlisted or Public." }
         : {}),
+      quality_score: post.quality_score,
+      ...(platform === "youtube" ? { youtube_score: post.quality_score, thumbnail_score: post.thumbnail_score } : { thumbnail_score: post.thumbnail_score }),
       ...(coerced
         ? { privacy_note: `${platform} only publishes public posts, so privacy_status was set to public.` }
         : {}),
@@ -723,6 +731,8 @@ export function createEngine({
     applyDraftInput(trial, changes);
     assertDraftAttachments(trial);
     applyDraftInput(post, changes);
+    applyCoverFields(post, changes, { store });
+    refreshQuality(post);
     post.approval = null;
     post.destination = null;
     if (post.status === "scheduled") {
@@ -734,7 +744,12 @@ export function createEngine({
     post.media_hash = contentMediaHash(post);
     if (wasApproved) markApprovalRemoved(post, before);
     store.savePost(post);
-    return { post, ...approvalFields(post) };
+    return {
+      post,
+      ...approvalFields(post),
+      quality_score: post.quality_score,
+      ...(post.platform === "youtube" ? { youtube_score: post.quality_score, thumbnail_score: post.thumbnail_score } : { thumbnail_score: post.thumbnail_score }),
+    };
   }
 
   function invalidEdit(field, message) {
@@ -883,6 +898,7 @@ export function createEngine({
       post.tags = input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30);
     }
     if (input.media !== undefined) applyMediaList(post, input.media);
+    applyCoverFields(post, input, { store });
   }
 
   function markApprovalRemoved(post, before) {
@@ -970,10 +986,78 @@ export function createEngine({
     };
   }
 
+  function readAssetBytes(assetId) {
+    const asset = assetId ? store.getAsset(assetId) : null;
+    if (!asset?.media_path) return null;
+    try {
+      return readFileSync(resolveSafeMediaPath(asset.media_path, mediaRoot));
+    } catch {
+      return null;
+    }
+  }
+
+  function refreshQuality(post, { publishNow = false } = {}) {
+    const profile = store.getProfile(post.profile_id) || {};
+    const memory = profile.id ? store.brandMemory.view(profile) : {};
+    const thumbnailBytes = readAssetBytes(post.thumbnail_asset_id);
+    const mediaBytes = readAssetBytes(post.media?.[0]);
+    const score = scoreDraft(post, {
+      brand: profile,
+      memory,
+      thumbnailBytes,
+      mediaBytes,
+      now: now(),
+      publishNow,
+    });
+    post.quality_score = score;
+    post.thumbnail_score = score.thumbnail || { total: score.thumbnail_score };
+    if (
+      profileTrust(profile).mode === "full_auto_post" &&
+      QUALITY_PLATFORMS.includes(post.platform) &&
+      !post.scheduled_at &&
+      !post.sample_only
+    ) {
+      const live = scoreTiming({
+        platform: post.platform,
+        format: postFormat(post),
+        publishNow: true,
+        now: now(),
+        timeZone: profile.timezone || DEFAULT_TIMEZONE,
+      });
+      if (live.band !== "peak") {
+        post.scheduled_at = nextBestSlotIso({
+          platform: post.platform,
+          format: postFormat(post),
+          now: now(),
+          timeZone: profile.timezone || DEFAULT_TIMEZONE,
+        });
+        post.schedule_bound = true;
+        return refreshQuality(post);
+      }
+    }
+    if (profileTrust(profile).mode === "full_auto_post" && QUALITY_PLATFORMS.includes(post.platform) && !passesAutoPostGate(score)) {
+      post.hold_reason = qualityHoldReason(score);
+    } else if (String(post.hold_reason || "").startsWith("Quality score")) {
+      post.hold_reason = null;
+    }
+    return score;
+  }
+
   function assertApprovedForAssistant(post) {
     const profile = store.getProfile(post.profile_id);
     const trust = profileTrust(profile);
-    if (trust.mode === "full_auto_post") return;
+    if (trust.mode === "full_auto_post") {
+      const score = post.quality_score || refreshQuality(post, { publishNow: !post.scheduled_at });
+      if (QUALITY_PLATFORMS.includes(post.platform) && !passesAutoPostGate(score)) {
+        post.hold_reason = qualityHoldReason(score);
+        store.savePost(post);
+        const fields = approvalFields(post);
+        const error = mcpError("approval_required", `${post.hold_reason} Open ${fields.approval_url}.`, 403);
+        error.details = { ...fields, quality_score: score, hold_reason: post.hold_reason };
+        throw error;
+      }
+      return;
+    }
     if (approvalIsValid(post)) return;
     const fields = approvalFields(post);
     const error = mcpError(
@@ -1488,6 +1572,7 @@ export function createEngine({
     post.platform_post_id = result.platform_post_id || null;
     post.published_url = result.published_url || null;
     if (result.privacy_status) post.published_privacy_status = result.privacy_status;
+    if (result.warnings?.length) post.publish_warnings = result.warnings;
     post.status = result.handoff ? "handed_off" : "published";
     delete post.publish_retry;
     post.error = null;
@@ -1503,7 +1588,7 @@ export function createEngine({
       detail: result.note || post.published_url || post.platform_post_id,
     });
     teachBrandMemory(post, (memory) => memory.recordPublished(post));
-    return { post, result, warnings };
+    return { post, result, warnings: [...(warnings || []), ...(result.warnings || [])] };
   }
 
   /** Tries made for exactly this content and time. An edit or a new time starts over. */
@@ -1575,6 +1660,11 @@ export function createEngine({
     if (profileTrust(profile).mode !== "full_auto_post") {
       if (!approvalIsValid(post)) {
         throw mcpError("approval_required", "This scheduled post needs a current owner approval.", 403);
+      }
+    } else if (QUALITY_PLATFORMS.includes(post.platform)) {
+      const score = post.quality_score || refreshQuality(post, { publishNow: !post.scheduled_at });
+      if (!passesAutoPostGate(score)) {
+        throw mcpError("approval_required", qualityHoldReason(score), 403);
       }
     }
   }
@@ -1805,13 +1895,21 @@ export function createEngine({
       if (post.media_urls[0]) post.media_url = post.media_urls[0];
       const first = store.getAsset(post.media[0]);
       if (first?.mime) post.media_content_type = first.mime;
-      return;
+    } else {
+      const assetId = ownMediaAssetId(post.media_url);
+      const asset = assetId ? store.getAsset(assetId) : null;
+      if (asset) {
+        post.media_url = refreshAssetPublicUrl(asset);
+        if (asset.mime) post.media_content_type = asset.mime;
+      }
     }
-    const assetId = ownMediaAssetId(post.media_url);
-    const asset = assetId ? store.getAsset(assetId) : null;
-    if (asset) {
-      post.media_url = refreshAssetPublicUrl(asset);
-      if (asset.mime) post.media_content_type = asset.mime;
+    if (post.thumbnail_asset_id) {
+      const thumb = store.getAsset(post.thumbnail_asset_id);
+      if (thumb) {
+        post.thumbnail_url = refreshAssetPublicUrl(thumb);
+        post.thumbnail_path = thumb.media_path;
+        post.thumbnail_content_type = thumb.mime;
+      }
     }
   }
 
@@ -2513,6 +2611,18 @@ export function createEngine({
     getPostingPermissions,
     assertApprovedForAssistant,
     listPosts,
+    cadenceStatus(input = {}) {
+      return buildCadenceStatus({ store, now }, input);
+    },
+    async listYouTubePlaylistsForBrand(profileId) {
+      const secrets = store.readSecrets(profileId, "youtube");
+      return listYouTubePlaylists({
+        secrets,
+        oauth: oauthConfig(env, oauth.redirectUri).google,
+        fetchImpl,
+        onSecrets: async (next) => store.updateSecrets(profileId, "youtube", next),
+      });
+    },
     listAutolists,
     publishPost,
     publishDue,

@@ -25,6 +25,16 @@
   const board = form.querySelector("[data-suggest-board]");
   const picker = form.querySelector('input[name="local_time"]');
   const utc = form.querySelector('input[name="utc_at"]');
+  const coverStudio = form.querySelector("[data-cover-studio]");
+  const coverVideo = form.querySelector("[data-cover-video]");
+  const coverCanvas = form.querySelector("[data-cover-canvas]");
+  const coverScrub = form.querySelector("[data-cover-scrub]");
+  const overlayInput = form.querySelector("[data-overlay-text]");
+  const thumbId = form.querySelector("[data-thumb-id]");
+  const coverMs = form.querySelector("[data-cover-ms]");
+  const durationField = form.querySelector("[data-video-duration]");
+  const scorePill = form.querySelector("[data-score-pill]");
+  let scoreTimer = 0;
 
   const ACCEPT = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime", "video/webm"]);
   const MAX_BYTES = 100 * 1024 * 1024;
@@ -149,6 +159,10 @@
     form.querySelector("[data-caption-label]").textContent = limits.label;
     youtubeFields.hidden = platform.value !== "youtube";
     youtubeTags.hidden = platform.value !== "youtube";
+    const fold = form.querySelector("[data-above-fold]");
+    if (fold) fold.hidden = platform.value !== "youtube";
+    syncCoverStudio();
+    queueScore();
     const mediaHint = HINTS[platform.value] || "";
     hint.hidden = !mediaHint || mediaIds().length > 0;
     hint.textContent = mediaHint;
@@ -169,7 +183,11 @@
       const titleCount = form.querySelector('[data-count-for="title"]');
       titleCount.querySelector("[data-count]").textContent = String(title.value.length);
       titleCount.toggleAttribute("data-over", title.value.length > 100);
+      const visible = form.querySelector("[data-title-visible]");
+      if (visible) visible.textContent = title.value.length > 60 ? `${title.value.slice(0, 60)}…` : title.value;
     }
+    const foldPreview = form.querySelector("[data-fold-preview]");
+    if (foldPreview) foldPreview.textContent = caption.value.slice(0, 150);
   }
 
   function renderGroup(kind, rows) {
@@ -221,6 +239,106 @@
     suggestTimer = setTimeout(refreshSuggestions, 300);
   }
 
+  function firstVideoCard() {
+    return [...mediaList.querySelectorAll("[data-media-id]")].find((card) => card.querySelector("video"));
+  }
+
+  function syncCoverStudio() {
+    if (!coverStudio) return;
+    const videoCard = firstVideoCard();
+    coverStudio.hidden = !videoCard;
+    const tiktokNote = form.querySelector("[data-tiktok-cover-note]");
+    if (tiktokNote) tiktokNote.hidden = platform.value !== "tiktok";
+    if (videoCard && coverVideo) {
+      const src = videoCard.querySelector("video")?.getAttribute("src") || "";
+      if (src && coverVideo.getAttribute("src") !== src) coverVideo.src = src;
+    }
+  }
+
+  function drawCover() {
+    if (!coverCanvas || !coverVideo) return;
+    const ctx = coverCanvas.getContext("2d");
+    const w = coverCanvas.width;
+    const h = coverCanvas.height;
+    ctx.fillStyle = "#0b1220";
+    ctx.fillRect(0, 0, w, h);
+    if (coverVideo.videoWidth) {
+      const scale = Math.max(w / coverVideo.videoWidth, h / coverVideo.videoHeight);
+      const dw = coverVideo.videoWidth * scale;
+      const dh = coverVideo.videoHeight * scale;
+      ctx.drawImage(coverVideo, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    }
+    const text = String(overlayInput?.value || "").trim();
+    if (text) {
+      ctx.fillStyle = "rgba(6, 9, 19, 0.62)";
+      ctx.fillRect(48, h - 210, w - 96, 120);
+      ctx.fillStyle = "#22d3ee";
+      ctx.fillRect(48, h - 210, 12, 120);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 64px Inter, sans-serif";
+      ctx.fillText(text.slice(0, 28), 80, h - 132);
+    }
+    if (form.querySelector("[data-safe-zone]")?.checked) {
+      ctx.strokeStyle = "rgba(34, 211, 238, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(64, 36, w - 128, h - 72);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.9)";
+      ctx.strokeRect(w - 220, h - 90, 180, 54);
+    }
+  }
+
+  async function uploadBlob(blob, filename) {
+    const file = new File([blob], filename, { type: blob.type || "image/jpeg" });
+    return uploadFile(file, { asThumbnail: true });
+  }
+
+  async function refreshScore() {
+    try {
+      const response = await fetch("/workspace/compose/score", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          profile_id: brand.value,
+          platform: platform.value,
+          title: title?.value || "",
+          caption: caption.value,
+          description: caption.value,
+          tags: currentTags(),
+          media: mediaIds(),
+          thumbnail_asset_id: thumbId?.value || "",
+          thumbnail_overlay_text: overlayInput?.value || "",
+          cover_timestamp_ms: coverMs?.value || "",
+          youtube_category_id: form.querySelector("[data-youtube-category]")?.value || "",
+          youtube_playlist_id: form.querySelector("[data-youtube-playlist]")?.value || "",
+          scheduled_at: utc?.value || "",
+          when: form.querySelector('input[name="when"]:checked')?.value || "now",
+        }),
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      const score = data.quality_score || {};
+      if (scorePill) {
+        scorePill.textContent = `${score.total ?? 0} / 100`;
+        scorePill.dataset.bracket = score.bracket || "";
+      }
+      const hints = form.querySelector("[data-score-hints]");
+      if (hints) hints.innerHTML = (score.improvements || []).map((line) => `<li>${line}</li>`).join("") || "<li>This draft is in good shape.</li>";
+      const next = form.querySelector("[data-next-slot]");
+      if (next) next.textContent = score.subscores?.timing?.recommended_next_slot || "";
+      const tagSuggest = form.querySelector("[data-youtube-tag-suggest]");
+      if (tagSuggest && platform.value === "youtube") {
+        tagSuggest.hidden = false;
+      }
+    } catch {
+      // Keep the last score if refresh fails.
+    }
+  }
+
+  function queueScore() {
+    clearTimeout(scoreTimer);
+    scoreTimer = setTimeout(refreshScore, 280);
+  }
+
   function addMediaCard(asset, file) {
     const item = document.createElement("li");
     item.className = "media-card";
@@ -241,18 +359,27 @@
     mediaList.append(item);
   }
 
-  function uploadFile(file) {
+  function uploadFile(file, { asThumbnail = false } = {}) {
     return new Promise(async (resolve, reject) => {
       const mime = inferMime(file);
-      if (!ACCEPT.has(mime)) {
+      if (asThumbnail) {
+        if (!["image/jpeg", "image/png", "image/webp"].includes(mime)) {
+          reject(new Error("Thumbnails must be a JPG, PNG, or WebP image."));
+          return;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+          reject(new Error("Thumbnails must be under 2 MB."));
+          return;
+        }
+      } else if (!ACCEPT.has(mime)) {
         reject(new Error("That file type is not supported. Use a JPG, PNG, WebP, GIF, MP4, MOV, or WebM file."));
         return;
       }
-      if (file.size > MAX_BYTES) {
+      if (!asThumbnail && file.size > MAX_BYTES) {
         reject(new Error("That file is larger than 100 MB. Choose a smaller image or video."));
         return;
       }
-      if (mediaIds().length + uploading >= MAX_ITEMS) {
+      if (!asThumbnail && mediaIds().length + uploading >= MAX_ITEMS) {
         reject(new Error("A post can have at most 10 images or videos."));
         return;
       }
@@ -288,7 +415,13 @@
           xhr.onerror = () => fail(new Error("The upload did not finish. Try again."));
           xhr.send(file);
         });
-        addMediaCard({ ...asset, url: `/media/assets/${encodeURIComponent(asset.id)}` }, file);
+        if (asThumbnail) {
+          if (thumbId) thumbId.value = asset.id;
+          const preview = form.querySelector("[data-cover-preview]");
+          if (preview) preview.innerHTML = `<img src="/media/assets/${encodeURIComponent(asset.id)}" alt="Current cover" />`;
+        } else {
+          addMediaCard({ ...asset, url: `/media/assets/${encodeURIComponent(asset.id)}` }, file);
+        }
         syncPlatform();
         resolve(asset);
       } catch (error) {
@@ -467,6 +600,88 @@
     picker.defaultValue = picker.value;
   }
 
+  form.querySelectorAll("[data-cover-tab]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const tab = button.dataset.coverTab;
+      form.querySelector("[data-cover-upload]").hidden = tab !== "upload";
+      form.querySelector("[data-cover-frame]").hidden = tab !== "frame";
+      form.querySelectorAll("[data-cover-tab]").forEach((row) => row.setAttribute("aria-pressed", String(row === button)));
+      if (tab === "frame") drawCover();
+    });
+  });
+  const thumbDrop = form.querySelector("[data-thumb-drop]");
+  const thumbInput = form.querySelector("[data-thumb-input]");
+  thumbDrop?.addEventListener("click", () => thumbInput.click());
+  thumbInput?.addEventListener("change", async () => {
+    const file = thumbInput.files?.[0];
+    if (!file) return;
+    try {
+      await uploadFile(file, { asThumbnail: true });
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+  coverVideo?.addEventListener("loadedmetadata", () => {
+    if (durationField) durationField.value = String(Math.round((coverVideo.duration || 0) * 1000));
+    const shorts = form.querySelector("[data-shorts-note]");
+    if (shorts) shorts.hidden = !(platform.value === "youtube" && coverVideo.duration > 0 && coverVideo.duration <= 60);
+    if (coverScrub) coverScrub.max = String(Math.max(1, Math.round((coverVideo.duration || 1) * 1000)));
+    drawCover();
+    queueScore();
+  });
+  coverScrub?.addEventListener("input", () => {
+    coverVideo.currentTime = Number(coverScrub.value) / 1000;
+    if (coverMs) coverMs.value = String(coverScrub.value);
+  });
+  coverVideo?.addEventListener("seeked", drawCover);
+  overlayInput?.addEventListener("input", () => {
+    drawCover();
+    queueScore();
+  });
+  form.querySelector("[data-save-frame]")?.addEventListener("click", async () => {
+    drawCover();
+    const blob = await new Promise((resolve) => coverCanvas.toBlob(resolve, "image/jpeg", 0.86));
+    if (!blob) return;
+    try {
+      await uploadBlob(blob, "cover.jpg");
+      queueScore();
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+  form.querySelector("[data-use-best-time]")?.addEventListener("click", () => {
+    const iso = form.querySelector("[data-next-slot]")?.textContent || "";
+    if (!iso || !picker) return;
+    const later = form.querySelector('input[name="when"][value="later"]');
+    if (later) later.checked = true;
+    const at = new Date(iso);
+    const two = (n) => String(n).padStart(2, "0");
+    picker.value = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+    if (utc) utc.value = at.toISOString();
+    queueScore();
+  });
+  async function loadPlaylists() {
+    const select = form.querySelector("[data-youtube-playlist]");
+    if (!select || platform.value !== "youtube") return;
+    try {
+      const response = await fetch(`/workspace/compose/playlists?brand=${encodeURIComponent(brand.value)}`, { headers: { accept: "application/json" } });
+      if (!response.ok) return;
+      const data = await response.json();
+      const current = select.value;
+      select.innerHTML = `<option value="">No playlist</option>` + (data.playlists || []).map((row) => `<option value="${row.id}">${row.title}</option>`).join("");
+      if (current) select.value = current;
+    } catch {
+      // Playlist picker stays optional.
+    }
+  }
+  brand.addEventListener("change", loadPlaylists);
+  platform.addEventListener("change", loadPlaylists);
+  caption.addEventListener("input", queueScore);
+  title?.addEventListener("input", queueScore);
+  form.querySelector("[data-youtube-category]")?.addEventListener("change", queueScore);
+
   syncPlatform();
   refreshSuggestions();
+  loadPlaylists();
+  refreshScore();
 })();

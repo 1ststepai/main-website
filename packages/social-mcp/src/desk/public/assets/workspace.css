@@ -1890,6 +1890,18 @@ html[data-theme="light"] .item:hover {
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-pill { min-height: 34px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--chip-bg); color: var(--text); }
 .composer-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.score-board, .cover-studio { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--inset); }
+.score-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.score-pill { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; border-radius: 999px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.score-pill[data-bracket="green"] { background: var(--ok-bg); color: var(--ok-fg); border: 1px solid var(--ok-border); }
+.score-pill[data-bracket="amber"] { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-border); }
+.score-pill[data-bracket="red"] { background: var(--bad-bg); color: var(--bad-fg); border: 1px solid var(--bad-border, var(--line-strong)); }
+.cover-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.cover-studio video, .cover-studio canvas { width: 100%; max-height: 280px; background: #000; border-radius: 12px; }
+.cover-preview-row img, .cover-preview { max-width: 240px; border-radius: 10px; }
+.score-hints ul { margin: 8px 0 0; padding-left: 18px; }
+.cadence-health ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cadence-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 @media (max-width: 760px) {
   .composer-grid, .suggest-item { grid-template-columns: minmax(0, 1fr); }
   .compose-launch { min-height: 44px; }

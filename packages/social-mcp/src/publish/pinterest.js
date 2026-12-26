@@ -121,6 +121,8 @@ export async function publishPinterestPin({ post, connection, secrets, oauth, fe
       ...(description ? { description } : {}),
       ...(post.link_url ? { link: post.link_url } : {}),
       ...(post.alt_text ? { alt_text: post.alt_text } : {}),
+      ...(/^https:\/\//i.test(String(post.thumbnail_url || "")) ? { cover_image_url: String(post.thumbnail_url) } : {}),
+      ...(post.cover_timestamp_ms != null && post.cover_timestamp_ms !== "" ? { cover_image_key_frame_time: Math.round(Number(post.cover_timestamp_ms) / 1000) } : {}),
       media_source,
     }),
   });

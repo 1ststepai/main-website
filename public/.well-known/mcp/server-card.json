@@ -49,7 +49,8 @@
     "publish_post",
     "list_posts",
     "get_posting_permissions",
-    "refresh_metrics"
+    "refresh_metrics",
+    "get_cadence_status"
   ],
   "roadmap": [
     "Unified comment and DM inbox",

@@ -378,6 +378,7 @@ export function calendarBody({
   access = { manage: true, approve: true },
   platforms = CALENDAR_PLATFORMS,
   actions = {},
+  cadenceHtml = "",
 }) {
   const { state, brands, days, items, postsByDay, nudges, bestTimes, volume } = model;
   const profileMap = new Map(profiles.map((profile) => [profile.id, profile]));
@@ -402,6 +403,7 @@ export function calendarBody({
 <header class="page-head cal-head reveal"><div><h1>Calendar</h1><p>See how far content is scheduled across your brands. <span data-zone>Times convert to your time zone</span>.</p></div>
 ${access.edit === false ? "" : `<a class="btn yes" href="/workspace/compose${state.brandId ? `?brand=${encodeURIComponent(state.brandId)}` : ""}">${icon("plus")}+ New Post</a>`}
 ${filters({ state, brands, platforms })}</header>
+${cadenceHtml}
 ${volumeStrip({ volume, state, colors })}
 <div class="cal-nav reveal" style="--i:1">
 <a class="btn quiet" href="${esc(nav.prev)}" aria-label="Previous">${icon("back")}</a>

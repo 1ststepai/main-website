@@ -32,6 +32,12 @@ export function draftContentHash(post) {
     ...(post?.tiktok_commercial_disclosure ? { tiktok_commercial_disclosure: true } : {}),
     ...(post?.tiktok_your_brand ? { tiktok_your_brand: true } : {}),
     ...(post?.tiktok_branded_content ? { tiktok_branded_content: true } : {}),
+    ...(post?.thumbnail_asset_id ? { thumbnail_asset_id: post.thumbnail_asset_id } : {}),
+    ...(post?.thumbnail_url ? { thumbnail_url: post.thumbnail_url } : {}),
+    ...(post?.cover_timestamp_ms != null && post?.cover_timestamp_ms !== "" ? { cover_timestamp_ms: post.cover_timestamp_ms } : {}),
+    ...(post?.thumbnail_overlay_text ? { thumbnail_overlay_text: post.thumbnail_overlay_text } : {}),
+    ...(post?.youtube_category_id ? { youtube_category_id: post.youtube_category_id } : {}),
+    ...(post?.youtube_playlist_id ? { youtube_playlist_id: post.youtube_playlist_id } : {}),
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }

@@ -81,6 +81,7 @@ const EDITOR_TOOLS = new Set([
   "get_post_status",
   "get_posting_permissions",
   "refresh_metrics",
+  "get_cadence_status",
 ]);
 
 /** An AI acts as the person who connected it, so it cannot do more than they can. */
