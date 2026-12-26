@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "node scripts/build-postpath-roadmap.mjs && vite --host 127.0.0.1",
+    "prebuild": "node scripts/build-postpath-roadmap.mjs",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
+    "pretest": "node scripts/build-postpath-roadmap.mjs",
     "security:generate-secrets": "node scripts/generate-admin-secrets.mjs",
     "security:recover-secrets": "node scripts/recover-admin-secrets.mjs",
     "test": "node --test",

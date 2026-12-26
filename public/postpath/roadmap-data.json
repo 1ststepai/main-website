@@ -1,0 +1,295 @@
+{
+  "product": "PostPath",
+  "canonical": "https://postpath.dev/roadmap",
+  "dataUrl": "https://postpath.dev/roadmap-data.json",
+  "lastUpdated": "2026-12-26",
+  "hero": {
+    "eyebrow": "Roadmap",
+    "title": "PostPath is being built as an AI Brand Operating System.",
+    "lede": "One place where your AI runs your whole brand, with a person tapping Approve. Social scheduling and Brand Memory are Room 1, live today. Leads, SMS, email, and ads come next on the same Brand Memory."
+  },
+  "foundation": "Shared Brand Memory + 1-Tap Human Approvals",
+  "rooms": [
+    {
+      "id": "room-1",
+      "number": 1,
+      "name": "Social & Brand Memory",
+      "phase": "live",
+      "summary": "Draft, approve, and schedule posts. Each brand stays in its own lane.",
+      "statusSource": "detect"
+    },
+    {
+      "id": "room-2",
+      "number": 2,
+      "name": "Lead Inbox",
+      "phase": "phase2",
+      "summary": "Incoming leads in one place, with replies waiting for your tap.",
+      "statusSource": "declared"
+    },
+    {
+      "id": "room-3",
+      "number": 3,
+      "name": "SMS Automation",
+      "phase": "phase2",
+      "summary": "Business texting that stays tied to the same brand rules.",
+      "statusSource": "declared"
+    },
+    {
+      "id": "room-4",
+      "number": 4,
+      "name": "Email Marketing",
+      "phase": "phase2",
+      "summary": "Campaigns and follow-ups that use the same Brand Memory.",
+      "statusSource": "declared"
+    },
+    {
+      "id": "room-5",
+      "number": 5,
+      "name": "Programmatic Ads",
+      "phase": "phase2",
+      "summary": "Ad drafts with budget limits and a person approving the spend.",
+      "statusSource": "declared"
+    }
+  ],
+  "stages": [
+    {
+      "id": "live",
+      "label": "Live Now",
+      "tone": "live"
+    },
+    {
+      "id": "next",
+      "label": "Shipping Next & In Review",
+      "tone": "next"
+    },
+    {
+      "id": "phase2",
+      "label": "Phase 2: Brand OS Expansion",
+      "tone": "phase2"
+    },
+    {
+      "id": "phase3",
+      "label": "Phase 3: More Channels & Extensions",
+      "tone": "phase3"
+    }
+  ],
+  "items": [
+    {
+      "id": "official-publishing",
+      "title": "Official API publishing and scheduling",
+      "summary": "Facebook Pages, Instagram, YouTube, and TikTok Drafts to Inbox.",
+      "stage": "live",
+      "declaredStage": "live",
+      "room": 1,
+      "statusSource": "detect",
+      "overrideStatus": null
+    },
+    {
+      "id": "mcp-clients",
+      "title": "Works with the AI you already use",
+      "summary": "Connect Claude, Cursor, ChatGPT, or Grok through one MCP link.",
+      "stage": "live",
+      "declaredStage": "live",
+      "room": 1,
+      "statusSource": "detect",
+      "overrideStatus": null
+    },
+    {
+      "id": "brand-memory",
+      "title": "Brand Memory and strict per-brand lanes",
+      "summary": "A separate Founder Brief and voice rules per brand, so Client A can never post to Client B.",
+      "stage": "live",
+      "declaredStage": "live",
+      "room": 1,
+      "statusSource": "detect",
+      "overrideStatus": null
+    },
+    {
+      "id": "command-center",
+      "title": "Brand Command Center and 1-tap approvals",
+      "summary": "A visual multi-brand calendar. AI can draft. AI cannot self-approve.",
+      "stage": "live",
+      "declaredStage": "live",
+      "room": 1,
+      "statusSource": "detect",
+      "overrideStatus": null
+    },
+    {
+      "id": "client-approvals",
+      "title": "Zero-login client approval links",
+      "summary": "Clients review and approve in 1 tap, without creating an account or remembering a password.",
+      "stage": "live",
+      "declaredStage": "live",
+      "room": 1,
+      "statusSource": "detect",
+      "overrideStatus": null
+    },
+    {
+      "id": "production-foundation",
+      "title": "Production-ready foundation",
+      "summary": "Google sign-in, live Stripe billing with no monthly post caps on paid plans, daily encrypted backups, and branded email recaps.",
+      "stage": "live",
+      "declaredStage": "live",
+      "room": 1,
+      "statusSource": "detect",
+      "overrideStatus": null
+    },
+    {
+      "id": "accounts-hub",
+      "title": "Unified Accounts Hub",
+      "summary": "View and manage every connected social account across all brands in one screen.",
+      "stage": "next",
+      "declaredStage": "next",
+      "room": 1,
+      "statusSource": "declared",
+      "overrideStatus": null
+    },
+    {
+      "id": "web-media-upload",
+      "title": "Manual drag-and-drop and file-picker web media upload",
+      "summary": "Upload images and videos straight from your browser workspace.",
+      "stage": "next",
+      "declaredStage": "next",
+      "room": 1,
+      "statusSource": "declared",
+      "overrideStatus": null
+    },
+    {
+      "id": "linkedin",
+      "title": "LinkedIn",
+      "summary": "Personal profiles are ready. Company Pages are under LinkedIn verification review.",
+      "stage": "next",
+      "declaredStage": "next",
+      "room": 1,
+      "statusSource": "detect-held",
+      "overrideStatus": null
+    },
+    {
+      "id": "tiktok-direct-post",
+      "title": "TikTok Direct Post",
+      "summary": "Direct Post Audit is under review. Drafts to Inbox is already live.",
+      "stage": "next",
+      "declaredStage": "next",
+      "room": 1,
+      "statusSource": "detect-held",
+      "overrideStatus": null
+    },
+    {
+      "id": "pinterest",
+      "title": "Pinterest",
+      "summary": "Business integration is under Pinterest Trial Access review.",
+      "stage": "next",
+      "declaredStage": "next",
+      "room": 1,
+      "statusSource": "detect-held",
+      "overrideStatus": null
+    },
+    {
+      "id": "meta-google-review",
+      "title": "Meta App Review and Google YouTube OAuth Verification",
+      "summary": "Under review for broader public rollout.",
+      "stage": "next",
+      "declaredStage": "next",
+      "room": 1,
+      "statusSource": "declared",
+      "overrideStatus": null
+    },
+    {
+      "id": "lead-inbox",
+      "title": "Lead Management Inbox",
+      "summary": "Incoming leads in one place, with AI-drafted replies in your brand's voice and 1-tap human approval.",
+      "stage": "phase2",
+      "declaredStage": "phase2",
+      "room": 2,
+      "statusSource": "declared",
+      "overrideStatus": null
+    },
+    {
+      "id": "sms",
+      "title": "SMS Automation",
+      "summary": "Compliant business texting via Twilio (A2P 10DLC).",
+      "stage": "phase2",
+      "declaredStage": "phase2",
+      "room": 3,
+      "statusSource": "declared",
+      "overrideStatus": null
+    },
+    {
+      "id": "email-marketing",
+      "title": "Email Marketing",
+      "summary": "Campaigns and follow-ups powered by the same Brand Memory.",
+      "stage": "phase2",
+      "declaredStage": "phase2",
+      "room": 4,
+      "statusSource": "declared",
+      "overrideStatus": null
+    },
+    {
+      "id": "programmatic-ads",
+      "title": "Programmatic Ad Creation",
+      "summary": "Draft and launch Meta and LinkedIn ad campaigns with budget and approval guardrails.",
+      "stage": "phase2",
+      "declaredStage": "phase2",
+      "room": 5,
+      "statusSource": "declared",
+      "overrideStatus": null
+    },
+    {
+      "id": "x-twitter",
+      "title": "X (Twitter) integration",
+      "summary": "Planned for paid plans or as an add-on.",
+      "stage": "phase3",
+      "declaredStage": "phase3",
+      "room": 1,
+      "statusSource": "detect-held",
+      "overrideStatus": null
+    },
+    {
+      "id": "chrome-side-panel",
+      "title": "Chrome Side Panel",
+      "summary": "A browser sidebar to clip a webpage into a PostPath draft and approve pending posts without leaving the tab.",
+      "stage": "phase3",
+      "declaredStage": "phase3",
+      "room": null,
+      "statusSource": "declared",
+      "overrideStatus": null
+    },
+    {
+      "id": "tutorial-library",
+      "title": "Tutorial and MCP setup video library",
+      "summary": "A dedicated PostPath tutorial and MCP setup video library.",
+      "stage": "phase3",
+      "declaredStage": "phase3",
+      "room": null,
+      "statusSource": "declared",
+      "overrideStatus": null
+    }
+  ],
+  "recentlyShipped": [
+    {
+      "title": "TikTok Drafts to Inbox",
+      "summary": "Approved TikTok videos can go to the TikTok inbox. Public Direct Post is still waiting on TikTok review.",
+      "date": "2026-12-26",
+      "pr": 167,
+      "room": 1,
+      "phase": "Room 1",
+      "demoUrl": "https://postpath.dev/",
+      "updateUrl": "https://postpath.dev/guide"
+    },
+    {
+      "title": "Visual content calendar",
+      "summary": "See the week across brands, then approve each post in its own lane.",
+      "date": "2026-12-25",
+      "pr": 162,
+      "room": 1,
+      "phase": "Room 1",
+      "demoUrl": "https://postpath.dev/"
+    }
+  ],
+  "cta": {
+    "primary": "Start free with 1 brand",
+    "primaryHref": "https://mcp.postpath.dev/workspace",
+    "founding": "10 Done-For-You Founding Spots are $250 one-time.",
+    "foundingHref": "/#pricing"
+  }
+}

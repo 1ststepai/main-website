@@ -5,6 +5,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { firststepLogoPlugin } from "./src/brand/logo.js";
 import { AI_GUIDES, cursorInstallLink } from "./packages/social-mcp/src/aiGuides.js";
+import { writeRoadmapArtifacts } from "./scripts/postpath-roadmap.mjs";
 
 const repoRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -110,7 +111,7 @@ const siteAnalytics = {
 };
 
 function serveExactIndexPaths(server) {
-  const routes = ["/blog/how-to-start-using-ai-in-your-small-business","/blog/how-to-start-using-ai-in-your-small-business/","/blog/ai-for-business-privacy-and-checking-answers","/blog/ai-for-business-privacy-and-checking-answers/", "/course", "/course/", "/course/library", "/course/library/", "/card", "/card/", "/blog", "/blog/", "/about", "/about/", "/blog/what-is-a-bottleneck-audit", "/blog/what-is-a-bottleneck-audit/", "/blog/agency-vs-freelancer-vs-diy", "/blog/agency-vs-freelancer-vs-diy/", "/blog/gohighlevel-automation-cost", "/blog/gohighlevel-automation-cost/", "/blog/automation-for-insurance-agencies", "/blog/automation-for-insurance-agencies/", "/blog/automation-for-real-estate-brokerages", "/blog/automation-for-real-estate-brokerages/", "/blog/follow-up-every-lead-faster", "/blog/follow-up-every-lead-faster/", "/blog/how-to-choose-a-web-designer", "/blog/how-to-choose-a-web-designer/", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/"].concat(["/os", "/pricing", "/pricing/", "/work", "/work/", "/tools", "/tools/auto-model-router", "/tools/1ststep-os-audit", "/tools/1ststep-os", "/work/lyons-life-demo", "/work/lyons-life-demo/", "/work/universal-relocations", "/work/universal-relocations/", "/postpath/docs", "/postpath/docs/", "/postpath/developers", "/postpath/developers/", "/postpath/about", "/postpath/about/", "/postpath/pricing", "/postpath/pricing/", "/postpath/guide", "/postpath/guide/", "/postpath/proof", "/postpath/proof/", "/postpath/privacy", "/postpath/privacy/", "/postpath/terms", "/postpath/terms/", "/postpath/data-deletion", "/postpath/data-deletion/"]);
+  const routes = ["/blog/how-to-start-using-ai-in-your-small-business","/blog/how-to-start-using-ai-in-your-small-business/","/blog/ai-for-business-privacy-and-checking-answers","/blog/ai-for-business-privacy-and-checking-answers/", "/course", "/course/", "/course/library", "/course/library/", "/card", "/card/", "/blog", "/blog/", "/about", "/about/", "/blog/what-is-a-bottleneck-audit", "/blog/what-is-a-bottleneck-audit/", "/blog/agency-vs-freelancer-vs-diy", "/blog/agency-vs-freelancer-vs-diy/", "/blog/gohighlevel-automation-cost", "/blog/gohighlevel-automation-cost/", "/blog/automation-for-insurance-agencies", "/blog/automation-for-insurance-agencies/", "/blog/automation-for-real-estate-brokerages", "/blog/automation-for-real-estate-brokerages/", "/blog/follow-up-every-lead-faster", "/blog/follow-up-every-lead-faster/", "/blog/how-to-choose-a-web-designer", "/blog/how-to-choose-a-web-designer/", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free", "/blog/why-pay-for-an-ai-course-when-chatgpt-is-free/"].concat(["/os", "/pricing", "/pricing/", "/work", "/work/", "/tools", "/tools/auto-model-router", "/tools/1ststep-os-audit", "/tools/1ststep-os", "/work/lyons-life-demo", "/work/lyons-life-demo/", "/work/universal-relocations", "/work/universal-relocations/", "/postpath/docs", "/postpath/docs/", "/postpath/developers", "/postpath/developers/", "/postpath/about", "/postpath/about/", "/postpath/pricing", "/postpath/pricing/", "/postpath/guide", "/postpath/guide/", "/postpath/proof", "/postpath/proof/", "/postpath/roadmap", "/postpath/roadmap/", "/postpath/privacy", "/postpath/privacy/", "/postpath/terms", "/postpath/terms/", "/postpath/data-deletion", "/postpath/data-deletion/"]);
   const postpathHosts = new Set(["postpath.dev", "www.postpath.dev", "postpath.1ststep.ai"]);
   const postpathHostPages = {
     "/about": "/postpath/about/index.html",
@@ -121,6 +122,9 @@ function serveExactIndexPaths(server) {
     "/guide/": "/postpath/guide/index.html",
     "/proof": "/postpath/proof/index.html",
     "/proof/": "/postpath/proof/index.html",
+    "/roadmap": "/postpath/roadmap/index.html",
+    "/roadmap/": "/postpath/roadmap/index.html",
+    "/roadmap-data.json": "/postpath/roadmap-data.json",
     "/start": "/postpath/guide/index.html",
     "/start/": "/postpath/guide/index.html",
     "/docs": "/postpath/docs/index.html",
@@ -154,6 +158,10 @@ function serveExactIndexPaths(server) {
 export default defineConfig({
   define: { __FOUNDRY_RD__: JSON.stringify(process.env.VERCEL_ENV !== "production") },
   plugins: [react(), courseArticleChrome, postpathLegalChrome, postpathSharedChrome, firststepLogoPlugin(), siteAnalytics, motion, {
+    name: "postpath-roadmap-build",
+    buildStart() { writeRoadmapArtifacts(); },
+    configureServer() { writeRoadmapArtifacts(); },
+  }, {
     name: "firststep-exact-index-paths",
     configureServer: serveExactIndexPaths,
     configurePreviewServer: serveExactIndexPaths,
@@ -189,6 +197,7 @@ export default defineConfig({
         postpathPricing: "postpath/pricing/index.html",
         postpathGuide: "postpath/guide/index.html",
         postpathProof: "postpath/proof/index.html",
+        postpathRoadmap: "postpath/roadmap/index.html",
         postpathPrivacy: "postpath/privacy/index.html",
         postpathTerms: "postpath/terms/index.html",
         postpathDataDeletion: "postpath/data-deletion/index.html",

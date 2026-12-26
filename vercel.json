@@ -72,6 +72,21 @@
       "destination": "/postpath/proof/index.html"
     },
     {
+      "source": "/roadmap",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/roadmap/index.html"
+    },
+    {
+      "source": "/roadmap/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/roadmap/index.html"
+    },
+    {
+      "source": "/roadmap-data.json",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/roadmap-data.json"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/:path*"
@@ -147,6 +162,21 @@
       "destination": "/postpath/proof/index.html"
     },
     {
+      "source": "/roadmap",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/roadmap/index.html"
+    },
+    {
+      "source": "/roadmap/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/roadmap/index.html"
+    },
+    {
+      "source": "/roadmap-data.json",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/roadmap-data.json"
+    },
+    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/:path*"
@@ -220,6 +250,21 @@
       "source": "/proof/",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/proof/index.html"
+    },
+    {
+      "source": "/roadmap",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/roadmap/index.html"
+    },
+    {
+      "source": "/roadmap/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/roadmap/index.html"
+    },
+    {
+      "source": "/roadmap-data.json",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/roadmap-data.json"
     },
     {
       "source": "/:path*",
@@ -450,6 +495,8 @@
     { "source": "/postpath/guide/", "destination": "/postpath/guide/index.html" },
     { "source": "/postpath/proof", "destination": "/postpath/proof/index.html" },
     { "source": "/postpath/proof/", "destination": "/postpath/proof/index.html" },
+    { "source": "/postpath/roadmap", "destination": "/postpath/roadmap/index.html" },
+    { "source": "/postpath/roadmap/", "destination": "/postpath/roadmap/index.html" },
     { "source": "/card", "destination": "/card/index.html" },
     { "source": "/card/", "destination": "/card/index.html" },
     { "source": "/os", "destination": "/os/index.html" },

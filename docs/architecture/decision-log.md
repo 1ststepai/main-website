@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath publishes a data-driven public roadmap
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-roadmap-page-c6e7`. No merge and no public deploy.
+- **Decision:** `postpath.dev/roadmap` and `postpath.1ststep.ai/roadmap` serve one public roadmap. `postpath/roadmap.json` is the editable source. A build script derives live status from repo markers, writes the page, and publishes the same payload at `/roadmap-data.json` for the page and the Ship-to-Social routine. `overrideStatus` can hold an item back or mark it by hand. Recently shipped cards may carry optional `demoUrl` and `updateUrl`. Manual drag-and-drop web media upload stays off Live Now until its marker file exists.
+- **Why:** Visitors need an honest picture of Room 1 versus later Brand OS rooms, and the page should move when the repo ships without a separate copy edit.
+- **Affected systems:** `postpath/roadmap.json`, `scripts/postpath-roadmap.mjs`, `/roadmap`, `/roadmap-data.json`, PostPath footer, host rewrites, sitemap, tests.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath marketing copy names TikTok Drafts as live and keeps LinkedIn and Pinterest coming soon
 
 - **Owner / status:** Requested by Evan. Local copy update on `cursor/postpath-pricing-faq-limits-2e77`. No merge and no public deploy.
