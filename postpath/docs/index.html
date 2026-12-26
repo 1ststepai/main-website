@@ -83,7 +83,7 @@
       <p class="eyebrow">Developer docs</p>
       <h1>Connect PostPath in any AI client</h1>
       <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft Facebook, Instagram, and TikTok posts while you approve. Drafts wait in your approval inbox by default. Auto-post is optional for supported networks. It is never available for YouTube. YouTube is available only inside your PostPath workspace and always requires human approval. Facebook, Instagram, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.</p>
-      <p>The default hosted MCP surface is 21 tools. Create or rename a brand with <code>upsert_profile</code>. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>. <code>refresh_metrics</code> reads views, likes, and comments for published Facebook and Instagram posts, when the network provides them. Outside apps cannot access YouTube through PostPath.</p>
+      <p>The default hosted MCP surface is 24 tools. Create or rename a brand with <code>upsert_profile</code>. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>. <code>refresh_metrics</code> reads views, likes, and comments for published Facebook and Instagram posts, when the network provides them. Outside apps cannot access YouTube through PostPath.</p>
       <div class="mcp-url">
         <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
         <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
@@ -118,7 +118,7 @@
     <section class="agent-view" id="agent-view" hidden>
       <p class="eyebrow">Agent spec</p>
       <h2>PostPath machine-readable setup</h2>
-      <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Default surface: 21 tools, including <code>upsert_profile</code>, <code>upload_media</code>, hosted AI credit tools, and Evergreen recycle tools. Advanced tools: <code>POSTPATH_MCP_TOOLS=full</code>.</p>
+      <p>Canonical MCP URL: <code>https://mcp.postpath.dev/mcp</code>. Default surface: 24 tools, including <code>upsert_profile</code>, <code>upload_media</code>, hosted AI credit tools, and Evergreen recycle tools. Advanced tools: <code>POSTPATH_MCP_TOOLS=full</code>.</p>
       <ul class="checks">
         <li><a href="https://postpath.dev/llms.txt">https://postpath.dev/llms.txt</a> · preview <a href="/postpath/llms.txt">/postpath/llms.txt</a></li>
         <li><a href="https://postpath.dev/llms-full.txt">https://postpath.dev/llms-full.txt</a> · preview <a href="/postpath/llms-full.txt">/postpath/llms-full.txt</a></li>
@@ -128,7 +128,7 @@
       <h2>OAuth 2.1</h2>
       <p>Authorization code with PKCE S256 and dynamic client registration. Unauthenticated MCP calls return 401. Assistants cannot approve posts or turn on Auto-post.</p>
       <h2>MCP tools</h2>
-      <p><code>status</code>, <code>command_center_brief</code>, <code>upsert_profile</code>, <code>list_accounts</code>, <code>connect_socials</code>, <code>upload_media</code>, <code>create_draft</code>, <code>update_draft</code>, <code>request_approval</code>, <code>schedule_post</code>, <code>publish_post</code>, <code>list_posts</code>, <code>get_posting_permissions</code>, <code>refresh_metrics</code>, <code>get_cadence_status</code>, <code>get_ai_credits</code>, <code>generate_post_copy</code>, <code>generate_post_image</code>, <code>save_evergreen</code>, <code>list_evergreen</code>, <code>recycle_evergreen</code></p>
+      <p><code>status</code>, <code>command_center_brief</code>, <code>upsert_profile</code>, <code>list_accounts</code>, <code>connect_socials</code>, <code>upload_media</code>, <code>create_draft</code>, <code>update_draft</code>, <code>request_approval</code>, <code>schedule_post</code>, <code>publish_post</code>, <code>list_posts</code>, <code>get_posting_permissions</code>, <code>refresh_metrics</code>, <code>get_cadence_status</code>, <code>get_ai_credits</code>, <code>generate_post_copy</code>, <code>generate_post_image</code>, <code>save_evergreen</code>, <code>list_evergreen</code>, <code>recycle_evergreen</code>, <code>list_live_destinations</code>, <code>get_live_broadcast_status</code>, <code>create_live_broadcast_clips</code></p>
     </section>
   </main>
 

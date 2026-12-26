@@ -22,4 +22,6 @@ regexes = [
   '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlc2ln$''',
   # Dummy BYOK fixture from commit 89344927. Replaced in the working tree; history still contains it.
   '''^sk-live-secret-key-9876$''',
+  # Public RFC 6455 sample nonce used by the Live Studio WebSocket rejection test in commit 7bc0083.
+  '''^dGhlIHNhbXBsZSBub25jZQ==$''',
 ]

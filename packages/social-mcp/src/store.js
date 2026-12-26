@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { METRIC_NETWORKS, accountIdOf, createPostMetrics, createPostMetricsTables } from "./analytics.js";
 import { createAiCreditTables } from "./aiCredits.js";
 import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
+import { createLiveStudioTables } from "./liveStudio.js";
 import { createEvergreenStore, createEvergreenTables } from "./evergreenStore.js";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
@@ -645,6 +646,7 @@ function openSqlite(homePaths) {
   )`);
   createBrandMemoryTables(sqlite);
   createPostMetricsTables(sqlite);
+  createLiveStudioTables(sqlite);
   createEvergreenTables(sqlite);
   createAiCreditTables(sqlite);
   return sqlite;

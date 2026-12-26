@@ -357,6 +357,7 @@ const TABS = {
   settings: ["/?tab=settings", "Settings", "tune"],
   team: ["/?tab=team", "Team", "team"],
   guide: ["/guide", "Guide", "guide"],
+  live: ["/workspace/live", "Live Studio", "live"],
 };
 
 export const TAB_ALIASES = {
@@ -388,8 +389,8 @@ function primaryNavTabs(access, { commandCenter }) {
 }
 
 function moreNavTabs(access, { showSettings }) {
-  if (!access.manage) return [access.connectAi && "ai", "guide"].filter(Boolean);
-  return ["start", "socials", "billing", showSettings && "settings", "guide"].filter(Boolean);
+  if (!access.manage) return [access.edit && "live", access.connectAi && "ai", "guide"].filter(Boolean);
+  return ["start", "socials", "live", "billing", showSettings && "settings", "guide"].filter(Boolean);
 }
 
 function phoneNavTabs(access, { commandCenter }) {
@@ -409,13 +410,13 @@ const PHONE_LABELS = {
   guide: "Guide",
 };
 
-const MORE_TABS = new Set(["start", "socials", "billing", "settings", "team", "guide", "ai"]);
+const MORE_TABS = new Set(["start", "socials", "live", "billing", "settings", "team", "guide", "ai"]);
 
 function navLink(id, { tab, brandId = "", pendingCount = 0, label = TABS[id][1] } = {}) {
   const [href, full, glyph] = TABS[id];
   const count = id === "queue" && pendingCount ? `<span class="count">${pendingCount}<span class="sr-only"> waiting</span></span>` : "";
   const current = tabIsCurrent(tab, id);
-  const to = id === "guide" || id === "command-center" ? href : withBrand(href, brandId);
+  const to = id === "guide" || id === "command-center" || id === "live" ? href : withBrand(href, brandId);
   const aria = label !== full ? ` aria-label="${esc(full)}"` : id === "queue" ? ` aria-label="Approvals"` : "";
   return `<a href="${to}"${current ? ' aria-current="page"' : ""}${aria}>${icon(glyph)}<span class="label">${esc(label)}</span>${count}</a>`;
 }
@@ -423,7 +424,7 @@ function navLink(id, { tab, brandId = "", pendingCount = 0, label = TABS[id][1] 
 function moreLink(id, { tab, brandId = "" } = {}) {
   const [href, label, glyph] = TABS[id];
   const current = tabIsCurrent(tab, id);
-  const to = id === "guide" || id === "command-center" ? href : withBrand(href, brandId);
+  const to = id === "guide" || id === "command-center" || id === "live" ? href : withBrand(href, brandId);
   return `<a href="${to}"${current ? ' aria-current="page"' : ""}>${icon(glyph)}${esc(label)}${current ? icon("check") : ""}</a>`;
 }
 
@@ -447,8 +448,8 @@ ${items.map((id) => moreLink(id, { tab, brandId })).join("\n")}
 
 function phoneMoreSheet(tab, { access = OWNER_ACCESS, showSettings = false, showTeam = false, brandId = "", profiles = [], selected = null, manage = true, theme = "dark", userEmail = "", aiCredits = null } = {}) {
   const items = access.manage
-    ? ["start", "socials", "ai", "billing", showSettings && "settings", showTeam && "team", "guide"].filter(Boolean)
-    : [access.connectAi && "ai", "guide"].filter(Boolean);
+    ? ["start", "socials", "live", "ai", "billing", showSettings && "settings", showTeam && "team", "guide"].filter(Boolean)
+    : [access.edit && "live", access.connectAi && "ai", "guide"].filter(Boolean);
   const current = items.some((id) => tabIsCurrent(tab, id)) || MORE_TABS.has(tab);
   return `<details class="menu phone-more" id="phone-more">
 <summary aria-label="More" aria-haspopup="true" aria-expanded="false"${current ? ' aria-current="page"' : ""}>${icon("more")}<span class="label">More</span></summary>
