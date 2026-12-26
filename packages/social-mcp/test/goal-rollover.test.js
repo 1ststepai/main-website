@@ -60,6 +60,24 @@ async function withEngine(fn, { now = NOW } = {}) {
   }
 }
 
+async function withDesk(prefix, fn) {
+  const home = mkdtempSync(join(tmpdir(), prefix));
+  const env = { SOCIAL_MCP_OAUTH_PORT: "0", SOCIAL_MCP_DESK_PORT: "0", POSTPATH_NO_BROWSER: "1" };
+  const engine = createEngine({ home, env, now: () => NOW });
+  const desk = createDeskServer({ engine, env, port: 0 });
+  try {
+    await engine.upsertProfile({ id: "acme", name: "Acme", timezone: ZONE });
+    engine.store.saveConnection({ profile_id: "acme", platform: "facebook", account_label: "Acme" }, { page_access_token: "t" });
+    fillWeek(engine, { count: 7, weekStartIso: "2026-12-21T16:00:00.000Z" });
+    const { url } = await desk.start({ open: false });
+    await fn({ engine, url });
+  } finally {
+    await desk.stop();
+    await engine.oauth.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
 test("daily cap rolls the next auto-slot into the next open day", async () => {
   await withEngine(async (engine) => {
     engine.store.savePost(stamp("fb-am", { status: "scheduled", scheduled_at: "2026-12-23T15:00:00.000Z" }));
@@ -201,20 +219,12 @@ test("Re-space Queue rolls overflow scheduled posts into the next open week", as
 });
 
 test("single Approve from the queue rolls into next week and shows the owner banner", async () => {
-  const home = mkdtempSync(join(tmpdir(), "postpath-goal-rollover-approve-"));
-  const env = { SOCIAL_MCP_OAUTH_PORT: "0", SOCIAL_MCP_DESK_PORT: "0", POSTPATH_NO_BROWSER: "1" };
-  const engine = createEngine({ home, env, now: () => NOW });
-  const desk = createDeskServer({ engine, env, port: 0 });
-  try {
-    await engine.upsertProfile({ id: "acme", name: "Acme", timezone: ZONE });
-    engine.store.saveConnection({ profile_id: "acme", platform: "facebook", account_label: "Acme" }, { page_access_token: "t" });
-    fillWeek(engine, { count: 7, weekStartIso: "2026-12-21T16:00:00.000Z" });
+  await withDesk("postpath-goal-rollover-approve-", async ({ engine, url }) => {
     const draft = await engine.createDraft({
       profile_id: "acme",
       platform: "facebook",
       caption: "One extra Facebook draft after this week's goal is already full.",
     });
-    const { url } = await desk.start({ open: false });
     const queue = await fetch(`${url}owner`).then((res) => res.text());
     const action = /<form method="post" action="(\/approve\/[^"]+)"/.exec(queue.slice(queue.indexOf(`id="post-${draft.post.id}"`)))?.[1];
     const hash = /name="seen_hash" value="([^"]*)"/.exec(queue)?.[1];
@@ -237,22 +247,11 @@ test("single Approve from the queue rolls into next week and shows the owner ban
     const html = await fetch(`${url}${location.replace(/^\//, "")}`).then((res) => res.text());
     assert.match(html, /1 approved · 1 rolled into next week \(weekly goal already hit\)/);
     assert.equal(weekWindow(Date.parse(engine.store.getPost(draft.post.id).scheduled_at), ZONE).week_start, "2026-12-28");
-  } finally {
-    await desk.stop();
-    await engine.oauth.stop();
-    rmSync(home, { recursive: true, force: true });
-  }
+  });
 });
 
 test("Approve All rolls excess drafts into next week and the owner banner says so", async () => {
-  const home = mkdtempSync(join(tmpdir(), "postpath-goal-rollover-http-"));
-  const env = { SOCIAL_MCP_OAUTH_PORT: "0", SOCIAL_MCP_DESK_PORT: "0", POSTPATH_NO_BROWSER: "1" };
-  const engine = createEngine({ home, env, now: () => NOW });
-  const desk = createDeskServer({ engine, env, port: 0 });
-  try {
-    await engine.upsertProfile({ id: "acme", name: "Acme", timezone: ZONE });
-    engine.store.saveConnection({ profile_id: "acme", platform: "facebook", account_label: "Acme" }, { page_access_token: "t" });
-    fillWeek(engine, { count: 7, weekStartIso: "2026-12-21T16:00:00.000Z" });
+  await withDesk("postpath-goal-rollover-http-", async ({ engine, url }) => {
     const first = await engine.createDraft({
       profile_id: "acme",
       platform: "facebook",
@@ -263,7 +262,6 @@ test("Approve All rolls excess drafts into next week and the owner banner says s
       platform: "facebook",
       caption: "Second extra Facebook draft after the weekly goal is already full.",
     });
-    const { url } = await desk.start({ open: false });
     const owner = await fetch(`${url}owner`).then((res) => res.text());
     assert.match(owner, /once a platform hits its daily or weekly goal/);
 
@@ -289,9 +287,5 @@ test("Approve All rolls excess drafts into next week and the owner banner says s
     assert.match(html, /2 approved · 2 rolled into next week \(weekly goal already hit\)/);
     assert.equal(weekWindow(Date.parse(engine.store.getPost(first.post.id).scheduled_at), ZONE).week_start, "2026-12-28");
     assert.equal(weekWindow(Date.parse(engine.store.getPost(second.post.id).scheduled_at), ZONE).week_start, "2026-12-28");
-  } finally {
-    await desk.stop();
-    await engine.oauth.stop();
-    rmSync(home, { recursive: true, force: true });
-  }
+  });
 });

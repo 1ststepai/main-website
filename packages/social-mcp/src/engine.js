@@ -1277,10 +1277,6 @@ export function createEngine({
     return spaced;
   }
 
-  function slotRollover(post) {
-    return post?.schedule_adjusted?.rolled_over || null;
-  }
-
   function brandConflictReport(profile) {
     return detectBrandQueueConflicts({ posts: store.listPosts(), profile, now: now() });
   }
@@ -3393,7 +3389,7 @@ export function createEngine({
       return {
         post,
         queued: true,
-        rolled_over: slotRollover(post),
+        rolled_over: post.schedule_adjusted?.rolled_over || null,
         rollover_reason: post.schedule_adjusted?.rollover_reason || null,
       };
     });

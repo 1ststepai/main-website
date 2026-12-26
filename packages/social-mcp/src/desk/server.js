@@ -377,12 +377,9 @@ function outcomeCopy(outcome, post, { manage = true } = {}) {
     payment_due: "Approved, but publishing is paused because your last payment did not go through. Update your payment in Billing, then press Publish now in your Queue.",
   };
   const heading = outcome.state === "scheduled" ? "Approved and scheduled" : outcome.state === "sending" ? "Approved — sending now" : "Approved";
-  const rollover =
-    outcome.rolled_over === "next_week"
-      ? " Rolled into next week because this week's goal is already hit."
-      : outcome.rolled_over === "next_day"
-        ? " Rolled into the next open day because today's goal is already hit."
-        : "";
+  let rollover = "";
+  if (outcome.rolled_over === "next_week") rollover = " Rolled into next week because this week's goal is already hit.";
+  else if (outcome.rolled_over === "next_day") rollover = " Rolled into the next open day because today's goal is already hit.";
   return { title: heading, heading, body: `${bodies[outcome.state] || ""}${rollover}`.trim(), tone: ["not_connected", "payment_due"].includes(outcome.state) ? "problem" : "success" };
 }
 
