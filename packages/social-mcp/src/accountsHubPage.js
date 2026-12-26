@@ -140,11 +140,15 @@ export function accountsHubBody({ model, manage = true } = {}) {
   const brandCount = model.brands.length;
   const returnTo = model.href;
   const context = { manage, returnTo, brandCount };
+  if (!model.brands.length) {
+    return `<header class="page-head reveal"><div><h1>Accounts</h1><p>See every channel for every brand in this workspace.</p></div></header>
+${emptyState(model, manage)}`;
+  }
   const list = model.rows.length
     ? `<div class="hub-list reveal" style="--i:3">${model.rows.map((row) => accountRow(row, context)).join("")}</div>`
     : emptyState(model, manage);
   return `<header class="page-head reveal"><div><h1>Accounts</h1><p>See every channel for every brand in this workspace. Connect, reconnect, or disconnect from this list.</p></div></header>
 ${healthBar(model)}
-${model.brands.length ? filters(model) : ""}
+${filters(model)}
 ${list}`;
 }

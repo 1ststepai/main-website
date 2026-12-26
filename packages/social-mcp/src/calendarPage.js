@@ -181,9 +181,9 @@ function miniStrip(days, { postsByDay, today }) {
 
 function filters({ state, brands, platforms = CALENDAR_PLATFORMS }) {
   const viewLinks = [
-    { href: hrefOf(state, { view: "month" }), text: "Month", on: state.view === "month" },
-    { href: hrefOf(state, { view: "week" }), text: "Week", on: state.view === "week" },
     { href: hrefOf(state, { view: "agenda" }), text: "Agenda", on: state.view === "agenda" },
+    { href: hrefOf(state, { view: "week" }), text: "Week", on: state.view === "week" },
+    { href: hrefOf(state, { view: "month" }), text: "Month", on: state.view === "month" },
   ];
   const brandOptions = [
     `<option value=""${!state.brandId ? " selected" : ""}>All brands</option>`,
@@ -399,10 +399,21 @@ export function calendarBody({
   const showGrid = state.view !== "agenda";
   const details = items.map((row) => detailCard(row, { profiles: profileMap, colors, returnTo, actions, access })).join("");
 
+  const agendaView = `<section class="cal-agenda-view reveal" style="--i:2" aria-label="Agenda">${agenda}</section>`;
+  const gridView = `<div class="cal-desktop reveal" style="--i:2" data-cal-grid data-view="${esc(state.view)}">
+<div class="cal-weekdays" aria-hidden="true">${weekdays.map((day) => `<span>${day}</span>`).join("")}</div>
+<div class="cal-grid cal-${esc(state.view)}">${days.map((day) => dayCell(day, context)).join("")}</div>
+</div>
+<section class="cal-mobile stack tight reveal" style="--i:2" aria-label="Agenda">
+${miniStrip(days, { postsByDay, today })}
+<div class="section-head"><h2>Agenda</h2><span class="note" data-zone>Times are in UTC</span></div>
+${agenda}
+</section>`;
   return `<div class="cal-app" data-cal-app data-view="${esc(state.view)}">
 <header class="page-head cal-head reveal"><div><h1>Calendar</h1><p>See how far content is scheduled across your brands. <span data-zone>Times convert to your time zone</span>.</p></div>
-${access.edit === false ? "" : `<a class="btn yes" href="/workspace/compose${state.brandId ? `?brand=${encodeURIComponent(state.brandId)}` : ""}">${icon("plus")}+ New Post</a>`}
+${access.edit === false ? "" : `<a class="btn yes desk-only" href="/workspace/compose${state.brandId ? `?brand=${encodeURIComponent(state.brandId)}` : ""}">${icon("plus")}New Post</a>`}
 ${filters({ state, brands, platforms })}</header>
+${showGrid ? "" : agendaView}
 ${cadenceHtml}
 ${volumeStrip({ volume, state, colors })}
 <div class="cal-nav reveal" style="--i:1">
@@ -413,19 +424,7 @@ ${volumeStrip({ volume, state, colors })}
 </div>
 ${learnedNote}
 ${emptyState({ brands, manage: access.manage, items })}
-${
-  showGrid
-    ? `<div class="cal-desktop reveal" style="--i:2" data-cal-grid data-view="${esc(state.view)}">
-<div class="cal-weekdays" aria-hidden="true">${weekdays.map((day) => `<span>${day}</span>`).join("")}</div>
-<div class="cal-grid cal-${esc(state.view)}">${days.map((day) => dayCell(day, context)).join("")}</div>
-</div>
-<section class="cal-mobile stack tight reveal" style="--i:2" aria-label="Agenda">
-${miniStrip(days, { postsByDay, today })}
-<div class="section-head"><h2>Agenda</h2><span class="note" data-zone>Times are in UTC</span></div>
-${agenda}
-</section>`
-    : `<section class="cal-agenda-view reveal" style="--i:2" aria-label="Agenda">${agenda}</section>`
-}
+${showGrid ? gridView : ""}
 <div class="cal-store" hidden>${details}${dayPanels({ days, postsByDay, nudges, profiles: profileMap, colors, returnTo })}</div>
 ${drawerShell()}
 </div>`;

@@ -60,7 +60,7 @@ function suggestionGroup(kind, title, rows) {
 
 export function newPostButton({ brandId = "", className = "btn yes" } = {}) {
   const href = brandId ? `/workspace/compose?brand=${encodeURIComponent(brandId)}` : "/workspace/compose";
-  return `<a class="${className}" href="${esc(href)}">${icon("plus")}+ New Post</a>`;
+  return `<a class="${className}" href="${esc(href)}">${icon("plus")}New Post</a>`;
 }
 
 export function composerBody({
@@ -144,7 +144,7 @@ export function composerBody({
   const spaced = post?.schedule_adjusted;
   const duplicate = post?.duplicate_warning;
   const floor = post?.quality_floor;
-  return `<header class="page-head reveal"><div><h1>${editing ? "Edit post" : "New Post"}</h1><p>Write the caption, add hashtags or mentions, and attach images or video. Nothing goes live until you approve it.</p></div></header>
+  return `<header class="page-head reveal"><div><p class="compose-back"><a class="btn quiet" href="/owner">${icon("back")}Back to Approvals</a></p><h1>${editing ? "Edit post" : "New Post"}</h1><p>Write the caption, add hashtags or mentions, and attach images or video. Nothing goes live until you approve it.</p></div></header>
 <nav class="compose-tabs" aria-label="Composer modes">
 <a href="/workspace/compose${brandId ? `?brand=${encodeURIComponent(brandId)}` : ""}"${draft.tab === "csv" ? "" : ' aria-current="page"'}>Write a post</a>
 <a href="/workspace/compose?tab=csv${brandId ? `&brand=${encodeURIComponent(brandId)}` : ""}"${draft.tab === "csv" ? ' aria-current="page"' : ""}>Bulk CSV Import</a>
@@ -277,9 +277,10 @@ ${suggestionGroup("mention", "Ranked @Mentions", suggestions.mentions)}
 <label>Cooldown days
 <input type="number" name="evergreen_cooldown_days" min="1" max="365" value="${esc(String(evergreenCooldown))}" />
 </label>
-<div class="composer-actions">
+<div class="composer-actions compose-save">
 <a class="btn quiet" href="/owner">Cancel</a>
 <button class="btn yes" type="submit" data-busy-label="Saving"><span data-label>${editing ? "Save changes" : "Save draft"}</span></button>
+<a class="btn no" href="/owner">Review</a>
 </div>
 </form>
 ${evergreenVaultPanel(vault)}`}

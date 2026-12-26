@@ -1164,6 +1164,7 @@ export function createDeskServer({
       },
       commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
       ...accountView(engine.tenantId),
+      team: teamView(engine, extra),
       aiCredits: engine.getAiCredits(),
       ...extra,
     });
@@ -1199,6 +1200,7 @@ export function createDeskServer({
       },
       commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
       ...accountView(engine.tenantId),
+      team: teamView(engine, extra),
       aiCredits: engine.getAiCredits(),
       ...extra,
     });
@@ -1221,6 +1223,7 @@ export function createDeskServer({
       trial: deskRuntime.enabled ? publicTrialState(deskRuntime.tenants.getTenant(engine.tenantId)) : null,
       selectedBrandId,
       ...accountView(engine.tenantId),
+      team: teamView(engine, extra),
       commandCenter: {
         entitled: true,
         body: commandCenterBody({

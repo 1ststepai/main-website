@@ -430,7 +430,7 @@ ${attentionBand(brief, context)}
 ${brandsBand(brief, context)}
 ${topPostsBand(portfolio, context)}
 ${agendaBand(brief, context)}`
-    : `<section class="panel"><h2>Create your first brand</h2><p>Your brands, approvals, and schedule show up here once you add one.</p>${manage ? `<a class="btn yes" href="/?tab=start">Create a brand</a>` : ""}</section>`
+    : `<section class="panel empty-action"><h1>Create your first brand</h1><p>Add a brand to see approvals, accounts, and the schedule in one place.</p>${manage ? `<a class="btn yes" href="/?tab=start">Create your first brand</a>` : ""}<p class="note"><a href="/?tab=billing">See plans</a></p></section>`
 }`;
 }
 
@@ -470,8 +470,8 @@ export function commandCenterPreview(offer) {
 <h1>Run every brand from one screen</h1>
 <p>See what needs you first, how each brand is doing, and everything going out next. Your AI reads the same list, so you can ask it what to do today.</p>
 <ul class="ticks"><li>${icon("check")}Reconnects, failed posts, and approvals ranked by urgency</li><li>${icon("check")}Followers, views, likes, and comments for every brand, by network</li><li>${icon("check")}A 7 or 14 day schedule across all brands</li><li>${icon("check")}One brief your AI can read and act on</li></ul>
-<div class="actions"><a class="btn glow big" href="${esc(primary[0])}">${esc(primary[1])}</a>${secondary ? `<a class="btn no big" href="${esc(secondary[0])}">${esc(secondary[1])}</a>` : ""}</div>
-<p class="note">${esc(note)}${primary[0].startsWith("/billing/checkout") ? ` <a href="/?tab=billing">Compare plans</a>` : ""}</p></div>
+<div class="actions"><a class="btn glow big" href="${esc(primary[0])}">${esc(primary[1])}</a></div>
+<p class="note">${esc(note)} <a href="/?tab=billing">See plans</a></p></div>
 <figure class="cc-example"><figcaption>Example with made-up brands</figcaption>
 <ol class="attention panel">${EXAMPLE.map(([name, platform, title, detail, tone, label]) => `<li>${brandOnNetwork({ name }, platform)}<div class="who"><p class="tags"><span class="pill ${tone}">${label}</span><span class="brand-tag">${name}</span></p><h3>${title}</h3><p class="note">${detail}</p></div></li>`).join("")}</ol>
 <div class="cc-week" aria-hidden="true">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, index) => `<div><span>${day}</span>${[[0, 3], [1], [0, 5], [3], [1, 5], [], [0]][index].map((color) => `<i class="bc-${color}"></i>`).join("")}</div>`).join("")}</div></figure></section>`;

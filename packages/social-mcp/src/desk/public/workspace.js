@@ -198,24 +198,72 @@ menus.forEach((menu) => {
   menu.addEventListener("toggle", () => syncMenuState(menu));
 });
 
-document.querySelectorAll("[data-phone-more]").forEach((button) => {
-  button.addEventListener("click", () => {
-    const sheet = document.getElementById("phone-more");
-    if (!sheet) return;
-    sheet.open = !sheet.open;
-    button.setAttribute("aria-expanded", sheet.open ? "true" : "false");
-    syncMenuState(sheet);
-  });
+const phoneMoreButton = document.querySelector("[data-phone-more]");
+const phoneMoreSheet = document.getElementById("phone-more");
+let phoneMoreScroll = 0;
+
+function setPhoneMoreExpanded(open) {
+  phoneMoreButton?.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function lockPageScroll() {
+  phoneMoreScroll = window.scrollY;
+  document.documentElement.classList.add("sheet-open");
+  document.body.style.top = `-${phoneMoreScroll}px`;
+  document.body.style.position = "fixed";
+  document.body.style.width = "100%";
+}
+
+function unlockPageScroll() {
+  document.documentElement.classList.remove("sheet-open");
+  document.body.style.position = "";
+  document.body.style.top = "";
+  document.body.style.width = "";
+  window.scrollTo(0, phoneMoreScroll);
+}
+
+function openPhoneMore() {
+  if (!phoneMoreSheet?.showModal || phoneMoreSheet.open) return;
+  lockPageScroll();
+  phoneMoreSheet.showModal();
+  setPhoneMoreExpanded(true);
+  phoneMoreSheet.querySelector("[data-phone-more-close]")?.focus();
+}
+
+function closePhoneMore() {
+  if (!phoneMoreSheet?.open) return;
+  phoneMoreSheet.close();
+}
+
+phoneMoreButton?.addEventListener("click", () => {
+  if (phoneMoreSheet?.open) closePhoneMore();
+  else openPhoneMore();
+});
+
+phoneMoreSheet?.querySelector("[data-phone-more-close]")?.addEventListener("click", () => closePhoneMore());
+
+phoneMoreSheet?.addEventListener("click", (event) => {
+  if (event.target === phoneMoreSheet) closePhoneMore();
+});
+
+phoneMoreSheet?.addEventListener("close", () => {
+  setPhoneMoreExpanded(false);
+  unlockPageScroll();
+  phoneMoreButton?.focus();
 });
 
 document.addEventListener("click", (event) => {
   menus.forEach((menu) => {
-    if (menu.open && !menu.contains(event.target) && !event.target.closest("[data-phone-more]")) menu.open = false;
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
   });
 });
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
+  if (phoneMoreSheet?.open) {
+    closePhoneMore();
+    return;
+  }
   menus.filter((menu) => menu.open).forEach((menu) => {
     menu.open = false;
     menu.querySelector("summary")?.focus();
@@ -465,6 +513,40 @@ document.querySelectorAll("[data-zone]").forEach((el) => {
 document.querySelectorAll("select[data-auto-submit]").forEach((select) => {
   select.addEventListener("change", () => select.form?.requestSubmit());
 });
+
+const CAL_VIEW_KEY = "postpath:cal-view";
+const calendarApp = document.querySelector("[data-cal-app]");
+if (calendarApp) {
+  const url = new URL(location.href);
+  const asked = url.searchParams.get("view");
+  const phone = window.matchMedia("(max-width: 767px)").matches;
+  try {
+    if (asked === "agenda" || asked === "week" || asked === "month") localStorage.setItem(CAL_VIEW_KEY, asked);
+    else if (phone) {
+      const stored = localStorage.getItem(CAL_VIEW_KEY);
+      const next = stored === "week" || stored === "month" || stored === "agenda" ? stored : "agenda";
+      if (next !== "month") {
+        url.searchParams.set("view", next);
+        location.replace(url);
+      }
+    }
+  } catch {
+    if (phone && !asked) {
+      url.searchParams.set("view", "agenda");
+      location.replace(url);
+    }
+  }
+  calendarApp.querySelectorAll('.seg[aria-label="Calendar view"] a').forEach((link) => {
+    link.addEventListener("click", () => {
+      try {
+        const view = new URL(link.href, location.href).searchParams.get("view") || "month";
+        localStorage.setItem(CAL_VIEW_KEY, view);
+      } catch {
+        // Remembering the view is optional when storage is blocked.
+      }
+    });
+  });
+}
 
 /**
  * The server places posts on UTC days. Move each chip into the viewer's local calendar day when the grid has that cell.
