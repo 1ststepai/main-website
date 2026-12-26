@@ -26,7 +26,7 @@ import {
   listYouTubeChannels,
   oauthConfig,
 } from "./oauth/providers.js";
-import { accountActionHash, approvalIsValid, approvalUrl, awaitsApproval, destinationMatches, draftContentHash, signApprovalToken } from "./approval.js";
+import { accountActionHash, approvalAlreadySettled, approvalIsValid, approvalUrl, awaitsApproval, destinationMatches, draftContentHash, signApprovalToken } from "./approval.js";
 import { defaultPrivacyStatus, normalizePrivacyStatus, privacyWasCoerced } from "./privacy.js";
 import { ownerApprovalHint, pinRequired } from "./ownerAuth.js";
 import { publicBase, socialRedirectUri } from "./publicUrl.js";
@@ -248,6 +248,27 @@ export function createEngine({
   }
   const inFlight = publishGuard || new Set();
   const sending = new Set();
+  const decideLocks = new Map();
+
+  async function withPostDecisionLock(id, fn) {
+    const previous = decideLocks.get(id) || Promise.resolve();
+    let release = () => {};
+    const current = previous.catch(() => {}).then(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    decideLocks.set(id, current);
+    await previous.catch(() => {});
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (decideLocks.get(id) === current) decideLocks.delete(id);
+    }
+  }
+
   const oauth = createOAuthRuntime({
     store,
     env,
@@ -1581,9 +1602,17 @@ export function createEngine({
    * so their decisions are never taught to Brand Memory.
    */
   async function ownerDecide({ post_id, decision, scheduled_at, reason, note, by = null, tiktok = null }) {
+    return withPostDecisionLock(post_id, () => ownerDecideLocked({ post_id, decision, scheduled_at, reason, note, by, tiktok }));
+  }
+
+  async function ownerDecideLocked({ post_id, decision, scheduled_at, reason, note, by = null, tiktok = null }) {
     const client = by?.role === "client";
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
+    // A second tap, tab, or Back submit must not approve, publish, or re-slot the same post again.
+    if (decision === "approve" && approvalAlreadySettled(post)) {
+      return { post, ...approvalFields(post), idempotent: true };
+    }
     // An old approval link must never put a sent post back in line to be sent again.
     if (wasSent(post)) throw mcpError("already_sent", "This post was already sent. Nothing changed.", 409);
     if (post.sample_only && decision === "approve") {
@@ -1801,6 +1830,9 @@ export function createEngine({
     if (content_hash && content_hash !== hash) {
       throw mcpError("approval_void", "This account action changed after it was listed. Review it again.", 409);
     }
+    if (decision === "approve" && action.status === "approved" && action.approval?.content_hash === hash) {
+      return { action, content_hash: hash, idempotent: true };
+    }
     if (decision === "reject") {
       action.status = "rejected";
       action.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString() };
@@ -1828,8 +1860,12 @@ export function createEngine({
         if (kind === "post") {
           const post = store.getPost(id);
           if (!post) throw mcpError("not_found", "Post not found.", 404);
-          if (draftContentHash(post) !== hash) {
-            throw mcpError("approval_void", "This draft changed after the inbox was loaded.", 409);
+          if (approvalAlreadySettled(post)) {
+            approved.push({ kind, id, content_hash: draftContentHash(post), idempotent: true });
+            continue;
+          }
+          if (!awaitsApproval(post)) {
+            throw mcpError("approval_void", "This draft is no longer waiting for approval.", 409);
           }
           if (post.platform === "youtube") {
             throw mcpError("youtube_individual_approval", "YouTube videos must be approved individually.", 409);
@@ -1837,8 +1873,9 @@ export function createEngine({
           if (post.status === "failed") {
             throw mcpError("invalid_status", "Failed posts need recovery, not approval.", 409);
           }
-          await ownerDecide({ post_id: id, decision: "approve", scheduled_at: post.scheduled_at, by });
-          approved.push({ kind, id, content_hash: hash });
+          const latest = draftContentHash(post);
+          const decided = await ownerDecide({ post_id: id, decision: "approve", scheduled_at: post.scheduled_at, by });
+          approved.push({ kind, id, content_hash: latest, ...(decided.idempotent ? { idempotent: true } : {}) });
         } else if (kind === "account_action") {
           await ownerDecideAccountAction({ action_id: id, decision: "approve", content_hash: hash });
           approved.push({ kind, id, content_hash: hash });
@@ -3254,29 +3291,33 @@ export function createEngine({
    * approved post to the due loop (now, or at its already chosen future time).
    */
   async function queueApprovedPost({ post_id }) {
-    const post = store.getPost(post_id);
-    if (!post) throw mcpError("not_found", "Post not found.", 404);
-    if (post.sample_only) return { post, queued: false };
-    if (["published", "publishing", "handed_off"].includes(post.status)) return { post, queued: false };
-    if (post.status === "delivery_uncertain") {
-      throw mcpError("delivery_uncertain", deliveryUncertainCopy(post.platform), 409);
-    }
-    assertPlatformCanQueue(post.platform, env, "publish");
-    if (!approvalIsValid(post)) throw mcpError("approval_required", "Review and approve this post first.", 403);
-    await turnOnPublishing({ profile_id: post.profile_id });
-    post.status = "scheduled";
-    if (!post.scheduled_at) {
-      // The owner approved "now", not a time. Binding this stamp would void the approval it came from.
-      post.scheduled_at = new Date(now()).toISOString();
-      post.schedule_bound = false;
-    }
-    slotQueuedPost(post);
-    post.error = null;
-    post.hold_reason = null;
-    post.updated_at = new Date(now()).toISOString();
-    store.savePost(post);
-    refreshBrandCadenceState(post.profile_id);
-    return { post, queued: true };
+    return withPostDecisionLock(post_id, async () => {
+      const post = store.getPost(post_id);
+      if (!post) throw mcpError("not_found", "Post not found.", 404);
+      if (post.sample_only) return { post, queued: false };
+      if (["published", "publishing", "handed_off"].includes(post.status)) return { post, queued: false };
+      if (post.publish_queued_at && post.status === "scheduled" && approvalIsValid(post)) return { post, queued: false };
+      if (post.status === "delivery_uncertain") {
+        throw mcpError("delivery_uncertain", deliveryUncertainCopy(post.platform), 409);
+      }
+      assertPlatformCanQueue(post.platform, env, "publish");
+      if (!approvalIsValid(post)) throw mcpError("approval_required", "Review and approve this post first.", 403);
+      await turnOnPublishing({ profile_id: post.profile_id });
+      post.status = "scheduled";
+      if (!post.scheduled_at) {
+        // The owner approved "now", not a time. Binding this stamp would void the approval it came from.
+        post.scheduled_at = new Date(now()).toISOString();
+        post.schedule_bound = false;
+      }
+      slotQueuedPost(post);
+      post.error = null;
+      post.hold_reason = null;
+      post.publish_queued_at = new Date(now()).toISOString();
+      post.updated_at = post.publish_queued_at;
+      store.savePost(post);
+      refreshBrandCadenceState(post.profile_id);
+      return { post, queued: true };
+    });
   }
 
   function publishingEnabled(profileId) {

@@ -121,7 +121,9 @@ test("an open Queue page renews its Approve links, and an old link still finds i
     assert.equal(saved(row).approval ?? null, null);
 
     await engine.updateDraft({ post_id: row.id, caption: "New words" });
-    assert.equal((await renew(old)).status, 409, "a changed draft needs a fresh look");
+    const changed = await renew(old);
+    assert.equal(changed.status, 200, "a changed draft renews as stale so the queue can refresh");
+    assert.equal((await changed.json()).stale, true);
     assert.equal((await post(reviewPath(row), { decision: "approve" }, cookie)).status, 200);
   });
 });

@@ -110,6 +110,13 @@ export function verifyApprovalToken(token, key, { allowExpired = false } = {}) {
   return payload;
 }
 
+/** True once a second Approve must leave the post alone. */
+export function approvalAlreadySettled(post) {
+  if (!post) return false;
+  if (["publishing", "published", "handed_off", "delivery_uncertain"].includes(post.status)) return true;
+  return approvalIsValid(post);
+}
+
 export function approvalIsValid(post) {
   if (!post?.approval?.content_hash || post.approval.status !== "approved") return false;
   if (post.approval.content_hash !== draftContentHash(post)) return false;

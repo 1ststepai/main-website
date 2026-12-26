@@ -96,7 +96,10 @@ test("saving a caption gives a link that approves right away, and the edited wor
     assert.ok(awaitsApproval(saved(row)), "a save is not an approval");
     assert.equal(sent.length, 0);
 
-    assert.equal((await post(before, { decision: "approve" })).status, 409, "a link for the old words cannot approve the new ones");
+    const staleApprove = await post(before, { decision: "approve" });
+    assert.equal(staleApprove.status, 303, "an older review link shows the latest draft instead of approving unseen words");
+    assert.match(staleApprove.headers.get("location"), /updated=1/);
+    assert.equal(saved(row).approval, null);
     const after = await (await open(next)).text();
     assert.match(after, /role="status">.*Saved\. Approve it when you are ready\./);
     const approved = await post(formAction(after), { decision: "approve" });
@@ -114,6 +117,8 @@ test("the review page approves the version it shows, even from a link issued bef
     await engine.updateDraft({ post_id: row.id, caption: "Rewritten by the assistant", scheduled_at: soon(48) });
     const page = await (await open(old)).text();
     assert.match(page, /Rewritten by the assistant<\/textarea>/);
+    assert.match(page, /Updated to latest version — meets your criteria and ready to approve/);
+    assert.equal(saved(row).approval, null, "opening an older link never approves");
     assert.equal((await post(formAction(page), { decision: "approve" })).status, 200);
     assert.equal(saved(row).status, "scheduled");
     assert.ok(approvalIsValid(saved(row)));
@@ -228,7 +233,13 @@ test("a draft that changed, or a page left open too long, asks again without los
     const row = await draft(engine);
     const stale = link(row);
     await engine.updateDraft({ post_id: row.id, caption: "Newer words from the assistant" });
-    for (const decision of ["approve", "reject"]) assert.equal((await post(stale, { decision, text: "Mine" })).status, 409);
+    for (const decision of ["approve", "reject"]) {
+      const staleDecision = await post(stale, { decision, text: "Mine" });
+      assert.equal(staleDecision.status, 303);
+      assert.match(staleDecision.headers.get("location"), /updated=1/);
+      assert.equal(saved(row).approval, null);
+      assert.equal(saved(row).caption, "Newer words from the assistant");
+    }
     const res = await post(stale, { decision: "save_approve", text: "Mine", when: "now" });
     assert.equal(res.status, 409);
     const html = await res.text();
@@ -250,7 +261,7 @@ test("a draft that changed, or a page left open too long, asks again without los
   });
 });
 
-test("the queue edits in place, and Approve all covers only the versions it lists", async () => {
+test("the queue edits in place, and Approve all uses each draft's latest version", async () => {
   await withReview(49415, async ({ engine, open, post, saved }) => {
     const row = await draft(engine);
     const other = await draft(engine, { caption: "Another draft", scheduled_at: soon(48) });
@@ -276,8 +287,11 @@ test("the queue edits in place, and Approve all covers only the versions it list
       kind_0: "post", id_0: row.id, hash_0: row.content_hash,
       kind_1: "post", id_1: other.id, hash_1: engine.approvalFields(saved(other)).content_hash,
     });
-    assert.equal(stale.status, 409);
-    assert.ok(awaitsApproval(saved(row)), "the edited draft was not approved from an old list");
+    assert.equal(stale.status, 303);
+    assert.match(stale.headers.get("location"), /^\/owner\?approved=2/);
+    assert.match(await (await open(stale.headers.get("location"))).text(), /2 approved/);
+    assert.equal(saved(row).approval?.status, "approved", "Approve all uses the latest version of an edited draft");
+    assert.equal(saved(row).caption, "Fresh beans today");
     assert.equal(saved(other).status, "scheduled");
   });
 });
