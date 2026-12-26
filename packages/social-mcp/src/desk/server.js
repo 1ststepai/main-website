@@ -85,6 +85,7 @@ import { composerBody } from "./composerPage.js";
 import { handleLiveHttp, handleLiveUpgrade, rejectLiveUpgrade } from "./liveRoutes.js";
 import { releaseLiveRelaySignals, retainLiveRelaySignals, shutdownAllLiveRelays } from "../liveStudio.js";
 import { cadenceStatus, cadenceStripHtml } from "../cadenceTracker.js";
+import { weeklyGoalsCardHtml, weeklyGoalsFromEngine } from "../weeklyGoals.js";
 import { composerSuggestionPayload, issueWorkspaceUpload, saveComposerDraft } from "./webMediaUpload.js";
 import { accountsHubBody } from "../accountsHubPage.js";
 import { readPortfolio } from "../portfolio.js";
@@ -1117,6 +1118,7 @@ export function createDeskServer({
         : status.profiles.length === 0
           ? "create_profile"
           : "connect",
+      weekly_goals: typeof activeEngine.weeklyGoals === "function" ? activeEngine.weeklyGoals() : null,
     };
   }
 
@@ -1406,6 +1408,10 @@ export function createDeskServer({
       env,
       sharePublicViralStats: Boolean(engine.store.workspaceSettings?.sharePublicViralStats?.()),
       cadenceQueue: engine.queueCadenceConflicts(),
+      weeklyGoalsHtml: weeklyGoalsCardHtml(
+        weeklyGoalsFromEngine(engine, { profile_id: String(url.searchParams.get("brand") || extra.selectedBrandId || "") }),
+        { esc, brandId: String(url.searchParams.get("brand") || extra.selectedBrandId || "") },
+      ),
       cadenceWebhookUrl: engine.store.workspaceSettings?.cadenceWebhookUrl?.() || "",
       cadenceEscalationMinutes: engine.store.workspaceSettings?.cadenceEscalationMinutes?.() || 60,
       respaced: url.searchParams.get("respaced") || "",

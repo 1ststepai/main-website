@@ -21,6 +21,7 @@ import { mcpDataSharingCopy, SIGN_IN_AGREEMENT } from "./complianceFlags.js";
 import { ROLE_COPY, TEAM_ROLES, plainWorkspaceName, roleLabel } from "./team.js";
 import { normalizeTheme, themeColorFor } from "./theme.js";
 import { CADENCE_PLATFORMS, publicCadenceSettings } from "./brandCadence.js";
+import { computeWeeklyGoals, weeklyGoalsCardHtml } from "./weeklyGoals.js";
 
 /** What the page may offer. The server decides this again for every request, so a hidden button is never the only guard. */
 const OWNER_ACCESS = Object.freeze({ role: "owner", roleLabel: "Owner", manage: true, approve: true, connectAi: true, commandCenter: true, member: false, email: "", workspaces: [] });
@@ -1884,6 +1885,7 @@ export function workspacePage({
   cadenceWebhookUrl = "",
   cadenceEscalationMinutes = 60,
   respaced = "",
+  weeklyGoalsHtml = "",
   donePost = "",
   updatedLatestIds = [],
   approvedAll = "",
@@ -1949,6 +1951,7 @@ ${approvedAll ? savedNote(approvedAll) : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
 ${respaced ? savedNote(`Re-spaced ${esc(respaced)} queued post${respaced === "1" ? "" : "s"}.`) : ""}
 ${chosenBrandId ? `<p class="note">Showing drafts for ${esc(brandName(brand))}. <a href="/owner">Show every brand</a></p>` : ""}
+${weeklyGoalsHtml || weeklyGoalsCardHtml(computeWeeklyGoals({ profiles, connections, posts, profile_id: chosenBrandId }), { esc, brandId: chosenBrandId })}
 ${needsAttentionSection({ posts, profiles, access, env, brandId: chosenBrandId })}
 ${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env, brandFiltered: Boolean(chosenBrandId), updatedLatestIds })}
 ${scheduledOverview({ profiles, posts, pendingItems: queueItems, approve: access.approve, cadenceQueue })}

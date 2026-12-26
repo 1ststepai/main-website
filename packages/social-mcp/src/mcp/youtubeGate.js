@@ -10,6 +10,7 @@ import {
   stripYoutubeFromBrandBrief,
   stripYoutubeFromCadence,
   stripYoutubeFromMetrics,
+  stripYoutubeFromWeeklyGoals,
   stripYoutubeFromStatus,
   stripYoutubePerformance,
 } from "../youtubePolicy.js";
@@ -142,6 +143,8 @@ export function gateEngineForExternal(engine) {
     stripYoutubeFromMetrics(await engine.refreshMetricsReport({ ...input, skip_youtube: true }));
 
   gated.cadenceStatus = (input = {}) => stripYoutubeFromCadence(engine.cadenceStatus(input));
+
+  gated.weeklyGoals = (input = {}) => stripYoutubeFromWeeklyGoals(engine.weeklyGoals({ ...input, skip_youtube: true }));
 
   gated.saveEvergreen = (input = {}) => {
     if (isYoutube(input.platform)) rejectYoutubeWebOnly();

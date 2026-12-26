@@ -100,6 +100,7 @@ const EDITOR_TOOLS = new Set([
   "get_posting_permissions",
   "refresh_metrics",
   "get_cadence_status",
+  "get_weekly_goals",
   "get_brand_cadence",
   "respace_queue",
   "get_ai_credits",
