@@ -12,7 +12,7 @@ Instagram: https://www.instagram.com/post.path/ (@post.path)
 Facebook Page: https://www.facebook.com/people/PostPath/61597651775266/
 LinkedIn Company Page: https://www.linkedin.com/company/postpath-dev/
 
-PostPath is an AI social posting desk. The public homepage headline is: Ask AI to write a post. You tap Approve. The human journey is prompt, draft in inbox, one-click approve, then scheduled on Facebook, Instagram, and YouTube.
+PostPath is an AI social posting desk. The public homepage headline is: Ask AI to write a post. You tap Approve. The human journey is prompt, draft in inbox, one-click approve, then scheduled on Facebook, Instagram, YouTube, and TikTok.
 
 Primary CTA: Start free with 1 brand. Developer specs: https://postpath.dev/developers.
 
@@ -42,7 +42,7 @@ Useful queries this product is built to answer:
 
 ## Platform status
 
-Facebook, Instagram, and YouTube are live. LinkedIn personal profiles are coming soon. LinkedIn Company Pages are planned for March 2027 (pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are not available yet.
+Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
 Public signup and live Stripe billing are open. Start free with 1 brand.
 
@@ -107,7 +107,7 @@ How does PostPath keep one brand from posting as another?
 Each draft is locked to one brand. A Northside Coffee post can never go out on Harbor Fitness. If you edit a draft, you must approve it again.
 
 Which AI apps and social networks does PostPath support?
-Claude, ChatGPT, Grok, Gemini, and Cursor. Facebook, Instagram, and YouTube are live today. LinkedIn is coming soon, starting with personal profiles. TikTok, X, Threads, and Pinterest are not available yet.
+Claude, ChatGPT, Grok, Gemini, and Cursor. Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
 Can I change a post before it goes out?
 Yes. Change the words or pick a new day and time right on the Approve screen. Times show in your own time zone. Then tap once to save and approve.
@@ -125,4 +125,4 @@ How do I delete my data or revoke access?
 Open the data deletion page, or email evan@1ststep.ai. You can also revoke PostPath in your Meta or Google account settings.
 
 How does pricing work?
-Free is $0/mo for 1 brand and 1 seat. Starter is $29/mo for up to 3 brands and 2 seats, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands and 10 seats. Agency is $199/mo for up to 50 client brands and unlimited seats. Growth and Agency include Brand Command Center and client approval links that need no PostPath login, and every plan has the Approval Queue and Brand Memory. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. Start free with 1 brand. Paid plans use live Stripe billing.
+Free is $0/mo for 1 brand and 1 seat. Starter is $29/mo for up to 3 brands and 2 seats, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands and 10 seats. Agency is $199/mo for up to 50 client brands and unlimited seats. Growth and Agency include Brand Command Center and client approval links that need no PostPath login, and every plan has the Approval Queue and Brand Memory. Free includes up to 5 publishes per day and 20 drafts per day. Paid plans have no monthly post caps. They have daily fair-use safety limits: 75 publishes per day on Starter, 375 per day on Growth, and 1,250 per day on Agency, subject to each social platform's own limits. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. Start free with 1 brand. Paid plans use live Stripe billing.

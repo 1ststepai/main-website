@@ -24,9 +24,9 @@
 
 ## What PostPath does
 
-PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, and YouTube. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
+PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, YouTube, and TikTok. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
-Start free with 1 brand. Facebook, Instagram, and YouTube are live. LinkedIn personal profiles are coming soon. LinkedIn Company Pages are planned for March 2027 (pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are not available yet.
+Start free with 1 brand. Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
 Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
@@ -68,9 +68,9 @@ Attach media with `upload_media`. Advanced and legacy tools stay behind `POSTPAT
 
 ## Supported networks
 
-Facebook, Instagram, and YouTube are live today. LinkedIn personal profiles are coming soon. LinkedIn Company Pages are planned for March 2027 (pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are not available yet.
+Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
-Account connection currently covers Meta Pages, linked Instagram Business accounts, and YouTube channels.
+Account connection currently covers Meta Pages, linked Instagram Business accounts, YouTube channels, and TikTok.
 
 Facebook Pages publish text-only posts, or a post with a public https `media_url`. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs a video attached with `upload_media`. The current publisher does not send alt text.
 
@@ -107,20 +107,21 @@ Brand Command Center at https://mcp.postpath.dev/?tab=command-center is included
 Available in the product:
 - Hosted Streamable HTTP MCP and local stdio MCP
 - OAuth 2.1 with dynamic client registration and PKCE
-- Brand profiles, Meta and YouTube connections, media upload
+- Brand profiles, Meta, YouTube, and TikTok connections, media upload
+- TikTok Drafts to Inbox
 - Drafts, owner approval links, team seats and roles, client approval links, per-brand Auto-post, scheduling, official-API publishing
 
 Roadmap:
 - Unified comment and DM inbox over MCP
 - Keyword-triggered comment-to-DM flows
-- LinkedIn personal profiles — coming soon
-- LinkedIn Company Pages — March 2027 (pending LinkedIn API approval)
-- TikTok, X, Threads, and Pinterest are not available yet
+- LinkedIn — coming soon. Personal profiles are ready, and Company Pages are in review.
+- Pinterest — coming soon, waiting on Pinterest Trial Access approval
+- X and Threads are not available yet
 
 ## Honest limits
 
 - This marketing site does not receive social tokens.
-- Public signup and live Stripe billing are open. Facebook, Instagram, and YouTube are live.
+- Public signup and live Stripe billing are open. Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit.
 - Platform developer approval can still block posting on some networks.
 - This server does not currently expose an OAuth revoke endpoint.
 - PostPath is not listed here as featured by Grok, Cursor, Claude, ChatGPT, Perplexity, Gemini, Smithery, Glama, or the Official MCP Registry.
