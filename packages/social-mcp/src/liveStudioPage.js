@@ -113,7 +113,6 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
           <select name="platform">
             <option value="youtube">YouTube</option>
             <option value="facebook">Facebook</option>
-            <option value="x">X</option>
             <option value="linkedin">LinkedIn</option>
             ${owner ? '<option value="custom_rtmp">Custom stream</option>' : ""}
           </select>

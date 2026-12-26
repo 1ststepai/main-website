@@ -270,8 +270,14 @@ export function weeklyGoalsCardHtml(report, { esc, brandId = "" } = {}) {
 </li>`;
     })
     .join("");
-  return `<details class="weekly-goals reveal" data-weekly-goals open>
-<summary><strong>This week's goals</strong><span>${esc(summary)}</span></summary>
+  const hit = scoped.summary.hit;
+  const phoneSummary = `This week's goals: ${hit}/${goals.length} hit · Tap to view`;
+  return `<section class="weekly-goals weekly-goals-desk reveal" data-weekly-goals>
+<p class="weekly-goals-head"><strong>This week's goals</strong><span>${esc(summary)}</span></p>
+<ul class="weekly-goals-pills">${pills}</ul>
+</section>
+<details class="weekly-goals weekly-goals-phone reveal" data-weekly-goals>
+<summary><strong>${esc(phoneSummary)}</strong></summary>
 <ul class="weekly-goals-pills">${pills}</ul>
 </details>`;
 }

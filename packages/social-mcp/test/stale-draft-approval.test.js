@@ -85,7 +85,7 @@ test("a stale Queue Approve refreshes the card, and a card already showing the l
   });
 });
 
-test("Approve all uses latest drafts, keeps YouTube individual, and returns to the queue with a banner", async () => {
+test("Approve all holds drafts edited after page load, keeps YouTube individual, and returns to the queue with a banner", async () => {
   await withTeamDesk(0, async ({ open, post, workspace }) => {
     const owner = await workspace("owner@acme.com");
     const first = await owner.draft({ caption: "One" });
@@ -103,13 +103,15 @@ test("Approve all uses latest drafts, keeps YouTube individual, and returns to t
     const approveAll = await post("/owner/approve-all", body, owner.cookie);
     assert.equal(approveAll.status, 303);
     const location = approveAll.headers.get("location");
-    assert.match(location, /^\/owner\?approved=2/);
+    assert.match(location, /^\/owner\?approved=1/);
+    assert.match(location, /held=1/);
     const queue = await (await open(location, owner.cookie)).text();
-    assert.match(queue, /2 approved/);
+    assert.match(queue, /1 approved · 1 draft updated after page load — review it below/);
     assert.match(queue, /Pending approvals/);
+    assert.match(queue, /One revised/);
     assert.doesNotMatch(queue, /Back to Queue/);
     if (location.includes("scheduled=")) assert.match(queue, /scheduled into open cadence windows/);
-    assert.equal(owner.saved(first).approval?.status, "approved");
+    assert.equal(owner.saved(first).approval, null);
     assert.equal(owner.saved(first).caption, "One revised");
     assert.equal(owner.saved(second).approval?.status, "approved");
     assert.equal(owner.engine.store.getPost(youtube.id).approval, null);

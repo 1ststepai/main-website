@@ -1906,6 +1906,7 @@ export function createEngine({
     if (!listed.length) throw mcpError("invalid_request", "Approve all needs the current pending items and hashes.");
     const approved = [];
     const skipped = [];
+    const held = [];
     for (const item of listed) {
       const kind = String(item.kind || "");
       const id = String(item.id || "");
@@ -1928,9 +1929,27 @@ export function createEngine({
             throw mcpError("invalid_status", "Failed posts need recovery, not approval.", 409);
           }
           const latest = draftContentHash(post);
+          if (!hash || hash !== latest) {
+            const hold = { kind, id, content_hash: latest, code: "updated_after_load", message: "This draft was updated after the page loaded." };
+            held.push(hold);
+            skipped.push(hold);
+            continue;
+          }
           const decided = await ownerDecide({ post_id: id, decision: "approve", scheduled_at: post.scheduled_at, by });
           approved.push({ kind, id, content_hash: latest, ...(decided.idempotent ? { idempotent: true } : {}) });
         } else if (kind === "account_action") {
+          const current = store.getAccountAction(id);
+          if (current?.status === "approved") {
+            approved.push({ kind, id, content_hash: hash || accountActionHash(current), idempotent: true });
+            continue;
+          }
+          const latest = current ? accountActionHash(current) : "";
+          if (!hash || (latest && hash !== latest)) {
+            const hold = { kind, id, content_hash: latest, code: "updated_after_load", message: "This draft was updated after the page loaded." };
+            held.push(hold);
+            skipped.push(hold);
+            continue;
+          }
           await ownerDecideAccountAction({ action_id: id, decision: "approve", content_hash: hash });
           approved.push({ kind, id, content_hash: hash });
         } else {
@@ -1940,7 +1959,7 @@ export function createEngine({
         skipped.push({ kind, id, code: error.code || "error", message: error.message || "Skipped." });
       }
     }
-    return { approved, skipped, pending: listPendingApprovals() };
+    return { approved, skipped, held, pending: listPendingApprovals() };
   }
 
   async function getPostingPermissions(profileId) {
