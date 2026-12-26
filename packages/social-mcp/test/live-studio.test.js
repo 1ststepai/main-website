@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createConnection } from "node:net";
@@ -506,7 +507,7 @@ test("unauthenticated Live Studio WebSocket upgrades are rejected when an owner 
           "Host: 127.0.0.1:47973",
           "Upgrade: websocket",
           "Connection: Upgrade",
-          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+          `Sec-WebSocket-Key: ${randomBytes(16).toString("base64")}`,
           "Sec-WebSocket-Version: 13",
           "",
           "",
