@@ -4,6 +4,7 @@ Canonical: https://postpath.dev/
 Short notes: https://postpath.dev/llms.txt
 For developers: https://postpath.dev/developers
 Docs: https://postpath.dev/docs
+Proof: https://postpath.dev/proof
 Privacy: https://postpath.dev/privacy
 Data deletion: https://postpath.dev/data-deletion
 Terms: https://postpath.dev/terms
@@ -41,9 +42,18 @@ Useful queries this product is built to answer:
 
 ## Platform status
 
-Facebook, Instagram, and YouTube are live. LinkedIn personal profiles — January 2027 · LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
+Facebook, Instagram, and YouTube are live. LinkedIn personal profiles are coming soon. LinkedIn Company Pages are planned for March 2027 (pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are not available yet.
 
 Public signup and live Stripe billing are open. Start free with 1 brand.
+
+## What is included
+
+- Edit on the Approve screen: change the caption, or pick a new date and time shown in your own time zone, then approve. Every plan.
+- Client approval links: a client approves one post, or asks for a change, from a private link with no PostPath account. Growth and Agency. Agency can hide the PostPath logo on that page.
+- Team invites and roles: Owner, Editor, and Approver. Seats are 1 on Free, 2 on Starter, 10 on Growth, and unlimited on Agency. Every post stays locked to its own brand.
+- Brand Memory: keeps each brand's rules, approval patterns, and post results from Facebook, Instagram, and YouTube, so a connected AI can read what worked.
+- Sign-in: Continue with Google, or a one-time email link. No API keys or developer setup.
+- Proof page: https://postpath.dev/proof shows a live check of the PostPath server and the posts PostPath published for its own account.
 
 ## Isolation and approval
 
@@ -77,7 +87,7 @@ Start free with 1 brand. Paid plans use live Stripe billing at the listed monthl
 Free $0/mo — 1 brand, 1 seat, Approval Queue, Brand Memory.
 Starter $29/mo — up to 3 brands, 2 seats, Approval Queue, Brand Memory. Brand Command Center + AI-readable Founder Brief is an optional +$29/mo add-on.
 Growth $89/mo — up to 15 client brands, 10 seats, zero-login client approval links, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
-Agency $199/mo — up to 50 client brands, custom over 50, unlimited seats, zero-login client approval links, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
+Agency $199/mo — up to 50 client brands, custom over 50, unlimited seats, zero-login client approval links, white-label client approvals, Approval Queue, Brand Memory. Brand Command Center + Read & Act AI Brief (spot slow brands and queue drafts in one click).
 Done-For-You Founding Spots — 10 numbered spots at $250 one-time. Evan connects 3 brands and writes the Founder Brief.
 
 ## Brand Command Center
@@ -97,13 +107,22 @@ How does PostPath keep one brand from posting as another?
 Each draft is locked to one brand. A Northside Coffee post can never go out on Harbor Fitness. If you edit a draft, you must approve it again.
 
 Which AI apps and social networks does PostPath support?
-Claude, ChatGPT, Grok, Gemini, and Cursor. Facebook, Instagram, and YouTube are live today. LinkedIn personal profiles — January 2027. LinkedIn Company Pages — March 2027 (pending LinkedIn API approval). TikTok, X, Pinterest, and more are coming soon.
+Claude, ChatGPT, Grok, Gemini, and Cursor. Facebook, Instagram, and YouTube are live today. LinkedIn is coming soon, starting with personal profiles. TikTok, X, Threads, and Pinterest are not available yet.
+
+Can I change a post before it goes out?
+Yes. Change the words or pick a new day and time right on the Approve screen. Times show in your own time zone. Then tap once to save and approve.
+
+Can my client approve a post without an account?
+Yes, on Growth and Agency. Send your client a private link to one post. They tap Approve or ask for a change. They do not need a PostPath account. On Agency, you can hide the PostPath logo on that page.
+
+Does PostPath learn what works for my brand?
+Yes. Brand Memory keeps your rules and the numbers from posts that went out on Facebook, Instagram, and YouTube. Your AI can read them before it writes the next post.
 
 How is PostPath different from Buffer or Metricool?
 Your AI writes the draft into PostPath. You check it and tap Approve. PostPath uses official connections. It does not ask for your social passwords.
 
 How do I delete my data or revoke access?
-Open the data deletion page, or email evan@1ststep.ai. You can also revoke PostPath in Meta or Google account settings.
+Open the data deletion page, or email evan@1ststep.ai. You can also revoke PostPath in your Meta or Google account settings.
 
 How does pricing work?
 Free is $0/mo for 1 brand and 1 seat. Starter is $29/mo for up to 3 brands and 2 seats, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands and 10 seats. Agency is $199/mo for up to 50 client brands and unlimited seats. Growth and Agency include Brand Command Center and client approval links that need no PostPath login, and every plan has the Approval Queue and Brand Memory. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. Start free with 1 brand. Paid plans use live Stripe billing.

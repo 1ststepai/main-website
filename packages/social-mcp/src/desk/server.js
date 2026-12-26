@@ -38,6 +38,7 @@ import { SETUP_INCOMPLETE_COPY, connectionsSetupState, publicErrorPayload } from
 import { clientVersion, createClientLinkStore } from "../clientLinks.js";
 import { createRuntime } from "../runtime.js";
 import { CONSENT_HEADERS, SECURITY_HEADERS } from "../securityHeaders.js";
+import { applyThemeToHtml, themeFromRequest } from "../theme.js";
 import { memberMayRequest, roleCan, roleLabel } from "../team.js";
 import { createClientApprovalRoutes, isClientApprovalPath, withoutClientToken } from "./clientApproval.js";
 import { sendFile } from "./sendFile.js";
@@ -71,7 +72,10 @@ import {
 } from "../billing.js";
 import { createFoundingSpots, foundingSaleEmail, isFoundingCheckout } from "../foundingSpots.js";
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
-import { commandCenterBody, commandCenterPreview } from "../commandCenterPage.js";
+import { commandCenterBody, commandCenterPreview, commandCenterState } from "../commandCenterPage.js";
+import { buildCalendarModel } from "../calendar.js";
+import { calendarBody } from "../calendarPage.js";
+import { readPortfolio } from "../portfolio.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
 import { PROOF_PATH, createPublicProof } from "../publicProof.js";
 import { SIGNUP_REF, clearRefCookie, countGrowth, hasClientRef, refCookieFor } from "../growth.js";
@@ -93,8 +97,9 @@ import { normalizePrivacyStatus } from "../privacy.js";
 import { awaitsApproval, verifyApprovalToken } from "../approval.js";
 import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
 import { loadPostThumbnail, postThumbnailPath } from "../postThumbnail.js";
-import { linkedinConfigured } from "../livePlatforms.js";
-import { contentType, postLink, postedText } from "../postView.js";
+import { linkedinConfigured, pinterestConfigured } from "../livePlatforms.js";
+import { ONE_BRAND_LOGINS, PLATFORM_LABELS } from "../platforms.js";
+import { contentType, hasTitle, pinDetails, postLink, postedText } from "../postView.js";
 import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
 import {
   assertOwnerBrowserRequest,
@@ -416,13 +421,14 @@ function reviewItem(engine, post) {
     id: post.id,
     profile_id: post.profile_id,
     platform: post.platform,
-    headline: post.platform === "youtube" ? post.title || "" : "",
+    headline: hasTitle(post.platform) ? post.title || "" : "",
     text: postedText(post),
     content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
     scheduled_at: post.scheduled_at,
     privacy_status: normalizePrivacyStatus(post.platform, post.privacy_status),
     previews,
     link: postLink(post),
+    pin: pinDetails(post),
     connected: Boolean(account),
     account_label: account?.account_label || "",
     publishing_on: engine.publishingEnabled(post.profile_id),
@@ -531,14 +537,15 @@ function ownerInboxPayload(engine) {
 }
 
 function sendText(res, status, text, type = "text/plain; charset=utf-8", extraHeaders = {}) {
+  const body = type.includes("text/html") && typeof text === "string" ? applyThemeToHtml(text, res.postpathTheme || "dark") : text;
   res.writeHead(status, {
     "content-type": type,
     "cache-control": "no-store",
-    "content-length": Buffer.byteLength(text),
+    "content-length": Buffer.byteLength(body),
     ...SECURITY_HEADERS,
     ...extraHeaders,
   });
-  res.end(text);
+  res.end(body);
 }
 
 function sendSignInError(req, res, error, next) {
@@ -584,14 +591,14 @@ function oauthReady(values) {
     tiktok: Boolean(values.TIKTOK_CLIENT_KEY && values.TIKTOK_CLIENT_SECRET),
     linkedin: Boolean(values.POSTPATH_LINKEDIN_CLIENT_ID && values.POSTPATH_LINKEDIN_CLIENT_SECRET),
     x: Boolean(values.X_CLIENT_ID && values.X_CLIENT_SECRET),
-    pinterest: Boolean(values.PINTEREST_APP_ID && values.PINTEREST_APP_SECRET),
+    pinterest: Boolean(values.POSTPATH_PINTEREST_CLIENT_ID && values.POSTPATH_PINTEREST_CLIENT_SECRET),
     reddit: Boolean(values.REDDIT_CLIENT_ID && values.REDDIT_CLIENT_SECRET),
     snapchat: Boolean(values.SNAPCHAT_CLIENT_ID && values.SNAPCHAT_CLIENT_SECRET),
   };
 }
 
 function connectProvider(value) {
-  return ["youtube", "linkedin"].includes(value) ? value : "meta";
+  return value === "youtube" || Object.hasOwn(ONE_BRAND_LOGINS, value) ? value : "meta";
 }
 
 function anyOauthReady(ready) {
@@ -893,6 +900,7 @@ export function createDeskServer({
   const metricsStop = new AbortController();
   let metricsRun = null;
   let metricsAt = 0;
+  const ownerRefreshes = new Set();
 
   function notificationEmail(tenant) {
     if (!tenant || tenant.sandbox) return "";
@@ -946,6 +954,15 @@ export function createDeskServer({
     metricsRun = refreshAllMetrics().finally(() => {
       metricsRun = null;
     });
+  }
+
+  /** The page answers right away. A slow network only delays the numbers. */
+  function startOwnerRefresh(engine) {
+    const run = engine
+      .ownerRefresh({ signal: metricsStop.signal })
+      .catch((error) => console.error("[postpath] stats refresh failed for", engine.tenantId || "owner", error?.code || error?.name || "error"))
+      .finally(() => ownerRefreshes.delete(run));
+    ownerRefreshes.add(run);
   }
 
   async function refreshAllMetrics() {
@@ -1044,21 +1061,50 @@ export function createDeskServer({
     const asked = String(url.searchParams.get("tab") || extra.tab || "");
     const home = access.commandCenter && commandCenterIsHome(engine) ? "command-center" : access.manage ? "start" : "queue";
     if (access.manage) return asked || home;
-    const allowed = { queue: true, guide: true, ai: access.connectAi, "command-center": access.commandCenter && engine.commandCenterEntitled() };
+    const allowed = { queue: true, calendar: true, guide: true, ai: access.connectAi, "command-center": access.commandCenter && engine.commandCenterEntitled() };
     return allowed[asked] ? asked : home;
   }
 
-  /** Built from the cached brief alone, so opening it does not re-read the vault for every brand or post. */
+  /** SQLite-only: posts, Brand Memory, and stored post metrics. Opening Calendar never calls a network. */
+  function calendarView(engine, url, extra) {
+    const profiles = brandProfiles(engine);
+    const posts = engine.store.listPosts();
+    const model = buildCalendarModel({
+      profiles,
+      posts,
+      params: url.searchParams,
+      now: engine.now(),
+      performanceOf: (profileId) => engine.store.postMetrics.summary(profileId),
+      memoryOf: (profileId) => {
+        const profile = engine.store.getProfile(profileId);
+        return profile ? engine.store.brandMemory.view(profile) : null;
+      },
+    });
+    const snap = snapshot(engine);
+    return workspacePage({
+      tab: "calendar",
+      profiles,
+      connections: snap.connections,
+      pendingItems: queueItems(engine),
+      posts,
+      trial: snap.trial,
+      selectedBrandId: model.state.brandId,
+      calendar: { body: calendarBody({ model, profiles, access: extra.access }) },
+      commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
+      ...accountView(engine.tenantId),
+      ...extra,
+    });
+  }
+
+  /** Built from the cached brief and one set of grouped queries. Opening it never calls a network. */
   function commandCenterView(engine, url, extra) {
     const frame = commandCenterFrame(engine);
     const asked = String(url.searchParams.get("brand") || "");
     const selectedBrandId = frame.brands.some((brand) => brand.id === asked) ? asked : "";
-    const brief = buildCommandCenterBrief(engine, {
-      profile_id: selectedBrandId,
-      days: url.searchParams.get("days") === "14" ? 14 : 7,
-      max_attention: 5,
-      max_upcoming: 60,
-    });
+    const state = commandCenterState(url.searchParams, selectedBrandId);
+    // Every attention item, because the brand list counts and sorts by them. The page shows the first few.
+    const brief = buildCommandCenterBrief(engine, { profile_id: selectedBrandId, days: state.days, max_attention: Infinity, max_upcoming: 60, with_performance: false });
+    const portfolio = readPortfolio({ sqlite: engine.store.sqlite, now: engine.now(), brands: brief.brands, range: state.range, brandId: selectedBrandId });
     return workspacePage({
       tab: "command-center",
       profiles: frame.brands,
@@ -1069,7 +1115,15 @@ export function createDeskServer({
       ...accountView(engine.tenantId),
       commandCenter: {
         entitled: true,
-        body: commandCenterBody({ brief, brands: frame.brands, reviewed: url.searchParams.get("reviewed") || "", access: extra.access }),
+        body: commandCenterBody({
+          brief,
+          portfolio,
+          brands: frame.brands,
+          state,
+          reviewed: url.searchParams.get("reviewed") || "",
+          refreshed: url.searchParams.get("refreshed") || "",
+          access: extra.access,
+        }),
       },
       ...extra,
     });
@@ -1125,6 +1179,7 @@ export function createDeskServer({
     const tab = workspaceTab(engine, url, extra);
     const entitled = engine.commandCenterEntitled();
     if (tab === "command-center" && entitled) return commandCenterView(engine, url, extra);
+    if (tab === "calendar") return calendarView(engine, url, extra);
     const snap = snapshot(engine);
     return workspacePage({
       tab,
@@ -1132,6 +1187,8 @@ export function createDeskServer({
       profiles: brandProfiles(engine),
       connections: snap.connections,
       linkedin: engine.linkedinConfigured(),
+      pinterest: engine.pinterestConfigured(),
+      boardsOf: (profileId) => engine.store.getConnection(profileId, "pinterest")?.boards || [],
       pendingItems: queueItems(engine),
       posts: engine.store.listPosts(),
       trial: snap.trial,
@@ -1186,6 +1243,7 @@ export function createDeskServer({
     let engine = rootEngine;
     try {
       assertLocalHost(req, port, env);
+      res.postpathTheme = themeFromRequest(req);
       const url = new URL(req.url || "/", `${publicBase(env, port)}`);
 
       if (req.method === "GET" && url.pathname === "/robots.txt") {
@@ -1614,12 +1672,24 @@ export function createDeskServer({
         const scoped = signedInEngine(req, body);
         const profileId = String(body.profile_id || "").trim();
         const platform = String(body.platform || "").trim();
-        if (!profileId || !["facebook", "instagram", "youtube", "linkedin"].includes(platform)) {
+        if (!profileId || !["facebook", "instagram", "youtube", "linkedin", "pinterest"].includes(platform)) {
           throw mcpError("invalid_request", "Choose a brand and a connected account to disconnect.", 400);
         }
         await scoped.disconnectAccount({ profile_id: profileId, platform });
         res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(profileId)}`, ...SECURITY_HEADERS });
         res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/pinterest/board") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
+        const profileId = String(body.profile_id || "").trim();
+        const boardId = String(body.board_id || "").trim();
+        if (body.action !== "refresh" && !boardId) throw mcpError("invalid_request", "Choose a Pinterest board first.", 400);
+        await scoped.setPinterestBoard({ profile_id: profileId, board_id: body.action === "refresh" ? "" : boardId });
+        seeOther(res, `/?tab=socials&brand=${encodeURIComponent(profileId)}`);
         return;
       }
 
@@ -1883,6 +1953,18 @@ export function createDeskServer({
         const { post } = await engine.deletePost({ post_id: String(body.post_id || ""), by: actedBy(req) });
         revokeClientLinks(engine, (link) => link.post_id === post.id);
         seeOther(res, commandCenterReturn(body.return) || "/owner?done=post");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/owner/metrics/refresh") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        if (!engine.commandCenterEntitled()) throw mcpError("upgrade_required", "Brand Command Center is not on this workspace's plan.", 403);
+        const started = engine.claimOwnerRefresh();
+        if (started) startOwnerRefresh(engine);
+        seeOther(res, `${commandCenterReturn(body.return) || COMMAND_CENTER_PATH}&refreshed=${started ? "started" : "wait"}`);
         return;
       }
 
@@ -2153,6 +2235,7 @@ export function createDeskServer({
             pinRequired: pinRequired(env),
             setupMessage: setup.public_configured && !setup.ready ? SETUP_INCOMPLETE_COPY : "",
             linkedin: engine.linkedinConfigured(),
+            pinterest: engine.pinterestConfigured(),
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -2173,6 +2256,8 @@ export function createDeskServer({
           links.push({
             page_id: body[`page_id_${i}`],
             person_urn: body[`person_urn_${i}`],
+            pinterest_user_id: body[`pinterest_user_id_${i}`],
+            board_id: body[`board_id_${i}`] || "",
             channel_id: body[`channel_id_${i}`],
             instagram_id: body[`instagram_id_${i}`],
             platform: body[`platform_${i}`],
@@ -2188,7 +2273,7 @@ export function createDeskServer({
           messagePage({
             title: "Accounts connected",
             tone: "success",
-            heading: discovery?.network === "linkedin" ? "LinkedIn connected" : "Facebook, Instagram, or YouTube connected",
+            heading: ONE_BRAND_LOGINS[discovery?.network] ? `${PLATFORM_LABELS[discovery.network]} connected` : "Facebook, Instagram, or YouTube connected",
             body: linked.onboarding?.banner || "Your accounts are saved. Nothing will publish until you approve it.",
             actionHref: "/",
             actionLabel: "Continue to Workspace",
@@ -2509,6 +2594,9 @@ export function createDeskServer({
     if (env.POSTPATH_LINKEDIN_CLIENT_ID && !linkedinConfigured(env)) {
       console.warn("[postpath] LinkedIn stays off: set POSTPATH_LINKEDIN_CLIENT_SECRET too, and make POSTPATH_LINKEDIN_REDIRECT_URI, if set, this server's own callback address.");
     }
+    if (env.POSTPATH_PINTEREST_CLIENT_ID && !pinterestConfigured(env)) {
+      console.warn("[postpath] Pinterest stays off: set POSTPATH_PINTEREST_CLIENT_SECRET too. If set, POSTPATH_PINTEREST_REDIRECT_URI must be this server's own callback address and POSTPATH_PINTEREST_API_BASE an https address on pinterest.com.");
+    }
     if (googleLoginReusesYouTubeClient(env)) {
       console.warn("Google sign-in is off: POSTPATH_GOOGLE_LOGIN_CLIENT_ID is the YouTube client. Create a separate Google client for sign-in.");
     }
@@ -2521,7 +2609,7 @@ export function createDeskServer({
   async function stop() {
     stopDueLoop();
     metricsStop.abort();
-    await metricsRun;
+    await Promise.all([metricsRun, ...ownerRefreshes]);
     await new Promise((resolve) => server.close(() => resolve()));
     clientLinks?.close();
     await deskRuntime.stop();

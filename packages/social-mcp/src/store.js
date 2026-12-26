@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { createPostMetrics, createPostMetricsTables } from "./analytics.js";
+import { METRIC_NETWORKS, accountIdOf, createPostMetrics, createPostMetricsTables } from "./analytics.js";
 import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
@@ -77,6 +77,16 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   /** Changes whenever this store, or another process on the same vault, saves anything. */
   function revision() {
     return `${writes}:${sqlite.prepare("PRAGMA data_version").get().data_version}`;
+  }
+
+  /** True when `name` was last claimed at least `ms` ago. Kept in the vault, so a restart or a second engine cannot skip the wait. */
+  function claimCooldown(name, ms) {
+    const at = now();
+    return (
+      sqlite
+        .prepare("INSERT INTO kv(k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE CAST(kv.v AS INTEGER) <= ?")
+        .run(`cooldown:${name}`, String(at), at - ms).changes > 0
+    );
   }
 
   function reload() {
@@ -195,7 +205,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
       (row) => row.platform === record.platform && row.profile_id !== record.profile_id && socialAccountId(row) === accountId,
     );
     if (!holder) return;
-    const kind = { facebook: "Facebook Page", instagram: "Instagram account", youtube: "YouTube channel", linkedin: "LinkedIn profile" }[record.platform];
+    const kind = { facebook: "Facebook Page", instagram: "Instagram account", youtube: "YouTube channel", linkedin: "LinkedIn profile", pinterest: "Pinterest account" }[record.platform];
     throw mcpError("account_already_linked", `That ${kind} is already linked to another brand.`, 409);
   }
 
@@ -218,6 +228,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
       updated_at: stamp,
     };
     persist();
+    if (METRIC_NETWORKS.includes(record.platform)) postMetrics.keepOnlyAccount(record.profile_id, record.platform, accountIdOf(record));
     return publicConnection(db.connections[keyName]);
   }
 
@@ -234,6 +245,16 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     row.secrets_enc = encryptJson(secrets, `conn:${platform}`, key);
     row.updated_at = new Date(now()).toISOString();
     persist();
+  }
+
+  /** Pinterest only: the account's boards and the one new Pins go to. */
+  function saveBoards(profileId, { boards, board_id, board_name }) {
+    reload();
+    const row = db.connections[connectionKey(profileId, "pinterest")];
+    if (!row) throw mcpError("not_connected", "pinterest is not connected for this profile.", 409);
+    Object.assign(row, { boards, board_id, board_name, updated_at: new Date(now()).toISOString() });
+    persist();
+    return publicConnection(row);
   }
 
   function deleteConnection(profileId, platform) {
@@ -535,6 +556,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     key,
     homePaths,
     revision,
+    claimCooldown,
     readWorkspace,
     close: () => sqlite.close(),
     listProfiles,
@@ -547,6 +569,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     saveConnection,
     readSecrets,
     updateSecrets,
+    saveBoards,
     deleteConnection,
     markConnectionStatus,
     listPosts,
@@ -657,11 +680,11 @@ function readCounter(sqlite, scope, name, period) {
 
 /** The id of the account a connection or discovered row stands for, not of the Page or Instagram account tied to it. */
 export function socialAccountId(row) {
-  return String({ facebook: row.page_id, instagram: row.instagram_id, youtube: row.channel_id, linkedin: row.person_urn }[row.platform] || "");
+  return String({ facebook: row.page_id, instagram: row.instagram_id, youtube: row.channel_id, linkedin: row.person_urn, pinterest: row.pinterest_user_id }[row.platform] || "");
 }
 
 function assertReplacementAllowed(existing, next, nowMs) {
-  const fields = ["page_id", "instagram_id", "channel_id", "person_urn"];
+  const fields = ["page_id", "instagram_id", "channel_id", "person_urn", "pinterest_user_id"];
   for (const field of fields) {
     const before = existing[field] ? String(existing[field]) : "";
     const after = next[field] ? String(next[field]) : "";
@@ -738,7 +761,8 @@ function normalizeDb(parsed) {
 
 function publicConnection(row) {
   if (!row) return null;
-  const { secrets_enc, ...rest } = row;
+  // Boards can number in the thousands, so only the callers that need them read them.
+  const { secrets_enc, boards, ...rest } = row;
   const status = rest.status || (secrets_enc ? "connected" : "disconnected");
   return {
     ...rest,

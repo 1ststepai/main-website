@@ -31,7 +31,7 @@ That opens the **PostPath** desk in an app window.
 
    `http://127.0.0.1:47831/oauth/callback`
 
-   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`
+   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`. So does Pinterest: `http://127.0.0.1:47831/connect/pinterest/callback`
 
 3. Enter a brand name → **Connect accounts** (browser chain for configured providers)
 4. Bluesky: use the Bluesky form (handle + app password)
@@ -61,7 +61,7 @@ npx postpath app
 
    `http://127.0.0.1:47831/oauth/callback`
 
-   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`
+   LinkedIn has its own: `http://127.0.0.1:47831/connect/linkedin/callback`. So does Pinterest: `http://127.0.0.1:47831/connect/pinterest/callback`
 
 3. Enter a brand name → **Connect accounts**
 4. Bluesky: handle + app password form
@@ -96,14 +96,14 @@ Writes `PostPath-macOS.zip` and `PostPath-Windows.zip` under `public/downloads/p
 | LinkedIn (personal profiles) | LinkedIn OAuth, once configured | text, text + one image, or text + `link_url` |
 | X | X OAuth (PKCE) | text tweet |
 | Threads | Threads OAuth (Meta app) | text and/or https `media_url` |
-| Pinterest | Pinterest OAuth | https `media_url` pin |
+| Pinterest | Pinterest OAuth, once configured | one image (uploaded JPG or PNG, or https `media_url`), title, description, link, alt text |
 | Bluesky | App password | text post |
 | Google Business | Google OAuth (`business.manage`) | local post text |
 | Reddit | Reddit OAuth | title + text; `tags[0]` = subreddit |
 | Snapchat | OAuth scaffold | API-restricted until Marketing API approval |
 | WhatsApp Channels | — | API-restricted (no free third-party publish path) |
 
-New drafts can only target YouTube, Instagram, and Facebook. The other publishers stay in the package for later.
+New drafts can target YouTube, Instagram, and Facebook, plus LinkedIn and Pinterest on a server that has their credentials. The other publishers stay in the package for later.
 
 ## CLI reference
 
@@ -122,7 +122,7 @@ Default compact surface (14 tools): `status`, `command_center_brief`, `upsert_pr
 
 `command_center_brief` is the read-only brief behind the Command Center tab: ranked attention items, each brand's channels and content mix, and upcoming posts. It needs Growth, Agency, or the Brand Command Center add-on, and returns `upgrade_required` with a billing link otherwise. `status` adds `command_center: { entitled, attention_count }`.
 
-`create_draft` accepts `facebook`, `instagram`, and `youtube`, the networks that are live today. Tool results never include `media_path` or server paths; attach media by asset id.
+`create_draft` accepts `facebook`, `instagram`, and `youtube`, the networks that are live today, plus `linkedin` and `pinterest` once they are configured. Tool results never include `media_path` or server paths; attach media by asset id.
 
 `create_draft` and `update_draft` accept `scheduled_at` (ISO time with a UTC offset). The owner approves the time together with the post, and changing it voids the approval.
 
@@ -149,7 +149,13 @@ The owner can fix the caption (title and description for YouTube) and change the
 
 ## Command Center
 
-`/?tab=command-center` shows what needs attention, every brand, and the next 7 or 14 days. It is the landing tab once an entitled workspace has two or more brands, a linked account, and a first post. The page and the MCP brief share one snapshot, read once from the vault, cached for 45 seconds, and dropped on any write. They read stored connection status and never call Meta or YouTube.
+`/?tab=command-center` shows results by network, what needs attention, every brand, the top posts, and the next 7 or 14 days. It is the landing tab once an entitled workspace has two or more brands, a linked account, and a first post. The page and the MCP brief share one snapshot, read once from the vault, cached for 45 seconds, and dropped on any write. They read stored connection status and never call Meta or YouTube.
+
+- **Address:** `range=7d|30d|90d` picks the posts to count by publish date (default `30d`), with their counts to date. `days=14` is the agenda, `sort=name` the brand order, `attention=all` the full list, and `brand=<id>` one brand. Links between them keep the rest.
+- **Numbers:** `src/portfolio.js` reads them for all brands with four fixed queries, however many brands there are. A number a network did not give stays empty with the reason next to it, such as "Needs Meta permission". It is never shown as 0.
+- **Networks are never added together.** Facebook and Instagram each add up across brands. YouTube does not: its policies do not allow combining channels with different owners, so with two or more channels each one is listed on its own.
+- **Refresh:** `POST /owner/metrics/refresh` is for the owner only. It answers right away and reads in the background, at most once every 10 minutes per workspace, and skips posts read in the last hour.
+- **Clients:** client approval pages never show these numbers.
 
 `/owner/review/:id` needs a signed-in workspace session. It creates a fresh approval link for one post and returns to the Command Center after the decision.
 
@@ -226,13 +232,16 @@ Each brand has a voice note, up to 5 rules, and patterns PostPath counts from th
 | Instagram | likes, comments | `instagram_basic` (requested today) |
 | Instagram | views, reach, saves, shares | `instagram_manage_insights` (not requested today, so these stay blank) |
 | YouTube | views, likes, comments | `youtube.readonly` (requested today) |
+| Facebook, Instagram | followers of the account | the permissions above that are requested today |
+| YouTube | subscribers and all-time views of the channel | `youtube.readonly` (requested today) |
 
 - **When:** each post at most once every 6 hours, and once a day after its first week, for 90 days. `refresh_metrics` asks for it by hand and follows the same 6-hour limit. One run reads up to 25 Meta posts and 50 videos.
+- **Channel totals:** `src/channelMetrics.js` runs after the posts, with one read per connected account per UTC day, even when no post is due. A failed read counts as that day's read in the background. The owner can try again after 10 minutes.
 - **Backing off:** a rate limit, or 80% use of Meta's allowance, stops that network for at least an hour, or as long as `Retry-After` says. Other networks carry on. A stats problem never changes a connection, holds a post, or delays publishing.
-- **What is stored:** `post_metrics` and `post_metrics_networks` hold counts, an allowlisted format, times, and a status word. Comment text, names, and provider error text never get in.
+- **What is stored:** `post_metrics` and `post_metrics_networks` hold counts, an allowlisted format, times, and a status word. `post_metrics_daily` gets a row only on a day when a post's counts changed, and `channel_metrics_daily` holds one row per account per day. Comment text, names, and provider error text never get in.
 - **What it learns:** `top_format` and `best_time_utc` need 5 posts at least a day old on one network, 2 of them sharing that format or hour, and a result above that network's own average. `top_winners` lists up to 3 posts that beat their network's average.
-- **YouTube rules:** its developer policies do not allow combining YouTube counts with other networks or scoring videos. Networks are never added together, and YouTube gets plain averages and most-viewed videos only.
-- **Removal:** counts go when an account is disconnected or switched, when a post is gone from the network, and when 30 days pass without a new check. That cleanup runs with each refresh.
+- **YouTube rules:** its developer policies do not allow combining YouTube counts with other networks or scoring videos. Networks are never added together, and YouTube gets plain totals and most-viewed videos only: no averages, rates, or scores.
+- **Removal:** counts go when an account is disconnected or switched, when a post is gone from the network, and when 30 days pass without a new check. Daily rows are kept for 30 days. That cleanup runs with each refresh.
 
 Tool errors are counted per app, tool, and error code, apart from Brand Memory. To see where assistants get stuck this month, run this against a workspace's database:
 
@@ -280,11 +289,32 @@ Off until the server has its own LinkedIn app. Without these settings, LinkedIn 
 - Posts are Public and go out as that person. Up to 3,000 characters, with one JPG, PNG, or GIF image, or one link preview. Company Pages, video, multiple images, and stats are not supported.
 - Logins last about 60 days. LinkedIn gives refresh tokens only to approved partners, so most people reconnect when it ends. PostPath uses a refresh token when there is one.
 
+## Pinterest
+
+Off until the server has its own Pinterest app. Without these settings, Pinterest is not offered in the desk or in MCP.
+
+| Setting | Value |
+| --- | --- |
+| `POSTPATH_PINTEREST_CLIENT_ID` | App ID from the app's page on developers.pinterest.com |
+| `POSTPATH_PINTEREST_CLIENT_SECRET` | App secret key from the same page |
+| `POSTPATH_PINTEREST_REDIRECT_URI` | Optional. Default: `<public base URL>/connect/pinterest/callback`. It must be on this server and end in `/connect/pinterest/callback` or `/oauth/callback`; anything else keeps Pinterest off |
+| `POSTPATH_PINTEREST_API_BASE` | Optional. Default: `https://api.pinterest.com/v5`. Use `https://api-sandbox.pinterest.com/v5` for the sandbox. It must be an https address on `pinterest.com`; anything else keeps Pinterest off |
+
+These replace the older `PINTEREST_APP_ID` / `PINTEREST_APP_SECRET` names.
+
+- PostPath asks for `user_accounts:read,boards:read,pins:read,pins:write`.
+- One sign-in connects one Pinterest account to the one brand it was started from.
+- The owner picks a default board while connecting, and can change it or refresh the list under Socials. A draft can name another board of the same account with `board_id`.
+- The board is saved on each draft and is part of the approval. Changing the default board later does not move a Pin that names a board the account still has.
+- Pins are Public: one image, a title up to 100 characters, a description up to 800, an optional link, and optional alt text. Video, multiple images, and stats are not supported.
+- Logins last 30 days and are renewed with a refresh token, which itself ends after 60 days without use.
+- Sandbox and production logins are not interchangeable. After changing `POSTPATH_PINTEREST_API_BASE`, reconnect each Pinterest account.
+
 ## Pre-publish validation
 
 `src/publish/validate.js` → `validateDraftForPublish(post)` runs inside `publish_post` / `publish_due` before network calls.
 
-Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn 3,000 and Threads/Bluesky/Google Business text caps, LinkedIn single image or link, YouTube/TikTok `media_path`, Instagram/Pinterest https `media_url`, Facebook text or https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
+Returns `{ ok, warnings[], errors[] }` with no live API calls. Hard **errors** throw `validation_failed` and block publish. Length overages are **warnings** returned on success (publish still truncates). Platform rules match current publish modules (X ~280, LinkedIn 3,000 and Threads/Bluesky/Google Business text caps, LinkedIn single image or link, YouTube/TikTok `media_path`, Instagram https `media_url`, Pinterest one image, Facebook text or https `media_url`, Reddit `tags[0]` + title, Snapchat/WhatsApp API-restricted).
 
 ## Tests
 

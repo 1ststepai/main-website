@@ -19,7 +19,7 @@
   <meta name="twitter:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
   <title>PostPath pricing — AI social media scheduler</title>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"PostPath is an AI social media scheduler. Start free with 1 brand. Paid plans use live Stripe billing.","url":"https://postpath.dev/pricing","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Starter","price":"29","priceCurrency":"USD"},{"@type":"Offer","name":"Growth","price":"89","priceCurrency":"USD"},{"@type":"Offer","name":"Agency","price":"199","priceCurrency":"USD"}]}
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"PostPath is an AI social media scheduler. Start free with 1 brand. Post to Facebook, Instagram, and YouTube. Paid plans use live Stripe billing.","url":"https://postpath.dev/pricing","offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Starter","price":"29","priceCurrency":"USD"},{"@type":"Offer","name":"Growth","price":"89","priceCurrency":"USD"},{"@type":"Offer","name":"Agency","price":"199","priceCurrency":"USD"}]}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How does PostPath pricing work?","acceptedAnswer":{"@type":"Answer","text":"Free is $0/mo for 1 brand and 1 seat. Starter is $29/mo for up to 3 brands and 2 seats. Growth is $89/mo for up to 15 client brands and 10 seats. Agency is $199/mo for up to 50 client brands and unlimited seats. Growth and Agency include client approval links that need no PostPath login. Start free with 1 brand. Paid plans use live Stripe billing."}}]}
@@ -43,7 +43,7 @@
         <img src="/assets/postpath/postpath-mark.svg" width="512" height="512" alt="" />
         <span class="brand-text"><strong>Post<span>Path</span></strong><em>by 1stStep.ai</em></span>
       </a>
-      <div class="menu open" id="site-menu">
+      <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
           <a href="/postpath/" data-home-link>Home</a>
           <a href="/postpath/about/" data-about-link>About</a>
@@ -51,17 +51,21 @@
           <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
           <a class="dev-link" href="/postpath/developers/" data-dev-link>For developers</a>
         </nav>
-        <div class="nav-actions">
-          <a class="btn tiny" href="https://mcp.postpath.dev/workspace" data-cta="Start free with 1 brand" data-placement="pricing-nav">Start free with 1 brand</a>
-        </div>
       </div>
+      <div class="nav-actions">
+        <a class="btn tiny" href="https://mcp.postpath.dev/workspace" data-cta="Start free with 1 brand" data-placement="pricing-nav">Start free with 1 brand</a>
+      </div>
+      <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-menu">
+        <span class="sr-only">Menu</span>
+        <i></i><i></i><i></i>
+      </button>
     </div>
   </header>
 
   <main id="main" class="wrap docs-main pricing-main">
     <p class="eyebrow">Pricing</p>
     <h1>Simple monthly pricing.</h1>
-    <p class="hero-lede">Start free with 1 brand. Paid plans use live Stripe billing. Facebook, Instagram, and YouTube are live.</p>
+    <p class="hero-lede">Start free with 1 brand. Paid plans use live Stripe billing. Every plan can post to Facebook, Instagram, and YouTube.</p>
 
     <section class="section" id="pricing" aria-labelledby="pricing-title">
       <h2 class="sr-only" id="pricing-title">Plans</h2>
@@ -101,7 +105,7 @@
             <li>Approval Queue and Brand Memory for every brand</li>
             <li>Brand Command Center + Read &amp; Act AI Brief (spot slow brands and queue drafts in one click)</li>
           </ul>
-          <p class="agency-note">Agencies: LinkedIn Company Pages targeted for March 2027.</p>
+          <p class="agency-note">LinkedIn personal profiles are coming soon. Agencies: LinkedIn Company Pages targeted for March 2027.</p>
           <a class="btn" href="https://mcp.postpath.dev/workspace?plan=growth" data-cta="Start Growth" data-placement="pricing-page">Start Growth — $89/mo</a>
         </article>
         <article class="price-card" data-plan="agency" data-price="199" data-brands="50">
@@ -112,6 +116,7 @@
             <li>Custom over 50 brands</li>
             <li>Unlimited seats</li>
             <li>Zero-login client approval links</li>
+            <li>White-label client approvals (hide the PostPath logo)</li>
             <li>Approval Queue and Brand Memory for every brand</li>
             <li>Brand Command Center + Read &amp; Act AI Brief (spot slow brands and queue drafts in one click)</li>
           </ul>

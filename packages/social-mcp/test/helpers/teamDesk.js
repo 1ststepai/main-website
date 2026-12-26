@@ -14,7 +14,7 @@ export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk
 export const soon = (hours) => new Date(Math.floor((Date.now() + hours * HOUR) / 60_000) * 60_000).toISOString();
 
 /** One hosted desk several people can use, with a record of what was posted and what was emailed. */
-export async function withTeamDesk(port, fn, { envExtra = {}, network = null, google = null } = {}) {
+export async function withTeamDesk(port, fn, { envExtra = {}, network = null, google = null, metrics = null } = {}) {
   const sent = [];
   const mail = [];
   const state = { mailStatus: 200 };
@@ -24,6 +24,7 @@ export async function withTeamDesk(port, fn, { envExtra = {}, network = null, go
       mail.push(JSON.parse(opts.body));
       return json({ id: `msg-${mail.length}` }, state.mailStatus);
     }
+    if (metrics && /fields=followers_count|youtube\/v3\/(?:channels|videos)/.test(href)) return metrics(href);
     if (href.includes("/feed") || href.includes("/photos")) {
       sent.push(String(opts?.body));
       return json({ id: `page1_${sent.length}` });

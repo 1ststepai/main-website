@@ -13,8 +13,10 @@ const OAUTH_KEYS = [
   "POSTPATH_LINKEDIN_REDIRECT_URI",
   "X_CLIENT_ID",
   "X_CLIENT_SECRET",
-  "PINTEREST_APP_ID",
-  "PINTEREST_APP_SECRET",
+  "POSTPATH_PINTEREST_CLIENT_ID",
+  "POSTPATH_PINTEREST_CLIENT_SECRET",
+  "POSTPATH_PINTEREST_REDIRECT_URI",
+  "POSTPATH_PINTEREST_API_BASE",
   "REDDIT_CLIENT_ID",
   "REDDIT_CLIENT_SECRET",
   "SNAPCHAT_CLIENT_ID",
@@ -74,9 +76,10 @@ export function saveOAuthEnvFile(input, homePaths = paths()) {
   }
   const lines = [
     "# PostPath OAuth apps — local only. Do not commit.",
-    "# Redirect URI for every provider except LinkedIn:",
+    "# Redirect URI for every provider except LinkedIn and Pinterest:",
     "# http://127.0.0.1:47831/oauth/callback",
     "# LinkedIn: http://127.0.0.1:47831/connect/linkedin/callback",
+    "# Pinterest: http://127.0.0.1:47831/connect/pinterest/callback",
     "",
   ];
   for (const key of OAUTH_KEYS) {
@@ -111,8 +114,8 @@ export function publicOAuthConfig(values = {}) {
     POSTPATH_LINKEDIN_CLIENT_SECRET: values.POSTPATH_LINKEDIN_CLIENT_SECRET ? mask(values.POSTPATH_LINKEDIN_CLIENT_SECRET) : "",
     X_CLIENT_ID: values.X_CLIENT_ID || "",
     X_CLIENT_SECRET: values.X_CLIENT_SECRET ? mask(values.X_CLIENT_SECRET) : "",
-    PINTEREST_APP_ID: values.PINTEREST_APP_ID || "",
-    PINTEREST_APP_SECRET: values.PINTEREST_APP_SECRET ? mask(values.PINTEREST_APP_SECRET) : "",
+    POSTPATH_PINTEREST_CLIENT_ID: values.POSTPATH_PINTEREST_CLIENT_ID || "",
+    POSTPATH_PINTEREST_CLIENT_SECRET: values.POSTPATH_PINTEREST_CLIENT_SECRET ? mask(values.POSTPATH_PINTEREST_CLIENT_SECRET) : "",
     REDDIT_CLIENT_ID: values.REDDIT_CLIENT_ID || "",
     REDDIT_CLIENT_SECRET: values.REDDIT_CLIENT_SECRET ? mask(values.REDDIT_CLIENT_SECRET) : "",
     SNAPCHAT_CLIENT_ID: values.SNAPCHAT_CLIENT_ID || "",
@@ -122,7 +125,7 @@ export function publicOAuthConfig(values = {}) {
     has_tiktok: Boolean(values.TIKTOK_CLIENT_KEY && values.TIKTOK_CLIENT_SECRET),
     has_linkedin: Boolean(values.POSTPATH_LINKEDIN_CLIENT_ID && values.POSTPATH_LINKEDIN_CLIENT_SECRET),
     has_x: Boolean(values.X_CLIENT_ID && values.X_CLIENT_SECRET),
-    has_pinterest: Boolean(values.PINTEREST_APP_ID && values.PINTEREST_APP_SECRET),
+    has_pinterest: Boolean(values.POSTPATH_PINTEREST_CLIENT_ID && values.POSTPATH_PINTEREST_CLIENT_SECRET),
     has_reddit: Boolean(values.REDDIT_CLIENT_ID && values.REDDIT_CLIENT_SECRET),
     has_snapchat: Boolean(values.SNAPCHAT_CLIENT_ID && values.SNAPCHAT_CLIENT_SECRET),
   };

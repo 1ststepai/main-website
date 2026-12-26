@@ -3,6 +3,8 @@ const rows = [...document.querySelectorAll("[data-account-row]")];
 const storeKey = `postpath-connect:${table?.dataset.connectId}`;
 const pickOf = (row) => row.querySelector('input[type="checkbox"]');
 const brandOf = (row) => row.querySelector("select");
+const boardOf = (row) => row.querySelector("select[data-board]");
+const offers = (select, value) => [...(select?.options || [])].some((option) => option.value === value);
 
 /** What the person changed, by account. The server renders its own matches on every load, so a reload would undo these. */
 let edits = {};
@@ -17,13 +19,14 @@ rows.forEach((row) => {
   const edit = edits[row.dataset.accountRow];
   if (!edit) return;
   pickOf(row).checked = edit.picked;
-  if ([...brandOf(row).options].some((option) => option.value === edit.brand)) brandOf(row).value = edit.brand;
+  if (offers(brandOf(row), edit.brand)) brandOf(row).value = edit.brand;
+  if (offers(boardOf(row), edit.board)) boardOf(row).value = edit.board;
 });
 
 table?.addEventListener("change", (event) => {
   const row = event.target.closest("[data-account-row]");
   if (!row) return;
-  edits[row.dataset.accountRow] = { brand: brandOf(row).value, picked: pickOf(row).checked };
+  edits[row.dataset.accountRow] = { brand: brandOf(row).value, board: boardOf(row)?.value, picked: pickOf(row).checked };
   try {
     sessionStorage.setItem(storeKey, JSON.stringify(edits));
   } catch {

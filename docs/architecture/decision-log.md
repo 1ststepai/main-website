@@ -8,6 +8,15 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-25: PostPath desk Light / Dark / System theme with semantic tokens
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-desk-light-dark-theme-4f0d`. No merge and no public deploy.
+- **Decision:** (1) `workspace.css` uses semantic CSS variables for Light and Dark, with System following `prefers-color-scheme`. Dark remains the default when no preference is saved. (2) Preference is stored in `localStorage` (`postpath:theme`) and a non-HttpOnly `postpath_theme` cookie. The desk stamps `data-theme` on `<html>` from the cookie so the first paint matches. (3) An accessible Light / Dark / System control lives in the account menu, Settings → Appearance, sign-in, and client review pages. No inline scripts or `on*` handlers.
+- **Rationale:** The desk was dark-only with many hardcoded hex values. Light mode needs WCAG AA text and status colors without regressing the executive dark look or CSP.
+- **Affected systems:** `packages/social-mcp` desk CSS/JS, `pages.js`, `clientPage.js`, `theme.js`, desk `sendText` HTML stamping. OAuth callback pages keep their own dark inline styles.
+- **Evidence:** `packages/social-mcp/test/theme.test.js`; full `packages/social-mcp` tests; root `npm test` and `npm run build`; Playwright desktop/mobile Light+Dark contrast and screenshot pass (`scripts/theme-visual-qa.mjs`).
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-25: PostPath stops public PIN workspaces and retires a PIN once the email is proven
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/lock-workspace-create-0cfe`. No merge and no public deploy.
@@ -1136,3 +1145,37 @@
 - **Decision:** (1) Personal profiles only, with `openid profile email w_member_social`. Company Pages need LinkedIn's reviewed Community Management API and are out of scope. (2) LinkedIn appears in the desk and MCP only when `POSTPATH_LINKEDIN_CLIENT_ID` and `POSTPATH_LINKEDIN_CLIENT_SECRET` are set, so other deployments are unchanged. These replace the older `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` names. (3) A LinkedIn sign-in belongs to the brand it was started from, and the server refuses any other. (4) A post that may already be live is marked delivery uncertain, never sent again on its own. (5) Public marketing copy does not claim LinkedIn until credentials are set and a live test passes.
 - **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, MCP), tests.
 - **Rollback:** Unset the two settings to turn LinkedIn off, or revert the PR commits.
+
+## 2026-12-25: PostPath marketing copy names LinkedIn and the newly shipped features
+
+- **Owner / status:** Evan requested it. Locally verified. Open PR, no merge and no deploy.
+- **Decision:** (1) `postpath.dev` lists Facebook, Instagram, YouTube, and LinkedIn as live. LinkedIn means personal profiles; Company Pages are next (March 2027 target kept, pending LinkedIn API approval). TikTok, X, Threads, and Pinterest are "not available yet". This replaces the January 2027 LinkedIn date. (2) The homepage gains a features section: editing on the Approve screen, client links, Brand Memory results, team seats, Google sign-in, and the proof page. (3) `/privacy` gains a LinkedIn section. (4) Pricing is unchanged; Agency cards now name the white-label client page that already ships.
+- **Release condition:** Point 5 of the LinkedIn Phase 1 entry above still applies: before this copy is published, LinkedIn credentials must be set on `mcp.postpath.dev` and one live post must succeed. Neither could be confirmed from this change.
+- **Known gap:** The demo video still shows three networks.
+- **Affected systems:** `postpath/`, `public/postpath/`, `src/partials/postpath-*`, tests. No `packages/social-mcp` or 1ststep.ai change.
+- **Rollback:** Revert the PR commits.
+
+## 2026-12-25: PostPath marketing copy says LinkedIn is coming soon
+
+- **Owner / status:** Evan chose this after #158 merged. Locally verified. Open PR.
+- **Decision:** `postpath.dev` lists Facebook, Instagram, and YouTube as live and says LinkedIn is coming soon, starting with personal profiles. This replaces point 1 of the entry above. The rest of that entry stands. The LinkedIn privacy and data-deletion text stays, marked as coming soon.
+- **Why:** #158 reached production before a live LinkedIn post was confirmed.
+- **To announce LinkedIn later:** Set the LinkedIn credentials on `mcp.postpath.dev`, publish one real post, then revert this change.
+- **Affected systems:** `postpath/`, `public/postpath/`, `src/partials/postpath-faq.html`, tests. No `packages/social-mcp` change.
+
+## 2026-12-25: PostPath Pinterest connect and Pin publishing
+
+- **Owner / status:** Evan requested it. Locally verified against stubbed Pinterest responses; no live or sandbox Pinterest call yet. Open PR, no merge and no deploy.
+- **Decision:** (1) Pinterest appears in the desk and MCP only when `POSTPATH_PINTEREST_CLIENT_ID` and `POSTPATH_PINTEREST_CLIENT_SECRET` are set. These replace the older `PINTEREST_APP_ID` / `PINTEREST_APP_SECRET` names. (2) A Pinterest sign-in belongs to the brand it was started from, and the server refuses any other. (3) Each draft stores its board, filled from the brand's default, and the board is part of the approval. Changing the default never redirects an approved Pin. If the board is no longer on the account, the draft moves to the new default and needs a new approval. (4) A Pin that may already be live is marked delivery uncertain, never sent again on its own. (5) `POSTPATH_PINTEREST_API_BASE` must be on `pinterest.com`, because the app secret and logins are sent there. (6) `postpath.dev` does not claim Pinterest.
+- **Open question:** Evan's scope list is `user_accounts:read,boards:read,pins:read,pins:write`. Pinterest's API reference also lists `boards:write` for creating Pins. A sandbox Pin has to confirm whether it is needed.
+- **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, MCP), tests.
+- **Rollback:** Unset the two settings to turn Pinterest off, or revert the PR commits.
+
+## 2026-12-25: PostPath Command Center engagement dashboard and channel totals
+
+- **Owner / status:** Evan requested it. Locally verified against stubbed Meta and YouTube responses; no live network call yet. Open PR, no merge and no deploy.
+- **Decision:** (1) PostPath reads follower, subscriber, and channel view totals once a day per connected Facebook, Instagram, or YouTube account, with the permissions it already asks for. (2) Networks are never added together. (3) YouTube averages are removed everywhere, including the MCP brief, and replaced with plain totals. (4) With more than one YouTube channel, the All Brands card lists each channel instead of one sum. (5) An unavailable number is stored as null and shown with its reason, never as 0. (6) Daily rows are kept for 30 days, the limit the privacy page already promises. The 90-day range uses each post's current counts. (7) Refresh is for the owner only, with a 10-minute wait per workspace and 1 hour per post. AI tools keep the 6-hour limit.
+- **Why:** The YouTube API Developer Policies do not allow combining data from channels with different owners (III.E.2) or making new metrics from API data (III.E.4.h).
+- **Privacy page:** `/privacy` now covers channel totals and the Pinterest integration. It says Pinterest is offered once Pinterest approves the app, and that PostPath asks for `pins:read` but does not read existing Pins today. Update it if either changes.
+- **Affected systems:** `packages/social-mcp` (analytics, engine, desk, MCP wording), `postpath/privacy/`, `postpath/data-deletion/`, tests.
+- **Rollback:** Revert the PR commits. The two new tables are additive and can stay unused.

@@ -1,5 +1,5 @@
 import { ownerApprovalHint, pinRequired } from "../ownerAuth.js";
-import { linkedinConfigured } from "../livePlatforms.js";
+import { linkedinConfigured, pinterestConfigured } from "../livePlatforms.js";
 
 /** People know their brand by name. Ids are for tools, so the assistant looks them up and never asks. */
 export const BRAND_GUIDANCE = `Finding the brand is your job, not the user's:
@@ -11,6 +11,10 @@ export const BRAND_GUIDANCE = `Finding the brand is your job, not the user's:
 const LINKEDIN_GUIDANCE = `
 
 LinkedIn works for personal profiles only, not Company Pages. Call connect_socials with network "linkedin" and the brand's profile_id; that sign-in belongs to that one brand. LinkedIn posts are Public and can be text only, text with one JPG, PNG, or GIF image, or text with a link_url preview. Video and multiple images are not supported.`;
+
+const PINTEREST_GUIDANCE = `
+
+Pinterest publishes image Pins. Call connect_socials with network "pinterest" and the brand's profile_id; that sign-in belongs to that one brand. A Pin needs one image: an uploaded JPG or PNG, or a public https media_url. Give it a title (100 characters), a description (800), and optionally a link and alt_text. It goes to the brand's default board unless you pass board_id; list_accounts with a profile_id lists that brand's boards. Pins are Public. Video and multiple images are not supported.`;
 
 export function postpathInstructions(env = process.env) {
   const pinLine = pinRequired(env)
@@ -26,7 +30,7 @@ If the workspace has no brand yet, call upsert_profile to create or rename a bra
 
 Call status for a live recap: recent_activity lists drafts waiting for approval and posts published in the last 24 hours, and alerts lists failed posts or accounts that need to be reconnected. When status shows command_center.entitled is true, call command_center_brief for one ranked list of what needs attention across every brand, each brand's content mix, and upcoming posts. If it returns upgrade_required, share its billing_url once and carry on with status and list_posts.
 
-Read \`brand_brief\` from \`list_accounts\` or \`get_posting_permissions\` before calling \`create_draft\`; follow \`owner_rules\` first, then \`observed\` patterns. \`performance\` holds average results and the best posts on each network. Compare results within one network only. refresh_metrics reads current numbers when the user asks how posts are doing.
+Read \`brand_brief\` from \`list_accounts\` or \`get_posting_permissions\` before calling \`create_draft\`; follow \`owner_rules\` first, then \`observed\` patterns. \`performance\` holds averages for Facebook and Instagram, plain totals for YouTube, and the best posts on each network. Compare results within one network only, and do not add networks together or work out YouTube averages or rates. refresh_metrics reads current numbers when the user asks how posts are doing.
 
 To suggest when a post should go out, pass scheduled_at to create_draft with a UTC offset, in the user's time zone. The owner approves the time together with the post. Nothing is scheduled before that approval.
 
@@ -34,7 +38,7 @@ What you can and cannot do: you can read, draft, attach media, and return approv
 
 connect_socials returns a clickable connect_url. The owner finishes Meta or Google sign-in on that page and maps discovered Pages, Instagram accounts, or YouTube channels to brands. If a browser cannot be opened, show that URL; never claim a browser opened unless browser_opened is true.
 
-Upload media with upload_media: ask for a signed upload link or import a public https URL. Do not paste file bytes. If list_accounts shows needs_reconnect, give the owner the reconnect_url. Facebook and Instagram drafts are Public. YouTube drafts start Private.${linkedinConfigured(env) ? LINKEDIN_GUIDANCE : ""}
+Upload media with upload_media: ask for a signed upload link or import a public https URL. Do not paste file bytes. If list_accounts shows needs_reconnect, give the owner the reconnect_url. Facebook and Instagram drafts are Public. YouTube drafts start Private.${linkedinConfigured(env) ? LINKEDIN_GUIDANCE : ""}${pinterestConfigured(env) ? PINTEREST_GUIDANCE : ""}
 
 Every brand starts on Review. Only the owner can switch a brand between Review and Auto-post on the authenticated owner page. A 1-click approval link is bound to the draft content hash; any later edit voids the approval.`;
 }

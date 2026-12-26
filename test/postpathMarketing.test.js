@@ -62,10 +62,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /The problem/);
   assert.match(html, /The relief/);
   assert.match(html, /The payoff/);
-  assert.match(html, /LinkedIn personal profiles — January 2027/);
-  assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
-  assert.match(html, /Facebook, Instagram, and YouTube are live today/);
-  assert.match(html, /coming soon/);
+  assert.match(html, /LinkedIn is coming soon, starting with personal profiles\./);
   assert.doesNotMatch(html, /13 platforms|TikTok is live|LinkedIn is live/);
   assert.doesNotMatch(
     hero
@@ -93,6 +90,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /assets\/postpath\/social\/instagram\.svg/);
   assert.match(html, /assets\/postpath\/social\/facebook\.svg/);
   assert.match(html, /assets\/postpath\/social\/youtube\.svg/);
+  assert.doesNotMatch(html, /assets\/postpath\/social\/linkedin\.svg/);
   assert.match(html, /ChatGPT/);
   assert.match(html, /Claude/);
   assert.match(html, /Grok/);
@@ -201,8 +199,7 @@ test("PostPath developers page holds parked technical specs", async () => {
   assert.match(html, /Codex/);
   assert.doesNotMatch(html, /final platform review|verification is finalizing/i);
   assert.doesNotMatch(html, /owner pilot|Early Access|Join the waitlist/);
-  assert.match(html, /LinkedIn personal profiles — January 2027/);
-  assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
+  assert.match(html, /LinkedIn personal profiles are coming soon\. LinkedIn Company Pages are planned for March 2027 \(pending LinkedIn API approval\)/);
   assert.match(html, /JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM/);
   assert.match(html, /id="faq"/);
   assert.match(html, /<!--postpath:faq-->/);
@@ -303,8 +300,7 @@ test("PostPath docs page holds developer setup details", async () => {
   assert.match(html, /FAQPage/);
   assert.match(html, /MCP server for Instagram, Facebook, and YouTube/);
   assert.doesNotMatch(html, /owner pilot|Early Access/);
-  assert.match(html, /LinkedIn personal profiles — January 2027/);
-  assert.match(html, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
+  assert.match(html, /LinkedIn personal profiles are coming soon\. LinkedIn Company Pages are planned for March 2027 \(pending LinkedIn API approval\)/);
   assert.doesNotMatch(html, /Queue Draft/);
   assert.doesNotMatch(html, /Live today: Facebook Pages, Instagram, and YouTube/);
   assert.doesNotMatch(html, /Connect Free|vidIQ|publish everywhere through official APIs/);
@@ -399,7 +395,7 @@ test("PostPath beginner guide is plain English and copy-paste ready", async () =
   const html = await source("postpath/guide/index.html");
   assert.match(html, /How to use PostPath/);
   assert.match(html, /Facebook, Instagram, and YouTube are live today/);
-  assert.match(html, /coming soon/);
+  assert.match(html, /<strong>LinkedIn:<\/strong> coming soon, starting with personal profiles/);
   assert.match(html, /Copy Link/);
   assert.match(html, /Copy Starter Prompt/);
   assert.match(html, /Your connected AI sees post status live/);
@@ -449,8 +445,7 @@ test("PostPath discovery files describe the hosted MCP server and live signup", 
   assert.match(llms, /https:\/\/mcp\.postpath\.dev\/\?tab=command-center/);
   assert.doesNotMatch(llms, /owner pilot|Early Access|checkout opens|Join the waitlist/);
   assert.doesNotMatch(llmsFull, /owner pilot|Early Access|checkout opens|Join the waitlist/);
-  assert.match(llms, /LinkedIn personal profiles — January 2027/);
-  assert.match(llms, /LinkedIn Company Pages — March 2027 \(pending LinkedIn API approval\)/);
+  assert.match(llms, /LinkedIn personal profiles are coming soon\. LinkedIn Company Pages are planned for March 2027 \(pending LinkedIn API approval\)/);
   assert.match(llms, /Start free with 1 brand/);
   assert.match(llms, /https:\/\/postpath\.dev\/data-deletion/);
   assert.match(llms, /JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM/);
@@ -458,7 +453,7 @@ test("PostPath discovery files describe the hosted MCP server and live signup", 
   assert.match(llmsFull, /https:\/\/postpath\.dev\/llms\.txt/);
   assert.match(llmsFull, /Brand A can never publish to Brand B/);
   assert.match(llms, /Facebook, Instagram, and YouTube are live today/);
-  assert.match(llms, /coming soon/);
+  assert.match(llms, /TikTok, X, Threads, and Pinterest are not available yet/);
   assert.doesNotMatch(llms, /publish safely across every network/);
   assert.doesNotMatch(llms, /Connect and publish paths exist for YouTube, Instagram, Facebook, TikTok, LinkedIn/);
   assert.doesNotMatch(llms, /vidIQ/);
@@ -661,6 +656,7 @@ test("advertised seats and client approval links match what PostPath enforces", 
       const card = (await source(file)).match(new RegExp(`<article[^>]*data-plan="${id}"[\\s\\S]*?</article>`))?.[0] || "";
       assert.deepEqual(card.match(/<li>[^<]*seats?<\/li>/g), [`<li>${words}</li>`], `${file} ${id}`);
       assert.equal(card.includes("<li>Zero-login client approval links</li>"), clientLinksIncluded(plan), `${file} ${id}`);
+      assert.equal(card.includes("White-label client approvals"), id === "agency", `${file} ${id}`);
     }
   }
   const faq = "1 brand and 1 seat";
@@ -703,4 +699,60 @@ test("PostPath privacy names Stripe, Resend, and what Brand Memory keeps", async
   assert.match(html, /last 50 approvals and rejections/);
   assert.match(html, /never copies your caption text/);
   assert.match(html, /whether you edited the draft before approving it/);
+});
+
+test("PostPath pages say LinkedIn is coming soon until it is tested live, and list no other unavailable network", async () => {
+  const pages = ["postpath/index.html", "postpath/about/index.html", "postpath/pricing/index.html", "postpath/guide/index.html", "postpath/docs/index.html", "postpath/developers/index.html", "src/partials/postpath-faq.html", "public/postpath/llms.txt", "public/postpath/llms-full.txt"];
+  for (const file of pages) {
+    const text = await source(file);
+    assert.match(text.replace(/<[^>]+>/g, ""), /LinkedIn[^.]*coming soon/, file);
+    assert.doesNotMatch(text, /YouTube, (?:and|or) (?:a )?LinkedIn|LinkedIn posts (?:go|are)|LinkedIn[^.<]*work now|four networks|January 2027/, file);
+    for (const [sentence] of text.matchAll(/[^.<>]*\b(?:TikTok|Threads|Pinterest)\b[^.<>]*/g)) assert.match(sentence, /not available yet/, `${file}: ${sentence}`);
+  }
+});
+
+test("the homepage shows each shipped feature with its limits, then the free signup", async () => {
+  const html = await source("postpath/index.html");
+  const features = html.match(/<section class="section wrap features"[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(features, /shown in your own time zone/);
+  assert.match(features, /On Growth and Agency\. Agency can hide the PostPath logo/);
+  assert.match(features, /Free has 1 seat, Starter has 2, Growth has 10, and Agency has no limit/);
+  assert.match(features, /real numbers from its Facebook, Instagram, and YouTube posts/);
+  assert.match(features, /Sign in with Google/);
+  assert.match(features, /data-proof-link/);
+  assert.match(features, /href="https:\/\/mcp\.postpath\.dev\/workspace" data-cta="Start free with 1 brand"/);
+  assert.ok(html.indexOf('id="features"') < html.indexOf('id="pricing"'));
+});
+
+test("PostPath privacy says what LinkedIn shares and that its post counts are not read", async () => {
+  const html = await source("postpath/privacy/index.html");
+  const linkedin = html.match(/<section class="legal-card" id="linkedin">[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(linkedin, /LinkedIn member ID, your name, a link to your profile picture, and the encrypted sign-in token/);
+  assert.match(linkedin, /Company Pages cannot be connected yet/);
+  assert.match(html, /PostPath does not read counts from LinkedIn/);
+});
+
+test("PostPath privacy says which channel totals it reads, for how long, and when they are deleted", async () => {
+  const html = await source("postpath/privacy/index.html");
+  const results = html.match(/<section class="legal-card" id="post-results">[\s\S]*?<\/section>/)?.[0] || "";
+  assert.match(results, /followers on Facebook and Instagram, and subscribers and all-time channel views on YouTube/);
+  assert.match(results, /does not read who follows or subscribes to you/);
+  assert.match(results, /up to 30 days of daily counts and totals/);
+  assert.match(results, /disconnecting an account deletes the counts and totals read from it/);
+  assert.match(results, /never shown on client approval pages/);
+  assert.match(html, /id="google-limited-use"[\s\S]*?subscriber and view totals/);
+  assert.match(await source("postpath/data-deletion/index.html"), /follower, subscriber, and channel view totals/);
+});
+
+test("PostPath privacy covers the Pinterest integration for app review", async () => {
+  const html = await source("postpath/privacy/index.html");
+  const pinterest = html.match(/<section class="legal-card" id="pinterest">[\s\S]*?<\/section>/)?.[0] || "";
+  for (const scope of ["user_accounts:read", "boards:read", "pins:read", "pins:write"]) assert.ok(pinterest.includes(`<code>${scope}</code>`), scope);
+  assert.match(pinterest, /Pinterest business account/);
+  assert.match(pinterest, /OAuth/);
+  assert.match(pinterest, /default board/);
+  assert.match(pinterest, /publishes the Pins you approve/);
+  assert.match(pinterest, /disconnect Pinterest in PostPath at any time, which deletes the saved account, boards, and tokens/);
+  assert.doesNotMatch(pinterest, /live today|available now/);
+  assert.match(await source("postpath/data-deletion/index.html"), /LinkedIn, Pinterest, and other accounts/);
 });

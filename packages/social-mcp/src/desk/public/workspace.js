@@ -1,5 +1,67 @@
 document.documentElement.classList.add("js");
 
+const THEME_KEY = "postpath:theme";
+const THEME_COOKIE = "postpath_theme";
+const THEME_VALUES = new Set(["light", "dark", "system"]);
+
+function normalizeTheme(value) {
+  const theme = String(value || "").trim().toLowerCase();
+  return THEME_VALUES.has(theme) ? theme : "dark";
+}
+
+function readThemeCookie() {
+  const match = document.cookie.match(/(?:^|;\s*)postpath_theme=([^;]*)/);
+  return match ? normalizeTheme(decodeURIComponent(match[1])) : "";
+}
+
+function writeThemeCookie(theme) {
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${THEME_COOKIE}=${encodeURIComponent(theme)}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`;
+}
+
+function storedTheme() {
+  try {
+    return normalizeTheme(localStorage.getItem(THEME_KEY) || readThemeCookie() || document.documentElement.dataset.theme || "dark");
+  } catch {
+    return normalizeTheme(readThemeCookie() || document.documentElement.dataset.theme || "dark");
+  }
+}
+
+function themeColorFor(theme) {
+  if (theme === "light") return "#f8fafc";
+  if (theme === "system" && window.matchMedia("(prefers-color-scheme: light)").matches) return "#f8fafc";
+  return "#060913";
+}
+
+function applyTheme(theme) {
+  const value = normalizeTheme(theme);
+  document.documentElement.dataset.theme = value;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = themeColorFor(value);
+  document.querySelectorAll("[data-theme-set]").forEach((button) => {
+    button.setAttribute("aria-pressed", button.dataset.themeSet === value ? "true" : "false");
+  });
+  try {
+    localStorage.setItem(THEME_KEY, value);
+  } catch {
+    // Storage may be blocked; the cookie still keeps the next paint correct.
+  }
+  writeThemeCookie(value);
+}
+
+applyTheme(storedTheme());
+
+window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+  if (storedTheme() === "system") applyTheme("system");
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-theme-set]");
+  if (!button) return;
+  event.preventDefault();
+  applyTheme(button.dataset.themeSet);
+});
+
 const live = document.createElement("p");
 live.className = "sr-only";
 live.setAttribute("role", "status");
@@ -338,6 +400,30 @@ document.querySelectorAll("[data-zone]").forEach((el) => {
   if (zone) el.textContent = `Times are in your time zone (${zone.replaceAll("_", " ")})`;
 });
 
+/** Calendar filters keep every choice in the address. Changing a select reloads with the new query. */
+document.querySelectorAll("select[data-auto-submit]").forEach((select) => {
+  select.addEventListener("change", () => select.form?.requestSubmit());
+});
+
+/**
+ * The server places posts on UTC days. Move each chip into the viewer's local calendar day when the grid has that cell.
+ */
+document.querySelectorAll("[data-cal-grid]").forEach((grid) => {
+  const bodies = new Map([...grid.querySelectorAll(".cal-day")].map((day) => [day.dataset.day, day.querySelector(".cal-day-body")]));
+  const two = (n) => String(n).padStart(2, "0");
+  const localDay = (at) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  grid.querySelectorAll(".cal-post[data-utc]").forEach((post) => {
+    const at = new Date(post.dataset.utc);
+    if (Number.isNaN(at.getTime())) return;
+    const key = localDay(at);
+    const body = bodies.get(key);
+    if (!body || post.parentElement === body) return;
+    const nudge = body.querySelector(".cal-nudge");
+    if (nudge) nudge.before(post);
+    else body.append(post);
+  });
+});
+
 /** Approve links last 30 minutes. A page left open asks for new ones, so its buttons keep working. */
 const approveForms = [...document.querySelectorAll('form[action^="/approve/"]')];
 const RENEW_AFTER_MS = 10 * 60_000;
@@ -373,12 +459,19 @@ document.querySelectorAll("img[data-remote-image]").forEach((image) => {
   else image.addEventListener("error", useLink);
 });
 
+/** Small pictures with an icon behind them. A link that no longer has a picture leaves the icon. */
+document.querySelectorAll("img[data-optional]").forEach((image) => {
+  if (image.complete && !image.naturalWidth) image.remove();
+  else image.addEventListener("error", () => image.remove());
+});
+
 const nav = document.querySelector(".nav");
 const currentTab = nav?.querySelector('[aria-current="page"]');
-if (currentTab) nav.scrollLeft = currentTab.offsetLeft - (nav.clientWidth - currentTab.offsetWidth) / 2;
+if (currentTab && nav.clientWidth) nav.scrollLeft = currentTab.offsetLeft - (nav.clientWidth - currentTab.offsetWidth) / 2;
 
-/** Fades the side of the tab bar that has more tabs to scroll to. */
+/** Fades the side of the tab bar that has more tabs to scroll to. Hidden on phones. */
 function markOverflow() {
+  if (!nav || getComputedStyle(nav).display === "none") return;
   const end = nav.scrollWidth - nav.clientWidth;
   nav.toggleAttribute("data-more-left", nav.scrollLeft > 4);
   nav.toggleAttribute("data-more-right", nav.scrollLeft < end - 4);

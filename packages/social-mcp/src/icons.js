@@ -38,6 +38,9 @@ const PATHS = {
   trash: '<path d="M5 7h14M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7M7 7l.8 11.2A2 2 0 0 0 9.8 20h4.4a2 2 0 0 0 2-1.8L17 7M10.3 11v5M13.7 11v5"/>',
   close: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
   tune: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M18.9 5.1l-1.6 1.6M6.7 17.3l-1.6 1.6"/>',
+  moon: '<path d="M19.5 13.2A7.5 7.5 0 1 1 10.8 4.5 6 6 0 0 0 19.5 13.2Z"/>',
+  system: '<rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8 19.5h8M12 16.5v3"/>',
 };
 
 /** Decorative inline icon. The label next to it carries the meaning. */
@@ -45,7 +48,7 @@ export function icon(name, className = "") {
   return `<svg class="icon${className ? ` ${className}` : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name] || ""}</svg>`;
 }
 
-const BRAND_TILES = new Set(["facebook", "instagram", "youtube", "linkedin", "claude", "cursor", "grok", "chatgpt", "gemini"]);
+const BRAND_TILES = new Set(["facebook", "instagram", "youtube", "linkedin", "pinterest", "claude", "cursor", "grok", "chatgpt", "gemini"]);
 
 export function brandTile(name, size = 36) {
   if (!BRAND_TILES.has(name)) return `<span class="tile tile-generic">${icon("send")}</span>`;

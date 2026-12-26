@@ -64,17 +64,26 @@ export function socialRedirectUri(env = process.env, oauthPort = Number(env.SOCI
 }
 
 export const LINKEDIN_CALLBACK_PATH = "/connect/linkedin/callback";
-export const SOCIAL_CALLBACK_PATHS = ["/oauth/callback", LINKEDIN_CALLBACK_PATH];
+export const PINTEREST_CALLBACK_PATH = "/connect/pinterest/callback";
+export const SOCIAL_CALLBACK_PATHS = ["/oauth/callback", LINKEDIN_CALLBACK_PATH, PINTEREST_CALLBACK_PATH];
 
 /**
- * Where LinkedIn sends people back. An override must be one of this server's own callback addresses: anywhere
- * else the sign-in could never finish. "" means it is not, so LinkedIn counts as not configured.
+ * Where a network sends people back. An override must be one of this server's own callback addresses: anywhere
+ * else the sign-in could never finish. "" means it is not, so the network counts as not configured.
  */
-export function linkedinRedirectUri(env = process.env, sharedRedirectUri = socialRedirectUri(env)) {
+function ownRedirectUri(env, sharedRedirectUri, callbackPath, override) {
   const { origin } = new URL(sharedRedirectUri || socialRedirectUri(env));
-  const wanted = String(env.POSTPATH_LINKEDIN_REDIRECT_URI || "").trim();
-  if (!wanted) return `${origin}${LINKEDIN_CALLBACK_PATH}`;
-  return SOCIAL_CALLBACK_PATHS.some((path) => wanted === `${origin}${path}`) ? wanted : "";
+  const wanted = String(override || "").trim();
+  if (!wanted) return `${origin}${callbackPath}`;
+  return ["/oauth/callback", callbackPath].some((path) => wanted === `${origin}${path}`) ? wanted : "";
+}
+
+export function linkedinRedirectUri(env = process.env, sharedRedirectUri = socialRedirectUri(env)) {
+  return ownRedirectUri(env, sharedRedirectUri, LINKEDIN_CALLBACK_PATH, env.POSTPATH_LINKEDIN_REDIRECT_URI);
+}
+
+export function pinterestRedirectUri(env = process.env, sharedRedirectUri = socialRedirectUri(env)) {
+  return ownRedirectUri(env, sharedRedirectUri, PINTEREST_CALLBACK_PATH, env.POSTPATH_PINTEREST_REDIRECT_URI);
 }
 
 export function bindHost(env = process.env) {
