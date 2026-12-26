@@ -68,7 +68,7 @@ export async function handleLiveHttp({ req, res, url, engine, viewer, sendJson, 
     const brandId = url.searchParams.get("brand") || brands[0]?.id || "";
     const brand = brandId ? engine.store.getProfile(brandId) : null;
     const state = brand ? studio.studioState(brand.id) : { brand: null, ffmpeg: studio.ffmpegStatus() };
-    sendText(res, 200, liveStudioPage({ brand, brands, theme: res.postpathTheme, ffmpeg: studio.ffmpegStatus(), state }), "text/html; charset=utf-8");
+    sendText(res, 200, liveStudioPage({ brand, brands, theme: res.postpathTheme, ffmpeg: studio.ffmpegStatus(), state, owner: viewer.role === "owner" }), "text/html; charset=utf-8");
     return true;
   }
   if (!path.startsWith("/api/live/")) return false;
@@ -86,12 +86,12 @@ export async function handleLiveHttp({ req, res, url, engine, viewer, sendJson, 
     return true;
   }
   if (req.method === "POST" && path === "/api/live/destinations") {
-    json(sendJson, res, { destination: studio.upsertDestination(await readJson(req)) });
+    json(sendJson, res, { destination: studio.upsertDestination({ ...(await readJson(req)), actor_role: viewer.role }) });
     return true;
   }
   if (req.method === "DELETE" && path === "/api/live/destinations") {
     const body = req.headers["content-length"] && req.headers["content-length"] !== "0" ? await readJson(req) : {};
-    json(sendJson, res, studio.deleteDestination(url.searchParams.get("id") || body.id));
+    json(sendJson, res, studio.deleteDestination(url.searchParams.get("id") || body.id, { actor_role: viewer.role }));
     return true;
   }
   if (req.method === "GET" && path === "/api/live/overlays") {
@@ -131,7 +131,7 @@ export async function handleLiveHttp({ req, res, url, engine, viewer, sendJson, 
 
   const start = /^\/api\/live\/broadcasts\/([^/]+)\/start$/.exec(path);
   if (req.method === "POST" && start) {
-    json(sendJson, res, { broadcast: studio.startBroadcast(decodeURIComponent(start[1]), { ...(await readJson(req)), human_initiated: true }) });
+    json(sendJson, res, { broadcast: studio.startBroadcast(decodeURIComponent(start[1]), { ...(await readJson(req)), human_initiated: true, actor_role: viewer.role }) });
     return true;
   }
   const end = /^\/api\/live\/broadcasts\/([^/]+)\/end$/.exec(path);
@@ -163,6 +163,11 @@ export async function handleLiveHttp({ req, res, url, engine, viewer, sendJson, 
   }
   if (chat && req.method === "POST") {
     json(sendJson, res, { comment: studio.addSimulatedComment(decodeURIComponent(chat[1]), await readJson(req)) });
+    return true;
+  }
+  const clearChat = /^\/api\/live\/broadcasts\/([^/]+)\/chat\/clear$/.exec(path);
+  if (clearChat && req.method === "POST") {
+    json(sendJson, res, studio.clearChat(decodeURIComponent(clearChat[1])));
     return true;
   }
   const clips = /^\/api\/live\/broadcasts\/([^/]+)\/queue-clips$/.exec(path);

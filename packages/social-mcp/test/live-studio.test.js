@@ -159,7 +159,7 @@ test("broadcast lifecycle moves draft to live to ended and records health", asyn
     });
     const draft = studio.createBroadcast({ brand_id: "acme", title: "Friday Live" });
     assert.equal(draft.status, "draft");
-    const live = studio.startBroadcast(draft.id, {});
+    const live = studio.startBroadcast(draft.id, { rights_confirmed: true });
     assert.equal(live.status, "live");
     assert.equal(calls.length, 1);
     assert.equal(calls[0].bin, "ffmpeg");
@@ -188,7 +188,7 @@ test("missing FFmpeg degrades with a clear install message", () => {
       ffmpegProbe: () => ({ available: false, bin: "ffmpeg", version: "", message: FFMPEG_MISSING_MESSAGE }),
     });
     const draft = studio.createBroadcast({ brand_id: "acme", title: "No encoder" });
-    const live = studio.startBroadcast(draft.id, {});
+    const live = studio.startBroadcast(draft.id, { rights_confirmed: true });
     assert.equal(live.status, "error");
     assert.equal(live.ffmpeg.available, false);
     assert.match(live.health.last_error || live.ffmpeg.message, /FFmpeg is not installed/);
@@ -214,7 +214,7 @@ test("ending a broadcast creates Approval Queue review drafts and holds TikTok i
     );
     const studio = studioFor(engine);
     const draft = studio.createBroadcast({ brand_id: "acme", title: "Sunday Live", description: "Market notes" });
-    studio.startBroadcast(draft.id, {});
+    studio.startBroadcast(draft.id, { rights_confirmed: true });
     const ended = await studio.endBroadcast(draft.id, {});
     assert.ok(ended.clip_draft_ids.length >= 2);
     const posts = ended.clip_draft_ids.map((id) => engine.store.getPost(id));
@@ -292,6 +292,12 @@ test("Live Studio page and destination API stay on the signed-in desk", async ()
     assert.match(page, /Stream Quality/);
     assert.match(page, /Details/);
     assert.match(page, /Live Chat/);
+    assert.match(page, /I have the rights to broadcast and record all audio, video, and screen content, and permission from everyone on screen/);
+    assert.match(page, /id="rights-confirm"/);
+    assert.match(page, /id="btn-go-live" disabled/);
+    assert.match(page, /Clear chat/);
+    assert.match(page, /Show live chat on the stream\. Viewer names, photos, and comments will be sent to every destination you enabled\./);
+    assert.doesNotMatch(page, /id="ov-chat" checked/);
     assert.doesNotMatch(page, /\bkbps\b/);
     assert.doesNotMatch(page, /\bPiP\b/);
     assert.doesNotMatch(page, /\bRTMP\b/);
@@ -345,8 +351,9 @@ test("YouTube Live cannot start without a signed-in browser Go Live click", () =
       stream_key: "youtube-key-4242",
     });
     const draft = studio.createBroadcast({ brand_id: "acme", title: "Sunday Live" });
-    assert.throws(() => studio.startBroadcast(draft.id, {}), /signed-in person clicks Go Live/);
-    const live = studio.startBroadcast(draft.id, { human_initiated: true });
+    assert.throws(() => studio.startBroadcast(draft.id, { human_initiated: true }), /rights to broadcast/);
+    assert.throws(() => studio.startBroadcast(draft.id, { rights_confirmed: true }), /signed-in person clicks Go Live/);
+    const live = studio.startBroadcast(draft.id, { human_initiated: true, rights_confirmed: true });
     assert.equal(live.status, "live");
   } finally {
     engine.liveStudio.shutdown();
@@ -385,7 +392,7 @@ test("MCP Live Studio tools never expose or trigger YouTube", async () => {
       stream_key: "facebook-secret-2222",
     });
     const draft = studio.createBroadcast({ brand_id: "acme", title: "Sunday Live" });
-    studio.startBroadcast(draft.id, { human_initiated: true, destination_ids: studio.listDestinations({ brand_id: "acme" }).map((row) => row.id) });
+    studio.startBroadcast(draft.id, { human_initiated: true, rights_confirmed: true, destination_ids: studio.listDestinations({ brand_id: "acme" }).map((row) => row.id) });
     const ended = await studio.endBroadcast(draft.id, {});
     const youtubeDrafts = ended.clip_draft_ids.map((id) => engine.store.getPost(id)).filter((post) => post.platform === "youtube");
     assert.ok(youtubeDrafts.length >= 1);
@@ -430,7 +437,7 @@ test("MCP Live Studio tools never expose or trigger YouTube", async () => {
 
       const blocked = await client.callTool({ name: "publish_post", arguments: { post_id: youtubeDrafts[0].id } });
       assert.equal(blocked.isError, true);
-      assert.match(blocked.content[0].text, /approval/i);
+      assert.match(blocked.content[0].text, /approval|YouTube is only available in the PostPath website/i);
       assert.equal(engine.store.getPost(youtubeDrafts[0].id).status, "draft");
     } finally {
       await client.close();
@@ -469,7 +476,7 @@ test("a failed live destination marks the broadcast as not sending", () => {
       stream_key: "facebook-secret-2222",
     });
     const draft = studio.createBroadcast({ brand_id: "acme", title: "Friday Live" });
-    const live = studio.startBroadcast(draft.id, {});
+    const live = studio.startBroadcast(draft.id, { rights_confirmed: true });
     assert.equal(live.status, "live");
     proc.stderr.emit("data", "rtmps://live-api-s.facebook.com:443/rtmp: Connection refused");
     const health = studio.healthOf(draft.id);
@@ -552,5 +559,49 @@ test("a stuck live relay is killed with SIGKILL after SIGTERM", async () => {
   assert.deepEqual(signals, ["SIGTERM"]);
   await new Promise((resolve) => setTimeout(resolve, 3100));
   assert.deepEqual(signals, ["SIGTERM", "SIGKILL"]);
+});
+
+test("custom stream destinations stay owner-only and chat can be cleared", async () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
+  try {
+    engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+    const studio = studioFor(engine);
+    assert.throws(
+      () => studio.upsertDestination({
+        brand_id: "acme",
+        platform: "custom_rtmp",
+        label: "Backup",
+        rtmp_url: "rtmp://127.0.0.1/live",
+        stream_key: "local-key-1234",
+        actor_role: "editor",
+      }),
+      /workspace owner/,
+    );
+    const saved = studio.upsertDestination({
+      brand_id: "acme",
+      platform: "custom_rtmp",
+      label: "Backup",
+      rtmp_url: "rtmp://127.0.0.1/live",
+      stream_key: "local-key-1234",
+      actor_role: "owner",
+    });
+    assert.equal(saved.platform, "custom_rtmp");
+    const draft = studio.createBroadcast({ brand_id: "acme", title: "Rights check" });
+    assert.throws(() => studio.startBroadcast(draft.id, { destination_ids: [saved.id] }), /rights to broadcast/);
+    assert.throws(
+      () => studio.startBroadcast(draft.id, { rights_confirmed: true, destination_ids: [saved.id], actor_role: "editor" }),
+      /workspace owner/,
+    );
+    studio.startBroadcast(draft.id, { rights_confirmed: true, destination_ids: [saved.id], actor_role: "owner" });
+    studio.addSimulatedComment(draft.id, { author: "Ada", text: "Hello studio" });
+    assert.equal((await studio.listChat(draft.id)).comments.length, 1);
+    studio.clearChat(draft.id);
+    assert.equal((await studio.listChat(draft.id)).comments.length, 0);
+  } finally {
+    engine.liveStudio.shutdown();
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 

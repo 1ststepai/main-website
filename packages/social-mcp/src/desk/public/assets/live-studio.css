@@ -42,6 +42,8 @@ select, input[type="text"], input:not([type]), input[type="password"] {
 .studio-status[data-state="live"] .dot { background: var(--bad); box-shadow: 0 0 0 6px rgba(251, 113, 133, 0.16); }
 .studio-status[data-state="error"] .dot { background: #f59e0b; }
 .studio-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.rights-check { max-width: 280px; color: var(--body); font-size: 12px; line-height: 1.35; }
+.btn.go:disabled { background: #1f2937; color: #94a3b8; cursor: not-allowed; }
 .preflight { display: grid; gap: 4px; min-width: 220px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #0a1020; }
 .preflight-row { display: grid; grid-template-columns: 58px 1fr auto; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; }
 .preflight-row strong { color: var(--text); font-size: 12px; }

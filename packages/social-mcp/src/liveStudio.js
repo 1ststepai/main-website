@@ -512,12 +512,23 @@ export function createLiveStudio({
     return rows.map((row) => publicDestination(row, last4Of(row.encrypted_stream_key)));
   }
 
+  function assertCustomDestinationOwner(platform, actorRole) {
+    if (String(platform || "") === "custom_rtmp" && String(actorRole || "owner") !== "owner") {
+      throw mcpError("role_forbidden", "Only the workspace owner can add or use a custom stream destination.", 403);
+    }
+  }
+
   function upsertDestination(input = {}) {
     const brand = requireBrand(input.brand_id || input.profile_id);
     store.assertProfileWritable(brand.id);
     const platform = String(input.platform || "").trim();
     if (!LIVE_PLATFORMS_RTMP.includes(platform)) {
       throw mcpError("invalid_platform", "Choose YouTube, Facebook, X, LinkedIn, or Custom RTMP.");
+    }
+    assertCustomDestinationOwner(platform, input.actor_role);
+    if (input.id) {
+      const existingCustom = destinationRow(input.id);
+      if (existingCustom) assertCustomDestinationOwner(existingCustom.platform, input.actor_role);
     }
     const rtmpUrl = assertRtmpUrl(input.rtmp_url);
     const existing = input.id ? destinationRow(input.id) : null;
@@ -548,9 +559,10 @@ export function createLiveStudio({
     return publicDestination(destinationRow(id), streamKey.slice(-4));
   }
 
-  function deleteDestination(id) {
+  function deleteDestination(id, input = {}) {
     const row = destinationRow(id);
     if (!row) throw mcpError("not_found", "That live destination was not found.", 404);
+    assertCustomDestinationOwner(row.platform, input.actor_role);
     sqlite.prepare("DELETE FROM live_destinations WHERE id = ? AND workspace_id = ?").run(row.id, workspaceId());
     return { ok: true, id: row.id };
   }
@@ -931,6 +943,12 @@ export function createLiveStudio({
       .all(workspaceId(), brand.id);
     const selectedIds = Array.isArray(input.destination_ids) ? new Set(input.destination_ids.map(String)) : null;
     const chosen = enabled.filter((dest) => !selectedIds || selectedIds.has(dest.id));
+    if (input.rights_confirmed !== true) {
+      throw mcpError("live_rights_required", "Confirm you have the rights to broadcast and record this stream before Go Live.", 403);
+    }
+    if (chosen.some((dest) => dest.platform === "custom_rtmp")) {
+      assertCustomDestinationOwner("custom_rtmp", input.actor_role);
+    }
     if (chosen.some((dest) => isYoutubeLivePlatform(dest.platform)) && input.human_initiated !== true) {
       throw mcpError("youtube_live_human_required", YOUTUBE_LIVE_HUMAN_COPY, 403);
     }
@@ -1136,6 +1154,7 @@ export function createLiveStudio({
     row.status = session?.status === "error" ? "error" : "ended";
     row.ended_at = stamp();
     row.duration_sec = Math.max(0, Math.round((ended - started) / 1000));
+    clearChat(row.id);
     let recording = null;
     if (input.recording_path) {
       recording = saveRecordingAsset(row, input.recording_path, input.recording_mime || "video/mp4");
@@ -1256,9 +1275,22 @@ export function createLiveStudio({
     }
   }
 
+  function purgeExpiredChat() {
+    const cutoff = new Date(now() - 24 * 60 * 60 * 1000).toISOString();
+    sqlite.prepare("DELETE FROM live_chat WHERE timestamp < ?").run(cutoff);
+  }
+
+  function clearChat(broadcastId) {
+    const row = broadcastRow(broadcastId);
+    if (!row) throw mcpError("not_found", "That broadcast was not found.", 404);
+    sqlite.prepare("DELETE FROM live_chat WHERE broadcast_id = ?").run(row.id);
+    return { ok: true, broadcast_id: row.id, cleared: true };
+  }
+
   async function listChat(broadcastId) {
     const row = broadcastRow(broadcastId);
     if (!row) throw mcpError("not_found", "That broadcast was not found.", 404);
+    purgeExpiredChat();
     const local = sqlite.prepare("SELECT id, platform, author, avatar, text, timestamp FROM live_chat WHERE broadcast_id = ? ORDER BY timestamp").all(row.id);
     const remote = [...(await pollYouTubeChat(row.brand_id, row)), ...(await pollFacebookChat(row.brand_id, row))];
     const merged = [...local, ...remote].filter((item) => item.text);
@@ -1372,6 +1404,7 @@ export function createLiveStudio({
     },
     writeChunk,
     listChat,
+    clearChat,
     addSimulatedComment,
     studioState,
     attachSocket,

@@ -27,7 +27,7 @@ test("default compact MCP surface exposes upsert_profile as one of 24 tools", as
     assert.match(description, /next_action/);
 
     const instructions = postpathInstructions({});
-    assert.match(instructions, /Default MCP tools \(21\)/);
+    assert.match(instructions, /Default MCP tools \(24\)/);
     assert.match(instructions, /upsert_profile/);
     assert.match(instructions, /POSTPATH_MCP_TOOLS=full/);
     for (const name of DEFAULT_MCP_TOOLS) {

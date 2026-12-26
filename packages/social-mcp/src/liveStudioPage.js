@@ -11,7 +11,7 @@ const STUDIO_VERSION = createHash("sha256")
   .digest("hex")
   .slice(0, 10);
 
-export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}, state = {} } = {}) {
+export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}, state = {}, owner = true } = {}) {
   const appearance = normalizeTheme(theme);
   const accent = state.brand?.accent_color || "#34d399";
   const brandOptions = (brands.length ? brands : brand ? [brand] : [])
@@ -52,7 +52,8 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
       <button type="button" class="btn ghost" id="btn-preflight">Check mic and camera</button>
     </div>
     <button type="button" class="btn ghost" id="btn-save-preset">Save preset</button>
-    <button type="button" class="btn go" id="btn-go-live">Go Live</button>
+    <label class="check rights-check"><input type="checkbox" id="rights-confirm"> I have the rights to broadcast and record all audio, video, and screen content, and permission from everyone on screen.</label>
+    <button type="button" class="btn go" id="btn-go-live" disabled>Go Live</button>
     <button type="button" class="btn stop" id="btn-end" hidden>End stream</button>
   </div>
 </header>
@@ -114,7 +115,7 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
             <option value="facebook">Facebook</option>
             <option value="x">X</option>
             <option value="linkedin">LinkedIn</option>
-            <option value="custom_rtmp">Custom stream</option>
+            ${owner ? '<option value="custom_rtmp">Custom stream</option>' : ""}
           </select>
         </label>
         <label>Label <input name="label" maxlength="80" placeholder="YouTube Live"></label>
@@ -133,6 +134,8 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
       <label class="check"><input type="checkbox" id="ov-logo" checked> Brand logo</label>
       <label class="check"><input type="checkbox" id="ov-lower" checked> Lower third</label>
       <label class="check"><input type="checkbox" id="ov-ticker"> Ticker</label>
+      <label class="check"><input type="checkbox" id="ov-chat"> Show live chat on the stream</label>
+      <p class="note" id="chat-overlay-warning" hidden>Show live chat on the stream. Viewer names, photos, and comments will be sent to every destination you enabled.</p>
       <label>Lower third name <input id="lower-title" maxlength="80"></label>
       <label>Lower third title <input id="lower-sub" maxlength="160"></label>
       <label>Ticker text <input id="ticker-text" maxlength="280"></label>
@@ -144,6 +147,7 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
         <input name="text" maxlength="500" placeholder="Test comment" required>
         <button type="submit">Add</button>
       </form>
+      <button type="button" class="btn ghost" id="btn-clear-chat">Clear chat</button>
       <ul id="chat-feed" class="chat-feed"></ul>
     </section>
   </aside>

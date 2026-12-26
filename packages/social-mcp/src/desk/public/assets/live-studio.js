@@ -9,7 +9,7 @@ const state = {
   brandId: brandSelect.value,
   layout: "pip",
   pipCorner: "br",
-  overlays: { logo: true, lower: true, ticker: false, comment: null },
+  overlays: { logo: true, lower: true, ticker: false, chat: false, comment: null },
   lowerTitle: "",
   lowerSub: "",
   ticker: "",
@@ -130,6 +130,7 @@ function drawTicker() {
 }
 
 function drawComment() {
+  if (!state.overlays.chat) return;
   const comment = state.overlays.comment;
   if (!comment) return;
   ctx.fillStyle = "rgba(6, 9, 19, 0.9)";
@@ -408,6 +409,10 @@ function mixAudio() {
 }
 
 async function goLive() {
+  if (!$("rights-confirm")?.checked) {
+    $("health-error").textContent = "Confirm you have the rights to broadcast and record this stream before Go Live.";
+    return;
+  }
   const mime = pickLiveMime();
   if (!mime) {
     $("health-error").textContent = LIVE_CODEC_MESSAGE;
@@ -434,7 +439,7 @@ async function goLive() {
   const created = await api("/api/live/broadcasts", { method: "POST", body: { brand_id: state.brandId, title: `${state.brandName} Live` } });
   const started = await api(`/api/live/broadcasts/${created.broadcast.id}/start`, {
     method: "POST",
-    body: { destination_ids: selected, human_initiated: true, input_format: "mp4" },
+    body: { destination_ids: selected, human_initiated: true, input_format: "mp4", rights_confirmed: true },
   });
   state.broadcast = started.broadcast;
   state.live = true;
@@ -569,6 +574,23 @@ $("pip-corner").addEventListener("change", (event) => { state.pipCorner = event.
 $("ov-logo").addEventListener("change", (event) => { state.overlays.logo = event.target.checked; });
 $("ov-lower").addEventListener("change", (event) => { state.overlays.lower = event.target.checked; });
 $("ov-ticker").addEventListener("change", (event) => { state.overlays.ticker = event.target.checked; });
+$("ov-chat").addEventListener("change", (event) => {
+  state.overlays.chat = event.target.checked;
+  $("chat-overlay-warning").hidden = !event.target.checked;
+  if (!event.target.checked) state.overlays.comment = null;
+});
+$("rights-confirm").addEventListener("change", () => {
+  $("btn-go-live").disabled = !$("rights-confirm").checked;
+});
+$("btn-clear-chat").addEventListener("click", async () => {
+  if (!state.broadcast) {
+    $("chat-feed").replaceChildren();
+    return;
+  }
+  await api(`/api/live/broadcasts/${state.broadcast.id}/chat/clear`, { method: "POST", body: {} });
+  state.overlays.comment = null;
+  $("chat-feed").replaceChildren();
+});
 $("lower-title").addEventListener("input", (event) => { state.lowerTitle = event.target.value; });
 $("lower-sub").addEventListener("input", (event) => { state.lowerSub = event.target.value; });
 $("ticker-text").addEventListener("input", (event) => { state.ticker = event.target.value; });
