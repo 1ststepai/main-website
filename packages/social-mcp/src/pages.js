@@ -292,7 +292,7 @@ function lineup({ posts = [], pendingItems, profileId, excludeId, limit = 3 }) {
   // Posts held for a missed payment have their own banner. Reconnecting would not send them.
   const held = posts.filter((post) => post.profile_id === profileId && post.status === "on_hold" && !post.sample_only && !heldForPayment(post)).length;
   const heldNote = held
-    ? `<p class="held">${icon("alert")}${held} scheduled post${held === 1 ? " is" : "s are"} on hold. Reconnect the account in Socials to send ${held === 1 ? "it" : "them"}.</p>`
+    ? `<p class="held">${icon("alert")}${held} scheduled post${held === 1 ? " is" : "s are"} on hold. Reconnect the account in Accounts to send ${held === 1 ? "it" : "them"}.</p>`
     : "";
   if (!list.length && held) return `<div class="lineup">${heldNote}</div>`;
   if (!list.length) return `<div class="lineup"><p class="lineup-head">${icon("calendar")}<strong>Nothing scheduled yet</strong></p></div>`;
@@ -347,6 +347,7 @@ ${winners.length ? `<p class="results-top">Top posts</p><ol>${winners.map((row) 
 const TABS = {
   "command-center": ["/?tab=command-center", "Command Center", "command"],
   start: ["/?tab=start", "Get Started", "start"],
+  accounts: ["/?tab=accounts", "Accounts", "accounts"],
   socials: ["/?tab=socials", "Socials", "socials"],
   ai: ["/?tab=ai", "Connect AI", "ai"],
   queue: ["/owner", "Approval Queue", "queue"],
@@ -373,13 +374,14 @@ function phoneNavTabs(access, { commandCenter }) {
   if (!access.manage) {
     return ["queue", access.commandCenter && commandCenter && "command-center", "calendar", access.connectAi ? "ai" : "guide"].filter(Boolean);
   }
-  return ["queue", "command-center", "calendar", "socials"];
+  return ["queue", "command-center", "calendar", "accounts"];
 }
 
 const PHONE_LABELS = {
   queue: "Queue",
   "command-center": "Command Center",
   calendar: "Calendar",
+  accounts: "Accounts",
   socials: "Socials",
   ai: "Connect AI",
   guide: "Guide",
@@ -446,6 +448,7 @@ function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER
   // Phone hides the wide tab strip, so secondary destinations live here. Desktop keeps them in .nav.
   const more = [
     access.manage ? `<a class="in-more" href="${withBrand("/?tab=start", brandId)}">${icon("start")}Get Started</a>` : "",
+    access.manage ? `<a class="in-more" href="${withBrand("/?tab=socials", brandId)}">${icon("socials")}Socials</a>` : "",
     access.connectAi ? `<a class="in-more" href="${withBrand("/?tab=ai", brandId)}">${icon("ai")}Connect AI</a>` : "",
     `<a class="in-more" href="/guide">${icon("guide")}Guide</a>`,
   ].filter(Boolean).join("\n");
@@ -471,7 +474,7 @@ function statusLink(live, brandId) {
     : live.connected
       ? ["on", `${live.connected} connected`, ""]
       : ["", "Not connected", ""];
-  return `<a class="status-link" href="${withBrand("/?tab=socials", brandId)}" title="Social account status"><span class="dot ${tone}"></span><span>${short}${long ? `<span class="long">${long}</span>` : ""}</span></a>`;
+  return `<a class="status-link" href="${withBrand("/?tab=accounts", brandId)}" title="Social account status"><span class="dot ${tone}"></span><span>${short}${long ? `<span class="long">${long}</span>` : ""}</span></a>`;
 }
 
 function progressBar({ socialsDone, aiDone, approveDone, active }) {
@@ -1318,7 +1321,7 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true }) 
   const network = networkName(post.platform);
   const publishButton = (label) =>
     `<form method="post" action="/owner/publish"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn no" type="submit" data-busy-label="Sending"><span data-label>${label}<span class="sr-only"> to ${esc(brand)}</span></span></button></form>`;
-  const reconnect = `<a class="btn no" href="/?tab=socials">Reconnect<span class="sr-only"> ${esc(network)}</span></a>`;
+  const reconnect = `<a class="btn no" href="/?tab=accounts">Reconnect<span class="sr-only"> ${esc(network)}</span></a>`;
   const retry = (label) => (connected ? publishButton(label) : reconnect);
   let tone = "";
   let status = "";
@@ -1435,6 +1438,7 @@ export function workspacePage({
   ownerSignedIn = false,
   commandCenter = null,
   calendar = null,
+  accountsHub = null,
   memoryOf = null,
   memoryDone = "",
   pendingCount = (pendingItems || []).length,
@@ -1455,7 +1459,8 @@ export function workspacePage({
   const wanted = TAB_ALIASES[tab] || (tab === "team" && !team ? "settings" : tab);
   const appearance = normalizeTheme(theme);
   const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" ? wanted : "start";
-  const acrossBrands = (currentTab === "command-center" && Boolean(commandCenter?.entitled)) || currentTab === "calendar";
+  const { manage } = access;
+  const acrossBrands = (currentTab === "command-center" && Boolean(commandCenter?.entitled)) || currentTab === "calendar" || currentTab === "accounts";
   const picked = selectedBrand(profiles, selectedBrandId);
   const brand = acrossBrands && picked?.id !== selectedBrandId ? null : picked;
   const brandCount = (profiles || []).length;
@@ -1488,6 +1493,8 @@ export function workspacePage({
     body = commandCenter?.body || "";
   } else if (currentTab === "calendar") {
     body = calendar?.body || "";
+  } else if (currentTab === "accounts") {
+    body = accountsHub?.body || "";
   } else if (currentTab === "socials") {
     body = `<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
 ${done === "brand" ? savedNote("Brand deleted.") : ""}
@@ -1528,7 +1535,6 @@ ${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinter
 
   const showSettings = Boolean(userEmail || notifications || team);
   const label = currentTab === "team" ? "Team" : TABS[currentTab]?.[1] || "Developer details";
-  const { manage } = access;
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>

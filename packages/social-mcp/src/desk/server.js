@@ -75,6 +75,8 @@ import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, comma
 import { commandCenterBody, commandCenterPreview, commandCenterState } from "../commandCenterPage.js";
 import { CALENDAR_PLATFORMS, buildCalendarModel } from "../calendar.js";
 import { calendarBody } from "../calendarPage.js";
+import { accountsReturnPath, buildAccountsHub } from "../accountsHub.js";
+import { accountsHubBody } from "../accountsHubPage.js";
 import { readPortfolio } from "../portfolio.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
 import { PROOF_PATH, createPublicProof } from "../publicProof.js";
@@ -1112,6 +1114,40 @@ export function createDeskServer({
     });
   }
 
+  /** SQLite-only: this workspace's brands and public connection rows. Opening Accounts never calls a network. */
+  function accountsView(engine, url, extra) {
+    const profiles = brandProfiles(engine);
+    const snap = snapshot(engine);
+    const model = buildAccountsHub({
+      profiles,
+      connections: snap.connections,
+      params: url.searchParams,
+      configured: {
+        linkedin: engine.linkedinConfigured(),
+        pinterest: engine.pinterestConfigured(),
+        tiktok: engine.tiktokConfigured(),
+      },
+    });
+    return workspacePage({
+      tab: "accounts",
+      profiles,
+      connections: snap.connections,
+      pendingItems: queueItems(engine),
+      posts: engine.store.listPosts(),
+      trial: snap.trial,
+      selectedBrandId: model.state.brandId,
+      linkedin: engine.linkedinConfigured(),
+      pinterest: engine.pinterestConfigured(),
+      tiktok: engine.tiktokConfigured(),
+      accountsHub: {
+        body: accountsHubBody({ model, manage: extra.access?.manage !== false }),
+      },
+      commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
+      ...accountView(engine.tenantId),
+      ...extra,
+    });
+  }
+
   /** Built from the cached brief and one set of grouped queries. Opening it never calls a network. */
   function commandCenterView(engine, url, extra) {
     const frame = commandCenterFrame(engine);
@@ -1196,6 +1232,7 @@ export function createDeskServer({
     const entitled = engine.commandCenterEntitled();
     if (tab === "command-center" && entitled) return commandCenterView(engine, url, extra);
     if (tab === "calendar") return calendarView(engine, url, extra);
+    if (tab === "accounts") return accountsView(engine, url, extra);
     const snap = snapshot(engine);
     return workspacePage({
       tab,
@@ -1693,7 +1730,8 @@ export function createDeskServer({
           throw mcpError("invalid_request", "Choose a brand and a connected account to disconnect.", 400);
         }
         await scoped.disconnectAccount({ profile_id: profileId, platform });
-        res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(profileId)}`, ...SECURITY_HEADERS });
+        const back = accountsReturnPath(body.return) || `/?tab=socials&brand=${encodeURIComponent(profileId)}`;
+        res.writeHead(303, { location: back, ...SECURITY_HEADERS });
         res.end();
         return;
       }
