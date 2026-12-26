@@ -184,6 +184,7 @@ test("approving publishes, emails the owner once per event, and honours the sett
 
     graphDown = true;
     const second = await engine.createDraft({ profile_id: "acme", platform: "instagram", caption: "Second post", media_url: "https://cdn.example.com/b.jpg" });
+    engine.store.savePost({ ...engine.store.getPost(second.post.id), cadence_override: true });
     await ownerForm(base, second.approval_url.replace(PUBLIC_ORIGIN, ""), cookie, { decision: "approve" });
     await waitFor(() => engine.store.getPost(second.post.id).status === "failed");
     await loop.runPublishDue();
