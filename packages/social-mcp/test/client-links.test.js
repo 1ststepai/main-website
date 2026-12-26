@@ -130,7 +130,7 @@ test("a client approves without an account, sees only that post, and it goes out
     }
     assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)|\son[a-z]+="/);
 
-    const answer = { decision: "approve", form: formKey(html) };
+    const answer = { decision: "approve", form: formKey(html), authorized: "1" };
     const [first, second] = await Promise.all([desk.post(path, answer), desk.post(path, answer)]);
     assert.deepEqual([first.status, second.status], [303, 303], "a double click is one answer");
     assert.equal(first.headers.get("location"), path);
@@ -162,7 +162,7 @@ test("a client's scheduled approval keeps the time, and a request for changes st
     const timedPath = await createLink(desk, owner, timed);
     const page = await (await desk.open(timedPath)).text();
     assert.ok(page.includes(at), "the time is shown");
-    assert.equal((await desk.post(timedPath, { decision: "approve", form: formKey(page) })).status, 303);
+    assert.equal((await desk.post(timedPath, { decision: "approve", form: formKey(page), authorized: "1" })).status, 303);
     assert.equal(owner.saved(timed).scheduled_at, at);
     assert.equal(owner.saved(timed).status, "scheduled");
     assert.equal(desk.sent.length, 0);

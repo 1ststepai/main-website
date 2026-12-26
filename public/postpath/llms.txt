@@ -1,6 +1,6 @@
-# PostPath by 1stStep.ai
+# PostPath
 
-> MCP-native multi-brand publishing desk and AI social media scheduler. An AI assistant drafts. The owner approves. Official APIs are the delivery path. Start free with 1 brand.
+> Multi-brand AI social media scheduler. An AI assistant drafts. The owner uses 1-tap approval. Official APIs are the delivery path. Start free with 1 brand.
 
 - Product site: https://postpath.dev/
 - Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
@@ -28,12 +28,13 @@
 
 PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, YouTube, and TikTok. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
-Start free with 1 brand. Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
+Start free with 1 brand. Facebook, Instagram, YouTube, and TikTok are live now. Meta and YouTube access for new workspaces is limited until platform review finishes. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
 Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
 ## What is included
 
+- Room 1, live today: Unified Accounts Hub, compact content calendar, and a web composer with drag-and-drop media upload and live-ranked tags. Public roadmap: https://postpath.dev/roadmap
 - Edit on the Approve screen: change the caption, or pick a new date and time shown in your own time zone, then approve. Every plan.
 - Client approval links: a client approves one post, or asks for a change, from a private link with no PostPath account. Growth and Agency. Agency can hide the PostPath logo on that page.
 - Team invites and roles: Owner, Editor, and Approver. Seats are 1 on Free, 2 on Starter, 10 on Growth, and unlimited on Agency. Every post stays locked to its own brand.
@@ -123,7 +124,7 @@ Roadmap:
 ## Honest limits
 
 - This marketing site does not receive social tokens.
-- Public signup and live Stripe billing are open. Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit.
+- Public signup and live Stripe billing are open. Facebook, Instagram, YouTube, and TikTok are live now. Meta and YouTube access for new workspaces is limited until platform review finishes. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit.
 - Platform developer approval can still block posting on some networks.
 - This server does not currently expose an OAuth revoke endpoint.
 - PostPath is not listed here as featured by Grok, Cursor, Claude, ChatGPT, Perplexity, Gemini, Smithery, Glama, or the Official MCP Registry.

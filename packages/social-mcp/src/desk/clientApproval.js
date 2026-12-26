@@ -10,7 +10,9 @@ import { clientApprovalPage, clientNotePage } from "../clientPage.js";
 import { logSafe, mcpError } from "../errors.js";
 import { contentType, hasTitle, isLater, pinDetails, postLink, postedText } from "../postView.js";
 import { isHostedMode, publicBase } from "../publicUrl.js";
-import { assertIpLimit } from "../rateLimit.js";
+import { assertIpLimit, clientIp } from "../rateLimit.js";
+import { flagOn } from "../complianceFlags.js";
+import { draftContentHash } from "../approval.js";
 import { CTA_SHOWN, countGrowth } from "../growth.js";
 import { clientBrandingHidden, clientLinksIncluded } from "../trial.js";
 import { sendFile } from "./sendFile.js";
@@ -122,17 +124,21 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
     }
     if (state !== "open") return sendPage(res, found.code, notePage(token, found));
     if (!decision || !links.formKeyMatches(link, isLater(post.scheduled_at), body.form)) return sendPage(res, 403, clientNotePage("blocked", { whiteLabel }));
+    if (decision === "approve" && !flagOn(body.authorized)) return sendPage(res, 403, clientNotePage("blocked", { whiteLabel }));
     const reason = decision === "changes" && Object.hasOwn(REJECT_REASONS, String(body.reason)) ? body.reason : "";
     const note = decision === "changes" ? oneLine(body.note, CLIENT_NOTE_MAX) : "";
+    const authorizedAt = decision === "approve" ? Date.now() : null;
+    const authorizedIp = decision === "approve" ? clientIp(req, env) : "";
+    const revisionHash = decision === "approve" ? draftContentHash(post) : "";
     // Nothing waits between the checks above and this claim, so no edit or second answer can slip in between.
-    if (!links.claim(link, { decision, reason, note })) return sendPage(res, 409, clientNotePage("answered", { whiteLabel }));
+    if (!links.claim(link, { decision, reason, note, authorizedAt, authorizedIp, revisionHash })) return sendPage(res, 409, clientNotePage("answered", { whiteLabel }));
     try {
       await engine.ownerDecide({
         post_id: post.id,
         decision: decision === "approve" ? "approve" : "reject",
         scheduled_at: post.scheduled_at,
         reason,
-        by: { role: "client", link_id: link.id },
+        by: { role: "client", link_id: link.id, authorized: decision === "approve", authorized_at: authorizedAt, authorized_ip: authorizedIp, revision_hash: revisionHash },
       });
     } catch (error) {
       links.release(link);

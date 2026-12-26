@@ -52,6 +52,7 @@ test("workspace plan intent survives Google and magic-link sign-in", async () =>
     const page = await fetch(`${base}/workspace?plan=starter&bcc=1`).then((res) => res.text());
     assert.match(page, /Continue with Google/);
     assert.match(page, /\/auth\/google\?next=%2Fbilling%2Fcheckout%3Ftier%3Dstarter%26bcc%3D1/);
+    assert.match(page, /By signing in, you agree to the PostPath Terms of Service and Privacy Policy/);
     assert.match(page, /name="next" value="\/billing\/checkout\?tier=starter&amp;bcc=1"/);
 
     const google = await googleSignIn(base, { next: "/billing/checkout?tier=starter&bcc=1" });
@@ -143,8 +144,10 @@ test("live Checkout redirects with 303 or JSON url and stays dry-run otherwise",
     },
     async ({ base }) => {
       const google = await googleSignIn(base, { next: "/" });
-      const dryRes = await fetch(`${base}/billing/checkout?tier=starter`, {
-        headers: { cookie: google.cookie },
+      const dryRes = await fetch(`${base}/billing/checkout`, {
+        method: "POST",
+        headers: { cookie: google.cookie, accept: "application/json", "content-type": "application/json" },
+        body: JSON.stringify({ tier: "starter", renewal_consent: "1" }),
       });
       const dry = await dryRes.json();
       assert.equal(dryRes.status, 200, dry.message || "dry-run checkout should stay on JSON");
@@ -167,8 +170,10 @@ test("live Checkout redirects with 303 or JSON url and stays dry-run otherwise",
     },
     async ({ base, runtime }) => {
       const google = await googleSignIn(base, { next: "/" });
-      const live = await fetch(`${base}/billing/checkout?tier=starter&bcc=1`, {
-        headers: { cookie: google.cookie },
+      const live = await fetch(`${base}/billing/checkout`, {
+        method: "POST",
+        headers: { cookie: google.cookie, origin: "https://mcp.postpath.test", accept: "text/html", "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ tier: "starter", bcc: "1", renewal_consent: "1" }),
         redirect: "manual",
       });
       assert.equal(live.status, 303);
@@ -178,8 +183,10 @@ test("live Checkout redirects with 303 or JSON url and stays dry-run otherwise",
       assert.match(stripeCalls[0].body, /metadata%5Btenant_id%5D=/);
       assert.match(stripeCalls[0].auth, /Bearer sk_test_postpath/);
 
-      const jsonLive = await fetch(`${base}/billing/checkout?tier=founding`, {
-        headers: { cookie: google.cookie, accept: "application/json" },
+      const jsonLive = await fetch(`${base}/billing/checkout`, {
+        method: "POST",
+        headers: { cookie: google.cookie, accept: "application/json", "content-type": "application/json" },
+        body: JSON.stringify({ tier: "founding", founding_terms: "1" }),
       });
       assert.equal(jsonLive.status, 200);
       const payload = await jsonLive.json();

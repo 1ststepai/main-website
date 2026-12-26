@@ -26,6 +26,7 @@ import {
 } from "../ownerAuth.js";
 import { consentPage, messagePage, workspaceSignInPage } from "../pages.js";
 import { roleCan } from "../team.js";
+import { flagOn } from "../complianceFlags.js";
 import { CONSENT_HEADERS, SECURITY_HEADERS } from "../securityHeaders.js";
 import { publicSignupAllowed, sandboxSignInAvailable } from "../tenants.js";
 import { googleLoginConfigured, mailTransportLive } from "../userAuth.js";
@@ -272,6 +273,10 @@ async function handleDecision(req, res, ctx) {
   }
   const granted = scopes.filter((scope) => consent.requested_scopes.includes(scope));
   if (!granted.length) return oauthError(res, 400, "invalid_scope", "Tick at least one scope.", req);
+  if (!flagOn(body.data_sharing_consent)) return oauthError(res, 400, "consent_required", "Agree to share workspace data with this AI app.", req);
+  if (tenant?.id && ctx.runtime?.enabled) {
+    ctx.runtime.tenants.updateTenant(tenant.id, { mcp_data_consent_at: new Date().toISOString() });
+  }
   const code = issueCode(ctx.store, consent, granted);
   back.searchParams.set("code", code);
   if (consent.state) back.searchParams.set("state", consent.state);

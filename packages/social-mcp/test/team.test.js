@@ -285,7 +285,7 @@ test("an editor's AI drafts but cannot publish, and stops when the editor is rem
       resource: `${ORIGIN}/mcp`,
     });
     const consent = /name="consent_id" value="([^"]+)"/.exec(await (await desk.open(`/oauth/authorize?${query}`, editor.cookie)).text())[1];
-    const decision = await desk.post("/oauth/authorize/decision", { consent_id: consent, decision: "approve", scope: "posts:read drafts:write accounts:read accounts:write" }, editor.cookie);
+    const decision = await desk.post("/oauth/authorize/decision", { consent_id: consent, decision: "approve", scope: "posts:read drafts:write accounts:read accounts:write", data_sharing_consent: "1" }, editor.cookie);
     const code = new URL(decision.headers.get("location")).searchParams.get("code");
     const { access_token: bearer } = await (
       await fetch(`${desk.base}/oauth/token`, {

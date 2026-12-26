@@ -101,7 +101,8 @@ test("PostPath discovery files stay on postpath.dev and host rewrites beat the 1
   for (const agent of ["GPTBot", "ClaudeBot", "PerplexityBot", "OAI-SearchBot", "Google-Extended", "Applebot-Extended"]) {
     assert.match(robots, new RegExp(`User-agent: ${agent}`));
   }
-  assert.match(llms, /# PostPath by 1stStep.ai/);
+  assert.match(llms, /^# PostPath$/m);
+  assert.doesNotMatch(llms, /1stStep\.ai puts you on the PostPath|1stStep\.ai gets you in the door/);
   assert.equal(postpathRewriteDestination("postpath.dev", "/"), "/postpath/index.html");
   assert.equal(postpathRewriteDestination("postpath.dev", "/about"), "/postpath/about/index.html");
   assert.equal(postpathRewriteDestination("postpath.dev", "/pricing"), "/postpath/pricing/index.html");

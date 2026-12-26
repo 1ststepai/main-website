@@ -61,7 +61,7 @@ test("signed-in /workspace?plan=starter reaches Stripe Checkout with a 303", asy
     assert.equal(workspace.status, 302);
     assert.equal(workspace.headers.get("location"), "/billing/checkout?tier=starter");
 
-    const checkout = await page(base, workspace.headers.get("location"), cookie);
+    const checkout = await ownerForm(base, "/billing/checkout", cookie, { tier: "starter", renewal_consent: "1" });
     assert.equal(checkout.status, 303);
     assert.equal(checkout.headers.get("location"), "https://checkout.stripe.com/c/pay/cs_live_1#fidnandhYHdWcXxpYCc%2F");
     assert.equal(calls[0].get("line_items[0][price]"), "price_starter");
@@ -93,7 +93,7 @@ test("a failing request renders an error page and the server keeps serving", asy
   });
   await withSelfServeDesk({ port: 49811, fetchImpl, envExtra: LIVE_STRIPE }, async ({ base }) => {
     const { cookie } = await googleSignIn(base, { next: "/" });
-    const failed = await page(base, "/billing/checkout?tier=starter", cookie);
+    const failed = await ownerForm(base, "/billing/checkout", cookie, { tier: "starter", renewal_consent: "1" });
     assert.equal(failed.status, 502);
     assert.match(await failed.text(), /You have not been charged/);
 

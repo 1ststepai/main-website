@@ -13,6 +13,7 @@ import { ONE_BRAND_LOGINS } from "./platforms.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 import { CLIENT_LINK_DAYS, CLIENT_NAME_MAX, DEFAULT_CLIENT_LINK_DAYS } from "./clientLinks.js";
 import { SIGNUP_CLOSED_COPY } from "./userAuth.js";
+import { mcpDataSharingCopy, SIGN_IN_AGREEMENT } from "./complianceFlags.js";
 import { ROLE_COPY, TEAM_ROLES, plainWorkspaceName, roleLabel } from "./team.js";
 import { normalizeTheme, themeColorFor } from "./theme.js";
 
@@ -700,13 +701,18 @@ ${done ? savedNote("Disconnected. That app can no longer open this workspace.") 
 ${rows.length ? `<ul class="history ai-apps">${rows.join("")}</ul>` : `<p class="note">No AI app is connected right now.</p>`}</section>`;
 }
 
-function aiPanel(mcpUrl, { apps = null, done = "", manage = true } = {}) {
+function aiPanel(mcpUrl, { apps = null, done = "", manage = true, mcpConsentAt = "" } = {}) {
   const url = mcpUrl || "https://mcp.postpath.dev/mcp";
+  const consent = mcpConsentAt
+    ? `<p class="note">${esc(mcpDataSharingCopy())} Consent recorded ${esc(mcpConsentAt)}.</p>
+<div class="copy-row"><code id="mcp-url">${esc(url)}</code>${copyButton("mcp-url", "Copy Link")}</div>`
+    : `<p class="note">${esc(mcpDataSharingCopy())}</p>
+${manage ? `<form method="post" action="/workspace/ai/consent"><label class="confirm-row"><input type="checkbox" name="mcp_consent" value="1" required /><span>I understand and allow an AI app to read this workspace data.</span></label><button class="btn yes" type="submit">Enable connection link</button></form>` : `<p class="note">Ask a workspace owner to enable the connection link.</p>`}`;
   return `<header class="page-head reveal"><div><h1>Connect your AI assistant</h1><p>Use the AI app you already have. It writes drafts, and you approve them here.</p></div></header>
 <section class="panel reveal" id="connect-ai" style="--i:1">
 <ol class="rail">
 <li><span class="num" aria-hidden="true">1</span><div><h2>Copy your PostPath link</h2><p class="note">This one link connects any of the apps below.</p>
-<div class="copy-row"><code id="mcp-url">${esc(url)}</code>${copyButton("mcp-url", "Copy Link")}</div></div></li>
+${consent}</div></li>
 <li><span class="num" aria-hidden="true">2</span><div><h2>Add it to your AI app</h2><p class="note">Pick your app. Each one takes two steps and needs no API key.</p>
 <div class="apps" role="tablist" aria-label="AI apps">
 ${AI_GUIDES.map((app, index) => `<button type="button" role="tab" id="app-${app.id}" aria-controls="steps-${app.id}" data-client-tab="${app.id}" aria-selected="${index === 0}">${brandTile(app.id, 40)}${app.name}</button>`).join("\n")}
@@ -1456,6 +1462,7 @@ export function workspacePage({
   boardsOf,
   theme = "dark",
   compose = "",
+  mcpConsentAt = "",
 } = {}) {
   const wanted = TAB_ALIASES[tab] || (tab === "team" && !team ? "settings" : tab);
   const appearance = normalizeTheme(theme);
@@ -1504,7 +1511,7 @@ ${brand ? brandCard(brand, { connections, posts, pendingItems, memoryOf, memoryD
 <section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount, linkedin, pinterest, tiktok, boardsOf }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
 ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`;
   } else if (currentTab === "ai") {
-    body = aiPanel(mcpUrl, { apps: connectedApps, done, manage: access.manage });
+    body = aiPanel(mcpUrl, { apps: connectedApps, done, manage: access.manage, mcpConsentAt });
   } else if (currentTab === "compose") {
     body = compose;
   } else if (currentTab === "queue") {
@@ -1575,6 +1582,7 @@ function emailSignIn({ safeNext, mailEnabled, googleEnabled }) {
   }
   return `<form method="post" action="/auth/email">
 <input type="hidden" name="next" value="${esc(safeNext)}" />
+<label class="confirm-row"><input type="checkbox" name="agree_terms" value="1" required /><span>${esc(SIGN_IN_AGREEMENT)}</span></label>
 <div class="fields"><label>Email <input name="email" type="email" autocomplete="email" placeholder="you@company.com" required /></label>
 <button class="btn ${googleEnabled ? "no" : "yes"} big block" type="submit" data-busy-label="Sending">${icon("mail")}<span data-label>Email me a sign-in link</span></button></div>
 </form>
@@ -1591,9 +1599,10 @@ export function workspaceSignInPage({
 } = {}) {
   const safeNext = workspaceReturnPath(next);
   const google = googleEnabled
-    ? `<a class="btn google" href="/auth/google?next=${encodeURIComponent(safeNext)}">${GOOGLE_G}Continue with Google</a>
+    ? `<p class="note">${esc(SIGN_IN_AGREEMENT)} <a href="https://postpath.dev/terms">Terms</a> · <a href="https://postpath.dev/privacy">Privacy</a></p>
+<a class="btn google" href="/auth/google?next=${encodeURIComponent(safeNext)}">${GOOGLE_G}Continue with Google</a>
 <div class="divider">or use your email</div>`
-    : "";
+    : `<p class="note">${esc(SIGN_IN_AGREEMENT)} <a href="https://postpath.dev/terms">Terms</a> · <a href="https://postpath.dev/privacy">Privacy</a></p>`;
   const signup = allowPublicSignup ? "New here? Signing in creates your free workspace. No card needed." : SIGNUP_CLOSED_COPY;
   return htmlShell(
     "Sign in to PostPath",
@@ -1662,7 +1671,8 @@ export function magicLinkConfirmPage({ token, email }) {
     "Finish signing in · PostPath",
     `<h1>Finish signing in</h1>
 <p>You are signing in to PostPath as <strong>${esc(email)}</strong>.</p>
-<form method="post" action="/auth/email/callback"><input type="hidden" name="token" value="${esc(token)}" /><button class="btn yes big block" type="submit" data-busy-label="Signing in"><span data-label>Continue</span></button></form>
+<p class="note">${esc(SIGN_IN_AGREEMENT)} <a href="https://postpath.dev/terms">Terms</a> · <a href="https://postpath.dev/privacy">Privacy</a></p>
+<form method="post" action="/auth/email/callback"><input type="hidden" name="token" value="${esc(token)}" /><label class="confirm-row"><input type="checkbox" name="agree_terms" value="1" required /><span>${esc(SIGN_IN_AGREEMENT)}</span></label><button class="btn yes big block" type="submit" data-busy-label="Signing in"><span data-label>Continue</span></button></form>
 <p class="note">Not you? Close this page. Nobody is signed in until you press Continue.</p>`,
     { home: "https://postpath.dev/" },
   );
@@ -1692,11 +1702,13 @@ export function consentPage(consent, client, { pinRequired = false, sessionAuthe
     `<h1>Connect your AI</h1>
 <p><strong>${esc(client.client_name || "Your AI app")}</strong> wants to connect to PostPath.</p>
 <p>It can draft posts and save them for you. It cannot publish anything until you tap Approve.</p>
+<p>${esc(mcpDataSharingCopy(client.client_name || "Your AI app"))}</p>
 <p class="note">After you decide, PostPath will return to <strong>${esc(redirectHost || "the app you started from")}</strong>.</p>
 <form method="post" action="/oauth/authorize/decision">
 <input type="hidden" name="consent_id" value="${esc(consent.id)}" />
 ${hiddenScopes}
 <div class="fields">${sessionAuthenticated ? `<p class="note">This browser is signed in to PostPath. Approve this connection to continue.</p>` : pinRequired ? `<label>Owner PIN <input type="password" name="owner_pin" required /></label>` : `<p class="note">Approving lets the assistant draft. Publishing still waits for your approval unless you later turn on Auto-post for a brand.</p>`}
+<label class="confirm-row"><input type="checkbox" name="data_sharing_consent" value="1" required /><span>I agree to share this workspace data with this AI app.</span></label>
 <div class="actions"><button class="yes big" name="decision" value="approve">Approve</button><button class="no big" name="decision" value="deny"${sessionAuthenticated ? "" : " formnovalidate"}>Cancel</button></div></div>
 </form>`,
   );
@@ -1976,6 +1988,34 @@ export function billingConfirmingPage({ waiting = true } = {}) {
       });
 }
 
+export function checkoutConsentPage({ tierId, bcc = false } = {}) {
+  const founding = tierId === "founding";
+  const title = founding ? "Founding Spot terms" : "Confirm your plan";
+  const body = founding
+    ? `<h1>Done-For-You Founding Spot</h1>
+<p>This is a one-time $250 setup. Evan connects up to 3 of your brands and writes your Founder Brief.</p>
+<ul>
+<li>You must own or manage the accounts and complete each network’s own sign-in. PostPath never asks for social passwords.</li>
+<li>Using all 3 brands afterward requires Starter ($29/mo) or higher.</li>
+<li>Full refund before setup starts. Non-refundable once onboarding begins.</li>
+</ul>
+<form method="post" action="/billing/checkout">
+<input type="hidden" name="tier" value="founding" />
+<label class="confirm-row"><input type="checkbox" name="founding_terms" value="1" required /><span>I agree to the Founding Spot deliverables, client OAuth dependencies, and refund cutoff. <a href="https://postpath.dev/terms#founding-spot">Read the terms</a></span></label>
+<button class="btn yes big" type="submit">Continue to payment</button>
+</form>`
+    : `<h1>Confirm your paid plan</h1>
+<p>Paid plans and the Brand Command Center add-on renew automatically every month and charge your saved payment method until you cancel.</p>
+<p>You can cancel anytime in the Billing Portal: open PostPath, choose Billing, then Manage billing. Canceling stops future renewals, and the plan stays active until the end of the month you already paid for.</p>
+<form method="post" action="/billing/checkout">
+<input type="hidden" name="tier" value="${esc(tierId)}" />
+${bcc ? `<input type="hidden" name="bcc" value="1" />` : ""}
+<label class="confirm-row"><input type="checkbox" name="renewal_consent" value="1" required /><span>I understand this plan renews automatically until I cancel, and I can cancel in Billing.</span></label>
+<button class="btn yes big" type="submit">Continue to payment</button>
+</form>`;
+  return htmlShell(`${title} · PostPath`, body);
+}
+
 export function foundingThankYouPage() {
   const subject = encodeURIComponent("My PostPath Founding Spot");
   const step = (number, title, text) => `<li><span class="num" aria-hidden="true">${number}</span><div><h3>${title}</h3><p class="note">${text}</p></div></li>`;
@@ -1990,7 +2030,7 @@ ${step(3, "Get your Founder Brief", "Evan writes it once your brands are connect
 </ol>
 <p><a class="btn yes big block" href="mailto:evan@1ststep.ai?subject=${subject}">Email evan@1ststep.ai</a></p>
 <p><a class="btn no big block" href="/">Open my workspace</a></p>
-<p class="note">This is a one-time setup service with no monthly plan. You can get a full refund if you ask before setup work starts. <a href="https://postpath.dev/terms#founding-spot">Read the terms</a></p>`,
+<p class="note">This is a one-time setup service with no monthly plan. Full refund before setup starts. Non-refundable once onboarding begins. <a href="https://postpath.dev/terms#founding-spot">Read the terms</a></p>`,
   );
 }
 

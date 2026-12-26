@@ -440,7 +440,7 @@ test("a workspace without access sees the preview and one-click checkout", async
 
     set({ plan: "pro", subscription_status: "active", trial_conversion_status: "converted", stripe_customer_id: "cus_1" });
     assert.match(await preview(), /href="\/billing\/checkout\?tier=brand_command_center"/);
-    const bought = await page(base, "/billing/checkout?tier=brand_command_center", cookie);
+    const bought = await page(base, "/billing/checkout", cookie, { method: "POST", body: new URLSearchParams({ tier: "brand_command_center", renewal_consent: "1" }) });
     assert.equal(bought.headers.get("location"), "https://checkout.stripe.com/c/pay/cs_1");
     assert.match(checkouts[0], /price_bcc/);
     assert.doesNotMatch(checkouts[0], /price_starter/);

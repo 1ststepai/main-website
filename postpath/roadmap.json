@@ -5,7 +5,7 @@
   "hero": {
     "eyebrow": "Roadmap",
     "title": "PostPath is being built as an AI Brand Operating System.",
-    "lede": "1stStep.ai puts you on the PostPath. One place where your AI runs your whole brand, with a person tapping Approve. Social scheduling and Brand Memory are Room 1, live today. Leads, SMS, email, and ads come next on the same Brand Memory."
+    "lede": "PostPath is the posting desk for founders and small agencies running multiple brands. One place where your AI drafts, and a person taps Approve. Social scheduling and Brand Memory are Room 1, live today. Leads, SMS, email, and ads come next on the same Brand Memory."
   },
   "foundation": "Shared Brand Memory + 1-Tap Human Approvals",
   "rooms": [
@@ -261,7 +261,7 @@
     }
   ],
   "cta": {
-    "primary": "Start free with 1 brand",
+    "primary": "Start free with Room 1",
     "primaryHref": "https://mcp.postpath.dev/workspace",
     "founding": "10 Done-For-You Founding Spots are $250 one-time.",
     "foundingHref": "/#pricing"

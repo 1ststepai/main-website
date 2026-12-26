@@ -367,6 +367,7 @@ function postInfoFromOptions(post, options) {
     info.brand_content_toggle = Boolean(options.branded_content);
     info.brand_organic_toggle = Boolean(options.your_brand);
   }
+  if (post.made_with_ai) info.is_aigc = true;
   return info;
 }
 
@@ -392,6 +393,7 @@ async function publishViaFileUpload({
     const body =
       mode === "inbox"
         ? {
+            ...(post.made_with_ai ? { post_info: { is_aigc: true } } : {}),
             source_info: {
               source: "FILE_UPLOAD",
               video_size: stat.size,

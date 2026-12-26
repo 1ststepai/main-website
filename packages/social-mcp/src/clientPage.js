@@ -51,7 +51,7 @@ ${whiteLabel ? `<div class="theme-bar">${themeToggle({ current: "dark", id: "cli
 <article class="queue-card item reveal" style="--i:1">${postPreview(item, { name: brandName, logo_path: `${path}/logo` })}${mediaHidden ? `<div class="frame plain">${icon("image")}<span>This post has an image or video that cannot be shown here. Ask the team to send it to you before you approve.</span></div>` : ""}</article>
 <section class="panel decide reveal" style="--i:2" aria-label="Your answer">
 <p class="when">${icon(later ? "calendar" : "send")}<span>${later ? `Scheduled: ${whenTag(item.scheduled_at)}` : "Goes out right after you approve it"}</span></p>
-<form method="post" action="${esc(path)}">${hidden}<button class="glow big block" type="submit" name="decision" value="approve" data-busy-label="Approving">${icon("check")}<span data-label>Approve this post</span></button></form>
+<form method="post" action="${esc(path)}">${hidden}<label class="confirm-row"><input type="checkbox" name="authorized" value="1" required /><span>I am authorized to approve and publish this content for ${esc(brandName)}</span></label><button class="glow big block" type="submit" name="decision" value="approve" data-busy-label="Approving">${icon("check")}<span data-label>Approve this post</span></button></form>
 <form class="client-changes" method="post" action="${esc(path)}">${hidden}<h2>Need something different?</h2>
 ${rejectReasons("What should change?")}
 <label>Note for the team <span class="note">Optional</span><input name="note" type="text" maxlength="${CLIENT_NOTE_MAX}" autocomplete="off" placeholder="Please use the photo from Friday" /></label>
