@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath workspace calendar is a compact volume view
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/compact-calendar-view-fcd5`. No merge and no public deploy.
+- **Decision:** The desk Calendar keeps the same SQLite reads, brand/platform filters, and Approve / Review / Delete routes. Month view now uses fixed-height day cells, a 3-chip cap with `+N more`, a period volume strip, brand count pills, Week and Agenda views, and a slide-over inspector. Approve, reject/reschedule, and delete still go through the existing `/approve/`, review, and `/owner/post/delete` paths. Calendar return URLs are accepted the same way Command Center returns already were.
+- **Why:** The previous month grid stacked full post cards, so one busy day stretched the week row and hid how much content was actually scheduled.
+- **Affected systems:** `packages/social-mcp` calendar model/page, workspace CSS/JS, desk return handling, calendar tests.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath roadmap becomes an interactive public page, and Roadmap joins the header
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-roadmap-experience-78f9`. No merge and no public deploy.
