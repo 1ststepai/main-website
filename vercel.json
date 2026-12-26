@@ -382,6 +382,26 @@
     },
     {
       "source": "/privacy",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/privacy/index.html"
+    },
+    {
+      "source": "/privacy/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/privacy/index.html"
+    },
+    {
+      "source": "/terms",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/terms/index.html"
+    },
+    {
+      "source": "/terms/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/terms/index.html"
+    },
+    {
+      "source": "/privacy",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/privacy/index.html"
     },
@@ -558,6 +578,440 @@
     { "source": "/tools/1ststep-os", "destination": "/tools/1ststep-os/index.html" },
     { "source": "/work/lyons-life-demo", "destination": "/work/lyons-life-demo/index.html" },
     { "source": "/work/universal-relocations", "destination": "/work/universal-relocations/index.html" }
+  ],
+  "redirects": [
+    {
+      "source": "/postpath",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/about",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/about",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/about/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/about",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/guide",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/guide",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/guide/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/guide",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/help",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/help/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/pricing",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/pricing",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/pricing/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/pricing",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/proof",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/proof",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/proof/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/proof",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/roadmap",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/roadmap",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/roadmap/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/roadmap",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/developers",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/developers",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/developers/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/developers",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/docs",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/docs",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/docs/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/docs",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/privacy",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/privacy/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/terms",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/terms/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/data-deletion",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/data-deletion",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/data-deletion/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/data-deletion",
+      "permanent": true
+    },
+    {
+      "source": "/postpath",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/about",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/about",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/about/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/about",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/guide",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/guide",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/guide/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/guide",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/help",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/help/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/pricing",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/pricing",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/pricing/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/pricing",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/proof",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/proof",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/proof/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/proof",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/roadmap",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/roadmap",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/roadmap/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/roadmap",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/developers",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/developers",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/developers/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/developers",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/docs",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/docs",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/docs/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/docs",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/privacy",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/privacy/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/terms",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/terms/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/data-deletion",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/data-deletion",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/data-deletion/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/data-deletion",
+      "permanent": true
+    },
+    {
+      "source": "/postpath",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/about",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/about",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/about/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/about",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/guide",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/guide",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/guide/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/guide",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/help",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/help/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/pricing",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/pricing",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/pricing/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/pricing",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/proof",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/proof",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/proof/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/proof",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/roadmap",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/roadmap",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/roadmap/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/roadmap",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/developers",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/developers",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/developers/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/developers",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/docs",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/docs",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/docs/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/docs",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/privacy",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/privacy/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/terms",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/terms/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/terms",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/data-deletion",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/data-deletion",
+      "permanent": true
+    },
+    {
+      "source": "/postpath/data-deletion/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/data-deletion",
+      "permanent": true
+    }
   ],
   "headers": [
     {

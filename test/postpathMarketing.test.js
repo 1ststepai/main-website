@@ -173,8 +173,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(await source("src/partials/postpath-faq.html"), /A Northside Coffee post can never go out on Harbor Fitness/);
   assert.match(await source("public/postpath/llms-full.txt"), /A Northside Coffee post can never go out on Harbor Fitness/);
   assert.match(await source("postpath/developers/index.html"), /A draft for Northside Coffee stays off Harbor Fitness/);
-  assert.match(html, /href="\/postpath\/privacy\/"/);
-  assert.match(html, /href="\/postpath\/terms\/"/);
+  assert.match(html, /href="\/privacy"/);
+  assert.match(html, /href="\/terms"/);
   assert.match(html, /https:\/\/mcp\.postpath\.dev\/workspace/);
   assert.doesNotMatch(html, /mailto:evan@1ststep\.ai\?subject=PostPath%20Founding%20Spot/);
   assert.match(html, /assets\/postpath\/postpath-mark-3d\.png|assets\/postpath\/postpath-mark\.svg/);
@@ -248,10 +248,11 @@ test("PostPath about and pricing pages stay on-brand", async () => {
     assert.match(html, /PostPath/);
     assert.match(html, /Start free with 1 brand/);
     assert.match(html, /<!--postpath:site-footer-->/);
-    assert.match(html, /data-about-link/);
-    assert.match(html, /data-pricing-link/);
+    assert.match(html, /<!--postpath:primary-nav-->/);
     assert.doesNotMatch(html, /1stStep\.ai at a glance|Free Bottleneck Call|GoHighLevel|vidIQ|Postiz/);
   }
+  assert.match(await source("src/partials/postpath-primary-nav.html"), /data-about-link/);
+  assert.match(await source("src/partials/postpath-primary-nav.html"), /data-pricing-link/);
   assert.match(about, /rel="canonical" href="https:\/\/postpath\.dev\/about"/);
   assert.match(about, /approval inbox/);
   assert.match(about, /Auto-post/);
@@ -633,7 +634,11 @@ test("PostPath header nav CTA says Log in while page CTAs still start free", asy
     assert.match(nav, new RegExp(`href="https://mcp\\.postpath\\.dev/workspace" data-cta="Log in" data-placement="${placement}">Log in</a>`), file);
     assert.doesNotMatch(nav, /Start free with 1 brand/, file);
     const links = html.match(/<nav class="links" aria-label="Primary">[\s\S]*?<\/nav>/)?.[0] || "";
-    assert.match(links, /data-roadmap-link[^>]*>Roadmap</, file);
+    if (links.includes("<!--postpath:primary-nav-->")) {
+      assert.match(await source("src/partials/postpath-primary-nav.html"), /data-roadmap-link[^>]*>Roadmap</, file);
+    } else {
+      assert.match(links, /data-roadmap-link[^>]*>Roadmap</, file);
+    }
   }
   const home = await source("postpath/index.html");
   assert.match(home, /data-cta="Start free with 1 brand" data-placement="hero"/);
@@ -665,10 +670,11 @@ test("PostPath privacy and terms pages name the operator and live controls", asy
   assert.match(header, /postpath-mark\.svg/);
   assert.match(header, /Back to PostPath/);
   assert.match(footer, /href="https:\/\/postpath\.dev\/"/);
-  assert.match(footer, /href="\/postpath\/privacy\/"/);
-  assert.match(footer, /href="\/postpath\/terms\/"/);
+  assert.match(footer, /href="\/privacy"/);
+  assert.match(footer, /href="\/terms"/);
   assert.match(footer, /Pancis Financial Consulting LLC d\/b\/a PostPath/);
   assert.match(await source("vite.config.js"), /postpath-legal-chrome/);
+  assert.match(await source("vite.config.js"), /postpath-primary-nav/);
   assert.match(privacy, /rel="canonical" href="https:\/\/postpath\.dev\/privacy"/);
   assert.match(privacy, /OAuth tokens/);
   assert.match(privacy, /media metadata/);
@@ -697,9 +703,14 @@ test("Vercel maps postpath host, docs, legal pages, and www path", async () => {
   const rewrites = vercel.rewrites.map((row) => JSON.stringify(row));
   const redirects = (vercel.redirects || []).map((row) => JSON.stringify(row));
   assert.equal(
-    redirects.some((row) => row.includes("postpath.dev") && row.includes("/postpath/")),
+    vercel.rewrites.some((row) => row.source === "/" && row.has?.[0]?.value === "postpath.dev" && row.destination === "/postpath/index.html"),
+    true,
+    "postpath.dev root should rewrite to the landing page",
+  );
+  assert.equal(
+    (vercel.redirects || []).some((row) => row.source === "/" && String(row.has?.[0]?.value || "").includes("postpath")),
     false,
-    "postpath.dev root should rewrite to the landing page instead of a temporary redirect",
+    "postpath.dev / should stay a rewrite, not a redirect",
   );
   assert.ok(rewrites.some((row) => row.includes("postpath.1ststep.ai") && row.includes("/postpath")));
   assert.ok(rewrites.some((row) => row.includes("postpath.dev") && row.includes("/postpath")));
@@ -717,7 +728,7 @@ test("Vercel maps postpath host, docs, legal pages, and www path", async () => {
   const csp = vercel.headers[0].headers.find((header) => header.key === "Content-Security-Policy").value;
   assert.match(csp, /us\.i\.posthog\.com/);
   assert.match(csp, /static\.cloudflareinsights\.com/);
-  for (const host of ["postpath.dev", "www.postpath.dev"]) {
+  for (const host of ["postpath.dev", "www.postpath.dev", "postpath.1ststep.ai"]) {
     assert.ok(
       vercel.rewrites.some((row) => row.source === "/privacy" && row.has?.[0]?.value === host && row.destination === "/postpath/privacy/index.html"),
       `${host} /privacy should serve the PostPath privacy page`,
@@ -976,6 +987,73 @@ test("PostPath privacy says which channel totals it reads, for how long, and whe
   assert.match(results, /never shown on client approval pages/);
   assert.match(html, /id="google-limited-use"[\s\S]*?subscriber and view totals/);
   assert.match(await source("postpath/data-deletion/index.html"), /follower, subscriber, and channel view totals/);
+});
+
+test("PostPath HTML links use clean canonical paths and host-only 308s", async () => {
+  const pages = [
+    "postpath/index.html",
+    "postpath/about/index.html",
+    "postpath/guide/index.html",
+    "postpath/help/index.html",
+    "postpath/pricing/index.html",
+    "postpath/proof/index.html",
+    "postpath/roadmap/index.html",
+    "postpath/developers/index.html",
+    "postpath/docs/index.html",
+    "postpath/privacy/index.html",
+    "postpath/terms/index.html",
+    "postpath/data-deletion/index.html",
+  ];
+  for (const file of pages) {
+    const html = await source(file);
+    assert.doesNotMatch(html, /href="\/postpath\/(?:about|guide|help|pricing|proof|roadmap|developers|docs|privacy|terms|data-deletion)?\/?"/, file);
+    assert.match(html, /href="\/postpath\/postpath\.css"/, file);
+  }
+  for (const file of ["src/partials/postpath-site-footer.html", "src/partials/postpath-legal-footer.html"]) {
+    assert.doesNotMatch(await source(file), /href="\/postpath\/(?:about|guide|help|pricing|proof|roadmap|developers|docs|privacy|terms|data-deletion)?\/?"/, file);
+  }
+  const home = await source("postpath/index.html");
+  for (const href of ["/about", "/guide", "/help", "/pricing", "/roadmap", "/developers", "/privacy", "/terms", "/data-deletion"]) {
+    assert.match(home, new RegExp(`href="${href}"`), href);
+  }
+  const sitemap = await source("public/postpath/sitemap.xml");
+  for (const loc of [
+    "https://postpath.dev/",
+    "https://postpath.dev/about",
+    "https://postpath.dev/guide",
+    "https://postpath.dev/help",
+    "https://postpath.dev/proof",
+    "https://postpath.dev/roadmap",
+    "https://postpath.dev/pricing",
+    "https://postpath.dev/developers",
+    "https://postpath.dev/docs",
+    "https://postpath.dev/privacy",
+    "https://postpath.dev/terms",
+    "https://postpath.dev/data-deletion",
+  ]) {
+    assert.match(sitemap, new RegExp(`<loc>${loc.replaceAll("/", "\\/")}<\\/loc>\\s*<lastmod>\\d{4}-\\d{2}-\\d{2}<\\/lastmod>`), loc);
+  }
+  const vercel = JSON.parse(await source("vercel.json"));
+  for (const host of ["postpath.dev", "www.postpath.dev", "postpath.1ststep.ai"]) {
+    for (const [from, to] of [["/postpath/roadmap/", "/roadmap"], ["/postpath/help/", "/help"], ["/postpath/proof/", "/proof"], ["/postpath/", "/"]]) {
+      assert.ok(
+        vercel.redirects.some((row) => row.source === from && row.destination === to && row.permanent === true && row.has?.[0]?.value === host),
+        `${host} ${from} -> ${to}`,
+      );
+    }
+  }
+  assert.equal(
+    vercel.redirects.some((row) => String(row.has?.[0]?.value || "").includes("1ststep.ai") && !String(row.has?.[0]?.value || "").startsWith("postpath.")),
+    false,
+    "1ststep.ai must keep serving /postpath/ pages without a host redirect",
+  );
+  assert.equal(
+    vercel.redirects.some((row) => String(row.source).includes("postpath.css") || String(row.source).includes("assets")),
+    false,
+    "static asset paths must not be redirected",
+  );
+  assert.match(await source("postpath/postpath.js"), /postpathHost \? "\/roadmap" : "\/postpath\/roadmap\/"/);
+  assert.match(await source("postpath/privacy/index.html"), /src="\/postpath\/postpath\.js"/);
 });
 
 test("PostPath privacy covers the Pinterest integration for app review", async () => {

@@ -124,8 +124,10 @@ test("the roadmap page is visual, honest, and uses the shared footer pattern", a
   assert.match(html, /Ready to schedule your first post\?/);
   assert.match(html, />Start free</);
   assert.doesNotMatch(html, /See the live \/proof ledger|data-proof-link/);
-  assert.match(html, /© 2026 PostPath/);
-  assert.match(html, /Pancis Financial Consulting LLC d\/b\/a PostPath/);
+  assert.match(html, /<!--postpath:site-footer-->/);
+  assert.match(html, /<!--postpath:primary-nav-->/);
+  assert.match(await source("src/partials/postpath-site-footer.html"), /© 2026 PostPath/);
+  assert.match(await source("src/partials/postpath-site-footer.html"), /Pancis Financial Consulting LLC d\/b\/a PostPath/);
   assert.match(html, />Watch demo</);
   assert.match(html, /Recently shipped/);
   assert.match(html, /Help Center/);
@@ -145,7 +147,8 @@ test("the roadmap page is visual, honest, and uses the shared footer pattern", a
   assert.match(html, /Social publishing is the first PostPath workspace/);
   assert.match(html, /\/postpath\/roadmap\.css/);
   assert.match(html, /\/postpath\/roadmap\.js/);
-  assert.match(html, /<nav class="links" aria-label="Primary">[\s\S]*data-roadmap-link[^>]*>Roadmap</);
+  assert.match(html, /<nav class="links" aria-label="Primary">[\s\S]*<!--postpath:primary-nav-->[\s\S]*<\/nav>/);
+  assert.match(await source("src/partials/postpath-primary-nav.html"), /data-roadmap-link[^>]*>Roadmap</);
   assert.match(html, /Web composer/);
   assert.match(html, /"url":"https:\/\/postpath\.dev\/roadmap#official-publishing"/);
   assert.match(html, /"url":"https:\/\/postpath\.dev\/roadmap#production-foundation"/);
@@ -186,10 +189,14 @@ test("PostPath primary nav includes Roadmap on marketing pages", async () => {
   for (const file of pages) {
     const html = await source(file);
     const nav = html.match(/<nav class="links" aria-label="Primary">[\s\S]*?<\/nav>/)?.[0] || "";
-    assert.match(nav, /data-roadmap-link[^>]*>Roadmap</, file);
+    if (nav.includes("<!--postpath:primary-nav-->")) {
+      assert.match(await source("src/partials/postpath-primary-nav.html"), /data-roadmap-link[^>]*>Roadmap</, file);
+    } else {
+      assert.match(nav, /data-roadmap-link[^>]*>Roadmap</, file);
+    }
   }
   const home = await source("postpath/index.html");
-  assert.match(home, /data-pricing-link>Pricing<\/a>\s*<a href="\/postpath\/roadmap\/" data-roadmap-link>Roadmap<\/a>\s*<a class="dev-link"/);
+  assert.match(home, /data-pricing-link>Pricing<\/a>\s*<a href="\/roadmap" data-roadmap-link>Roadmap<\/a>\s*<a class="dev-link"/);
   assert.doesNotMatch(home, /data-proof-link/);
 });
 

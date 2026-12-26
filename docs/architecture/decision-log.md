@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath public pages link to clean postpath.dev canonical URLs
+
+- **Owner / status:** Requested for Evan's review. Local implementation on `cursor/postpath-canonical-links-a370`. No merge and no public deploy.
+- **Decision:** PostPath marketing HTML now uses the clean canonical paths (`/roadmap`, `/help`, `/proof`, `/pricing`, `/privacy`, `/guide`, `/about`, `/developers`, `/docs`, `/terms`, `/data-deletion`) that `sitemap.xml` and `<link rel="canonical">` already declare. `postpath.js` still rewrites those links to `/postpath/.../` on `1ststep.ai/postpath/` so the nested preview host keeps working. Static assets stay on `/postpath/...` and `/assets/postpath/...` because those files are served on both hosts. On `postpath.dev`, `www.postpath.dev`, and `postpath.1ststep.ai`, `/postpath/roadmap/` and the other nested HTML paths 308 to the clean canonical URL. Those redirects are host-scoped and do not apply to `1ststep.ai` or `www.1ststep.ai`.
+- **Why:** Google Search Console still reported `/roadmap`, `/help`, and `/proof` as unknown because homepage and nav HTML linked to `/postpath/roadmap/` and `/postpath/help/` even though the pages declare the clean URLs as canonical.
+- **Affected systems:** `postpath/` marketing pages, shared primary nav and footers, `postpath.js`, `vercel.json` host redirects, PostPath sitemap checks.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath live connection verification
 
 - **Owner / status:** Requested for Evan's review. Local implementation on `cursor/live-connection-verify-f3e0`. No merge and no public deploy.

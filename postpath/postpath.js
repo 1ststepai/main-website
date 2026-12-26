@@ -69,14 +69,14 @@ document.querySelectorAll("[data-home-link]").forEach((link) => {
   const hash = link.dataset.homeHash || "";
   link.setAttribute("href", `${postpathHost ? "/" : "/postpath/"}${hash}`);
 });
-document.querySelectorAll('a[href="/postpath/privacy/"]').forEach((link) => {
-  if (postpathHost) link.setAttribute("href", "/privacy");
+document.querySelectorAll('a[href="/privacy"], a[href="/postpath/privacy/"]').forEach((link) => {
+  link.setAttribute("href", postpathHost ? "/privacy" : "/postpath/privacy/");
 });
-document.querySelectorAll('a[href="/postpath/terms/"]').forEach((link) => {
-  if (postpathHost) link.setAttribute("href", "/terms");
+document.querySelectorAll('a[href="/terms"], a[href="/postpath/terms/"]').forEach((link) => {
+  link.setAttribute("href", postpathHost ? "/terms" : "/postpath/terms/");
 });
-document.querySelectorAll('a[href="/postpath/data-deletion/"]').forEach((link) => {
-  if (postpathHost) link.setAttribute("href", "/data-deletion");
+document.querySelectorAll('a[href="/data-deletion"], a[href="/postpath/data-deletion/"]').forEach((link) => {
+  link.setAttribute("href", postpathHost ? "/data-deletion" : "/postpath/data-deletion/");
 });
 
 function setMode(mode) {

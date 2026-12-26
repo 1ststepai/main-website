@@ -4,10 +4,11 @@
 - **Also:** https://postpath.1ststep.ai/
 - **Also:** https://www.1ststep.ai/postpath/
 - **Source:** `postpath/index.html`
-- **About:** `postpath/about/index.html` (`/about` on `postpath.dev`, `/postpath/about/` on preview)
-- **Pricing:** `postpath/pricing/index.html` (`/pricing` on `postpath.dev`, `/postpath/pricing/` on preview)
-- **Help:** `postpath/help/index.html` (`/help` on `postpath.dev`, `/postpath/help/` on preview). Articles live in `postpath/help-articles.json`.
-- **Developer specs:** `postpath/developers/index.html` (`/developers` on `postpath.dev`, `/postpath/developers/` on preview)
+- **About:** `postpath/about/index.html` (`/about` on `postpath.dev`, `/postpath/about/` on `1ststep.ai/postpath/`)
+- **Pricing:** `postpath/pricing/index.html` (`/pricing` on `postpath.dev`, `/postpath/pricing/` on `1ststep.ai/postpath/`)
+- **Help:** `postpath/help/index.html` (`/help` on `postpath.dev`, `/postpath/help/` on `1ststep.ai/postpath/`). Articles live in `postpath/help-articles.json`.
+- **Developer specs:** `postpath/developers/index.html` (`/developers` on `postpath.dev`, `/postpath/developers/` on `1ststep.ai/postpath/`)
+- **Canonical links:** PostPath HTML uses the clean `postpath.dev` paths. Nested `/postpath/.../` URLs remain valid on `1ststep.ai` and 308 to the clean path on PostPath hosts.
 - **Brand board:** `public/assets/postpath/postpath-brand-board.png` (visual source of truth)
 
 ## Domain
