@@ -313,7 +313,7 @@ test("an editor's AI drafts but cannot publish, and stops when the editor is rem
     for (const name of ["publish_post", "connect_socials", "upsert_profile", "command_center_brief"]) assert.equal(names.includes(name), false, name);
     const made = await rpc("tools/call", { name: "create_draft", arguments: { profile_id: "acme", platform: "facebook", caption: "From Ed's AI" } });
     assert.notEqual(made.body.result.isError, true, JSON.stringify(made.body));
-    assert.equal(owner.engine.store.listPosts().some((post) => post.caption === "From Ed's AI"), true);
+    assert.equal(owner.engine.store.listPosts().some((post) => String(post.caption || "").includes("From Ed's AI")), true);
     await desk.post("/team/remove", { member_id: editor.member.id }, owner.cookie);
     assert.equal((await rpc("tools/list", {})).status, 401);
   });

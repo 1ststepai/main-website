@@ -16,6 +16,15 @@
 - **Why:** The previous ledger listed truncated captions, timestamps, and outbound links, which hid the posts themselves.
 - **Affected systems:** `packages/social-mcp` public proof, `postpath.dev` homepage and `/proof`.
 - **Rollback:** Revert the PR commits.
+- **Note:** This council ledger replaces the earlier compact proof-card pass from “PostPath workspace nav, schedule spacing, scorer floor, and proof cards.”
+
+## 2026-12-26: PostPath workspace nav, schedule spacing, scorer floor, and proof cards
+
+- **Owner / status:** Requested by Evan. Merged on main in `#175`. The desk, scheduling, and scorer parts remain. The public proof-card pass is superseded by the council ledger redesign above.
+- **Decision:** The desk header keeps every existing `?tab=` route and alias. Desktop primary nav is Command Center, Calendar, Approvals, Accounts, and Connect AI, with Get Started, Socials, Billing, and Settings in a More menu. Mobile uses a compact top bar and a 5-item bottom bar. Same-brand same-platform posts keep minimum gaps and flag near-duplicate captions. Thumbnail scores show only on video posts. `autoPolishDraft()` can lift fixable drafts to 85 without silently rewriting saved captions. The public Run on PostPath ledger uses compact proof cards and a detail modal.
+- **Why:** The 9-tab desk bar clipped on desktop, stacked posts could collide, text posts were scored as missing YouTube thumbnails, and the proof ledger was too noisy.
+- **Affected systems:** `packages/social-mcp` desk UI, draft scheduling, quality scorer, `postpath/` proof ledger.
+- **Rollback:** Revert the PR commits.
 
 ## 2026-12-26: PostPath video covers, quality scores, and posting cadence
 

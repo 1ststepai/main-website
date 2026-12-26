@@ -102,7 +102,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Grok/);
   assert.match(html, /Gemini/);
   assert.match(html, /Cursor/);
-  assert.match(html, /Claude \(Anthropic\)/);
+  assert.match(html, /Claude/);
+  assert.doesNotMatch(html, /Claude \(Anthropic\)/);
   assert.doesNotMatch(html, /assets\/postpath\/mcp\/claude\.svg/);
   assert.match(html, /assets\/postpath\/mcp\/openai\.svg/);
   assert.match(html, /assets\/postpath\/mcp\/grok\.svg/);
@@ -150,7 +151,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /YouTube/);
   assert.match(html, /Northside Coffee/);
   assert.match(html, /Harbor Fitness/);
-  assert.match(html, /Oakridge Dental/);
+  assert.match(html, /Northside Coffee — Saturday roast/);
+  assert.match(html, /Wrong brand/);
   assert.match(html, /1stStep\.ai/);
   assert.doesNotMatch(html, /SkillSprout|Swing Trade Pros|DaySetGo|Parsippany Cleaning|North Jersey Water Damage|Lions Life|Lyons Life|Professor Node/);
   assert.doesNotMatch(html, /Velo Running|Apex Coffee|Northshore Studio/);

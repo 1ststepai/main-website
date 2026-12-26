@@ -52,7 +52,8 @@ import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { applyCoverFields } from "./videoCover.js";
-import { DEFAULT_TIMEZONE, QUALITY_PLATFORMS, nextBestSlotIso, passesAutoPostGate, postFormat, qualityHoldReason, scoreDraft, scoreTiming } from "./qualityScorer.js";
+import { DEFAULT_TIMEZONE, QUALITY_PLATFORMS, autoPolishDraft, isVideoPost, nextBestSlotIso, passesAutoPostGate, postFormat, qualityHoldReason, scoreDraft, scoreTiming } from "./qualityScorer.js";
+import { findDuplicateWarning, spaceScheduledAt } from "./scheduleGuard.js";
 import { listYouTubePlaylists } from "./youtubeMeta.js";
 import { cadenceStatus as buildCadenceStatus } from "./cadenceTracker.js";
 import { googleRevokeTokenFromSecrets, revokeGoogleToken } from "./googleRevoke.js";
@@ -628,6 +629,8 @@ export function createEngine({
     Object.assign(post, board);
     applyMediaList(post, input.media);
     applyCoverFields(post, input, { store });
+    const spaced = applyScheduleGuard(post, proposedAt);
+    if (spaced.scheduled_at) post.schedule_bound = true;
     refreshQuality(post);
     assertDraftAttachments(post);
     post.content_hash = draftContentHash(post);
@@ -650,6 +653,7 @@ export function createEngine({
     if (duplicate && !input.sample_only) {
       return { post: duplicate, ...approvalFields(duplicate), deduped: true };
     }
+    const duplicateWarning = applyDuplicateWarning(post);
     store.savePost(post, { create: true });
     store.saveIdempotency(input.idempotency_key || autoKey, { post_id: post.id, content_hash: requestHash });
     if (!post.sample_only) {
@@ -673,14 +677,17 @@ export function createEngine({
       ...approvalFields(post),
       ...(hints.length ? { brand_hints: hints } : {}),
       ...(lacksTitle(post) && !post.sample_only ? { title_note: "YouTube videos need a title. Add one with update_draft before the owner reviews this." } : {}),
-      ...(proposedAt ? { schedule_note: `Proposed for ${proposedAt}. Nothing is scheduled until the owner approves it.` } : {}),
+      ...(post.scheduled_at ? { schedule_note: `Proposed for ${post.scheduled_at}. Nothing is scheduled until the owner approves it.` } : {}),
+      ...(spaced.schedule_adjusted ? { schedule_adjusted: spaced.schedule_adjusted } : {}),
+      ...(duplicateWarning ? { duplicate_warning: duplicateWarning } : {}),
       ...(platform === "pinterest" && !post.board_id && !post.sample_only ? { board_note: "This brand has no default Pinterest board yet. Set board_id with update_draft, or ask the owner to choose a board under Socials, before this can be approved." } : {}),
       visibility: platform === "youtube" ? post.privacy_status : "public",
       ...(platform === "youtube" && post.privacy_status === "private"
         ? { privacy_note: "This YouTube video is Private until you choose Unlisted or Public." }
         : {}),
       quality_score: post.quality_score,
-      ...(platform === "youtube" ? { youtube_score: post.quality_score, thumbnail_score: post.thumbnail_score } : { thumbnail_score: post.thumbnail_score }),
+      ...(platform === "youtube" ? { youtube_score: post.quality_score, thumbnail_score: post.thumbnail_score } : post.thumbnail_score ? { thumbnail_score: post.thumbnail_score } : {}),
+      ...(post.quality_floor ? { quality_floor: post.quality_floor } : {}),
       ...(coerced
         ? { privacy_note: `${platform} only publishes public posts, so privacy_status was set to public.` }
         : {}),
@@ -732,6 +739,7 @@ export function createEngine({
     assertDraftAttachments(trial);
     applyDraftInput(post, changes);
     applyCoverFields(post, changes, { store });
+    const spaced = input.scheduled_at === undefined ? { schedule_adjusted: post.schedule_adjusted || null } : applyScheduleGuard(post, proposedAt);
     refreshQuality(post);
     post.approval = null;
     post.destination = null;
@@ -743,12 +751,16 @@ export function createEngine({
     post.content_hash = draftContentHash(post);
     post.media_hash = contentMediaHash(post);
     if (wasApproved) markApprovalRemoved(post, before);
+    const duplicateWarning = applyDuplicateWarning(post);
     store.savePost(post);
     return {
       post,
       ...approvalFields(post),
       quality_score: post.quality_score,
-      ...(post.platform === "youtube" ? { youtube_score: post.quality_score, thumbnail_score: post.thumbnail_score } : { thumbnail_score: post.thumbnail_score }),
+      ...(post.platform === "youtube" ? { youtube_score: post.quality_score, thumbnail_score: post.thumbnail_score } : post.thumbnail_score ? { thumbnail_score: post.thumbnail_score } : {}),
+      ...(post.quality_floor ? { quality_floor: post.quality_floor } : {}),
+      ...(spaced.schedule_adjusted ? { schedule_adjusted: spaced.schedule_adjusted } : {}),
+      ...(duplicateWarning ? { duplicate_warning: duplicateWarning } : {}),
     };
   }
 
@@ -929,7 +941,8 @@ export function createEngine({
     if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
     if (when < now() - 30_000) throw mcpError("invalid_schedule", "scheduled_at must be in the future.");
     const previous = post.scheduled_at;
-    const nextScheduled = new Date(when).toISOString();
+    const spaced = applyScheduleGuard(post, new Date(when).toISOString());
+    const nextScheduled = spaced.scheduled_at;
     const reschedule = Boolean(previous) && previous !== nextScheduled;
     post.scheduled_at = nextScheduled;
     post.status = "scheduled";
@@ -938,6 +951,7 @@ export function createEngine({
       post.approval = null;
     }
     post.updated_at = new Date(now()).toISOString();
+    const duplicateWarning = applyDuplicateWarning(post);
     store.savePost(post);
     store.appendAudit({
       id: store.newId("aud"),
@@ -947,7 +961,12 @@ export function createEngine({
       post_id: post.id,
       detail: post.scheduled_at,
     });
-    return { post, ...(privateYoutubeWarning ? { privacy_warning: privateYoutubeWarning } : {}) };
+    return {
+      post,
+      ...(privateYoutubeWarning ? { privacy_warning: privateYoutubeWarning } : {}),
+      ...(spaced.schedule_adjusted ? { schedule_adjusted: spaced.schedule_adjusted } : {}),
+      ...(duplicateWarning ? { duplicate_warning: duplicateWarning } : {}),
+    };
   }
 
   async function cancelScheduledPost({ post_id }) {
@@ -996,12 +1015,38 @@ export function createEngine({
     }
   }
 
+  function applyScheduleGuard(post, requestedAt) {
+    if (!requestedAt) {
+      post.schedule_adjusted = null;
+      return { scheduled_at: null, schedule_adjusted: null };
+    }
+    const profile = store.getProfile(post.profile_id) || { id: post.profile_id };
+    const spaced = spaceScheduledAt({
+      posts: store.listPosts(),
+      profile,
+      platform: post.platform,
+      format: postFormat(post),
+      scheduledAt: requestedAt,
+      excludeId: post.id,
+      now: now(),
+    });
+    post.scheduled_at = spaced.scheduled_at;
+    post.schedule_adjusted = spaced.schedule_adjusted;
+    return spaced;
+  }
+
+  function applyDuplicateWarning(post) {
+    const warning = findDuplicateWarning({ posts: store.listPosts(), post, now: now() });
+    post.duplicate_warning = warning;
+    return warning;
+  }
+
   function refreshQuality(post, { publishNow = false } = {}) {
     const profile = store.getProfile(post.profile_id) || {};
     const memory = profile.id ? store.brandMemory.view(profile) : {};
     const thumbnailBytes = readAssetBytes(post.thumbnail_asset_id);
     const mediaBytes = readAssetBytes(post.media?.[0]);
-    const score = scoreDraft(post, {
+    let score = scoreDraft(post, {
       brand: profile,
       memory,
       thumbnailBytes,
@@ -1009,8 +1054,22 @@ export function createEngine({
       now: now(),
       publishNow,
     });
+    if (score.total < 85 && !post.sample_only) {
+      const polished = autoPolishDraft(post, {
+        brand: profile,
+        memory,
+        thumbnailBytes,
+        mediaBytes,
+        now: now(),
+        publishNow,
+      });
+      post.polish_passes = polished.passes;
+      post.quality_floor = polished.score.total < 85 ? { floor: 85, remaining: polished.remaining.length ? polished.remaining : polished.score.improvements } : null;
+    } else {
+      post.quality_floor = null;
+    }
     post.quality_score = score;
-    post.thumbnail_score = score.thumbnail || { total: score.thumbnail_score };
+    post.thumbnail_score = isVideoPost(post) ? score.thumbnail || { total: score.thumbnail_score } : null;
     if (
       profileTrust(profile).mode === "full_auto_post" &&
       QUALITY_PLATFORMS.includes(post.platform) &&

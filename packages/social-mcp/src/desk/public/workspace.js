@@ -188,9 +188,29 @@ window.addEventListener("pageshow", (event) => {
 
 const menus = [...document.querySelectorAll("details.menu")];
 
+function syncMenuState(menu) {
+  const summary = menu.querySelector("summary");
+  if (summary) summary.setAttribute("aria-expanded", menu.open ? "true" : "false");
+}
+
+menus.forEach((menu) => {
+  syncMenuState(menu);
+  menu.addEventListener("toggle", () => syncMenuState(menu));
+});
+
+document.querySelectorAll("[data-phone-more]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const sheet = document.getElementById("phone-more");
+    if (!sheet) return;
+    sheet.open = !sheet.open;
+    button.setAttribute("aria-expanded", sheet.open ? "true" : "false");
+    syncMenuState(sheet);
+  });
+});
+
 document.addEventListener("click", (event) => {
   menus.forEach((menu) => {
-    if (menu.open && !menu.contains(event.target)) menu.open = false;
+    if (menu.open && !menu.contains(event.target) && !event.target.closest("[data-phone-more]")) menu.open = false;
   });
 });
 
@@ -573,22 +593,7 @@ document.querySelectorAll("img[data-optional]").forEach((image) => {
 });
 
 const nav = document.querySelector(".nav");
-const currentTab = nav?.querySelector('[aria-current="page"]');
-if (currentTab && nav.clientWidth) nav.scrollLeft = currentTab.offsetLeft - (nav.clientWidth - currentTab.offsetWidth) / 2;
-
-/** Fades the side of the tab bar that has more tabs to scroll to. Hidden on phones. */
-function markOverflow() {
-  if (!nav || getComputedStyle(nav).display === "none") return;
-  const end = nav.scrollWidth - nav.clientWidth;
-  nav.toggleAttribute("data-more-left", nav.scrollLeft > 4);
-  nav.toggleAttribute("data-more-right", nav.scrollLeft < end - 4);
-}
-
-if (nav) {
-  nav.addEventListener("scroll", markOverflow, { passive: true });
-  window.addEventListener("resize", markOverflow);
-  markOverflow();
-}
+if (nav) nav.removeAttribute("data-more-left");
 
 const DAY_MS = 24 * 60 * 60_000;
 const CARD_KEY = "postpath:client-card:v1";

@@ -54,8 +54,9 @@ function connect(engine, profile_id, platform, status = "connected") {
 /** Saves a post in a given state. approved posts go through the owner's decision like real ones. */
 async function addPost(engine, profile_id, { platform = "facebook", caption = "Hello", approved = false, ...patch } = {}) {
   const { post } = await engine.createDraft({ profile_id, platform, caption, ...(patch.scheduled_at && Date.parse(patch.scheduled_at) > NOW ? { scheduled_at: patch.scheduled_at } : {}) });
-  if (approved) await engine.ownerDecide({ post_id: post.id, decision: "approve" });
-  return engine.store.savePost({ ...engine.store.getPost(post.id), ...patch });
+  const saved = engine.store.savePost({ ...engine.store.getPost(post.id), ...patch });
+  if (approved) await engine.ownerDecide({ post_id: saved.id, decision: "approve", ...(saved.scheduled_at ? { scheduled_at: saved.scheduled_at } : {}) });
+  return engine.store.getPost(saved.id);
 }
 
 test("Price IDs decide the plan and the add-on, whatever the checkout metadata says", () => {
@@ -129,8 +130,8 @@ test("attention is ranked: reconnect, failed, approval, collision, silent", asyn
     await addPost(engine, "northside", { status: "delivery_uncertain" });
     const later = await addPost(engine, "harbor", { caption: "Later", scheduled_at: at(3 * DAY) });
     const sooner = await addPost(engine, "northside", { caption: "Sooner", scheduled_at: at(DAY) });
-    await addPost(engine, "harbor", { platform: "instagram", approved: true, status: "scheduled", scheduled_at: at(2 * DAY) });
-    await addPost(engine, "harbor", { platform: "instagram", approved: true, status: "scheduled", scheduled_at: at(2 * DAY + HOUR) });
+    await addPost(engine, "harbor", { platform: "instagram", caption: "Harbor morning reel", approved: true, status: "scheduled", scheduled_at: at(2 * DAY) });
+    await addPost(engine, "harbor", { platform: "instagram", caption: "Harbor evening reel", approved: true, status: "scheduled", scheduled_at: at(2 * DAY + HOUR) });
 
     const brief = buildCommandCenterBrief(engine);
     assert.deepEqual(brief.attention.map((row) => row.priority), [1, 2, 2, 3, 3, 4, 5]);
