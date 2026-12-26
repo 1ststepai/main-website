@@ -1,5 +1,14 @@
 # Architecture Decision Log
 
+## 2026-12-25: PostPath desk Light / Dark / System theme with semantic tokens
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-desk-light-dark-theme-4f0d`. No merge and no public deploy.
+- **Decision:** (1) `workspace.css` uses semantic CSS variables for Light and Dark, with System following `prefers-color-scheme`. Dark remains the default when no preference is saved. (2) Preference is stored in `localStorage` (`postpath:theme`) and a non-HttpOnly `postpath_theme` cookie. The desk stamps `data-theme` on `<html>` from the cookie so the first paint matches. (3) An accessible Light / Dark / System control lives in the account menu, Settings → Appearance, sign-in, and client review pages. No inline scripts or `on*` handlers.
+- **Rationale:** The desk was dark-only with many hardcoded hex values. Light mode needs WCAG AA text and status colors without regressing the executive dark look or CSP.
+- **Affected systems:** `packages/social-mcp` desk CSS/JS, `pages.js`, `clientPage.js`, `theme.js`, desk `sendText` HTML stamping. OAuth callback pages keep their own dark inline styles.
+- **Evidence:** `packages/social-mcp/test/theme.test.js`; full `packages/social-mcp` tests; root `npm test` and `npm run build`; Playwright desktop/mobile Light+Dark contrast and screenshot pass (`scripts/theme-visual-qa.mjs`).
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-25: PostPath stops public PIN workspaces and retires a PIN once the email is proven
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/lock-workspace-create-0cfe`. No merge and no public deploy.

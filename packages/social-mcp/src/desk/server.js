@@ -38,6 +38,7 @@ import { SETUP_INCOMPLETE_COPY, connectionsSetupState, publicErrorPayload } from
 import { clientVersion, createClientLinkStore } from "../clientLinks.js";
 import { createRuntime } from "../runtime.js";
 import { CONSENT_HEADERS, SECURITY_HEADERS } from "../securityHeaders.js";
+import { applyThemeToHtml, themeFromRequest } from "../theme.js";
 import { memberMayRequest, roleCan, roleLabel } from "../team.js";
 import { createClientApprovalRoutes, isClientApprovalPath, withoutClientToken } from "./clientApproval.js";
 import { sendFile } from "./sendFile.js";
@@ -536,14 +537,15 @@ function ownerInboxPayload(engine) {
 }
 
 function sendText(res, status, text, type = "text/plain; charset=utf-8", extraHeaders = {}) {
+  const body = type.includes("text/html") && typeof text === "string" ? applyThemeToHtml(text, res.postpathTheme || "dark") : text;
   res.writeHead(status, {
     "content-type": type,
     "cache-control": "no-store",
-    "content-length": Buffer.byteLength(text),
+    "content-length": Buffer.byteLength(body),
     ...SECURITY_HEADERS,
     ...extraHeaders,
   });
-  res.end(text);
+  res.end(body);
 }
 
 function sendSignInError(req, res, error, next) {
@@ -1241,6 +1243,7 @@ export function createDeskServer({
     let engine = rootEngine;
     try {
       assertLocalHost(req, port, env);
+      res.postpathTheme = themeFromRequest(req);
       const url = new URL(req.url || "/", `${publicBase(env, port)}`);
 
       if (req.method === "GET" && url.pathname === "/robots.txt") {

@@ -1,5 +1,67 @@
 document.documentElement.classList.add("js");
 
+const THEME_KEY = "postpath:theme";
+const THEME_COOKIE = "postpath_theme";
+const THEME_VALUES = new Set(["light", "dark", "system"]);
+
+function normalizeTheme(value) {
+  const theme = String(value || "").trim().toLowerCase();
+  return THEME_VALUES.has(theme) ? theme : "dark";
+}
+
+function readThemeCookie() {
+  const match = document.cookie.match(/(?:^|;\s*)postpath_theme=([^;]*)/);
+  return match ? normalizeTheme(decodeURIComponent(match[1])) : "";
+}
+
+function writeThemeCookie(theme) {
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${THEME_COOKIE}=${encodeURIComponent(theme)}; Path=/; SameSite=Lax; Max-Age=31536000${secure}`;
+}
+
+function storedTheme() {
+  try {
+    return normalizeTheme(localStorage.getItem(THEME_KEY) || readThemeCookie() || document.documentElement.dataset.theme || "dark");
+  } catch {
+    return normalizeTheme(readThemeCookie() || document.documentElement.dataset.theme || "dark");
+  }
+}
+
+function themeColorFor(theme) {
+  if (theme === "light") return "#f8fafc";
+  if (theme === "system" && window.matchMedia("(prefers-color-scheme: light)").matches) return "#f8fafc";
+  return "#060913";
+}
+
+function applyTheme(theme) {
+  const value = normalizeTheme(theme);
+  document.documentElement.dataset.theme = value;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = themeColorFor(value);
+  document.querySelectorAll("[data-theme-set]").forEach((button) => {
+    button.setAttribute("aria-pressed", button.dataset.themeSet === value ? "true" : "false");
+  });
+  try {
+    localStorage.setItem(THEME_KEY, value);
+  } catch {
+    // Storage may be blocked; the cookie still keeps the next paint correct.
+  }
+  writeThemeCookie(value);
+}
+
+applyTheme(storedTheme());
+
+window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+  if (storedTheme() === "system") applyTheme("system");
+});
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-theme-set]");
+  if (!button) return;
+  event.preventDefault();
+  applyTheme(button.dataset.themeSet);
+});
+
 const live = document.createElement("p");
 live.className = "sr-only";
 live.setAttribute("role", "status");
