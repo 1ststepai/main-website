@@ -269,9 +269,9 @@
   font-size: 0.72rem;
   font-weight: 600;
 }
-.roadmap-pill-live { background: rgba(16, 185, 129, 0.16); color: #A7F3D0; }
-.roadmap-pill-next, .roadmap-pill-review, .roadmap-pill-preview { background: rgba(251, 191, 36, 0.14); color: #FDE68A; }
-.roadmap-pill-phase2, .roadmap-pill-phase3 { background: rgba(148, 163, 184, 0.14); color: #E2E8F0; }
+.roadmap-pill-live { background: #064E3B; color: #ECFDF5; }
+.roadmap-pill-next, .roadmap-pill-review, .roadmap-pill-preview { background: #78350F; color: #FFFBEB; }
+.roadmap-pill-phase2, .roadmap-pill-phase3 { background: #1E293B; color: #F8FAFC; }
 
 .roadmap-cta { text-align: center; }
 .roadmap-cta .roadmap-hero-cta { justify-content: center; }

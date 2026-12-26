@@ -237,7 +237,7 @@ export function buildRoadmapData({ root = repoRoot, source } = {}) {
     annotations: roadmap.recentlyShipped,
   });
   const newestShip = recentlyShipped[0]?.date;
-  const lastUpdated = [lastUpdatedDate(root), newestShip, "2026-12-26"].filter(Boolean).sort().at(-1);
+  const lastUpdated = [lastUpdatedDate(root), newestShip, "2026-12-26"].filter(Boolean).sort((a, b) => a.localeCompare(b)).at(-1);
   return {
     product: roadmap.product,
     canonical: roadmap.canonical,
@@ -256,7 +256,7 @@ export function buildRoadmapData({ root = repoRoot, source } = {}) {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function formatShortDate(iso) {
-  const match = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
   if (!match) return iso || "";
   return `${MONTHS[Number(match[2]) - 1]} ${Number(match[3])}`;
 }
@@ -359,12 +359,16 @@ export function renderRoadmapPage(data) {
     .join("\n");
 
   const horizonRows = horizon
-    .map((item) => `<article class="roadmap-horizon-card" id="${escapeHtml(["lead-inbox", "sms", "email-marketing", "programmatic-ads"].includes(item.id) ? `room-${item.room}` : item.id)}" data-filter-group="roadmap">
+    .map((item) => {
+      const roomAnchor = ["lead-inbox", "sms", "email-marketing", "programmatic-ads"].includes(item.id);
+      const cardId = roomAnchor ? `room-${item.room}` : item.id;
+      return `<article class="roadmap-horizon-card" id="${escapeHtml(cardId)}" data-filter-group="roadmap">
       ${preview(item.visual)}
       ${statusBadge(item)}
       <h3>${escapeHtml(item.title)}</h3>
       <p>${escapeHtml(item.summary)}</p>
-    </article>`)
+    </article>`;
+    })
     .join("\n");
 
   const itemList = liveList
