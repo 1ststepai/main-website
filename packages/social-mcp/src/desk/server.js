@@ -80,6 +80,7 @@ import { CALENDAR_PLATFORMS, buildCalendarModel } from "../calendar.js";
 import { calendarBody } from "../calendarPage.js";
 import { accountsReturnPath, buildAccountsHub } from "../accountsHub.js";
 import { composerBody } from "./composerPage.js";
+import { handleLiveHttp, handleLiveUpgrade } from "./liveRoutes.js";
 import { cadenceStatus, cadenceStripHtml } from "../cadenceTracker.js";
 import { composerSuggestionPayload, issueWorkspaceUpload, saveComposerDraft } from "./webMediaUpload.js";
 import { accountsHubBody } from "../accountsHubPage.js";
@@ -1352,6 +1353,19 @@ export function createDeskServer({
       }
     });
   });
+  server.on("upgrade", (req, socket, head) => {
+    try {
+      assertLocalHost(req, port, env);
+      const engine = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+      if (!engine) {
+        socket.destroy();
+        return;
+      }
+      if (!handleLiveUpgrade({ req, socket, head, engine })) socket.destroy();
+    } catch {
+      socket.destroy();
+    }
+  });
 
   async function handleRequest(req, res) {
     let engine = rootEngine;
@@ -1953,6 +1967,10 @@ export function createDeskServer({
       engine = deskEngine;
       if (!["GET", "HEAD"].includes(req.method) && /^\/(?:api|posts)\//.test(url.pathname)) {
         assertOwnerBrowserRequest(req, { env, port });
+      }
+
+      if (await handleLiveHttp({ req, res, url, engine, viewer: viewer(req), sendJson, sendText, readJson })) {
+        return;
       }
 
       if (req.method === "GET" && (url.pathname === "/owner" || url.pathname === "/owner/session")) {
@@ -2869,6 +2887,7 @@ export function createDeskServer({
   async function stop() {
     stopDueLoop();
     metricsStop.abort();
+    rootEngine.liveStudio?.shutdown();
     await Promise.all([metricsRun, ...ownerRefreshes]);
     await new Promise((resolve) => server.close(() => resolve()));
     clientLinks?.close();

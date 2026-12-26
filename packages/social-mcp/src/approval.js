@@ -38,6 +38,7 @@ export function draftContentHash(post) {
     ...(post?.thumbnail_overlay_text ? { thumbnail_overlay_text: post.thumbnail_overlay_text } : {}),
     ...(post?.youtube_category_id ? { youtube_category_id: post.youtube_category_id } : {}),
     ...(post?.youtube_playlist_id ? { youtube_playlist_id: post.youtube_playlist_id } : {}),
+    ...(post?.human_approval_required ? { human_approval_required: true } : {}),
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }

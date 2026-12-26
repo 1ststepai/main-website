@@ -37,6 +37,9 @@ export const DEFAULT_MCP_TOOLS = [
   "get_posting_permissions",
   "refresh_metrics",
   "get_cadence_status",
+  "list_live_destinations",
+  "get_live_broadcast_status",
+  "create_live_broadcast_clips",
 ];
 
 function tool(handler, { auth, name, scope, onError, roots } = {}) {
@@ -454,6 +457,37 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     HINTS.read,
     async (args) => eng.listAutolists(args),
     "posts:read",
+  );
+
+  add(
+    "list_live_destinations",
+    "List Live Studio RTMP destinations for a brand, excluding YouTube. YouTube Live is browser-only: a signed-in person must click Go Live. Stream keys are masked to the last four characters and never returned in full.",
+    { brand_id: z.string().min(2).max(64).optional().describe("Brand id from status. Omit to list every non-YouTube destination in the workspace.") },
+    HINTS.read,
+    async (args) => ({ destinations: eng.liveStudio.listDestinationsForMcp({ brand_id: args.brand_id || undefined }) }),
+    "posts:read",
+  );
+
+  add(
+    "get_live_broadcast_status",
+    "Show one Live Studio broadcast, including health and non-YouTube destinations. YouTube Live details stay in the signed-in browser studio. This tool cannot create, start, modify, or end a broadcast. Read-only.",
+    { broadcast_id: z.string().min(8).describe("Broadcast id from Live Studio.") },
+    HINTS.read,
+    async (args) => {
+      const broadcast = eng.liveStudio.getBroadcastForMcp(args.broadcast_id);
+      if (!broadcast) throw mcpError("not_found", "That broadcast was not found.", 404);
+      return { broadcast, health: eng.liveStudio.healthOfForMcp(args.broadcast_id) };
+    },
+    "posts:read",
+  );
+
+  add(
+    "create_live_broadcast_clips",
+    "Create Review drafts from an ended Live Studio broadcast for non-YouTube destinations. This tool never creates, schedules, or publishes a YouTube clip. Drafts wait in Approvals and never publish on their own.",
+    { broadcast_id: z.string().min(8) },
+    HINTS.write,
+    async (args) => eng.liveStudio.queueClipsForMcp(args.broadcast_id),
+    "drafts:write",
   );
 
   add(

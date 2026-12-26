@@ -50,7 +50,10 @@
     "list_posts",
     "get_posting_permissions",
     "refresh_metrics",
-    "get_cadence_status"
+    "get_cadence_status",
+    "list_live_destinations",
+    "get_live_broadcast_status",
+    "create_live_broadcast_clips"
   ],
   "roadmap": [
     "Unified comment and DM inbox",

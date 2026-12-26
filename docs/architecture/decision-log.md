@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath Live Studio generic v1
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-live-studio-b19a`. No merge and no public deploy.
+- **Decision:** PostPath Live Studio lives at `/workspace/live` and is reached from the More menu so the five-tab desk bar stays intact. Browser canvas compositing feeds a local FFmpeg tee relay to encrypted RTMP/RTMPS destinations, with per-destination `onfail=ignore`. Stream keys are encrypted with the existing vault helper and returned only as last-4 masks. Named studio presets are generic per brand; `swing-trade-pros` receives one idempotent seeded preset. Ended broadcasts create Approval Queue review drafts only, and TikTok clips stay in Drafts / Inbox. YouTube Live is strictly human-initiated in the signed-in browser studio: MCP Live Studio tools never list YouTube destinations or broadcasts, never start or end a YouTube Live broadcast, and never create or auto-schedule a YouTube clip. Post-stream YouTube drafts always require owner approval, even on Auto-post brands.
+- **Why:** Brands need a $0-fixed-cost, watermark-free browser studio on the existing VPS, plus post-stream clips that still wait for human approval.
+- **Affected systems:** `packages/social-mcp` desk, SQLite vault, MCP tools, PostPath discovery docs.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath workspace nav, schedule spacing, scorer floor, and proof cards
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-nav-redesign-ba0c`. No merge and no public deploy.

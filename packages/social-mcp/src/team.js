@@ -40,6 +40,10 @@ export function roleLabel(role) {
 const MEMBER_ROUTES = [
   ["GET", /^\/(?:workspace|guide|start|owner|owner\/session|robots\.txt|sandbox|legacy|workspace\/pin|workspace\.js|favicon\.ico|favicon\.svg|apple-touch-icon\.png|\.well-known\/.*)?$/, "view"],
   ["GET", /^\/workspace\/compose$/, "edit"],
+  ["GET", /^\/workspace\/live$/, "edit"],
+  ["GET", /^\/api\/live\/.+$/, "edit"],
+  ["POST", /^\/api\/live\/.+$/, "edit"],
+  ["DELETE", /^\/api\/live\/.+$/, "edit"],
   ["POST", /^\/workspace\/compose$/, "edit"],
   ["POST", /^\/workspace\/compose\/suggest$/, "edit"],
   ["POST", /^\/workspace\/media\/upload-url$/, "edit"],
@@ -82,6 +86,9 @@ const EDITOR_TOOLS = new Set([
   "get_posting_permissions",
   "refresh_metrics",
   "get_cadence_status",
+  "list_live_destinations",
+  "get_live_broadcast_status",
+  "create_live_broadcast_clips",
 ]);
 
 /** An AI acts as the person who connected it, so it cannot do more than they can. */

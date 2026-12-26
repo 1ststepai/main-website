@@ -1,0 +1,84 @@
+@font-face {
+  font-family: "Inter";
+  src: url("/assets/fonts/inter-latin-var.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #060913;
+  --panel: #0d1528;
+  --line: rgba(148, 163, 184, 0.16);
+  --text: #f8fafc;
+  --body: #cbd5e1;
+  --muted: #94a3b8;
+  --accent: #34d399;
+  --bad: #fb7185;
+  --go: #22c55e;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--body); font: 15px/1.5 Inter, system-ui, sans-serif; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 12px; top: 12px; background: #111; color: #fff; padding: 8px 12px; z-index: 5; }
+
+.studio-top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
+  padding: 12px 18px; border-bottom: 1px solid var(--line);
+  background: rgba(6, 9, 19, 0.92); position: sticky; top: 0; z-index: 3;
+}
+.studio-brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; }
+.studio-brand svg { width: 28px; height: 28px; }
+.studio-brand em { font-style: normal; color: var(--muted); font-weight: 500; }
+.brand-pick, .preset-pick { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+select, input, button { font: inherit; }
+select, input[type="text"], input:not([type]), input[type="password"] {
+  min-height: 38px; border-radius: 10px; border: 1px solid var(--line); background: #0a1020; color: var(--text); padding: 0 10px;
+}
+.studio-status { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--text); }
+.studio-status .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.studio-status[data-state="live"] .dot { background: var(--bad); box-shadow: 0 0 0 6px rgba(251, 113, 133, 0.16); }
+.studio-actions { display: flex; gap: 8px; }
+.btn, .scene-row button, fieldset button, .dest-form button, .sim-chat button {
+  min-height: 38px; border: 1px solid var(--line); border-radius: 10px; background: #121a2e; color: var(--text); padding: 0 12px; cursor: pointer;
+}
+.btn.go { background: var(--go); border-color: transparent; color: #04110a; font-weight: 700; }
+.btn.stop { background: var(--bad); border-color: transparent; color: #2a0610; font-weight: 700; }
+.btn.ghost { background: transparent; }
+
+.studio-main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; padding: 18px; }
+.canvas-wrap { background: #000; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 9; }
+#program { display: block; width: 100%; height: 100%; }
+.scene-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.scene-row button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+fieldset { margin: 0; border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; background: var(--panel); }
+legend { color: var(--text); padding: 0 6px; }
+label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+.check { display: flex; align-items: center; gap: 8px; color: var(--body); }
+.ffmpeg-note, .obs-note, .note, .obs-url { color: var(--muted); font-size: 13px; }
+
+.studio-side { display: grid; gap: 14px; align-content: start; }
+.studio-side section { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+.studio-side h2 { margin: 0 0 10px; color: var(--text); font-size: 15px; }
+.dest-list, .health-dests, .chat-feed { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.dest-list li, .health-dests li, .chat-feed li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.dest-form, .sim-chat { display: grid; gap: 8px; }
+.pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 8px; font-size: 12px; border: 1px solid var(--line); }
+.pill.connected { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.4); }
+.pill.reconnecting { color: #fde68a; }
+.pill.error { color: #fecdd3; }
+.chat-feed button { margin-top: 6px; }
+.chat-feed li.on { border-color: var(--accent); }
+
+@media (max-width: 1100px) {
+  .studio-main { grid-template-columns: 1fr; }
+  .control-grid { grid-template-columns: 1fr; }
+  .studio-status { margin-left: 0; }
+}
+@media (max-width: 720px) {
+  .studio-top, .studio-main { padding: 12px; }
+  .studio-actions { width: 100%; }
+}

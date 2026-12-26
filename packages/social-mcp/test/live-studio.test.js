@@ -1,0 +1,408 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createDeskServer } from "../src/desk/server.js";
+import { createEngine } from "../src/engine.js";
+import { createSocialMcpServer } from "../src/mcp/tools.js";
+import {
+  FFMPEG_MISSING_MESSAGE,
+  SWING_TRADE_PROS_PRESET_NAME,
+  assertRtmpUrl,
+  assertStreamKey,
+  buildFfmpegTeeCommand,
+  createLiveStudio,
+  maskStreamKey,
+} from "../src/liveStudio.js";
+
+function tempHome() {
+  return mkdtempSync(join(tmpdir(), "postpath-live-"));
+}
+
+function mockSpawn() {
+  const calls = [];
+  const spawnImpl = (bin, args) => {
+    calls.push({ bin, args });
+    const proc = new EventEmitter();
+    proc.stdin = { write() { return true; }, end() {} };
+    proc.stderr = new EventEmitter();
+    proc.stdout = new EventEmitter();
+    proc.killed = false;
+    proc.kill = () => {
+      proc.killed = true;
+      proc.emit("exit", 0);
+    };
+    return proc;
+  };
+  return { calls, spawnImpl };
+}
+
+function studioFor(engine, extra = {}) {
+  return createLiveStudio({
+    store: engine.store,
+    engine,
+    env: { POSTPATH_NO_BROWSER: "1" },
+    tenantId: engine.tenantId,
+    spawnSyncImpl: extra.spawnSyncImpl || (() => ({ status: 0, stdout: "ffmpeg version test" })),
+    spawnImpl: extra.spawnImpl || mockSpawn().spawnImpl,
+    ffmpegBin: "ffmpeg",
+  });
+}
+
+test("stream keys are encrypted at rest and only the last four characters are returned", () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
+  try {
+    engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+    const studio = engine.liveStudio;
+    const saved = studio.upsertDestination({
+      brand_id: "acme",
+      platform: "youtube",
+      label: "YouTube Live",
+      rtmp_url: "rtmps://a.rtmp.youtube.com/live2",
+      stream_key: "super-secret-stream-key-9876",
+    });
+    assert.equal(saved.stream_key_masked, "••••9876");
+    assert.equal(saved.stream_key, undefined);
+    const listed = studio.listDestinations({ brand_id: "acme" });
+    assert.equal(listed[0].stream_key_masked.endsWith("9876"), true);
+    assert.equal(JSON.stringify(listed).includes("super-secret-stream-key-9876"), false);
+    const row = engine.store.sqlite.prepare("SELECT encrypted_stream_key, rtmp_url FROM live_destinations WHERE id = ?").get(saved.id);
+    assert.equal(row.encrypted_stream_key.includes("super-secret-stream-key-9876"), false);
+    assert.match(row.encrypted_stream_key, /^smcp_enc_v1\./);
+    assert.equal(maskStreamKey("abcd1234").endsWith("1234"), true);
+  } finally {
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("RTMP URL validation rejects injection and non-RTMP protocols", () => {
+  assert.equal(assertRtmpUrl("rtmp://live.example.com/app"), "rtmp://live.example.com/app");
+  assert.equal(assertRtmpUrl("rtmps://live.example.com:443/rtmp"), "rtmps://live.example.com:443/rtmp");
+  for (const bad of [
+    "https://evil.example/live",
+    "file:///etc/passwd",
+    "rtmp://live.example.com/app; rm -rf /",
+    "rtmp://live.example.com/app && reboot",
+    "rtmp://user:pass@live.example.com/app",
+    "concat:rtmp://x",
+    "rtmp://live.example.com/app\n-i /etc/passwd",
+  ]) {
+    assert.throws(() => assertRtmpUrl(bad), /RTMP|valid|shell|host/i);
+  }
+  assert.throws(() => assertStreamKey("abc def"), /shell|spaces/i);
+  assert.throws(() => assertStreamKey("key;drop"), /shell/i);
+});
+
+test("FFmpeg tee command transcodes once and isolates destination failure", () => {
+  const args = buildFfmpegTeeCommand({
+    inputFormat: "webm",
+    destinations: [
+      { rtmp_url: "rtmp://a.example.com/live", stream_key: "youtube-key-1111" },
+      { rtmp_url: "rtmps://b.example.com/live", stream_key: "facebook-key-2222" },
+    ],
+    recordingPath: "/tmp/postpath-live/broadcast.mp4",
+  });
+  assert.equal(args.includes("veryfast"), true);
+  assert.equal(args.includes("zerolatency"), true);
+  assert.equal(args.includes("3500k"), true);
+  assert.equal(args.includes("tee"), true);
+  const tee = args.at(-1);
+  assert.match(tee, /\[f=flv:onfail=ignore\]rtmp:\/\/a\.example\.com\/live\/youtube-key-1111/);
+  assert.match(tee, /\[f=flv:onfail=ignore\]rtmps:\/\/b\.example\.com\/live\/facebook-key-2222/);
+  assert.match(tee, /\[f=mp4:onfail=ignore\]/);
+  assert.equal(tee.split("onfail=ignore").length - 1, 3);
+  assert.throws(
+    () => buildFfmpegTeeCommand({ destinations: [{ rtmp_url: "http://evil", stream_key: "abcd" }] }),
+    /RTMP|unsafe|rtmp/i,
+  );
+});
+
+test("broadcast lifecycle moves draft to live to ended and records health", async () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
+  const { spawnImpl, calls } = mockSpawn();
+  try {
+    engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+    const studio = studioFor(engine, { spawnImpl });
+    studio.upsertDestination({
+      brand_id: "acme",
+      platform: "custom_rtmp",
+      label: "Backup",
+      rtmp_url: "rtmp://127.0.0.1/live",
+      stream_key: "local-key-1234",
+    });
+    const draft = studio.createBroadcast({ brand_id: "acme", title: "Friday Live" });
+    assert.equal(draft.status, "draft");
+    const live = studio.startBroadcast(draft.id, {});
+    assert.equal(live.status, "live");
+    assert.equal(calls.length, 1);
+    studio.writeChunk(draft.id, Buffer.alloc(2048, 7));
+    const health = studio.healthOf(draft.id);
+    assert.equal(health.status, "live");
+    assert.equal(health.bytes_in, 2048);
+    assert.equal(health.destinations[0].status, "connected");
+    const ended = await studio.endBroadcast(draft.id, { queue_clips: false });
+    assert.equal(ended.status, "ended");
+    assert.ok(ended.duration_sec >= 0);
+    assert.equal(studio.healthOf(draft.id).status, "ended");
+  } finally {
+    engine.liveStudio.shutdown();
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("missing FFmpeg degrades with a clear install message", () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
+  try {
+    engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+    const studio = studioFor(engine, {
+      spawnSyncImpl: () => ({ status: 1, stdout: "" }),
+    });
+    const draft = studio.createBroadcast({ brand_id: "acme", title: "No encoder" });
+    const live = studio.startBroadcast(draft.id, {});
+    assert.equal(live.status, "live");
+    assert.equal(live.ffmpeg.available, false);
+    assert.match(live.health.last_error || live.ffmpeg.message, /FFmpeg is not installed/);
+    assert.equal(studio.ffmpegStatus().message, FFMPEG_MISSING_MESSAGE);
+  } finally {
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("ending a broadcast creates Approval Queue review drafts and holds TikTok in inbox", async () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1", POSTPATH_TIKTOK_CLIENT_KEY: "k", POSTPATH_TIKTOK_CLIENT_SECRET: "s", POSTPATH_TIKTOK_REDIRECT_URI: "http://127.0.0.1:47831/connect/tiktok/callback" } });
+  try {
+    engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+    engine.store.saveConnection(
+      { profile_id: "acme", platform: "youtube", channel_id: "chan", status: "connected", title: "Acme" },
+      { access_token: "tok" },
+    );
+    engine.store.saveConnection(
+      { profile_id: "acme", platform: "facebook", page_id: "page", status: "connected", title: "Acme" },
+      { access_token: "tok" },
+    );
+    const studio = studioFor(engine);
+    const draft = studio.createBroadcast({ brand_id: "acme", title: "Sunday Live", description: "Market notes" });
+    studio.startBroadcast(draft.id, {});
+    const ended = await studio.endBroadcast(draft.id, {});
+    assert.ok(ended.clip_draft_ids.length >= 2);
+    const posts = ended.clip_draft_ids.map((id) => engine.store.getPost(id));
+    assert.equal(posts.every((post) => post.status === "draft"), true);
+    assert.equal(posts.every((post) => post.approval == null), true);
+    assert.equal(posts.some((post) => /replay/i.test(post.title)), true);
+    assert.equal(posts.some((post) => /highlight/i.test(post.title)), true);
+    assert.equal(posts.every((post) => post.quality_score), true);
+  } finally {
+    engine.liveStudio.shutdown();
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("swing-trade-pros preset seeds once and never overwrites later edits", () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
+  try {
+    engine.upsertProfile({ id: "swing-trade-pros", name: "Swing Trade Pros" });
+    engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+    const studio = engine.liveStudio;
+    const first = studio.listPresets({ brand_id: "swing-trade-pros" });
+    assert.equal(first.length, 1);
+    assert.equal(first[0].name, SWING_TRADE_PROS_PRESET_NAME);
+    assert.equal(first[0].layout, "pip");
+    assert.equal(first[0].pip_corner, "br");
+    assert.equal(first[0].lower_third_title, "Professor Node");
+    assert.match(first[0].ticker_text, /not financial advice/);
+    const edited = studio.upsertPreset({
+      id: first[0].id,
+      brand_id: "swing-trade-pros",
+      name: "Edited Sunday show",
+      layout: "side",
+      pip_corner: "tl",
+      lower_third_title: "Host",
+    });
+    const again = studio.listPresets({ brand_id: "swing-trade-pros" });
+    assert.equal(again.length, 1);
+    assert.equal(again[0].name, "Edited Sunday show");
+    assert.equal(again[0].layout, "side");
+    const created = studio.upsertPreset({
+      brand_id: "acme",
+      name: "Acme weekly",
+      layout: "webcam",
+      lower_third_title: "Ada",
+    });
+    assert.equal(studio.listPresets({ brand_id: "acme" }).some((row) => row.id === created.id), true);
+    studio.deletePreset(created.id);
+    assert.equal(studio.listPresets({ brand_id: "acme" }).length, 0);
+    const genericSeed = studio.seedBrandStudio(engine.store.getProfile("acme"));
+    assert.equal(genericSeed.seeded, false);
+    assert.equal(edited.pip_corner, "tl");
+  } finally {
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("Live Studio page and destination API stay on the signed-in desk", async () => {
+  const home = tempHome();
+  const env = { SOCIAL_MCP_DESK_PORT: "47971", POSTPATH_NO_BROWSER: "1" };
+  const engine = createEngine({ home, env });
+  engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+  const desk = createDeskServer({ engine, env, port: 47971 });
+  try {
+    const { url } = await desk.start({ open: false });
+    const page = await fetch(`${url}workspace/live`).then((res) => res.text());
+    assert.match(page, /Live Studio/);
+    assert.match(page, /PostPath/);
+    assert.doesNotMatch(page, /by 1stStep\.ai/);
+    assert.doesNotMatch(page, /StreamYard watermark/i);
+    const saved = await fetch(`${url}api/live/destinations`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        brand_id: "acme",
+        platform: "youtube",
+        label: "YouTube",
+        rtmp_url: "rtmp://a.rtmp.youtube.com/live2",
+        stream_key: "abcd-secret-5555",
+      }),
+    }).then((res) => res.json());
+    assert.equal(saved.ok, true);
+    assert.equal(saved.destination.stream_key_masked.endsWith("5555"), true);
+    assert.equal(JSON.stringify(saved).includes("abcd-secret-5555"), false);
+    const rejected = await fetch(`${url}api/live/destinations`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        brand_id: "acme",
+        platform: "custom_rtmp",
+        rtmp_url: "https://example.com/not-rtmp",
+        stream_key: "abcd",
+      }),
+    });
+    assert.equal(rejected.status, 400);
+  } finally {
+    await desk.stop();
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("YouTube Live cannot start without a signed-in browser Go Live click", () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
+  try {
+    engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+    const studio = studioFor(engine);
+    studio.upsertDestination({
+      brand_id: "acme",
+      platform: "youtube",
+      label: "YouTube Live",
+      rtmp_url: "rtmp://a.rtmp.youtube.com/live2",
+      stream_key: "youtube-key-4242",
+    });
+    const draft = studio.createBroadcast({ brand_id: "acme", title: "Sunday Live" });
+    assert.throws(() => studio.startBroadcast(draft.id, {}), /signed-in person clicks Go Live/);
+    const live = studio.startBroadcast(draft.id, { human_initiated: true });
+    assert.equal(live.status, "live");
+  } finally {
+    engine.liveStudio.shutdown();
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("MCP Live Studio tools never expose or trigger YouTube", async () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
+  try {
+    engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+    engine.store.setTrustMode("acme", "full_auto_post");
+    engine.store.saveConnection(
+      { profile_id: "acme", platform: "youtube", channel_id: "chan", status: "connected", title: "Acme" },
+      { access_token: "tok" },
+    );
+    engine.store.saveConnection(
+      { profile_id: "acme", platform: "facebook", page_id: "page", status: "connected", title: "Acme" },
+      { access_token: "tok" },
+    );
+    const studio = studioFor(engine);
+    studio.upsertDestination({
+      brand_id: "acme",
+      platform: "youtube",
+      label: "YouTube Live",
+      rtmp_url: "rtmp://a.rtmp.youtube.com/live2",
+      stream_key: "youtube-secret-1111",
+    });
+    studio.upsertDestination({
+      brand_id: "acme",
+      platform: "facebook",
+      label: "Facebook Live",
+      rtmp_url: "rtmps://live-api-s.facebook.com:443/rtmp",
+      stream_key: "facebook-secret-2222",
+    });
+    const draft = studio.createBroadcast({ brand_id: "acme", title: "Sunday Live" });
+    studio.startBroadcast(draft.id, { human_initiated: true, destination_ids: studio.listDestinations({ brand_id: "acme" }).map((row) => row.id) });
+    const ended = await studio.endBroadcast(draft.id, {});
+    const youtubeDrafts = ended.clip_draft_ids.map((id) => engine.store.getPost(id)).filter((post) => post.platform === "youtube");
+    assert.ok(youtubeDrafts.length >= 1);
+    assert.equal(youtubeDrafts.every((post) => post.status === "draft"), true);
+    assert.equal(youtubeDrafts.every((post) => post.human_approval_required === true), true);
+    assert.equal(youtubeDrafts.every((post) => post.approval == null), true);
+    assert.equal(youtubeDrafts.every((post) => !post.scheduled_at), true);
+    assert.equal(engine.listPendingApprovals().items.some((item) => youtubeDrafts.some((post) => post.id === item.id)), true);
+
+    const { server } = createSocialMcpServer({ engine, env: { POSTPATH_NO_BROWSER: "1" } });
+    const client = new Client({ name: "test", version: "1" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(a), client.connect(b)]);
+    try {
+      const { tools } = await client.listTools();
+      const names = tools.map((tool) => tool.name);
+      assert.equal(names.includes("list_live_destinations"), true);
+      assert.equal(names.includes("get_live_broadcast_status"), true);
+      assert.equal(names.includes("create_live_broadcast_clips"), true);
+      assert.equal(names.some((name) => /start_live|end_live|go_live|create_live_broadcast$/.test(name)), false);
+
+      const listed = await client.callTool({ name: "list_live_destinations", arguments: { brand_id: "acme" } });
+      const listedText = listed.content[0].text;
+      assert.match(listedText, /facebook/i);
+      assert.doesNotMatch(listedText, /youtube/i);
+      assert.doesNotMatch(listedText, /youtube-secret-1111/);
+
+      const status = await client.callTool({ name: "get_live_broadcast_status", arguments: { broadcast_id: draft.id } });
+      const statusText = status.content[0].text;
+      assert.doesNotMatch(statusText, /youtube/i);
+      assert.doesNotMatch(statusText, /youtube-secret-1111/);
+
+      const clips = await client.callTool({ name: "create_live_broadcast_clips", arguments: { broadcast_id: draft.id } });
+      const clipsText = clips.content[0].text;
+      assert.doesNotMatch(clipsText, /"platform": "youtube"/);
+      const created = JSON.parse(clipsText);
+      const mcpDrafts = (created.drafts || created.draft_ids?.map((id) => engine.store.getPost(id)) || []).filter(Boolean);
+      assert.equal(mcpDrafts.some((post) => post.platform === "youtube"), false);
+
+      const blocked = await client.callTool({ name: "publish_post", arguments: { post_id: youtubeDrafts[0].id } });
+      assert.equal(blocked.isError, true);
+      assert.match(blocked.content[0].text, /approval/i);
+      assert.equal(engine.store.getPost(youtubeDrafts[0].id).status, "draft");
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  } finally {
+    engine.liveStudio.shutdown();
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
