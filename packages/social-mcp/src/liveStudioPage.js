@@ -45,6 +45,12 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
     <span id="live-kbps">0 kbps</span>
   </div>
   <div class="studio-actions">
+    <div class="preflight" id="preflight" aria-live="polite">
+      <div class="preflight-row"><span>Mic</span><meter id="mic-meter" min="0" max="100" value="0"></meter><strong id="mic-ready">Not checked</strong></div>
+      <div class="preflight-row"><span>Camera</span><strong id="cam-ready">Off</strong></div>
+      <div class="preflight-row"><span>Screen</span><strong id="screen-ready">Off</strong></div>
+      <button type="button" class="btn ghost" id="btn-preflight">Check mic and camera</button>
+    </div>
     <button type="button" class="btn ghost" id="btn-save-preset">Save preset</button>
     <button type="button" class="btn go" id="btn-go-live">Go Live</button>
     <button type="button" class="btn stop" id="btn-end" hidden>End stream</button>

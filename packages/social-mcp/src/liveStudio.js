@@ -186,49 +186,34 @@ export function escapeTeeTarget(target) {
   return String(target).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\[/g, "\\[").replace(/\]/g, "\\]");
 }
 
-export function ffmpegEncodeArgs() {
-  return [
-    "-c:v",
-    "libx264",
-    "-preset",
-    "veryfast",
-    "-tune",
-    "zerolatency",
-    "-b:v",
-    "3500k",
-    "-maxrate",
-    "3500k",
-    "-bufsize",
-    "7000k",
-    "-g",
-    "60",
-    "-pix_fmt",
-    "yuv420p",
-    "-c:a",
-    "aac",
-    "-b:a",
-    "128k",
-    "-ar",
-    "44100",
-    "-ac",
-    "2",
-  ];
+export const MAX_LIVE_DESTINATIONS = 4;
+export const LIVE_CODEC_MESSAGE = "Use Chrome or Edge for zero-lag live streaming.";
+
+/** Default 1-vCPU relay: copy the browser H.264/AAC stream. Never re-encode with libx264. */
+export function ffmpegCopyArgs() {
+  return ["-c", "copy"];
 }
 
-/** Builds a single FFmpeg argv that transcodes once and tees to every destination. */
+/** Builds a single FFmpeg argv that stream-copies the browser MP4 and tees to every destination. */
 export function buildFfmpegTeeCommand({
-  inputFormat = "webm",
+  inputFormat = "mp4",
   destinations = [],
   recordingPath = "",
   listenUrl = "",
 } = {}) {
+  if (destinations.length > MAX_LIVE_DESTINATIONS) {
+    throw mcpError("live_destination_limit", `Live Studio can send to at most ${MAX_LIVE_DESTINATIONS} destinations at once.`);
+  }
+  if (inputFormat && inputFormat !== "mp4" && !listenUrl) {
+    throw mcpError("live_codec_unsupported", LIVE_CODEC_MESSAGE, 400);
+  }
   const args = ["-hide_banner", "-loglevel", "warning", "-fflags", "+genpts"];
   if (listenUrl) {
     args.push("-listen", "1", "-i", assertRtmpUrl(listenUrl.split("/").slice(0, -1).join("/") || listenUrl));
   } else {
-    args.push("-f", inputFormat === "mp4" ? "mp4" : "webm", "-i", "pipe:0");
+    args.push("-f", "mp4", "-i", "pipe:0");
   }
-  args.push(...ffmpegEncodeArgs());
+  args.push(...ffmpegCopyArgs());
   const outputs = [];
   for (const dest of destinations) {
     const target = dest.target || joinRtmpTarget(dest.rtmp_url, dest.stream_key);
@@ -840,6 +825,12 @@ export function createLiveStudio({
     if (chosen.some((dest) => isYoutubeLivePlatform(dest.platform)) && input.human_initiated !== true) {
       throw mcpError("youtube_live_human_required", YOUTUBE_LIVE_HUMAN_COPY, 403);
     }
+    if (chosen.length > MAX_LIVE_DESTINATIONS) {
+      throw mcpError("live_destination_limit", `Live Studio can send to at most ${MAX_LIVE_DESTINATIONS} destinations at once.`);
+    }
+    if (input.input_format && input.input_format !== "mp4") {
+      throw mcpError("live_codec_unsupported", LIVE_CODEC_MESSAGE, 400);
+    }
     const secrets = chosen.map((dest) => ({
       ...dest,
       stream_key: decryptKey(dest.encrypted_stream_key),
@@ -858,7 +849,7 @@ export function createLiveStudio({
       destinations: [],
       processes: [],
       recordingPath,
-      inputFormat: input.input_format === "mp4" ? "mp4" : "webm",
+      inputFormat: "mp4",
       ingest: input.ingest === "rtmp" ? "rtmp" : "browser",
     };
     sessions.set(row.id, session);

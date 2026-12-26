@@ -99,18 +99,19 @@ test("RTMP URL validation rejects injection and non-RTMP protocols", () => {
   assert.throws(() => assertStreamKey("key;drop"), /shell/i);
 });
 
-test("FFmpeg tee command transcodes once and isolates destination failure", () => {
+test("default FFmpeg command uses stream copy and does not invoke libx264", () => {
   const args = buildFfmpegTeeCommand({
-    inputFormat: "webm",
     destinations: [
       { rtmp_url: "rtmp://a.example.com/live", stream_key: "youtube-key-1111" },
       { rtmp_url: "rtmps://b.example.com/live", stream_key: "facebook-key-2222" },
     ],
     recordingPath: "/tmp/postpath-live/broadcast.mp4",
   });
-  assert.equal(args.includes("veryfast"), true);
-  assert.equal(args.includes("zerolatency"), true);
-  assert.equal(args.includes("3500k"), true);
+  assert.equal(args.includes("-c"), true);
+  assert.equal(args.includes("copy"), true);
+  assert.equal(args.includes("libx264"), false);
+  assert.equal(args.includes("veryfast"), false);
+  assert.equal(args.includes("mp4"), true);
   assert.equal(args.includes("tee"), true);
   const tee = args.at(-1);
   assert.match(tee, /\[f=flv:onfail=ignore\]rtmp:\/\/a\.example\.com\/live\/youtube-key-1111/);
@@ -120,6 +121,17 @@ test("FFmpeg tee command transcodes once and isolates destination failure", () =
   assert.throws(
     () => buildFfmpegTeeCommand({ destinations: [{ rtmp_url: "http://evil", stream_key: "abcd" }] }),
     /RTMP|unsafe|rtmp/i,
+  );
+  assert.throws(
+    () => buildFfmpegTeeCommand({ inputFormat: "webm", destinations: [{ rtmp_url: "rtmp://a.example.com/live", stream_key: "abcd" }] }),
+    /Chrome or Edge/,
+  );
+  assert.throws(
+    () =>
+      buildFfmpegTeeCommand({
+        destinations: [1, 2, 3, 4, 5].map((n) => ({ rtmp_url: "rtmp://a.example.com/live", stream_key: `key-${n}xxx` })),
+      }),
+    /at most 4/,
   );
 });
 
@@ -264,6 +276,8 @@ test("Live Studio page and destination API stay on the signed-in desk", async ()
     const page = await fetch(`${url}workspace/live`).then((res) => res.text());
     assert.match(page, /Live Studio/);
     assert.match(page, /PostPath/);
+    assert.match(page, /Check mic and camera/);
+    assert.match(page, /id="mic-meter"/);
     assert.doesNotMatch(page, /by 1stStep\.ai/);
     assert.doesNotMatch(page, /StreamYard watermark/i);
     const saved = await fetch(`${url}api/live/destinations`, {

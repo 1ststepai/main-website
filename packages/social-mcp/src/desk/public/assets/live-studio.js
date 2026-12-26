@@ -20,6 +20,8 @@ const state = {
   camStream: null,
   screenStream: null,
   micStream: null,
+  micLevel: 0,
+  micMeter: null,
   mixed: null,
   recorder: null,
   chunks: [],
@@ -292,9 +294,76 @@ function renderDestinations() {
   }));
 }
 
+const LIVE_MIME_CANDIDATES = [
+  'video/mp4;codecs="avc1.42E01E,mp4a.40.2"',
+  "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+  "video/mp4;codecs=avc1,mp4a.40.2",
+];
+const LIVE_CODEC_MESSAGE = "Use Chrome or Edge for zero-lag live streaming.";
+
+function pickLiveMime() {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
+  return LIVE_MIME_CANDIDATES.find((mime) => MediaRecorder.isTypeSupported(mime)) || "";
+}
+
+function setReady(id, text, ok) {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = ok ? "#6ee7b7" : "#fecdd3";
+}
+
+function updatePreflight() {
+  const micTrack = state.micStream?.getAudioTracks?.()[0];
+  if (!micTrack) setReady("mic-ready", "Not checked", false);
+  else if (!micTrack.enabled) setReady("mic-ready", "Muted", false);
+  else setReady("mic-ready", state.micLevel > 4 ? "Hearing you" : "Silent", state.micLevel > 4);
+  setReady("cam-ready", state.camStream ? "Ready" : "Off", Boolean(state.camStream));
+  setReady("screen-ready", state.screenStream ? "Ready" : "Off", Boolean(state.screenStream));
+  if ($("mic-meter")) $("mic-meter").value = Math.max(0, Math.min(100, Math.round(state.micLevel || 0)));
+}
+
+function startMicMeter() {
+  if (!state.micStream || state.micMeter) return;
+  const audio = new AudioContext();
+  const source = audio.createMediaStreamSource(state.micStream);
+  const analyser = audio.createAnalyser();
+  analyser.fftSize = 512;
+  source.connect(analyser);
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  state.micMeter = { audio, analyser, data };
+  const tick = () => {
+    if (!state.micMeter) return;
+    analyser.getByteTimeDomainData(data);
+    let sum = 0;
+    for (const sample of data) {
+      const centered = (sample - 128) / 128;
+      sum += centered * centered;
+    }
+    state.micLevel = Math.min(100, Math.sqrt(sum / data.length) * 180);
+    updatePreflight();
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
 async function ensureMic() {
   if (state.micStream) return;
   state.micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  startMicMeter();
+  updatePreflight();
+}
+
+async function runPreflight() {
+  await ensureMic();
+  if (!state.camStream && state.layout !== "screen") {
+    try {
+      await toggleCam();
+    } catch {
+      setReady("cam-ready", "Blocked", false);
+    }
+  }
+  updatePreflight();
 }
 
 async function toggleCam() {
@@ -303,12 +372,14 @@ async function toggleCam() {
     state.camStream = null;
     camVideo.srcObject = null;
     $("btn-cam").textContent = "Camera on";
+    updatePreflight();
     return;
   }
   state.camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
   camVideo.srcObject = state.camStream;
   await camVideo.play();
   $("btn-cam").textContent = "Camera off";
+  updatePreflight();
 }
 
 async function toggleScreen() {
@@ -317,12 +388,14 @@ async function toggleScreen() {
     state.screenStream = null;
     screenVideo.srcObject = null;
     $("btn-screen").textContent = "Share screen";
+    updatePreflight();
     return;
   }
   state.screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
   screenVideo.srcObject = state.screenStream;
   await screenVideo.play();
   $("btn-screen").textContent = "Stop share";
+  updatePreflight();
 }
 
 function mixAudio() {
@@ -335,14 +408,33 @@ function mixAudio() {
 }
 
 async function goLive() {
+  const mime = pickLiveMime();
+  if (!mime) {
+    $("health-error").textContent = LIVE_CODEC_MESSAGE;
+    return;
+  }
+  await runPreflight();
+  const micTrack = state.micStream?.getAudioTracks?.()[0];
+  if (!micTrack || !micTrack.enabled) {
+    $("health-error").textContent = "Turn the microphone on before Go Live.";
+    return;
+  }
+  if (!state.camStream && !state.screenStream && state.layout !== "slate") {
+    $("health-error").textContent = "Turn on the camera or share a screen before Go Live.";
+    return;
+  }
   const selected = [...document.querySelectorAll("[data-dest]:checked")].map((el) => el.dataset.dest);
+  if (selected.length > 4) {
+    $("health-error").textContent = "Choose at most 4 destinations for this 1-vCPU server.";
+    return;
+  }
   const youtubeSelected = state.destinations.some((row) => selected.includes(row.id) && row.platform === "youtube");
   if (youtubeSelected && !confirm("Review this broadcast, then confirm you want to start YouTube Live from this signed-in browser.")) return;
   await ensureMic();
   const created = await api("/api/live/broadcasts", { method: "POST", body: { brand_id: state.brandId, title: `${state.brandName} Live` } });
   const started = await api(`/api/live/broadcasts/${created.broadcast.id}/start`, {
     method: "POST",
-    body: { destination_ids: selected, human_initiated: true },
+    body: { destination_ids: selected, human_initiated: true, input_format: "mp4" },
   });
   state.broadcast = started.broadcast;
   state.live = true;
@@ -358,7 +450,6 @@ async function goLive() {
   const canvasStream = canvas.captureStream(30);
   const audio = mixAudio();
   audio.getAudioTracks().forEach((track) => canvasStream.addTrack(track));
-  const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus") ? "video/webm;codecs=vp8,opus" : "video/webm";
   state.chunks = [];
   state.recorder = new MediaRecorder(canvasStream, { mimeType: mime, videoBitsPerSecond: 3500000 });
   const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -382,18 +473,18 @@ async function endLive() {
     });
   }
   state.socket?.close();
-  const blob = new Blob(state.chunks, { type: "video/webm" });
+  const blob = new Blob(state.chunks, { type: state.recorder?.mimeType || "video/mp4" });
   if ($("local-record").checked && blob.size) {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `${state.broadcast?.id || "postpath-live"}.webm`;
+    link.download = `${state.broadcast?.id || "postpath-live"}.mp4`;
     link.click();
   }
   const body = blob.size ? blob : undefined;
   const ended = await fetch(`/api/live/broadcasts/${encodeURIComponent(state.broadcast.id)}/end`, {
     method: "POST",
     credentials: "same-origin",
-    headers: { "content-type": blob.type || "video/webm" },
+    headers: { "content-type": blob.type || "video/mp4" },
     body,
   }).then((res) => res.json());
   state.live = false;
@@ -482,7 +573,9 @@ $("btn-mic").addEventListener("click", async () => {
   const track = state.micStream.getAudioTracks()[0];
   track.enabled = !track.enabled;
   $("btn-mic").textContent = track.enabled ? "Mute mic" : "Unmute mic";
+  updatePreflight();
 });
+$("btn-preflight").addEventListener("click", () => runPreflight().catch((error) => { $("health-error").textContent = error.message; }));
 $("btn-go-live").addEventListener("click", () => goLive().catch((error) => { $("health-error").textContent = error.message; }));
 $("btn-end").addEventListener("click", () => endLive().catch((error) => { $("health-error").textContent = error.message; }));
 brandSelect.addEventListener("change", () => { void loadBrand().catch((error) => { $("health-error").textContent = error.message; }); });
@@ -542,4 +635,6 @@ $("sim-chat").addEventListener("submit", async (event) => {
 });
 
 paint();
+if (!pickLiveMime()) $("health-error").textContent = LIVE_CODEC_MESSAGE;
+updatePreflight();
 void loadBrand().catch((error) => { $("health-error").textContent = error.message; });
