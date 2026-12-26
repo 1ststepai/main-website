@@ -434,6 +434,10 @@ function reviewItem(engine, post) {
     profile_id: post.profile_id,
     platform: post.platform,
     headline: hasTitle(post.platform) ? post.title || "" : "",
+    title: post.title || "",
+    description: post.description || "",
+    caption: post.caption || "",
+    made_for_kids: Boolean(post.made_for_kids),
     text: postedText(post),
     content_type: contentType(shown === "video" || shown === "image" ? { ...post, media_content_type: `${shown}/*` } : post),
     scheduled_at: post.scheduled_at,
@@ -808,7 +812,8 @@ export function createDeskServer({
     return {
       included: clientLinksIncluded(tenant.plan),
       version: clientVersion(post),
-      waiting: awaitsApproval(post) && !engine.store.getProfile(post.profile_id)?.read_only,
+      waiting: post.platform !== "youtube" && awaitsApproval(post) && !engine.store.getProfile(post.profile_id)?.read_only,
+      youtube: post.platform === "youtube",
       links: clientLinks.forPost(tenant.id, post.id).map((link) => clientLinkView(engine, link)),
     };
   }
@@ -2217,6 +2222,9 @@ export function createDeskServer({
           await sendBack(401, error.message);
           return;
         }
+        if (body.decision === "approve" && engine.store.getPost(payload.post_id)?.platform === "youtube" && !session) {
+          throw mcpError("youtube_session_required", "YouTube approval needs a signed-in PostPath workspace session.", 401);
+        }
         attachOwnerCookie(res, engine, env, session, req);
         const signedIn = { ownerSignedIn: true, needsOwnerConfirm: false };
         const post = engine.store.getPost(payload.post_id);
@@ -2297,6 +2305,7 @@ export function createDeskServer({
         assertWorkspaceLimit(tenant.id, "client-link", 200, 60 * 60 * 1000);
         const post = engine.store.getPost(body.post_id);
         if (!post) throw mcpError("not_found", "Post not found.", 404);
+        if (post.platform === "youtube") throw mcpError("youtube_session_required", "YouTube approval needs a signed-in PostPath workspace session.", 403);
         engine.store.assertProfileWritable(post.profile_id);
         if (body.version !== clientVersion(post)) throw mcpError("approval_void", "This draft changed after you opened the page. Review it again, then create the link.", 409);
         const created = clientLinks.create({ tenantId: tenant.id, post, days: body.days, clientName: body.client_name, createdBy: session.member_id || "owner" });

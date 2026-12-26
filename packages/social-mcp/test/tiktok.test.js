@@ -396,7 +396,7 @@ test("without TikTok credentials nothing offers it and starting it fails cleanly
       await withClient(engine, { POSTPATH_NO_BROWSER: "1" }, async (client) => {
         const { tools } = await client.listTools();
         const create = tools.find((row) => row.name === "create_draft").inputSchema.properties;
-        assert.deepEqual(create.platform.enum, ["facebook", "instagram", "youtube"]);
+        assert.deepEqual(create.platform.enum, ["facebook", "instagram"]);
         assert.doesNotMatch(JSON.stringify(tools) + client.getInstructions(), /TikTok/);
       });
     },

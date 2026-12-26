@@ -97,7 +97,7 @@ test("the AI tab hides the MCP link until consent is recorded", async () => {
   await withTeamDesk(49611, async (desk) => {
     const owner = await desk.workspace("maker@example.com");
     const before = await (await desk.open("/?tab=ai", owner.cookie)).text();
-    assert.match(before, /will be able to read your brands, drafts, and Facebook, Instagram, and YouTube post stats/);
+    assert.match(before, /will be able to read your brands, drafts, and Facebook and Instagram post stats/);
     assert.match(before, /PostPath does not use this data to train AI models/);
     assert.doesNotMatch(before, /id="mcp-url"/);
     const refused = await desk.post("/workspace/ai/consent", {}, owner.cookie);

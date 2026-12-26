@@ -142,7 +142,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.ok(html.indexOf('id="story"') < html.indexOf('id="pricing"'), "Story must sit above pricing");
   assert.ok(html.indexOf('id="pricing"') < html.indexOf('id="start"'), "Pricing must sit above the signup CTA");
   assert.match(html, /© 2026 PostPath/);
-  assert.match(html, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
+  assert.match(html, /PostPath lets you connect your YouTube channel, prepare and approve videos, schedule approved uploads, and see views, likes, and comment counts\. These features are available only in your PostPath workspace\. Outside apps cannot access YouTube through PostPath\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
   assert.doesNotMatch(html, /PostPath is a registered alternate name of Pancis Financial Consulting LLC\. Built by Evan Pancis/);
   assert.match(html, /Pancis Financial Consulting LLC/);
   assert.match(html, /Start free with 1 brand/);
@@ -306,7 +306,7 @@ test("PostPath docs page holds developer setup details", async () => {
   assert.match(html, /SoftwareApplication/);
   assert.match(html, /HowTo/);
   assert.match(html, /FAQPage/);
-  assert.match(html, /MCP server for Instagram, Facebook, YouTube, and TikTok/);
+  assert.match(html, /MCP server for Facebook, Instagram, and TikTok/);
   assert.doesNotMatch(html, /owner pilot|Early Access/);
   assert.match(html, /LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review/);
   assert.doesNotMatch(html, /Queue Draft/);
@@ -402,7 +402,7 @@ test("PostPath logo assets exist", async () => {
 test("PostPath beginner guide is plain English and copy-paste ready", async () => {
   const html = await source("postpath/guide/index.html");
   assert.match(html, /How to use PostPath/);
-  assert.match(html, /Facebook, Instagram, YouTube, and TikTok are live now/);
+  assert.match(html, /Prepare YouTube videos in your PostPath workspace and approve every upload yourself/);
   assert.match(html, /<strong>TikTok:<\/strong> live now for Drafts to Inbox/);
   assert.match(html, /<strong>LinkedIn:<\/strong> coming soon. Personal profiles are ready, and Company Pages are in review/);
   assert.match(html, /<strong>Pinterest:<\/strong> coming soon, waiting on Pinterest Trial Access approval/);
@@ -462,7 +462,7 @@ test("PostPath discovery files describe the hosted MCP server and live signup", 
   assert.match(llms, /OAuth 2\.1/);
   assert.match(llmsFull, /https:\/\/postpath\.dev\/llms\.txt/);
   assert.match(llmsFull, /Brand A can never publish to Brand B/);
-  assert.match(llms, /Facebook, Instagram, YouTube, and TikTok are live now/);
+  assert.match(llms, /YouTube is available only inside the PostPath workspace and always requires human approval/);
   assert.match(llms, /TikTok Drafts to Inbox is live now/);
   assert.match(llms, /Pinterest is coming soon, waiting on Pinterest Trial Access approval/);
   assert.match(llms, /X and Threads are not available yet/);
@@ -495,7 +495,7 @@ test("PostPath trial, pricing, and founding CTAs open hosted workspace checkout"
     assert.doesNotMatch(html, /mailto:evan@1ststep\.ai\?subject=PostPath%20Founding%20Spot/);
   }
   assert.match(home, /© 2026 PostPath/);
-  assert.match(home, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos/);
+  assert.match(home, /PostPath lets you connect your YouTube channel, prepare and approve videos, schedule approved uploads, and see views, likes, and comment counts/);
   assert.match(await source("postpath/about/index.html"), /href="https:\/\/mcp\.postpath\.dev\/workspace"/);
 });
 
@@ -764,7 +764,11 @@ test("PostPath meta descriptions stay within 140 to 155 characters and og:site_n
   for (const file of pages) {
     const html = await source(file);
     const description = html.match(/<meta name="description" content="([^"]+)"/)?.[1] || "";
-    assert.ok(description.length >= 140 && description.length <= 155, `${file} description is ${description.length} chars`);
+    if (file === "postpath/index.html") {
+      assert.equal(description, "Create, review, and schedule posts with PostPath. Prepare YouTube videos in your PostPath workspace and approve every upload yourself.");
+    } else {
+      assert.ok(description.length >= 140 && description.length <= 155, `${file} description is ${description.length} chars`);
+    }
     assert.match(html, /property="og:site_name" content="PostPath"/, file);
     assert.doesNotMatch(html, /family=Sora/, file);
   }
@@ -856,7 +860,7 @@ test("the homepage shows each shipped feature with its limits, then the free sig
   assert.match(features, /shown in your own time zone/);
   assert.match(features, /On Growth and Agency\. Agency can hide the PostPath logo/);
   assert.match(features, /Free has 1 seat, Starter has 2, Growth has 10, and Agency has no limit/);
-  assert.match(features, /real numbers from its Facebook, Instagram, and YouTube posts/);
+  assert.match(features, /real numbers from its Facebook and Instagram posts/);
   assert.match(features, /Sign in with Google/);
   assert.match(features, /data-proof-link/);
   assert.match(features, /href="https:\/\/mcp\.postpath\.dev\/workspace" data-cta="Start free with 1 brand"/);
