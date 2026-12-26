@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-19: Remove passed Dec 13, 2026 course start-date vote option
+
+- **Owner / status:** Requested as a draft PR against `main` on 2026-12-19. Locally verified with `npm test` and `npm run build`. No merge and no production deploy authorized.
+- **Decision:** Remove the passed Sunday, Dec 13, 2026 start-date vote option from `/course/` copy, reminder links, waitlist checkboxes, and the shared `startDates` allowlist. Keep Sunday, Jan 3, 2027; Sunday, Jan 10, 2027; and none. Reject `dec13` as `invalid-request` on new waitlist submissions.
+- **Rationale:** Dec 13, 2026 is already past, so leaving it as a vote option would collect unusable scheduling preferences.
+- **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
+- **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
+
 ## 2026-12-26: PostPath live connection verification
 
 - **Owner / status:** Requested for Evan's review. Local implementation on `cursor/live-connection-verify-f3e0`. No merge and no public deploy.
@@ -576,6 +584,7 @@
 - **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `test/postpathMarketing.test.js`.
 - **Rollback:** Revert this follow-up. Production stays on the previous PostPath landing until a later approved deploy.
 
+
 ## 2026-12-23: PostPath waitlist accepts Vercel KV and Upstash REST env names
 
 - **Owner / status:** Evan requested a follow-up so `/api/postpath-waitlist` keeps using the attached `main-website-repo` KV / Upstash Redis REST store, including standard Upstash and prefixed env names. No merge and no public deploy.
@@ -584,6 +593,7 @@
 - **Affected systems:** `api/postpath-waitlist.js`, `lib/postpath/waitlist.js`, `test/postpathWaitlist.test.js`, `postpath/index.html`, `postpath/postpath.js`, `.env.example`, `docs/POSTPATH.md`.
 - **Rollback:** Close the draft PR. Production stays on the current KV waitlist path until a later approved deploy.
 
+
 ## 2026-12-23: PostPath landing sells the three controls and keeps specs machine-readable
 
 - **Owner / status:** Evan reviewed the live PostPath page and asked to bundle conversion and UI fixes into the Grok/Gemini icon PR. No merge and no public deploy.
@@ -591,6 +601,7 @@
 - **Rationale:** Human visitors need product proof and a clear waitlist path. Technical operating limits still need to stay available to AI search without interrupting the conversion flow.
 - **Affected systems:** `postpath/index.html`, `postpath/postpath.css`, `postpath/postpath.js`, `public/postpath/llms.txt`, `public/postpath/llms-full.txt`, `test/postpathMarketing.test.js`.
 - **Rollback:** Revert this follow-up on the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 
 ## 2026-12-23: PostPath hero workspace shows full brand creatives
 
@@ -647,6 +658,7 @@
 - **Rationale:** The previous landing claimed live Facebook, Instagram, and YouTube publishing. Marketing Desk required Early Access language, owner-pilot / Meta App Review status, and exact FAQ/GEO copy. Hosted MCP certificates and public onboarding remain unverified as generally available.
 - **Affected systems:** `postpath/`, `public/postpath/`, `middleware.js`, `vercel.json`, sitemaps, PostPath tests.
 - **Rollback:** Close the draft PR. Production stays on the previous PostPath landing until a later approved deploy.
+
 
 ## 2026-12-23: PostPath waitlist persists in existing Vercel KV
 
