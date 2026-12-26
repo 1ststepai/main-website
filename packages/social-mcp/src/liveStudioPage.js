@@ -42,7 +42,7 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
     <span class="dot" aria-hidden="true"></span>
     <strong id="live-label">Ready</strong>
     <span id="live-timer">00:00:00</span>
-    <span id="live-kbps">0 kbps</span>
+    <span id="live-quality">Stream Quality</span>
   </div>
   <div class="studio-actions">
     <div class="preflight" id="preflight" aria-live="polite">
@@ -65,7 +65,7 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
     </div>
     <div class="scene-row" role="toolbar" aria-label="Scenes">
       <button type="button" data-layout="screen">Full Screen Share</button>
-      <button type="button" data-layout="pip" class="on">Screen + Webcam PiP</button>
+      <button type="button" data-layout="pip" class="on">Screen + Corner Camera</button>
       <button type="button" data-layout="side">Side-by-Side</button>
       <button type="button" data-layout="webcam">Full Webcam</button>
       <button type="button" data-layout="slate">Intro / BRB Slate</button>
@@ -76,7 +76,7 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
         <button type="button" id="btn-cam">Camera on</button>
         <button type="button" id="btn-screen">Share screen</button>
         <button type="button" id="btn-mic">Mute mic</button>
-        <label>PiP corner
+        <label>Corner camera
           <select id="pip-corner">
             <option value="br">Bottom right</option>
             <option value="bl">Bottom left</option>
@@ -86,22 +86,25 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
         </label>
       </fieldset>
       <fieldset>
-        <legend>Overlays</legend>
-        <label class="check"><input type="checkbox" id="ov-logo" checked> Brand logo</label>
-        <label class="check"><input type="checkbox" id="ov-lower" checked> Lower third</label>
-        <label class="check"><input type="checkbox" id="ov-ticker"> Ticker</label>
-        <label>Lower third name <input id="lower-title" maxlength="80"></label>
-        <label>Lower third title <input id="lower-sub" maxlength="160"></label>
-        <label>Ticker text <input id="ticker-text" maxlength="280"></label>
+        <legend>Slate</legend>
         <label>Slate text <input id="slate-text" maxlength="160"></label>
       </fieldset>
     </div>
-    <p class="ffmpeg-note" id="ffmpeg-note">${ffmpeg.available ? esc(ffmpeg.version || "FFmpeg ready") : esc(ffmpeg.message || "FFmpeg is not installed. Browser preview still works.")}</p>
-    <p class="obs-note">OBS users can copy the ingest path after Go Live. Browser Studio remains the primary path.</p>
-    <p class="obs-url" id="obs-url" hidden></p>
+    <details class="studio-details">
+      <summary>Details</summary>
+      <p class="ffmpeg-note" id="ffmpeg-note">${ffmpeg.available ? "Streaming engine ready" : "The streaming engine is not installed. Browser preview still works."}</p>
+      <p class="note">Stream quality <span id="live-rate">0</span></p>
+      <p class="obs-note">Other streaming apps can copy the ingest path after Go Live. Browser Studio remains the primary path.</p>
+      <p class="obs-url" id="obs-url" hidden></p>
+    </details>
   </section>
   <aside class="studio-side">
-    <section>
+    <div class="side-tabs" role="tablist" aria-label="Studio panels">
+      <button type="button" class="side-tab on" role="tab" aria-selected="true" data-side="destinations">Destinations</button>
+      <button type="button" class="side-tab" role="tab" aria-selected="false" data-side="overlays">Overlays</button>
+      <button type="button" class="side-tab" role="tab" aria-selected="false" data-side="chat">Live Chat</button>
+    </div>
+    <section class="side-panel" data-panel="destinations">
       <h2>Destinations</h2>
       <ul id="dest-list" class="dest-list"></ul>
       <form id="dest-form" class="dest-form">
@@ -111,33 +114,37 @@ export function liveStudioPage({ brand, brands = [], theme = "dark", ffmpeg = {}
             <option value="facebook">Facebook</option>
             <option value="x">X</option>
             <option value="linkedin">LinkedIn</option>
-            <option value="custom_rtmp">Custom RTMP</option>
+            <option value="custom_rtmp">Custom stream</option>
           </select>
         </label>
         <label>Label <input name="label" maxlength="80" placeholder="YouTube Live"></label>
-        <label>RTMP URL <input name="rtmp_url" required placeholder="rtmps://live.example.com/app"></label>
+        <label>Stream Link <input name="rtmp_url" required placeholder="rtmps://live.example.com/app"></label>
         <label>Stream key <input name="stream_key" type="password" autocomplete="off" required></label>
         <button type="submit" class="btn">Save destination</button>
       </form>
-    </section>
-    <section>
       <h2>Stream health</h2>
       <ul id="health-dests" class="health-dests"></ul>
       <p class="note" id="health-error"></p>
+      <label class="check"><input type="checkbox" id="local-record" checked> Save a local copy and send clips to Approvals</label>
+      <p class="note">YouTube Live starts only when you click Go Live in this signed-in studio. Ended streams create Review drafts only. YouTube clips always wait in Approvals.</p>
     </section>
-    <section>
-      <h2>Live chat</h2>
+    <section class="side-panel" data-panel="overlays" hidden>
+      <h2>Overlays</h2>
+      <label class="check"><input type="checkbox" id="ov-logo" checked> Brand logo</label>
+      <label class="check"><input type="checkbox" id="ov-lower" checked> Lower third</label>
+      <label class="check"><input type="checkbox" id="ov-ticker"> Ticker</label>
+      <label>Lower third name <input id="lower-title" maxlength="80"></label>
+      <label>Lower third title <input id="lower-sub" maxlength="160"></label>
+      <label>Ticker text <input id="ticker-text" maxlength="280"></label>
+    </section>
+    <section class="side-panel" data-panel="chat" hidden>
+      <h2>Live Chat</h2>
       <form id="sim-chat" class="sim-chat">
         <input name="author" maxlength="80" placeholder="Author">
         <input name="text" maxlength="500" placeholder="Test comment" required>
         <button type="submit">Add</button>
       </form>
       <ul id="chat-feed" class="chat-feed"></ul>
-    </section>
-    <section>
-      <h2>Recording</h2>
-      <label class="check"><input type="checkbox" id="local-record" checked> Save a local copy and send clips to Approvals</label>
-      <p class="note">YouTube Live starts only when you click Go Live in this signed-in studio. Ended streams create Review drafts only. YouTube clips always wait in Approvals.</p>
     </section>
   </aside>
 </main>

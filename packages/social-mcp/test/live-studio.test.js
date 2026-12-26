@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createDeskServer } from "../src/desk/server.js";
+import { streamUploadToFile } from "../src/desk/liveRoutes.js";
 import { createEngine } from "../src/engine.js";
 import { createSocialMcpServer } from "../src/mcp/tools.js";
 import {
@@ -16,6 +19,7 @@ import {
   assertStreamKey,
   buildFfmpegTeeCommand,
   createLiveStudio,
+  killLiveProcess,
   maskStreamKey,
 } from "../src/liveStudio.js";
 
@@ -111,12 +115,17 @@ test("default FFmpeg command uses stream copy and does not invoke libx264", () =
   assert.equal(args.includes("libx264"), false);
   assert.equal(args.includes("veryfast"), false);
   assert.equal(args.includes("mp4"), true);
-  assert.equal(args.includes("tee"), true);
-  const tee = args.at(-1);
-  assert.match(tee, /\[f=flv:onfail=ignore\]rtmp:\/\/a\.example\.com\/live\/youtube-key-1111/);
-  assert.match(tee, /\[f=flv:onfail=ignore\]rtmps:\/\/b\.example\.com\/live\/facebook-key-2222/);
-  assert.match(tee, /\[f=mp4:onfail=ignore\]/);
-  assert.equal(tee.split("onfail=ignore").length - 1, 3);
+  assert.equal(args.includes("tee"), false);
+  assert.equal(args.includes("h264_mp4toannexb"), true);
+  assert.equal(args.includes("-tag:v"), true);
+  assert.equal(args.includes("0"), true);
+  assert.equal(args.includes("flv"), true);
+  assert.equal(args.includes("rtmp://a.example.com/live/youtube-key-1111"), true);
+  assert.equal(args.includes("rtmps://b.example.com/live/facebook-key-2222"), true);
+  assert.equal(args.includes("/tmp/postpath-live/broadcast.mp4"), true);
+  const recordingAt = args.lastIndexOf("/tmp/postpath-live/broadcast.mp4");
+  assert.equal(args[recordingAt - 1], "mp4");
+  assert.equal(args.slice(0, recordingAt).includes("h264_mp4toannexb"), true);
   assert.throws(
     () => buildFfmpegTeeCommand({ destinations: [{ rtmp_url: "http://evil", stream_key: "abcd" }] }),
     /RTMP|unsafe|rtmp/i,
@@ -180,7 +189,7 @@ test("missing FFmpeg degrades with a clear install message", () => {
     });
     const draft = studio.createBroadcast({ brand_id: "acme", title: "No encoder" });
     const live = studio.startBroadcast(draft.id, {});
-    assert.equal(live.status, "live");
+    assert.equal(live.status, "error");
     assert.equal(live.ffmpeg.available, false);
     assert.match(live.health.last_error || live.ffmpeg.message, /FFmpeg is not installed/);
     assert.equal(studio.ffmpegStatus().message, FFMPEG_MISSING_MESSAGE);
@@ -278,6 +287,16 @@ test("Live Studio page and destination API stay on the signed-in desk", async ()
     assert.match(page, /PostPath/);
     assert.match(page, /Check mic and camera/);
     assert.match(page, /id="mic-meter"/);
+    assert.match(page, /Corner Camera/);
+    assert.match(page, /Stream Link/);
+    assert.match(page, /Stream Quality/);
+    assert.match(page, /Details/);
+    assert.match(page, /Live Chat/);
+    assert.doesNotMatch(page, /\bkbps\b/);
+    assert.doesNotMatch(page, /\bPiP\b/);
+    assert.doesNotMatch(page, /\bRTMP\b/);
+    assert.doesNotMatch(page, /\bFFmpeg\b/);
+    assert.doesNotMatch(page, /\bOBS\b/);
     assert.doesNotMatch(page, /by 1stStep\.ai/);
     assert.doesNotMatch(page, /StreamYard watermark/i);
     const saved = await fetch(`${url}api/live/destinations`, {
@@ -398,6 +417,9 @@ test("MCP Live Studio tools never expose or trigger YouTube", async () => {
       const statusText = status.content[0].text;
       assert.doesNotMatch(statusText, /youtube/i);
       assert.doesNotMatch(statusText, /youtube-secret-1111/);
+      const statusBody = JSON.parse(statusText);
+      const leakedYoutubeIds = (statusBody.broadcast?.clip_draft_ids || []).filter((id) => youtubeDrafts.some((post) => post.id === id));
+      assert.deepEqual(leakedYoutubeIds, []);
 
       const clips = await client.callTool({ name: "create_live_broadcast_clips", arguments: { broadcast_id: draft.id } });
       const clipsText = clips.content[0].text;
@@ -420,3 +442,115 @@ test("MCP Live Studio tools never expose or trigger YouTube", async () => {
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("a failed live destination marks the broadcast as not sending", () => {
+  const home = tempHome();
+  const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
+  let proc;
+  try {
+    engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
+    const studio = studioFor(engine, {
+      spawnImpl: () => {
+        proc = new EventEmitter();
+        proc.stdin = { write() { return true; }, end() {} };
+        proc.stderr = new EventEmitter();
+        proc.kill = () => {
+          proc.exitCode = 0;
+          proc.emit("exit", 0);
+        };
+        return proc;
+      },
+    });
+    studio.upsertDestination({
+      brand_id: "acme",
+      platform: "facebook",
+      label: "Facebook Live",
+      rtmp_url: "rtmps://live-api-s.facebook.com:443/rtmp",
+      stream_key: "facebook-secret-2222",
+    });
+    const draft = studio.createBroadcast({ brand_id: "acme", title: "Friday Live" });
+    const live = studio.startBroadcast(draft.id, {});
+    assert.equal(live.status, "live");
+    proc.stderr.emit("data", "rtmps://live-api-s.facebook.com:443/rtmp: Connection refused");
+    const health = studio.healthOf(draft.id);
+    assert.equal(health.status, "error");
+    assert.equal(health.destinations[0].status, "error");
+    assert.equal(studio.getBroadcast(draft.id).status, "error");
+  } finally {
+    engine.liveStudio.shutdown();
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("unauthenticated Live Studio WebSocket upgrades are rejected when an owner PIN is set", async () => {
+  const home = tempHome();
+  const env = { SOCIAL_MCP_DESK_PORT: "47973", POSTPATH_NO_BROWSER: "1", POSTPATH_OWNER_PIN: "desk-pin-47973" };
+  const engine = createEngine({ home, env });
+  const desk = createDeskServer({ engine, env, port: 47973 });
+  try {
+    await desk.start({ open: false });
+    const denied = await fetch("http://127.0.0.1:47973/api/live/studio");
+    assert.equal(denied.status, 401);
+    const response = await new Promise((resolve, reject) => {
+      const socket = createConnection({ host: "127.0.0.1", port: 47973 }, () => {
+        socket.write([
+          "GET /api/live/broadcasts/broadcast1/ingest HTTP/1.1",
+          "Host: 127.0.0.1:47973",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+          "Sec-WebSocket-Version: 13",
+          "",
+          "",
+        ].join("\r\n"));
+      });
+      let body = "";
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk) => { body += chunk; });
+      socket.on("close", () => resolve(body));
+      socket.on("error", reject);
+      setTimeout(() => {
+        socket.destroy();
+        resolve(body);
+      }, 2000);
+    });
+    assert.match(response, /^HTTP\/1\.1 401 Unauthorized/);
+    assert.doesNotMatch(response, /101 Switching Protocols/);
+  } finally {
+    await desk.stop();
+    engine.store.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("live recording uploads stream to disk and reject oversized bodies", async () => {
+  const home = tempHome();
+  const dest = join(home, "live", "clip.mp4");
+  try {
+    const saved = await streamUploadToFile(Readable.from([Buffer.from("abcd"), Buffer.from("efgh")]), dest, 16);
+    assert.equal(saved.size, 8);
+    await assert.rejects(
+      () => streamUploadToFile(Readable.from([Buffer.alloc(12), Buffer.alloc(12)]), join(home, "live", "big.mp4"), 16),
+      (error) => error.statusCode === 413,
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a stuck live relay is killed with SIGKILL after SIGTERM", async () => {
+  const signals = [];
+  const proc = new EventEmitter();
+  proc.exitCode = null;
+  proc.signalCode = null;
+  proc.stdin = { end() {} };
+  proc.kill = (signal) => {
+    signals.push(signal);
+  };
+  killLiveProcess(proc);
+  assert.deepEqual(signals, ["SIGTERM"]);
+  await new Promise((resolve) => setTimeout(resolve, 3100));
+  assert.deepEqual(signals, ["SIGTERM", "SIGKILL"]);
+});
+

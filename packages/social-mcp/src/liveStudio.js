@@ -194,7 +194,11 @@ export function ffmpegCopyArgs() {
   return ["-c", "copy"];
 }
 
-/** Builds a single FFmpeg argv that stream-copies the browser MP4 and tees to every destination. */
+/**
+ * Builds one FFmpeg argv that stream-copies the browser MP4 to every destination.
+ * FLV/RTMP needs Annex B H.264, so each live output gets the mp4-to-annex-b filter.
+ * The local recording stays a normal MP4 copy. Tee cannot apply that filter per slave.
+ */
 export function buildFfmpegTeeCommand({
   inputFormat = "mp4",
   destinations = [],
@@ -213,26 +217,98 @@ export function buildFfmpegTeeCommand({
   } else {
     args.push("-f", "mp4", "-i", "pipe:0");
   }
-  args.push(...ffmpegCopyArgs());
-  const outputs = [];
   for (const dest of destinations) {
     const target = dest.target || joinRtmpTarget(dest.rtmp_url, dest.stream_key);
     if (!/^rtmps?:\/\//i.test(target) || INJECT_RE.test(target)) {
       throw mcpError("invalid_rtmp", "Refusing to pass an unsafe destination to FFmpeg.");
     }
-    outputs.push(`[f=flv:onfail=ignore]${escapeTeeTarget(target)}`);
+    args.push(
+      "-map", "0:v?",
+      "-map", "0:a?",
+      ...ffmpegCopyArgs(),
+      "-bsf:v", "h264_mp4toannexb",
+      "-tag:v", "0",
+      "-flvflags", "no_duration_filesize",
+      "-f", "flv",
+      target,
+    );
   }
   if (recordingPath) {
     if (INJECT_RE.test(recordingPath) || recordingPath.includes("..")) {
       throw mcpError("invalid_media", "Recording path is not safe.");
     }
-    outputs.push(`[f=mp4:onfail=ignore]${escapeTeeTarget(recordingPath)}`);
+    args.push("-map", "0:v?", "-map", "0:a?", ...ffmpegCopyArgs(), "-f", "mp4", recordingPath);
   }
-  if (!outputs.length) {
-    outputs.push("[f=null:onfail=ignore]-");
+  if (!destinations.length && !recordingPath) {
+    args.push("-map", "0:v?", "-map", "0:a?", ...ffmpegCopyArgs(), "-f", "null", "-");
   }
-  args.push("-f", "tee", "-map", "0:v?", "-map", "0:a?", outputs.join("|"));
   return args;
+}
+
+const liveRelayRegistry = new Set();
+let liveRelaySignalUsers = 0;
+
+function processStillRunning(proc) {
+  return Boolean(proc) && proc.exitCode == null && proc.signalCode == null;
+}
+
+export function killLiveProcess(proc) {
+  if (!processStillRunning(proc)) return;
+  try {
+    proc.stdin?.end?.();
+  } catch {
+    // stdin may already be closed.
+  }
+  try {
+    proc.kill("SIGTERM");
+  } catch {
+    // Process may already have exited.
+  }
+  const timer = setTimeout(() => {
+    try {
+      if (processStillRunning(proc)) proc.kill("SIGKILL");
+    } catch {
+      // Ignore a second kill after exit.
+    }
+  }, 3000);
+  timer.unref?.();
+  proc.once?.("exit", () => clearTimeout(timer));
+}
+
+export function registerLiveRelay(proc) {
+  if (proc) liveRelayRegistry.add(proc);
+}
+
+export function unregisterLiveRelay(proc) {
+  liveRelayRegistry.delete(proc);
+}
+
+export function shutdownAllLiveRelays() {
+  for (const proc of [...liveRelayRegistry]) killLiveProcess(proc);
+  liveRelayRegistry.clear();
+}
+
+function onLiveRelaySignal(signal) {
+  shutdownAllLiveRelays();
+  process.exit(signal === "SIGINT" ? 130 : 143);
+}
+
+export function retainLiveRelaySignals() {
+  liveRelaySignalUsers += 1;
+  if (liveRelaySignalUsers !== 1) return;
+  process.on("SIGTERM", onLiveRelaySignal);
+  process.on("SIGINT", onLiveRelaySignal);
+}
+
+export function releaseLiveRelaySignals() {
+  liveRelaySignalUsers = Math.max(0, liveRelaySignalUsers - 1);
+  if (liveRelaySignalUsers !== 0) return;
+  process.off("SIGTERM", onLiveRelaySignal);
+  process.off("SIGINT", onLiveRelaySignal);
+}
+
+export function liveRelayCount() {
+  return liveRelayRegistry.size;
 }
 
 /** Live Studio always launches the PATH `ffmpeg` binary. Callers cannot choose the executable. */
@@ -734,43 +810,67 @@ export function createLiveStudio({
   }
 
   function killProcess(proc) {
-    if (!proc || proc.killed) return;
-    try {
-      proc.stdin?.end?.();
-    } catch {
-      // stdin may already be closed.
-    }
-    try {
-      proc.kill("SIGTERM");
-    } catch {
-      // Process may already have exited.
-    }
-    setTimeout(() => {
-      try {
-        if (!proc.killed) proc.kill("SIGKILL");
-      } catch {
-        // Ignore a second kill after exit.
+    killLiveProcess(proc);
+  }
+
+  function redactRelayText(text) {
+    return String(text || "").replace(/rtmps?:\/\/\S+/gi, "rtmps://[destination]").slice(0, 240);
+  }
+
+  function markAllDestinationsFailed(session, reason) {
+    if (!session.destinations.length) return;
+    if (session.destinations.every((dest) => dest.status === "error")) {
+      session.status = "error";
+      session.lastError = session.lastError || reason;
+      const row = broadcastRow(session.broadcastId);
+      if (row && row.status === "live") {
+        row.status = "error";
+        persistHealth(session, row);
       }
-    }, 1500).unref?.();
+    }
+  }
+
+  function noteRelayStderr(session, text) {
+    const raw = String(text || "");
+    if (/error|failed|connection refused|timed out|incompatible/i.test(raw)) {
+      session.lastError = redactRelayText(raw);
+    }
+    if (/Tag avc1 incompatible/i.test(raw)) {
+      for (const dest of session.destinations) {
+        markDestination(session, dest.id, "error", "This destination did not accept the video.");
+      }
+    }
+    for (const dest of session.destinations) {
+      const hostHit = dest.host && raw.includes(dest.host);
+      const labelHit = dest.label && raw.includes(dest.label);
+      if ((hostHit || labelHit) && /error|failed|refused|timed out|incompatible/i.test(raw)) {
+        markDestination(session, dest.id, "error", redactRelayText(raw));
+      }
+    }
+    markAllDestinationsFailed(session, "None of the live destinations accepted the stream.");
   }
 
   function attachProcess(session, proc, label) {
     session.processes.push(proc);
+    registerLiveRelay(proc);
     proc.stderr?.on?.("data", (chunk) => {
-      const text = String(chunk || "");
-      if (/error|failed|connection refused|timed out/i.test(text)) {
-        session.lastError = `${label}: ${text.replace(/rtmps?:\/\/\S+/gi, "rtmps://[destination]").slice(0, 240)}`;
-      }
+      noteRelayStderr(session, chunk);
     });
     proc.on?.("exit", (code) => {
+      unregisterLiveRelay(proc);
       session.processes = session.processes.filter((item) => item !== proc);
-      if (session.status === "live" && code && code !== 0 && label === "relay") {
-        session.status = "error";
-        session.lastError = session.lastError || `FFmpeg relay exited with code ${code}.`;
-        const row = broadcastRow(session.broadcastId);
-        if (row) {
-          row.status = "error";
-          persistHealth(session, row);
+      if (session.status === "live" && label === "relay") {
+        const allFailed = session.destinations.length > 0 && session.destinations.every((dest) => dest.status === "error");
+        if ((code && code !== 0) || allFailed) {
+          session.status = "error";
+          session.lastError = session.lastError || (allFailed
+            ? "None of the live destinations accepted the stream."
+            : `The live relay exited with code ${code}.`);
+          const row = broadcastRow(session.broadcastId);
+          if (row) {
+            row.status = "error";
+            persistHealth(session, row);
+          }
         }
       }
     });
@@ -800,20 +900,21 @@ export function createLiveStudio({
     const proc = spawnImpl(FFMPEG_COMMAND, args, { stdio: ["pipe", "ignore", "pipe"], shell: false });
     session.relay = proc;
     attachProcess(session, proc, "relay");
-    session.destinations = destinations.map((dest) => ({
-      id: dest.id,
-      platform: dest.platform,
-      label: dest.label,
-      status: "connected",
-      last_error: "",
-    }));
-    proc.stderr?.on?.("data", (chunk) => {
-      const text = String(chunk || "");
-      for (const dest of session.destinations) {
-        if (text.includes(dest.label) || /onfail|Slave muxer/i.test(text)) {
-          if (/error|failed|refused/i.test(text)) markDestination(session, dest.id, "error", text.slice(0, 180));
-        }
+    session.destinations = destinations.map((dest) => {
+      let host = "";
+      try {
+        host = new URL(dest.rtmp_url).hostname;
+      } catch {
+        host = "";
       }
+      return {
+        id: dest.id,
+        platform: dest.platform,
+        label: dest.label,
+        host,
+        status: "connected",
+        last_error: "",
+      };
     });
     return { started: true, ffmpeg: ffmpegInfo };
   }
@@ -862,7 +963,8 @@ export function createLiveStudio({
     };
     sessions.set(row.id, session);
     const relay = startRelay(session, secrets, recordingPath, session.inputFormat);
-    row.status = "live";
+    row.status = session.status === "error" || relay.started === false ? "error" : "live";
+    if (row.status === "error") session.status = "error";
     row.started_at = stamp();
     row.destinations_json = JSON.stringify(chosen.map((dest) => ({ id: dest.id, platform: dest.platform, label: dest.label })));
     persistHealth(session, row);
@@ -1035,14 +1137,10 @@ export function createLiveStudio({
     row.ended_at = stamp();
     row.duration_sec = Math.max(0, Math.round((ended - started) / 1000));
     let recording = null;
-    if (input.recording_bytes) {
-      const mime = sniffMediaMime(input.recording_bytes) || input.recording_mime || "video/webm";
-      const liveDir = join(store.homePaths.mediaDir, "live");
-      mkdirSync(liveDir, { recursive: true, mode: 0o700 });
-      const ext = mime === "video/mp4" ? "mp4" : "webm";
-      const filePath = join(liveDir, `${row.id}-upload.${ext}`);
-      writeFileSync(filePath, input.recording_bytes);
-      recording = saveRecordingAsset(row, filePath, mime);
+    if (input.recording_path) {
+      recording = saveRecordingAsset(row, input.recording_path, input.recording_mime || "video/mp4");
+    } else if (input.recording_bytes) {
+      throw mcpError("invalid_media", "Live recordings must be streamed to disk.", 400);
     } else if (session?.recordingPath) {
       recording = saveRecordingAsset(row, session.recordingPath, "video/mp4");
     }
@@ -1199,10 +1297,24 @@ export function createLiveStudio({
     chatSockets.get(String(broadcastId || ""))?.delete(socket);
   }
 
+  function hostDisconnected(broadcastId) {
+    const session = sessions.get(String(broadcastId || ""));
+    if (!session) return;
+    stopSession(session);
+    sessions.delete(session.broadcastId);
+    const row = broadcastRow(session.broadcastId);
+    if (row && row.status === "live") {
+      row.status = session.status === "error" ? "error" : "ended";
+      row.ended_at = stamp();
+      persistHealth(session, row);
+    }
+  }
+
   function shutdown() {
     for (const session of sessions.values()) stopSession(session);
     sessions.clear();
     chatSockets.clear();
+    shutdownAllLiveRelays();
   }
 
   function busy() {
@@ -1228,7 +1340,15 @@ export function createLiveStudio({
     listBroadcasts,
     createBroadcast,
     getBroadcast: (id) => publicBroadcast(broadcastRow(id)),
-    getBroadcastForMcp: (id) => mcpSafeLiveBroadcast(publicBroadcast(broadcastRow(id))),
+    getBroadcastForMcp: (id) => {
+      const broadcast = mcpSafeLiveBroadcast(publicBroadcast(broadcastRow(id)));
+      if (!broadcast) return null;
+      const clipDraftIds = (broadcast.clip_draft_ids || []).filter((draftId) => {
+        const post = store.getPost(draftId);
+        return Boolean(post) && !isYoutubeLivePlatform(post.platform);
+      });
+      return { ...broadcast, clip_draft_ids: clipDraftIds };
+    },
     startBroadcast,
     endBroadcast,
     queueClips,
@@ -1256,6 +1376,7 @@ export function createLiveStudio({
     studioState,
     attachSocket,
     detachSocket,
+    hostDisconnected,
     shutdown,
     busy,
     buildFfmpegTeeCommand,

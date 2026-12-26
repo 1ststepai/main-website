@@ -40,6 +40,7 @@ select, input[type="text"], input:not([type]), input[type="password"] {
 .studio-status { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--text); }
 .studio-status .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .studio-status[data-state="live"] .dot { background: var(--bad); box-shadow: 0 0 0 6px rgba(251, 113, 133, 0.16); }
+.studio-status[data-state="error"] .dot { background: #f59e0b; }
 .studio-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .preflight { display: grid; gap: 4px; min-width: 220px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #0a1020; }
 .preflight-row { display: grid; grid-template-columns: 58px 1fr auto; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; }
@@ -66,8 +67,14 @@ label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
 .ffmpeg-note, .obs-note, .note, .obs-url { color: var(--muted); font-size: 13px; }
 
 .studio-side { display: grid; gap: 14px; align-content: start; }
-.studio-side section { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
-.studio-side h2 { margin: 0 0 10px; color: var(--text); font-size: 15px; }
+.side-tabs { display: flex; gap: 6px; }
+.side-tab { flex: 1; min-height: 38px; border: 1px solid var(--line); border-radius: 10px; background: #121a2e; color: var(--text); cursor: pointer; }
+.side-tab.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.studio-side section, .studio-details { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+.studio-side h2 { margin: 12px 0 10px; color: var(--text); font-size: 15px; }
+.studio-side h2:first-child { margin-top: 0; }
+.studio-details { margin-top: 12px; color: var(--muted); }
+.studio-details summary { cursor: pointer; color: var(--text); }
 .dest-list, .health-dests, .chat-feed { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
 .dest-list li, .health-dests li, .chat-feed li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
 .dest-form, .sim-chat { display: grid; gap: 8px; }

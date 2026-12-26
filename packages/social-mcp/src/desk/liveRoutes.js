@@ -1,23 +1,59 @@
+import { createWriteStream, mkdirSync, unlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { liveStudioPage } from "../liveStudioPage.js";
 import { mcpError } from "../errors.js";
 import { acceptWebsocket, isWebsocketUpgrade } from "../liveWs.js";
 import { roleCan } from "../team.js";
 
-const LIVE_RECORDING_MAX = 500 * 1024 * 1024;
+export const LIVE_RECORDING_MAX = 500 * 1024 * 1024;
 
-async function readBuffer(req, limit) {
-  const chunks = [];
+export async function streamUploadToFile(req, destPath, limit = LIVE_RECORDING_MAX) {
+  mkdirSync(dirname(destPath), { recursive: true, mode: 0o700 });
+  const out = createWriteStream(destPath, { mode: 0o600 });
   let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > limit) throw mcpError("payload_too_large", "That recording is too large to save.", 413);
-    chunks.push(chunk);
+  try {
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) {
+        req.destroy?.();
+        await new Promise((resolve) => {
+          out.once("close", resolve);
+          out.destroy();
+        });
+        throw mcpError("payload_too_large", "That recording is too large to save.", 413);
+      }
+      if (!out.write(chunk)) {
+        await new Promise((resolve) => out.once("drain", resolve));
+      }
+    }
+    await new Promise((resolve, reject) => {
+      out.end((error) => (error ? reject(error) : resolve()));
+    });
+    return { path: destPath, size };
+  } catch (error) {
+    try {
+      unlinkSync(destPath);
+    } catch {
+      // The partial upload may already be gone.
+    }
+    throw error;
   }
-  return Buffer.concat(chunks);
 }
 
 function json(sendJson, res, payload) {
   sendJson(res, 200, { ok: true, ...payload });
+}
+
+export function rejectLiveUpgrade(socket, status = 401, message = "Unauthorized") {
+  const body = String(message || "Unauthorized");
+  try {
+    socket.write(
+      `HTTP/1.1 ${status} ${status === 401 ? "Unauthorized" : "Forbidden"}\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
+    );
+  } catch {
+    // The socket may already be gone.
+  }
+  socket.destroy();
 }
 
 export async function handleLiveHttp({ req, res, url, engine, viewer, sendJson, sendText, readJson }) {
@@ -103,12 +139,16 @@ export async function handleLiveHttp({ req, res, url, engine, viewer, sendJson, 
     const type = String(req.headers["content-type"] || "");
     const id = decodeURIComponent(end[1]);
     if (type.includes("application/json") || !type || type.includes("text/plain")) {
-      const body = type.includes("application/json") ? await readJson(req, LIVE_RECORDING_MAX) : {};
+      const body = type.includes("application/json") ? await readJson(req) : {};
       json(sendJson, res, await studio.endBroadcast(id, body));
       return true;
     }
-    const bytes = await readBuffer(req, LIVE_RECORDING_MAX);
-    json(sendJson, res, await studio.endBroadcast(id, { recording_bytes: bytes, recording_mime: type.split(";")[0] }));
+    const ext = type.includes("webm") ? "webm" : "mp4";
+    const safeId = id.replace(/[^A-Za-z0-9._-]/g, "");
+    if (!safeId) throw mcpError("not_found", "That broadcast was not found.", 404);
+    const destPath = join(engine.store.homePaths.mediaDir, "live", `${safeId}-upload.${ext}`);
+    const saved = await streamUploadToFile(req, destPath, LIVE_RECORDING_MAX);
+    json(sendJson, res, await studio.endBroadcast(id, { recording_path: saved.path, recording_mime: type.split(";")[0] }));
     return true;
   }
   const health = /^\/api\/live\/broadcasts\/([^/]+)\/health$/.exec(path);
@@ -152,7 +192,10 @@ export function handleLiveUpgrade({ req, socket, head, engine }) {
     onText: (text) => {
       if (kind === "ingest" && text === "ping") session.sendText(JSON.stringify({ type: "pong" }));
     },
-    onClose: () => studio.detachSocket(broadcastId, session),
+    onClose: () => {
+      if (kind === "ingest") studio.hostDisconnected(broadcastId);
+      studio.detachSocket(broadcastId, session);
+    },
   });
   studio.attachSocket(broadcastId, session);
   session.sendText(JSON.stringify({ type: "ready", broadcast_id: broadcastId, kind }));

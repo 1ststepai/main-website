@@ -214,7 +214,7 @@ async function loadBrand() {
   document.body.style.setProperty("--accent", state.accent);
   state.destinations = studio.destinations || [];
   state.presets = studio.presets || [];
-  $("ffmpeg-note").textContent = studio.ffmpeg?.available ? studio.ffmpeg.version : studio.ffmpeg?.message;
+  $("ffmpeg-note").textContent = studio.ffmpeg?.available ? "Streaming engine ready" : "The streaming engine is not installed. Browser preview still works.";
   renderPresets();
   renderDestinations();
   const preset = state.presets[0];
@@ -270,7 +270,7 @@ function renderDestinations() {
   const list = $("dest-list");
   if (!state.destinations.length) {
     const empty = document.createElement("li");
-    empty.textContent = "No destinations yet. Add an RTMP key to multistream.";
+    empty.textContent = "No destinations yet. Add a stream link and key to go live in more than one place.";
     list.replaceChildren(empty);
     return;
   }
@@ -442,7 +442,8 @@ async function goLive() {
   $("btn-go-live").hidden = true;
   $("btn-end").hidden = false;
   $("live-status").dataset.state = "live";
-  $("live-label").textContent = "Live";
+  $("live-label").textContent = started.broadcast.status === "error" ? "Not sending" : "Live";
+  if (started.broadcast.status === "error") $("live-status").dataset.state = "error";
   if (started.broadcast.ingest_url) {
     $("obs-url").hidden = false;
     $("obs-url").textContent = started.broadcast.ingest_url;
@@ -499,8 +500,14 @@ async function pollHealth() {
   if (!state.live || !state.broadcast) return;
   try {
     const data = await api(`/api/live/broadcasts/${state.broadcast.id}/health`);
-    $("live-kbps").textContent = `${data.estimated_kbps || 0} kbps`;
+    const quality = $("live-quality");
+    if (quality) quality.textContent = data.status === "error" ? "Not sending" : "Stream Quality";
+    $("live-rate").textContent = String(data.estimated_kbps || 0);
     $("health-error").textContent = data.last_error || "";
+    if (data.status === "error") {
+      $("live-status").dataset.state = "error";
+      $("live-label").textContent = "Not sending";
+    }
     $("health-dests").replaceChildren(...(data.destinations || []).map((row) => {
       const item = document.createElement("li");
       const pill = document.createElement("span");
@@ -632,6 +639,19 @@ $("sim-chat").addEventListener("submit", async (event) => {
   await api(`/api/live/broadcasts/${state.broadcast.id}/chat`, { method: "POST", body: { author: form.get("author"), text: form.get("text") } });
   event.target.reset();
   void pollChat();
+});
+
+document.querySelector(".side-tabs")?.addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-side]");
+  if (!tab) return;
+  for (const button of document.querySelectorAll("[data-side]")) {
+    const on = button === tab;
+    button.classList.toggle("on", on);
+    button.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  for (const panel of document.querySelectorAll("[data-panel]")) {
+    panel.hidden = panel.dataset.panel !== tab.dataset.side;
+  }
 });
 
 paint();
