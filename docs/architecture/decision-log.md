@@ -8,6 +8,15 @@
 - **Affected systems:** `postpath/roadmap.json`, `scripts/postpath-roadmap.mjs`, `/roadmap`, `/roadmap-data.json`, PostPath footer, host rewrites, sitemap, tests.
 - **Rollback:** Revert the PR commits.
 
+## 2026-12-26: PostPath Accounts Hub for every brand's social channels
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/accounts-hub-5456`. No merge and no public deploy.
+- **Decision:** (1) Owners get a top-level Accounts tab that lists Facebook, Instagram, YouTube, LinkedIn, TikTok, and Pinterest for every brand in the signed-in workspace. (2) Filters, health counts, and Connect / Reconnect / Disconnect use the existing OAuth and `/workspace/disconnect` routes. Disconnect asks for confirmation and can return to the Hub. (3) The page reads only that workspace's public connection rows. Tokens stay server-side. Socials remains the per-brand posting-settings page.
+- **Rationale:** Founders and agencies were opening each brand drawer to see channel health. One list makes reconnects and missing channels obvious without mixing tenants.
+- **Affected systems:** `packages/social-mcp` desk nav, Accounts Hub model/page, disconnect return path, workspace CSS. OAuth scopes, publishing, and tenant stores are unchanged.
+- **Evidence:** `packages/social-mcp/test/accounts-hub.test.js`; social-mcp tests; root `npm test` and `npm run build`; desktop/mobile Light+Dark screenshots.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath marketing copy names TikTok Drafts as live and keeps LinkedIn and Pinterest coming soon
 
 - **Owner / status:** Requested by Evan. Local copy update on `cursor/postpath-pricing-faq-limits-2e77`. No merge and no public deploy.

@@ -138,10 +138,10 @@
       "id": "accounts-hub",
       "title": "Unified Accounts Hub",
       "summary": "View and manage every connected social account across all brands in one screen.",
-      "stage": "next",
+      "stage": "live",
       "declaredStage": "next",
       "room": 1,
-      "statusSource": "declared",
+      "statusSource": "detect",
       "overrideStatus": null
     },
     {
@@ -266,6 +266,14 @@
     }
   ],
   "recentlyShipped": [
+    {
+      "title": "Accounts Hub",
+      "summary": "See every brand's connected social accounts in one list, then connect, reconnect, or disconnect from there.",
+      "date": "2026-12-26",
+      "pr": 168,
+      "room": 1,
+      "phase": "Room 1"
+    },
     {
       "title": "TikTok Drafts to Inbox",
       "summary": "Approved TikTok videos can go to the TikTok inbox. Public Direct Post is still waiting on TikTok review.",

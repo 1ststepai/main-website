@@ -18,7 +18,8 @@ const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8"
 test("roadmap status prefers overrideStatus, then public live markers", () => {
   assert.equal(resolveItemStatus({ id: "a", stage: "next", publicLive: true, detect: { file: "package.json" } }).status, "live");
   assert.equal(resolveItemStatus({ id: "b", stage: "next", publicLive: false, detect: { file: "package.json" } }).status, "next");
-  assert.equal(resolveItemStatus({ id: "c", stage: "next", publicLive: true, detect: { file: "packages/social-mcp/src/accountsHub.js" } }).status, "next");
+  assert.equal(resolveItemStatus({ id: "c", stage: "next", publicLive: true, detect: { file: "packages/social-mcp/src/missing-feature.js" } }).status, "next");
+  assert.equal(resolveItemStatus({ id: "hub", stage: "next", publicLive: true, detect: { file: "packages/social-mcp/src/accountsHub.js" } }).status, "live");
   assert.equal(resolveItemStatus({ id: "d", stage: "live", publicLive: true, detect: { file: "missing-file.js" } }).status, "next");
   assert.equal(resolveItemStatus({ id: "e", stage: "next", overrideStatus: "live" }).status, "live");
   assert.equal(detectPasses({ file: "postpath/roadmap.json" }), true);
@@ -59,12 +60,12 @@ test("generated roadmap data stays honest and publishes the shared JSON", async 
   assert.ok(live.includes("official-publishing"));
   assert.ok(live.includes("brand-memory"));
   assert.equal(live.includes("web-media-upload"), false);
-  assert.equal(live.includes("accounts-hub"), false);
+  assert.ok(live.includes("accounts-hub"));
   assert.equal(live.includes("linkedin"), false);
   assert.equal(live.includes("tiktok-direct-post"), false);
   assert.equal(live.includes("pinterest"), false);
   assert.ok(next.includes("web-media-upload"));
-  assert.ok(next.includes("accounts-hub"));
+  assert.equal(next.includes("accounts-hub"), false);
   assert.ok(disk.recentlyShipped.length > 0);
   assert.ok(disk.recentlyShipped.every((entry) => entry.title && entry.summary && entry.date && "pr" in entry && entry.phase));
   const annotated = disk.recentlyShipped.find((entry) => entry.title === "TikTok Drafts to Inbox");

@@ -211,6 +211,14 @@
   ],
   "recentlyShipped": [
     {
+      "title": "Accounts Hub",
+      "summary": "See every brand's connected social accounts in one list, then connect, reconnect, or disconnect from there.",
+      "date": "2026-12-26",
+      "pr": 168,
+      "room": 1,
+      "phase": "Room 1"
+    },
+    {
       "title": "TikTok Drafts to Inbox",
       "summary": "Approved TikTok videos can go to the TikTok inbox. Public Direct Post is still waiting on TikTok review.",
       "date": "2026-12-26",
