@@ -156,7 +156,7 @@ function activePlatforms({ profile, connections, posts, window, skipYoutube }) {
   }
   for (const platform of Object.keys(profile.cadence || {})) platforms.add(platform);
   if (skipYoutube) platforms.delete("youtube");
-  return [...platforms].filter(Boolean).sort();
+  return [...platforms].filter(Boolean).sort((left, right) => left.localeCompare(right));
 }
 
 export function computeWeeklyGoals({

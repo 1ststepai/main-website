@@ -1316,7 +1316,7 @@ export function createEngine({
     const profile = requireWritableProfile(profile_id);
     const patch = {};
     if (cadence) {
-      const next = { ...(profile.cadence || {}), ...normalizeCadencePatch(cadence) };
+      const next = { ...profile.cadence, ...normalizeCadencePatch(cadence) };
       for (const [platform, row] of Object.entries(next)) {
         const weekly = cadence?.[platform]?.weekly ?? profile.cadence?.[platform]?.weekly;
         if (weekly != null && row && typeof row === "object") next[platform] = { ...row, weekly };
