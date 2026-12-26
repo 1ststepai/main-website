@@ -177,9 +177,10 @@ test("approving publishes, emails the owner once per event, and honours the sett
     assert.match(mail[1].text, /https:\/\/www\.instagram\.com\/p\/abc\//);
 
     const stale = await ownerForm(base, review, cookie, { decision: "approve" });
-    assert.equal(stale.status, 200);
-    assert.match(await stale.text(), /Already sent/);
-    await assert.rejects(() => engine.ownerDecide({ post_id: first.post.id, decision: "approve" }), /already sent/);
+    assert.equal(stale.status, 303);
+    assert.match(stale.headers.get("location"), /^\/owner/);
+    const again = await engine.ownerDecide({ post_id: first.post.id, decision: "approve" });
+    assert.equal(again.idempotent, true);
     assert.equal(engine.store.getPost(first.post.id).status, "published", "an old link cannot republish");
 
     graphDown = true;

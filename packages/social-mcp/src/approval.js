@@ -110,6 +110,13 @@ export function verifyApprovalToken(token, key, { allowExpired = false } = {}) {
   return payload;
 }
 
+/** True once a second Approve must leave the post alone. */
+export function approvalAlreadySettled(post) {
+  if (!post) return false;
+  if (["publishing", "published", "handed_off", "delivery_uncertain"].includes(post.status)) return true;
+  return approvalIsValid(post);
+}
+
 export function approvalIsValid(post) {
   if (!post?.approval?.content_hash || post.approval.status !== "approved") return false;
   if (post.approval.content_hash !== draftContentHash(post)) return false;
@@ -123,9 +130,9 @@ export function approvalIsValid(post) {
   return true;
 }
 
-/** Still waiting for the owner. A rejected draft leaves the queue until it is edited. */
+/** Still waiting for the owner. Failed posts need recovery, not another approval. A rejected draft leaves the queue until it is edited. */
 export function awaitsApproval(post) {
-  if (!["draft", "scheduled", "failed"].includes(post.status)) return false;
+  if (!["draft", "scheduled"].includes(post.status)) return false;
   if (post.approval?.status === "rejected" && post.approval.content_hash === draftContentHash(post)) return false;
   return !approvalIsValid(post);
 }

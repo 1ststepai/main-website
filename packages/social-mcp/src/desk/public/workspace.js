@@ -70,8 +70,53 @@ document.body.append(live);
 const editors = [];
 let leaving = false;
 
-function copyText(text) {
-  return navigator.clipboard.writeText(text);
+function copyTextFallback(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.setAttribute("aria-hidden", "true");
+  area.style.position = "fixed";
+  area.style.top = "0";
+  area.style.left = "-9999px";
+  document.body.append(area);
+  area.focus();
+  area.select();
+  area.setSelectionRange(0, text.length);
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  }
+  area.remove();
+  return copied;
+}
+
+function revealSelectablePrompt(target) {
+  if (!target) return;
+  target.classList.add("is-selectable");
+  target.setAttribute("tabindex", "0");
+  const range = document.createRange();
+  range.selectNodeContents(target);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  target.focus?.();
+}
+
+async function copyText(text, target) {
+  const value = String(text || "");
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Clipboard permission can be denied; the fallback still copies or selects the prompt.
+    }
+  }
+  if (copyTextFallback(value)) return true;
+  revealSelectablePrompt(target);
+  return false;
 }
 
 function confirmMessage(el) {
@@ -90,11 +135,12 @@ document.querySelectorAll("[data-copy-post]").forEach((button) => {
     const original = button.textContent;
     let copied = true;
     try {
-      await copyText(target?.textContent || "");
+      copied = await copyText(target?.textContent || "", target);
     } catch {
       copied = false;
+      revealSelectablePrompt(target);
     }
-    button.textContent = copied ? "Copied!" : "Copy failed";
+    button.textContent = copied ? "Copied!" : "Select and copy";
     setTimeout(() => {
       button.textContent = original;
     }, 1800);
@@ -109,12 +155,13 @@ document.querySelectorAll(".copy-btn").forEach((button) => {
     const target = document.getElementById(button.dataset.copyTarget || "");
     let copied = true;
     try {
-      await copyText(target?.textContent || "");
+      copied = await copyText(target?.textContent || "", target);
     } catch {
       copied = false;
+      revealSelectablePrompt(target);
     }
     button.classList.toggle("copied", copied);
-    label.textContent = copied ? "Copied!" : "Copy failed";
+    label.textContent = copied ? "Copied!" : "Select and copy";
     live.textContent = label.textContent;
     clearTimeout(reset);
     reset = setTimeout(() => {
@@ -190,11 +237,50 @@ document.querySelectorAll("form").forEach((form) => {
     // The button stays enabled: a disabled submitter would drop its name and value from the request.
     form.dataset.sent = "1";
     setBusy(event.submitter, true);
+    if (form.id === "approve-all") showApproveOverlay(form);
   });
 });
 
+function approveAllCount(form) {
+  return Number(form.querySelector("[name='item_count']")?.value || form.querySelector("[data-approve-count]")?.textContent) || 0;
+}
+
+function showApproveOverlay(form) {
+  if (document.getElementById("approve-all-overlay")) return;
+  const count = approveAllCount(form);
+  const overlay = document.createElement("div");
+  overlay.id = "approve-all-overlay";
+  overlay.className = "approve-overlay";
+  overlay.setAttribute("role", "alertdialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-live", "assertive");
+  overlay.setAttribute("aria-busy", "true");
+  const card = document.createElement("div");
+  card.className = "approve-overlay-card";
+  const mark = document.createElement("div");
+  mark.className = "approve-overlay-mark";
+  const logo = document.createElement("img");
+  logo.src = "/assets/postpath-mark.svg";
+  logo.width = 72;
+  logo.height = 72;
+  logo.alt = "";
+  mark.append(logo);
+  const status = document.createElement("p");
+  status.textContent = count === 1 ? "Approving 1 post & slotting into your cadence…" : `Approving ${count} posts & slotting into your cadence…`;
+  card.append(mark, status);
+  overlay.append(card);
+  document.body.append(overlay);
+  document.body.classList.add("approve-busy");
+}
+
+function hideApproveOverlay() {
+  document.getElementById("approve-all-overlay")?.remove();
+  document.body.classList.remove("approve-busy");
+}
+
 // Going back can restore this page from cache with its buttons still in the loading state.
 window.addEventListener("pageshow", (event) => {
+  hideApproveOverlay();
   if (!event.persisted) return;
   leaving = false;
   document.querySelectorAll("form[data-sent]").forEach((form) => {
@@ -378,15 +464,17 @@ function setUpEditor(form) {
   const { text, title, when, local_time: picker, utc_at: utc } = form.elements;
   const panels = [...form.querySelectorAll("details.edit")];
   const label = form.querySelector("[data-when-label]");
-  const row = label.closest("[data-when]");
+  const row = label?.closest("[data-when]");
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let unsaved = form.hasAttribute("data-unsaved");
+  if (!picker || !utc || !label || !row || !when) return { form, dirty: () => unsaved };
 
   if (picker.dataset.utc) {
     picker.defaultValue = pickerValue(new Date(picker.dataset.utc));
     picker.value = picker.defaultValue;
   }
-  if (zone) form.querySelector("[data-edit-zone]").textContent = `Your time zone: ${zone.replaceAll("_", " ")}`;
+  const zoneNote = form.querySelector("[data-edit-zone]");
+  if (zone && zoneNote) zoneNote.textContent = `Your time zone: ${zone.replaceAll("_", " ")}`;
 
   // An hour repeats when clocks go back, so an untouched time keeps its exact instant.
   const pickedTime = () => new Date(picker.dataset.utc && picker.value === picker.defaultValue ? picker.dataset.utc : picker.value);
@@ -445,7 +533,7 @@ function setUpEditor(form) {
   }, true);
 
   panels.forEach((panel) => {
-    panel.querySelector("summary").addEventListener("click", (event) => {
+    panel.querySelector("summary")?.addEventListener("click", (event) => {
       event.preventDefault();
       panel.open = !panel.open;
       if (!panel.open || !panel.contains(text)) return;
@@ -454,7 +542,7 @@ function setUpEditor(form) {
     });
   });
 
-  form.querySelector("[data-discard]").addEventListener("click", (event) => {
+  form.querySelector("[data-discard]")?.addEventListener("click", (event) => {
     if (unsaved) {
       leaving = true;
       return;
@@ -466,7 +554,7 @@ function setUpEditor(form) {
       panel.open = false;
     });
     sync();
-    last.querySelector("summary").focus();
+    last?.querySelector("summary")?.focus();
     live.textContent = "Edits discarded.";
   });
 
@@ -705,10 +793,14 @@ async function renewApproval(form) {
   const action = new URL(form.getAttribute("action"), location.href);
   const token = decodeURIComponent(action.pathname.slice("/approve/".length));
   const response = await fetch(`/owner/approve-link?token=${encodeURIComponent(token)}`, { headers: { accept: "application/json" } });
-  // A changed draft keeps its old link, which the server refuses. It has to be read again before it is approved.
   if (!response.ok) return;
-  const { path } = await response.json();
-  if (!form.dataset.sent) form.setAttribute("action", path + action.search);
+  const data = await response.json();
+  if (data.stale) {
+    const id = data.post_id || form.closest("article")?.id?.replace(/^post-/, "");
+    if (id) location.assign(`/owner?updated=${encodeURIComponent(id)}#post-${encodeURIComponent(id)}`);
+    return;
+  }
+  if (!form.dataset.sent) form.setAttribute("action", data.path + action.search);
 }
 
 function renewApprovals() {
@@ -927,4 +1019,6 @@ document.querySelectorAll("form").forEach((form) => {
 });
 
 setupCaptionToggles();
-window.matchMedia("(max-width: 767px)").addEventListener("change", setupCaptionToggles);
+const phoneViewport = window.matchMedia("(max-width: 767px)");
+if (phoneViewport?.addEventListener) phoneViewport.addEventListener("change", setupCaptionToggles);
+else phoneViewport?.addListener?.(setupCaptionToggles);
