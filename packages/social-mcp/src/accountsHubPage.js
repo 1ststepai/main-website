@@ -1,7 +1,7 @@
 /**
  * Accounts Hub tab HTML. Filters stay in the address so a reload keeps the same view.
  */
-import { accountsHref } from "./accountsHub.js";
+import { accountsHref, verifySummaryBanner } from "./accountsHub.js";
 import { brandTile, icon } from "./icons.js";
 import { brandAvatar, esc, whenTag } from "./pages.js";
 
@@ -28,11 +28,14 @@ function statusPill(status) {
   return `<span class="pill ${tone}">${tone ? `<span class="dot ${tone}"></span>` : ""}${label}</span>`;
 }
 
-function healthBar(model) {
+function healthBar(model, { manage, csrf }) {
   const { connected, needs_reconnect: broken, not_connected: missing } = model.health;
   const next = model.next;
   const soon = (model.rows || []).some((row) => row.token_expiring);
   const tone = broken || soon ? "warn" : missing && next.kind !== "ok" ? "" : "on";
+  const verify = manage
+    ? `<form method="post" action="/owner/accounts/verify-all"><input type="hidden" name="csrf" value="${esc(csrf)}" /><button class="btn no" type="submit">Verify all connections</button></form>`
+    : "";
   return `<section class="hub-health panel reveal" style="--i:1" aria-labelledby="hub-health-title">
 <div class="hub-health-copy">
 <p class="eyebrow" id="hub-health-title">Channel health</p>
@@ -43,7 +46,7 @@ function healthBar(model) {
 </ul>
 <p class="note">${esc(next.text)}</p>
 </div>
-<div class="hub-health-act"><a class="btn ${broken || next.kind === "connect" || next.kind === "create_brand" ? "yes" : "no"}" href="${esc(next.href)}">${esc(next.label)}${icon("arrow")}</a></div>
+<div class="hub-health-act">${verify}<a class="btn ${broken || next.kind === "connect" || next.kind === "create_brand" ? "yes" : "no"}" href="${esc(next.href)}">${esc(next.label)}${icon("arrow")}</a></div>
 <span class="sr-only">${tone === "warn" ? "Some channels need a reconnect." : ""}</span>
 </section>`;
 }
@@ -116,9 +119,14 @@ function channelFace(row) {
 function accountRow(row, context) {
   const brand = { id: row.profile_id, name: row.brand_name, logo_path: row.logo_path };
   const when = row.updated_at ? whenTag(row.updated_at) : "";
-  const stamp = row.status === "not_connected" ? "No account linked yet" : when ? `Updated ${when}` : "Connected";
+  const stamp = row.status === "not_connected" ? "No account linked yet" : row.freshness || (when ? `Updated ${when}` : "Connected");
   const handle = row.handle ? `<span class="hub-handle">${esc(row.handle)}</span>` : "";
-  const reason = row.status_reason || row.expiry_warning ? `<span class="note">${esc(row.status_reason || row.expiry_warning)}</span>` : "";
+  const warning = row.status === "connected" && row.last_verify_warning ? `<span class="note">${esc(row.last_verify_warning)}</span>` : "";
+  const reason = row.status === "needs_reconnect"
+    ? ""
+    : row.status_reason || row.expiry_warning
+      ? `<span class="note">${esc(row.status_reason || row.expiry_warning)}</span>`
+      : warning;
   return `<article class="hub-row item">
 <div class="hub-who">
 ${channelFace(row)}
@@ -132,7 +140,7 @@ ${reason}
 </div>
 <div class="hub-brand">${brandAvatar(brand)}<span>${esc(row.brand_name)}</span></div>
 ${statusPill(row.status)}
-<p class="hub-when note">${stamp}</p>
+<p class="hub-when note">${esc(stamp)}</p>
 ${accountActions(row, context)}
 </article>`;
 }
@@ -147,13 +155,16 @@ function emptyState(model, manage) {
   return "";
 }
 
-export function accountsHubBody({ model, manage = true } = {}) {
+export function accountsHubBody({ model, manage = true, csrf = "", verifyBanner = "" } = {}) {
   const brandCount = model.brands.length;
   const returnTo = model.href;
   const context = { manage, returnTo, brandCount };
   const expiring = (model.rows || []).filter((row) => row.token_expiring && row.status === "connected");
   const expiryBanner = expiring.length
     ? `<section class="cadence-banner" role="status"><div><strong>A login expires soon</strong><p>${esc(expiring[0].expiry_warning || "Reconnect the account so scheduled posts keep going out.")}</p></div><div class="cadence-banner-actions">${manage && expiring[0].reconnect_href ? `<a class="btn yes" href="${esc(expiring[0].reconnect_href)}">Reconnect</a>` : ""}</div></section>`
+    : "";
+  const summary = verifyBanner
+    ? `<section class="cadence-banner" role="status"><div><strong>${esc(verifyBanner)}</strong><p>PostPath pinged each connected account without posting.</p></div></section>`
     : "";
   if (!model.brands.length) {
     return `<header class="page-head reveal"><div><h1>Accounts</h1><p>See every channel for every brand in this workspace.</p></div></header>
@@ -163,8 +174,11 @@ ${emptyState(model, manage)}`;
     ? `<div class="hub-list reveal" style="--i:3">${model.rows.map((row) => accountRow(row, context)).join("")}</div>`
     : emptyState(model, manage);
   return `<header class="page-head reveal"><div><h1>Accounts</h1><p>See every channel for every brand in this workspace. Connect, reconnect, or disconnect from this list.</p></div></header>
+${summary}
 ${expiryBanner}
-${healthBar(model)}
+${healthBar(model, { manage, csrf })}
 ${filters(model)}
 ${list}`;
 }
+
+export { verifySummaryBanner };

@@ -114,7 +114,7 @@ import { hasTitle, postedText, textLimit } from "./postView.js";
 import { dropBrandLogo } from "./brandLogo.js";
 import { dropPostThumbnail } from "./postThumbnail.js";
 import { assertProfileAllowed, getLicenseState } from "./license.js";
-import { classifyAuthFailure, probeMetaToken, probeYouTubeToken } from "./accountHealth.js";
+import { classifyAuthFailure, probeMetaConnection, probeYouTubeToken, summarizeVerifyResults } from "./accountHealth.js";
 import { workspaceActivitySummary } from "./notifications.js";
 import { assertBrandLimit, canUseCommandCenter } from "./billing.js";
 import { publishingPausedForPayment } from "./pastDue.js";
@@ -492,24 +492,49 @@ export function createEngine({
     return marked;
   }
 
-  async function checkAccountHealth({ profile_id, platform, skip_youtube = false } = {}) {
+  async function checkAccountHealth({ profile_id, platform, skip_youtube = false, signal } = {}) {
     const connections = store
       .listConnections(profile_id)
       .filter((row) => !platform || row.platform === platform)
       .filter((row) => !skip_youtube || row.platform !== "youtube");
     const results = [];
+    const timedFetch = (url, opts = {}) => {
+      if (!signal) return fetchImpl(url, opts);
+      if (!opts.signal) return fetchImpl(url, { ...opts, signal });
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      if (signal.aborted || opts.signal.aborted) controller.abort();
+      else {
+        signal.addEventListener("abort", abort, { once: true });
+        opts.signal.addEventListener("abort", abort, { once: true });
+      }
+      return Promise.resolve(fetchImpl(url, { ...opts, signal: controller.signal })).finally(() => {
+        signal.removeEventListener?.("abort", abort);
+        opts.signal.removeEventListener?.("abort", abort);
+      });
+    };
     for (const connection of connections) {
+      if (signal?.aborted) break;
       const secrets = store.readSecrets(connection.profile_id, connection.platform);
       let probe = { ok: true, status: connection.status || "connected", reason: connection.status_reason || null };
       if (connection.platform === "facebook" || connection.platform === "instagram") {
-        probe = await probeMetaToken({ token: secrets?.page_access_token, fetchImpl });
+        probe = await probeMetaConnection({
+          platform: connection.platform,
+          token: secrets?.page_access_token,
+          pageId: connection.page_id,
+          instagramId: connection.instagram_id,
+          fetchImpl: timedFetch,
+        });
       } else if (connection.platform === "youtube") {
-        probe = await probeYouTubeToken({ secrets, oauth: oauthConfig(env, oauth.redirectUri).google, fetchImpl });
+        probe = await probeYouTubeToken({ secrets, oauth: oauthConfig(env, oauth.redirectUri).google, fetchImpl: timedFetch, now: now() });
+        if (probe.ok && probe.secrets?.access_token && probe.secrets.access_token !== secrets?.access_token) {
+          store.updateSecrets(connection.profile_id, "youtube", probe.secrets);
+        }
       } else if (connection.platform === "linkedin") {
         probe = await probeLinkedInToken({
           secrets,
           oauth: oauthConfig(env, oauth.redirectUri).linkedin,
-          fetchImpl,
+          fetchImpl: timedFetch,
           now: now(),
           onSecrets: (next) => store.updateSecrets(connection.profile_id, "linkedin", next),
         });
@@ -517,7 +542,7 @@ export function createEngine({
         probe = await probePinterestToken({
           secrets,
           oauth: oauthConfig(env, oauth.redirectUri).pinterest,
-          fetchImpl,
+          fetchImpl: timedFetch,
           now: now(),
           onSecrets: (next) => store.updateSecrets(connection.profile_id, "pinterest", next),
         });
@@ -525,23 +550,40 @@ export function createEngine({
         probe = await probeTikTokToken({
           secrets,
           oauth: oauthConfig(env, oauth.redirectUri).tiktok,
-          fetchImpl,
+          fetchImpl: timedFetch,
           now: now(),
           onSecrets: (next) => store.updateSecrets(connection.profile_id, "tiktok", next),
         });
       }
+      const stamp = new Date(now()).toISOString();
       if (!probe.ok && !probe.transient) {
         store.markConnectionStatus(connection.profile_id, connection.platform, {
           status: probe.status || "needs_reconnect",
           reason: probe.reason,
           provider_code: probe.provider_code,
         });
+        store.updateConnectionVerify(connection.profile_id, connection.platform, {
+          last_verified_at: stamp,
+          last_verify_error: probe.last_verify_error || probe.reason,
+          last_verify_warning: null,
+        });
         notifyReconnectOnce(connection.profile_id, connection.platform);
         holdPostsForReconnect(connection.profile_id, connection.platform);
-      } else if (probe.ok && connection.status && connection.status !== "connected") {
-        store.markConnectionStatus(connection.profile_id, connection.platform, {
-          status: "connected",
-          reason: null,
+      } else if (probe.transient) {
+        store.updateConnectionVerify(connection.profile_id, connection.platform, {
+          last_verify_warning: probe.last_verify_warning || probe.reason || "This account could not be checked just now.",
+        });
+      } else if (probe.ok) {
+        if (connection.status && connection.status !== "connected") {
+          store.markConnectionStatus(connection.profile_id, connection.platform, {
+            status: "connected",
+            reason: null,
+          });
+        }
+        store.updateConnectionVerify(connection.profile_id, connection.platform, {
+          last_verified_at: stamp,
+          last_verify_error: null,
+          last_verify_warning: null,
         });
       }
       results.push({
@@ -550,7 +592,11 @@ export function createEngine({
         ...decorateConnection(store.listConnections(connection.profile_id).find((row) => row.platform === connection.platform) || connection),
       });
     }
-    return { tenant_id: tenantId, connections: results };
+    return { tenant_id: tenantId, connections: results, ...summarizeVerifyResults(results) };
+  }
+
+  async function verifyLiveConnections(input = {}) {
+    return checkAccountHealth(input);
   }
 
   async function connectAccounts(profileId, options) {
@@ -3453,6 +3499,7 @@ export function createEngine({
     upsertProfile,
     listAccounts,
     checkAccountHealth,
+    verifyLiveConnections,
     connectAccounts,
     connectBluesky,
     setPinterestBoard,

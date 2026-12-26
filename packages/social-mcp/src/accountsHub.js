@@ -75,6 +75,39 @@ function stampOf(row) {
   return row?.updated_at || row?.status_changed_at || row?.connected_at || "";
 }
 
+export function relativeCheckAge(iso, now = Date.now()) {
+  const at = Date.parse(iso || "");
+  if (!Number.isFinite(at)) return "";
+  const delta = Math.max(0, now - at);
+  const minutes = Math.floor(delta / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+export function freshnessCopy(row, now = Date.now()) {
+  if (!row || row.status === "not_connected") return "";
+  if (row.status === "needs_reconnect") {
+    const reason = String(row.last_verify_error || row.status_reason || "Reconnect this account.").trim();
+    return `Needs reconnect — ${reason}`;
+  }
+  if (!row.last_verified_at) return "Not checked yet";
+  const age = relativeCheckAge(row.last_verified_at, now);
+  return age ? `Live · checked ${age}` : "Live";
+}
+
+export function verifySummaryBanner({ live, total, needs_reconnect: broken, warnings } = {}) {
+  const verified = Number(live);
+  const count = Number(total);
+  if (!Number.isFinite(verified) || !Number.isFinite(count) || count < 0) return "";
+  const parts = [`Verified ${verified} of ${count} connections live`];
+  if (Number(broken) > 0) parts.push(`${Number(broken)} needs reconnect`);
+  if (Number(warnings) > 0) parts.push(`${Number(warnings)} could not be checked`);
+  return parts.join(" · ");
+}
+
 function nextAction({ brands, rows, configured }) {
   if (!brands.length) {
     return {
@@ -137,6 +170,7 @@ export function buildAccountsHub({
   connections = [],
   params = new URLSearchParams(),
   configured = {},
+  now = Date.now(),
 } = {}) {
   const brands = (profiles || []).map((profile) => ({
     id: profile.id,
@@ -173,6 +207,10 @@ export function buildAccountsHub({
         initial: initialOf(label, brand.name),
         updated_at: stampOf(connection),
         status_reason: status === "needs_reconnect" ? connection?.status_reason || connection?.expiry_warning || "" : connection?.expiry_warning || "",
+        last_verified_at: connection?.last_verified_at || "",
+        last_verify_error: connection?.last_verify_error || "",
+        last_verify_warning: connection?.last_verify_warning || "",
+        freshness: freshnessCopy({ ...connection, status }, now),
         token_expiring: Boolean(connection?.token_expiring),
         expiry_warning: connection?.expiry_warning || "",
         available,
