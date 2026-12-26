@@ -104,6 +104,10 @@ test("Accounts Hub HTML shows health, filters, actions, and no tokens", () => {
   assert.match(html, /Needs attention/);
   assert.match(html, /@acmecoffee/);
   assert.match(html, /Needs reconnect/);
+  assert.match(html, /Needs reconnect — The login expired/);
+  assert.match(html, /Not checked yet/);
+  assert.match(html, /Verify all connections/);
+  assert.match(html, /action="\/owner\/accounts\/verify-all"/);
   assert.match(html, /href="\/reconnect\/meta\?brand=acme"/);
   assert.match(html, /href="\/connect\/start\?provider=youtube&amp;brand=acme"/);
   assert.match(html, /data-confirm="Disconnect Facebook and Instagram from Acme Coffee/);

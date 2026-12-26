@@ -291,6 +291,18 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     return publicConnection(row);
   }
 
+  /** Live verification stamps. Transient warnings leave status and last_verified_at alone. */
+  function updateConnectionVerify(profileId, platform, { last_verified_at, last_verify_error, last_verify_warning } = {}) {
+    reload();
+    const row = db.connections[connectionKey(profileId, platform)];
+    if (!row) return null;
+    if (last_verified_at !== undefined) row.last_verified_at = last_verified_at;
+    if (last_verify_error !== undefined) row.last_verify_error = last_verify_error;
+    if (last_verify_warning !== undefined) row.last_verify_warning = last_verify_warning;
+    persist();
+    return publicConnection(row);
+  }
+
   function listPosts({ profileId, status } = {}) {
     reload();
     if (status || profileId) {
@@ -598,6 +610,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     saveBoards,
     deleteConnection,
     markConnectionStatus,
+    updateConnectionVerify,
     listPosts,
     getPost,
     savePost,
@@ -805,6 +818,9 @@ function publicConnection(row) {
     status,
     status_reason: rest.status_reason || null,
     status_changed_at: rest.status_changed_at || rest.updated_at || rest.connected_at || null,
+    last_verified_at: rest.last_verified_at || null,
+    last_verify_error: rest.last_verify_error || null,
+    last_verify_warning: rest.last_verify_warning || null,
     has_secrets: Boolean(secrets_enc),
   };
 }

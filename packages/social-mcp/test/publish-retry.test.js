@@ -60,7 +60,7 @@ test("only the account a due post uses is checked, once", async () => {
     engine.store.saveConnection({ profile_id: "acme", platform: "instagram", instagram_id: "ig_1" }, { page_access_token: "t" });
     await due("Hello");
     await engine.publishDue();
-    assert.deepEqual(calls, ["GET /v22.0/me", "POST /v22.0/page_acme/feed"]);
+    assert.deepEqual(calls, ["GET /v22.0/page_acme", "POST /v22.0/page_acme/feed"]);
   });
 });
 
