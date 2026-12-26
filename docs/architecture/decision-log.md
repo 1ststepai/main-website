@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath failed-post recovery and not-live platform guard
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-failed-post-recovery-1de0`. No merge and no public deploy.
+- **Decision:** PostPath keeps one publish-readiness check for every queue, schedule, approve, retry, and publish path. TikTok stays visible but cannot take posts until `TIKTOK_DIRECT_POST_APPROVED=true`. Failed posts show a plain-language recovery card with a next step, and TikTok-not-live failures offer Move to Drafts and Copy Text instead of Retry.
+- **Why:** Users asked failed posts to explain how to fix them, and asked PostPath to stop sending posts to TikTok while Direct Post is still waiting on app review.
+- **Affected systems:** `packages/social-mcp` engine, composer, CSV import, queue, Command Center, and recovery APIs.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath live automated-posts chart and opt-in viral milestones
 
 - **Owner / status:** Requested by Evan. Implemented on `cursor/live-viral-milestones-chart-8619`. No merge and no public deploy.

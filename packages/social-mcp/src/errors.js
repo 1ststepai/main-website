@@ -18,6 +18,7 @@ export function nextActionFor(error) {
     return "Open the reconnect_url from list_accounts and ask the owner to sign in again.";
   }
   if (code === "YOUTUBE_WEB_ONLY") return "Open mcp.postpath.dev, sign in, and finish YouTube work in the PostPath workspace.";
+  if (code === "platform_not_live") return "This platform isn't live yet. Keep the post in Drafts, or copy the text and publish it yourself later.";
   if (code === "approval_required") return "Send the owner the approval_url and wait. Do not approve it yourself.";
   if (code === "unknown_profile") return "Call upsert_profile to create the brand, or list_accounts to see existing brand ids.";
   if (code === "invalid_profile") return "Retry upsert_profile with an id of 2–64 characters using letters, numbers, _ or -.";

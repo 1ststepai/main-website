@@ -19,6 +19,10 @@
 
   const form = document.querySelector("[data-composer]");
   if (!form) return;
+  if (new URLSearchParams(location.search).get("focus") === "media") {
+    form.querySelector("[data-dropzone]")?.focus();
+    form.querySelector("[data-dropzone]")?.scrollIntoView({ block: "center" });
+  }
 
   const caption = form.querySelector("[data-composer-caption]");
   const title = form.querySelector("#composer-title");

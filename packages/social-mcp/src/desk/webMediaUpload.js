@@ -3,7 +3,7 @@
  * Files still land through the existing signed upload pipeline.
  */
 import { mcpError } from "../errors.js";
-import { livePlatforms } from "../livePlatforms.js";
+import { assertPlatformCanQueue, composerPlatformChoices, publishablePlatforms } from "../platformReadiness.js";
 import { UPLOAD_MAX_BYTES, assertMime, safeMediaName } from "../mediaAssets.js";
 import { PLATFORM_LABELS } from "../platforms.js";
 import { captionLimit, DRAFT_FIELD_LIMITS, PLATFORM_TEXT_LIMITS } from "../publish/validate.js";
@@ -92,7 +92,11 @@ export function platformAllowsTextOnly(platform) {
 }
 
 export function composerPlatforms(env) {
-  return livePlatforms(env);
+  return publishablePlatforms(env);
+}
+
+export function composerChoices(env) {
+  return composerPlatformChoices(env);
 }
 
 export function composerCharLimits(platform) {
@@ -175,9 +179,17 @@ export function validateComposeInput(engine, body, env) {
   const profile = engine.store.getProfile(profileId);
   if (!profile) throw mcpError("invalid_profile", "Choose a brand for this post.", 400);
   const platform = String(body.platform || "").trim();
-  if (!composerPlatforms(env).includes(platform)) {
+  const postId = String(body.post_id || "").trim();
+  const existing = postId ? engine.store.getPost(postId) : null;
+  const keepingHistorical = Boolean(existing && existing.platform === platform);
+  if (!keepingHistorical && !composerPlatforms(env).includes(platform)) {
+    if (composerChoices(env).some((choice) => choice.id === platform && !choice.live)) {
+      assertPlatformCanQueue(platform, env, "create");
+    }
     throw mcpError("invalid_platform", "Choose a platform this workspace can post to.", 400);
   }
+  if (!keepingHistorical) assertPlatformCanQueue(platform, env, "create");
+  if (keepingHistorical && scheduledAtFrom(body)) assertPlatformCanQueue(platform, env, "schedule");
   const caption = String(body.caption || body.text || "").trim();
   const title = String(body.title || "").trim();
   const description = String(body.description || (platform === "youtube" || platform === "pinterest" ? caption : "")).trim();

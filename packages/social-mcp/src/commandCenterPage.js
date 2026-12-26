@@ -8,6 +8,7 @@ import { COMMAND_CENTER_PATH } from "./commandCenter.js";
 import { brandTile, icon } from "./icons.js";
 import { networkName } from "./notifications.js";
 import { brandAvatar, brandOnNetwork, copyButton, esc, resultFigures, shortNumber, typePill, whenTag } from "./pages.js";
+import { recoveryCard } from "./recoveryView.js";
 import { RANGES, parseRange } from "./portfolio.js";
 
 const COLORS = 8;
@@ -105,14 +106,16 @@ const KIND_LABELS = {
 };
 
 function attentionRow(row, index, context) {
-  const { profiles } = context;
+  const { profiles, postsById, env, manage, returnTo } = context;
   const profile = profiles.get(row.profile_id);
+  const failedPost = row.kind === "failed_post" ? postsById?.get(row.post_id || row.id) : null;
+  const recovery = failedPost ? recoveryCard(failedPost, { env, manage, returnTo, compact: true }) : "";
   return `<li>${row.platform ? brandOnNetwork(profile, row.platform) : brandAvatar(profile, "xl")}
 <div class="who"><p class="tags"><span class="pill ${TONES[row.kind]}">${KIND_LABELS[row.kind]}</span><span class="brand-tag">${esc(row.brand)}</span></p>
-<h3>${esc(row.title)}</h3>
+${recovery ? "" : `<h3>${esc(row.title)}</h3>`}
 ${row.excerpt ? `<p class="text">${esc(row.excerpt)}</p>` : ""}
-<p class="note">${row.due_at ? `<strong>${whenTag(row.due_at)}.</strong> ` : ""}${esc(row.detail)}</p></div>
-<div class="act">${attentionAction(row, index, context)}</div></li>`;
+${recovery ? recovery : `<p class="note">${row.due_at ? `<strong>${whenTag(row.due_at)}.</strong> ` : ""}${esc(row.detail)}</p>`}</div>
+<div class="act">${recovery ? "" : attentionAction(row, index, context)}</div></li>`;
 }
 
 function attentionBand(brief, context) {
@@ -423,13 +426,14 @@ function pageHead({ brief, brands, portfolio, state, filtered, returnTo, manage 
 <div class="cc-tools">${segment("Posts published in", range)}${manage && measurable ? `<form method="post" action="/owner/metrics/refresh"><input type="hidden" name="return" value="${esc(returnTo)}" /><button class="btn no" type="submit" data-busy-label="Refreshing">${icon("refresh")}<span data-label>Refresh</span></button></form>` : ""}</div></header>`;
 }
 
-export function commandCenterBody({ brief, portfolio, brands, state, reviewed = "", refreshed = "", access: { manage, approve = manage } = { manage: true, approve: true } }) {
+export function commandCenterBody({ brief, portfolio, brands, state, reviewed = "", refreshed = "", posts = [], env = process.env, access: { manage, approve = manage } = { manage: true, approve: true } }) {
   const profiles = new Map(brands.map((brand) => [brand.id, brand]));
   const colors = new Map(brands.map((brand, index) => [brand.id, index % COLORS]));
   const brandNames = new Map(brands.map((brand) => [brand.id, brand.name]));
   const filtered = Boolean(brief.profile_id);
   const returnTo = commandCenterHref(state);
-  const context = { profiles, colors, brandNames, returnTo, state, portfolio, filtered, manage, approve };
+  const postsById = new Map((posts || []).map((post) => [post.id, post]));
+  const context = { profiles, colors, brandNames, returnTo, state, portfolio, filtered, manage, approve, postsById, env };
   const [tone, ownerMessage, memberMessage] = REVIEWED[reviewed] || (manage && REFRESHED[refreshed]) || [];
   const message = manage ? ownerMessage : memberMessage || ownerMessage;
   return `${pageHead({ brief, brands, ...context })}
