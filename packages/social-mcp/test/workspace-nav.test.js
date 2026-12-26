@@ -15,10 +15,10 @@ function page(tab, extra = {}) {
   });
 }
 
-test("desktop primary nav stays at five items and keeps every tab route", () => {
+test("desktop primary nav keeps every tab route and parks setup links in the account menu", () => {
   const html = page("command-center");
   const nav = html.match(/<nav class="nav"[\s\S]*?<\/nav>/)?.[0] || "";
-  for (const label of ["Command Center", "Calendar", "Approvals", "Accounts", "Connect AI"]) {
+  for (const label of ["Command Center", "Calendar", "Approvals", "Accounts", "Live Studio", "Connect AI"]) {
     assert.match(nav, new RegExp(label));
   }
   assert.doesNotMatch(nav, /Get Started|Billing|Settings|Socials/);
@@ -27,9 +27,10 @@ test("desktop primary nav stays at five items and keeps every tab route", () => 
   assert.match(html, /href="\/owner"/);
   assert.match(html, /href="\/\?tab=accounts"/);
   assert.match(html, /href="\/\?tab=ai"/);
-  assert.match(html, /class="menu more-menu[\s\S]*Get Started[\s\S]*Socials[\s\S]*Live Studio[\s\S]*Billing[\s\S]*Settings/);
   assert.match(html, /href="\/workspace\/live"/);
-  assert.match(html, /aria-haspopup="true"/);
+  assert.doesNotMatch(html, /class="menu more-menu/);
+  assert.match(html, /class="account-anchor desk-only"[\s\S]*Get Started[\s\S]*Guide[\s\S]*Settings[\s\S]*Billing/);
+  assert.match(html, /class="plan plan-credit-pill"/);
   assert.match(html, /compose-launch[\s\S]*New Post/);
   assert.doesNotMatch(html, /\+ New Post/);
   assert.doesNotMatch(html, /\+ \+/);

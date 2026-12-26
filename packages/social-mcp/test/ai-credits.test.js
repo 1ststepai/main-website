@@ -303,8 +303,8 @@ test("the owner workspace credit pill uses the Agency allowance, not Free", asyn
   await withSelfServeDesk({ port: 49881 }, async ({ base, runtime }) => {
     const cookie = await serverOwnerCookie(base);
     const html = await fetch(`${base}/?tab=settings`, { headers: { cookie, accept: "text/html" } }).then((res) => res.text());
-    assert.match(html, /class="plan">Agency</);
-    assert.match(html, /ai-credit-pill[^>]*>1,500 credits</);
+    assert.match(html, /class="plan plan-credit-pill"[^>]*>Agency · 1,500 credits</);
+    assert.doesNotMatch(html, /ai-credit-pill/);
     assert.doesNotMatch(html, /Free · Your own AI key/);
     assert.doesNotMatch(html, /Credit packs are not on sale yet/);
     assert.match(html, /data-ai-url/);

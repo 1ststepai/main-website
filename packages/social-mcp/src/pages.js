@@ -388,17 +388,12 @@ function moreRouteIsCurrent(tab) {
   return MORE_TABS.has(tab);
 }
 
-/** Everyday destinations. Setup tabs live in the More menu so the bar stays at five items. */
+/** Everyday destinations on the desktop tab row. Setup, billing, and guide live in the account menu. */
 function primaryNavTabs(access, { commandCenter }) {
   if (!access.manage) {
-    return [access.commandCenter && commandCenter && "command-center", "calendar", "queue", access.connectAi && "ai"].filter(Boolean);
+    return [access.commandCenter && commandCenter && "command-center", "calendar", "queue", access.edit && "live", access.connectAi && "ai"].filter(Boolean);
   }
-  return ["command-center", "calendar", "queue", "accounts", access.connectAi && "ai"].filter(Boolean);
-}
-
-function moreNavTabs(access, { showSettings }) {
-  if (!access.manage) return [access.edit && "live", access.connectAi && "ai", "guide"].filter(Boolean);
-  return ["start", "socials", "live", "billing", showSettings && "settings", "guide"].filter(Boolean);
+  return ["command-center", "calendar", "queue", "accounts", "live", access.connectAi && "ai"].filter(Boolean);
 }
 
 function phoneNavTabs(access, { commandCenter }) {
@@ -443,15 +438,17 @@ ${order.map((id) => navLink(id, { tab, brandId, pendingCount, label: id === "com
 </nav>`;
 }
 
-function workspaceMoreMenu(tab, { access = OWNER_ACCESS, showSettings = false, brandId = "" } = {}) {
-  const items = moreNavTabs(access, { showSettings });
-  if (!items.length) return "";
-  const current = items.some((id) => tabIsCurrent(tab, id));
-  return `<details class="menu more-menu desk-only">
-<summary aria-label="Workspace menu" aria-haspopup="true" aria-expanded="false"${current ? ' data-current="true"' : ""}>${icon("more")}<span class="sr-only">More</span></summary>
-<div class="pop right" role="menu">
-${items.map((id) => moreLink(id, { tab, brandId })).join("\n")}
-</div></details>`;
+function planCreditLabel({ trial, aiCredits, manage = true, access = OWNER_ACCESS } = {}) {
+  const plan = manage ? planLabel(trial) : access.roleLabel;
+  if (!aiCredits) return plan;
+  const credits = creditPillLabel(aiCredits);
+  if (!credits || credits === plan) return plan;
+  return `${plan} · ${credits}`;
+}
+
+function planCreditPill({ trial, aiCredits, manage = true, access = OWNER_ACCESS } = {}) {
+  const href = manage ? "/?tab=billing" : "/?tab=settings#ai-credits";
+  return `<a class="plan plan-credit-pill" href="${href}">${esc(planCreditLabel({ trial, aiCredits, manage, access }))}</a>`;
 }
 
 function billingBadge(trial, aiCredits) {
@@ -568,20 +565,24 @@ function workspaceSwitch(workspaces) {
     .join("")}<hr>`;
 }
 
-function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER_ACCESS, theme = "dark" }) {
-  return `<details class="menu me desk-only">
+function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER_ACCESS, theme = "dark", tab = "", brandId = "" }) {
+  const extras = access.manage ? ["start", "guide"] : ["guide"];
+  return `<div class="account-anchor desk-only">
+<details class="menu me">
 <summary aria-label="Account${userEmail ? `: ${esc(userEmail)}` : ""}"><span class="mono lg avatar">${initial(userEmail || "P")}</span><span class="name">${esc(userEmail ? userEmail.split("@")[0] : "Account")}</span>${icon("chevron")}</summary>
-<div class="pop right">
+<div class="pop right" role="menu">
 ${userEmail ? `<div class="who">Signed in as <span class="account" title="Signed in as">${esc(userEmail)}</span></div><hr>` : ""}
 ${workspaceSwitch(access.workspaces)}
 <div class="who theme-label">Theme</div>
 ${themeToggle({ current: theme, id: "account-theme" })}
 <hr>
+${extras.map((id) => moreLink(id, { tab, brandId })).join("\n")}
 ${access.manage ? `${showSettings ? `<a href="/?tab=settings">${icon("settings")}Settings</a>` : ""}
 ${showTeam ? `<a href="/?tab=team">${icon("team")}Team</a>` : ""}
 <a href="/?tab=billing">${icon("billing")}Billing</a>` : ""}
 <form method="post" action="/workspace/logout"><button class="signout" type="submit">${icon("signout")}Sign out</button></form>
-</div></details>`;
+</div></details>
+</div>`;
 }
 
 function statusLink(live, brandId) {
@@ -1839,7 +1840,7 @@ ${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinter
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
-<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}<span class="desk-only">${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}</span>${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span>${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}"><span class="desk-only">${icon("plus")}New Post</span><span class="phone-only">${icon("plus")}Post</span></a>` : ""}<span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${aiCredits ? `<a class="ai-credit-pill" href="/?tab=settings#ai-credits">${esc(creditPillLabel(aiCredits))}</a>` : ""}${workspaceMoreMenu(currentTab, { access, showSettings, brandId: chosenBrandId })}${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance })}</div>
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}<span class="desk-only">${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}</span>${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><div class="top-actions">${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}"><span class="desk-only">${icon("plus")}New Post</span><span class="phone-only">${icon("plus")}Post</span></a>` : ""}${planCreditPill({ trial, aiCredits, manage, access })}${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance, tab: currentTab, brandId: chosenBrandId })}</div></div>
 ${workspaceNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
 ${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), showSettings, showTeam: Boolean(team), theme: appearance, userEmail: access.member ? access.email : userEmail, aiCredits, trial })}
 <main class="wrap" id="main"><div class="stack">
