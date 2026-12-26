@@ -98,6 +98,8 @@ test("the roadmap page is visual, honest, and uses the shared footer pattern", a
   const live = html.match(/<section class="roadmap-stage roadmap-stage-live"[\s\S]*?<\/section>/)?.[0] || "";
   const next = html.match(/<section class="roadmap-stage roadmap-stage-next"[\s\S]*?<\/section>/)?.[0] || "";
   assert.match(html, /PostPath is being built as an AI Brand Operating System/);
+  assert.match(html, /1stStep\.ai puts you on the PostPath/);
+  assert.match(html, /1stStep\.ai gets you set up and puts you on the PostPath/);
   assert.match(html, /Shared Brand Memory \+ 1-Tap Human Approvals/);
   assert.match(html, /Room 1/);
   assert.match(html, /Lead Inbox/);
@@ -117,11 +119,46 @@ test("the roadmap page is visual, honest, and uses the shared footer pattern", a
   assert.match(html, />Watch demo</);
   assert.match(html, />Product update</);
   assert.match(html, /Recently shipped/);
+  assert.match(html, /Room 1 Live · Updated automatically from main/);
+  assert.match(html, /data-filter="all"/);
+  assert.match(html, /data-filter="live"/);
+  assert.match(html, /data-filter="next"/);
+  assert.match(html, /data-filter="phase2"/);
+  assert.match(html, /data-filter="phase3"/);
+  assert.match(html, /What this means for you/);
+  assert.match(html, /id="room-preview"/);
+  assert.match(html, /roadmap-flow-line is-live/);
+  assert.match(html, /\/postpath\/roadmap\.css/);
+  assert.match(html, /\/postpath\/roadmap\.js/);
+  assert.match(html, /<nav class="links" aria-label="Primary">[\s\S]*data-roadmap-link[^>]*>Roadmap</);
   assert.doesNotMatch(live, /drag-and-drop|file-picker web media upload/i);
   assert.match(next, /drag-and-drop and file-picker web media upload/);
+  assert.match(next, /In Review/);
   assert.doesNotMatch(html, /LinkedIn is live|Pinterest is live|Direct Post is live/);
   assert.match(await source("src/partials/postpath-site-footer.html"), /data-roadmap-link/);
   assert.match(await source("postpath/index.html"), /data-roadmap-link/);
+  assert.match(await source("postpath/roadmap.css"), /prefers-reduced-motion: reduce/);
+});
+
+test("PostPath primary nav includes Roadmap on marketing pages", async () => {
+  writeRoadmapArtifacts();
+  const pages = [
+    "postpath/index.html",
+    "postpath/about/index.html",
+    "postpath/guide/index.html",
+    "postpath/pricing/index.html",
+    "postpath/proof/index.html",
+    "postpath/roadmap/index.html",
+    "postpath/developers/index.html",
+    "postpath/docs/index.html",
+  ];
+  for (const file of pages) {
+    const html = await source(file);
+    const nav = html.match(/<nav class="links" aria-label="Primary">[\s\S]*?<\/nav>/)?.[0] || "";
+    assert.match(nav, /data-roadmap-link[^>]*>Roadmap</, file);
+  }
+  const home = await source("postpath/index.html");
+  assert.match(home, /data-proof-link>Proof<\/a>\s*<a href="\/postpath\/roadmap\/" data-roadmap-link>Roadmap<\/a>\s*<a class="dev-link"/);
 });
 
 test("a temp detect file can promote Accounts Hub without editing the public page by hand", async () => {

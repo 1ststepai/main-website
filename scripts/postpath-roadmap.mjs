@@ -202,23 +202,27 @@ export function buildRoadmapData({ root = repoRoot, source } = {}) {
       id: item.id,
       title: item.title,
       summary: item.overrideNote || item.summary,
+      meaning: item.meaning || ITEM_MEANINGS[item.id] || item.overrideNote || item.summary,
       stage: resolved.status,
       declaredStage: item.stage,
       room: item.room || null,
       statusSource: resolved.source,
       overrideStatus: item.overrideStatus || null,
+      review: resolved.status === "next" && item.publicLive === false,
+      pr: item.pr || null,
     };
   });
   const rooms = roadmap.rooms.map((room) => {
-    if (room.overrideStatus) return { ...room, phase: room.overrideStatus, statusSource: "override" };
+    const detail = room.detail || ROOM_DETAILS[room.number] || room.summary;
+    if (room.overrideStatus) return { ...room, detail, phase: room.overrideStatus, statusSource: "override" };
     if (room.number === 1) {
       const liveItems = items.filter((item) => item.room === 1 && item.declaredStage === "live");
       const allLive = liveItems.length > 0 && liveItems.every((item) => item.stage === "live");
-      return { ...room, phase: allLive ? "live" : room.phase, statusSource: allLive ? "detect" : "declared" };
+      return { ...room, detail, phase: allLive ? "live" : room.phase, statusSource: allLive ? "detect" : "declared" };
     }
     const roomItems = items.filter((item) => item.room === room.number);
     const shipped = roomItems.length > 0 && roomItems.every((item) => item.stage === "live");
-    return { ...room, phase: shipped ? "live" : room.phase, statusSource: shipped ? "detect" : "declared" };
+    return { ...room, detail, phase: shipped ? "live" : room.phase, statusSource: shipped ? "detect" : "declared" };
   });
   const decisionLog = parseDecisionLog(fileText(root, "docs/architecture/decision-log.md"));
   const recentlyShipped = buildRecentlyShipped({
@@ -243,34 +247,110 @@ export function buildRoadmapData({ root = repoRoot, source } = {}) {
   };
 }
 
-function pill(stage, stages) {
+const ITEM_MEANINGS = {
+  "official-publishing": "You can send approved posts to Facebook Pages, Instagram, YouTube, and TikTok Drafts from one desk.",
+  "mcp-clients": "Keep writing in Claude, Cursor, ChatGPT, or Grok. PostPath is the approval step after the draft.",
+  "brand-memory": "Each brand keeps its own voice and rules, so one client can never post as another.",
+  "command-center": "See the week across brands, then approve each post yourself. AI cannot approve its own draft.",
+  "client-approvals": "Send a client one post to review. They tap Approve without creating a PostPath account.",
+  "production-foundation": "Sign in with Google, pay on live Stripe, and keep daily encrypted backups of the workspace.",
+  "accounts-hub": "See every connected social account for every brand in one list, then connect or reconnect from there.",
+  "web-media-upload": "When this ships, you will drop images and videos into the browser workspace instead of using another upload path.",
+  linkedin: "Personal LinkedIn profiles are ready. Company Pages stay off until LinkedIn finishes verification.",
+  "tiktok-direct-post": "TikTok Drafts to Inbox is already live. Public Direct Post waits on TikTok's audit.",
+  pinterest: "Pinterest stays off the live list until Trial Access is approved.",
+  "meta-google-review": "Broader public rollout for Meta and YouTube waits on those platform reviews.",
+  "lead-inbox": "Later, incoming leads will sit in one inbox, with replies waiting for your tap.",
+  sms: "Later, business texts will follow the same brand rules and approval step.",
+  "email-marketing": "Later, campaigns and follow-ups will use the same Brand Memory as social posts.",
+  "programmatic-ads": "Later, ad drafts will carry budget limits, and a person will approve the spend.",
+  "x-twitter": "X is planned later, for paid plans or as an add-on. It is not available yet.",
+  "chrome-side-panel": "Later, a browser sidebar will clip a page into a draft and let you approve without leaving the tab.",
+  "tutorial-library": "Later, a tutorial library will walk through PostPath and MCP setup.",
+};
+
+const ROOM_DETAILS = {
+  1: "Room 1 is open today. Draft a post, keep each brand in its own lane, and tap Approve before anything goes out.",
+  2: "Room 2 is not open yet. Incoming leads will land in one inbox, and replies will wait for your tap.",
+  3: "Room 3 is not open yet. Business texts will stay tied to the same brand rules as social posts.",
+  4: "Room 4 is not open yet. Campaigns and follow-ups will use the same Brand Memory.",
+  5: "Room 5 is not open yet. Ad drafts will keep budget limits, and a person will approve the spend.",
+};
+
+const ROOM_ICONS = {
+  1: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 14h3M8 17h8"/></svg>`,
+  2: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v10H8l-4 3V6z"/><path d="M8 10h8M8 13h5"/></svg>`,
+  3: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>`,
+  4: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 7 9-7"/></svg>`,
+  5: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/><path d="m14 8 3-3 3 3"/></svg>`,
+};
+
+function pill(stage, stages, extraClass = "") {
   const label = stages.find((row) => row.id === stage)?.label || stage;
-  return `<span class="roadmap-pill roadmap-pill-${escapeHtml(stage)}">${escapeHtml(label)}</span>`;
+  const liveDot = stage === "live" ? `<i class="roadmap-live-dot" aria-hidden="true"></i>` : "";
+  return `<span class="roadmap-pill roadmap-pill-${escapeHtml(stage)}${extraClass}">${liveDot}${escapeHtml(label)}</span>`;
+}
+
+function itemBadge(item, stages) {
+  if (item.review) {
+    return `<span class="roadmap-pill roadmap-pill-review"><i class="roadmap-review-dot" aria-hidden="true"></i>In Review</span>`;
+  }
+  if (item.stage === "next") {
+    return `<span class="roadmap-pill roadmap-pill-next">Shipping Next</span>`;
+  }
+  return pill(item.stage, stages);
 }
 
 function shippedLinks(entry) {
   const links = [];
-  if (entry.demoUrl) links.push(`<a href="${escapeHtml(entry.demoUrl)}">Watch demo</a>`);
-  if (entry.updateUrl) links.push(`<a href="${escapeHtml(entry.updateUrl)}">Product update</a>`);
+  if (entry.demoUrl) links.push(`<a class="roadmap-chip" href="${escapeHtml(entry.demoUrl)}">Watch demo</a>`);
+  if (entry.updateUrl) links.push(`<a class="roadmap-chip" href="${escapeHtml(entry.updateUrl)}">Product update</a>`);
   return links.length ? `<p class="roadmap-shipped-links">${links.join("")}</p>` : "";
+}
+
+function roomStatus(room) {
+  return room.phase === "live"
+    ? `<p class="roadmap-room-live"><span aria-hidden="true">✓</span> Live Now</p>`
+    : `<span class="roadmap-pill roadmap-pill-${escapeHtml(room.phase)}">Phase 2</span>`;
+}
+
+function stageFilterLabel(stage) {
+  if (stage.id === "next") return "Shipping Next";
+  if (stage.id === "phase2") return "Phase 2";
+  if (stage.id === "phase3") return "Phase 3";
+  return stage.label;
 }
 
 export function renderRoadmapPage(data) {
   const rooms = data.rooms
     .map((room) => {
       const live = room.phase === "live";
-      return `<article class="roadmap-room${live ? " is-live" : ""}" data-room="${room.number}">
+      return `<button type="button" class="roadmap-room${live ? " is-live" : ""}" data-room="${room.number}" data-room-phase="${escapeHtml(room.phase)}" aria-pressed="${live ? "true" : "false"}" aria-controls="room-preview">
+        <span class="roadmap-room-icon">${ROOM_ICONS[room.number] || ROOM_ICONS[1]}</span>
         <p class="roadmap-room-kicker">Room ${room.number}</p>
         <h3>${escapeHtml(room.name)}</h3>
         <p>${escapeHtml(room.summary)}</p>
-        ${live ? `<p class="roadmap-room-live"><span aria-hidden="true">✓</span> Live Now</p>` : `<span class="roadmap-pill roadmap-pill-${escapeHtml(room.phase)}">Phase 2</span>`}
+        ${roomStatus(room)}
+      </button>`;
+    })
+    .join("\n");
+
+  const roomPreview = data.rooms
+    .map((room, index) => {
+      const live = room.phase === "live";
+      return `<article class="roadmap-room-detail${index === 0 ? " is-active" : ""}" data-room-detail="${room.number}"${index === 0 ? "" : " hidden"}>
+        <p class="roadmap-room-kicker">Room ${room.number}${live ? " · Live Now" : " · Phase 2"}</p>
+        <h3>${escapeHtml(room.name)}</h3>
+        <p>${escapeHtml(room.detail || room.summary)}</p>
       </article>`;
     })
     .join("\n");
 
   const shipped = data.recentlyShipped
     .map((entry) => {
-      const pr = entry.pr ? `<span>PR #${escapeHtml(entry.pr)}</span>` : "";
+      const pr = entry.pr
+        ? `<a class="roadmap-pr" href="https://github.com/1ststepai/main-website/pull/${escapeHtml(entry.pr)}">PR #${escapeHtml(entry.pr)}</a>`
+        : "";
       return `<article class="roadmap-shipped-card">
         <p class="roadmap-shipped-meta"><time datetime="${escapeHtml(entry.date)}">${escapeHtml(entry.date)}</time>${pr}<span>${escapeHtml(entry.phase)}</span></p>
         <h3>${escapeHtml(entry.title)}</h3>
@@ -280,19 +360,41 @@ export function renderRoadmapPage(data) {
     })
     .join("\n");
 
+  const filters = [
+    `<button type="button" class="roadmap-filter is-active" data-filter="all" aria-pressed="true">All</button>`,
+    ...data.stages.map(
+      (stage) =>
+        `<button type="button" class="roadmap-filter" data-filter="${escapeHtml(stage.id)}" aria-pressed="false">${escapeHtml(stageFilterLabel(stage))}</button>`,
+    ),
+  ].join("\n          ");
+
   const stages = data.stages
-    .map((stage) => {
+    .map((stage, index) => {
       const cards = data.items
         .filter((item) => item.stage === stage.id)
-        .map(
-          (item) => `<article class="roadmap-item" data-item="${escapeHtml(item.id)}" data-stage="${escapeHtml(item.stage)}">
-            <h3>${escapeHtml(item.title)}</h3>
-            <p>${escapeHtml(item.summary)}</p>
-          </article>`,
-        )
+        .map((item) => {
+          const pr = item.pr
+            ? `<p class="roadmap-item-pr"><a href="https://github.com/1ststepai/main-website/pull/${escapeHtml(item.pr)}">PR #${escapeHtml(item.pr)}</a></p>`
+            : "";
+          const statusLabel = item.review ? "In Review" : data.stages.find((row) => row.id === item.stage)?.label || item.stage;
+          return `<article class="roadmap-item" data-item="${escapeHtml(item.id)}" data-stage="${escapeHtml(item.stage)}"${item.review ? ` data-review="true"` : ""}>
+            <button type="button" class="roadmap-item-toggle" aria-expanded="false">
+              ${itemBadge(item, data.stages)}
+              <h3>${escapeHtml(item.title)}</h3>
+              <p>${escapeHtml(item.summary)}</p>
+            </button>
+            <div class="roadmap-item-detail" hidden>
+              <p class="roadmap-item-meaning-label">What this means for you</p>
+              <p>${escapeHtml(item.meaning || item.summary)}</p>
+              <p class="roadmap-item-status">Status: ${escapeHtml(statusLabel)}</p>
+              ${pr}
+            </div>
+          </article>`;
+        })
         .join("\n");
-      return `<section class="roadmap-stage roadmap-stage-${escapeHtml(stage.id)}" aria-labelledby="stage-${escapeHtml(stage.id)}">
+      return `<section class="roadmap-stage roadmap-stage-${escapeHtml(stage.id)}" data-stage="${escapeHtml(stage.id)}" style="--reveal-delay:${index * 70}ms" aria-labelledby="stage-${escapeHtml(stage.id)}">
         <header>
+          <span class="roadmap-spine-node" aria-hidden="true"></span>
           ${pill(stage.id, data.stages)}
           <h2 id="stage-${escapeHtml(stage.id)}">${escapeHtml(stage.label)}</h2>
         </header>
@@ -324,15 +426,16 @@ export function renderRoadmapPage(data) {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/postpath/postpath.css" />
+  <link rel="stylesheet" href="/postpath/roadmap.css" />
   <link rel="alternate" type="application/json" href="/postpath/roadmap-data.json" title="PostPath roadmap data" />
   <meta name="firststep-no-motion" content="1" />
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"WebPage","name":"PostPath roadmap","url":"https://postpath.dev/roadmap","description":"See what PostPath has live today, what is in review, and what comes next.","dateModified":"${escapeHtml(data.lastUpdated)}","publisher":{"@type":"Organization","name":"PostPath","url":"https://postpath.dev/"}}
   </script>
 </head>
-<body data-fsai-page-event="postpath_roadmap_view" data-fsai-audience="product">
+<body class="roadmap-page" data-fsai-page-event="postpath_roadmap_view" data-fsai-audience="product">
   <a class="skip-link" href="#main">Skip to content</a>
-  <div class="bg" aria-hidden="true"><div class="bg-grid"></div></div>
+  <div class="bg" aria-hidden="true"><div class="bg-grid"></div><div class="roadmap-ambient" aria-hidden="true"></div></div>
 
   <header class="nav" id="top">
     <div class="nav-in">
@@ -347,6 +450,8 @@ export function renderRoadmapPage(data) {
           <a href="/postpath/guide/" data-guide-link>Guide</a>
           <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
           <a href="/postpath/proof/" data-proof-link>Proof</a>
+          <a href="/postpath/roadmap/" data-roadmap-link aria-current="page">Roadmap</a>
+          <a class="dev-link" href="/postpath/developers/" data-dev-link>For developers</a>
         </nav>
       </div>
       <div class="nav-actions">
@@ -360,25 +465,46 @@ export function renderRoadmapPage(data) {
   </header>
 
   <main id="main" class="wrap roadmap-main">
-    <p class="eyebrow pill-eye">${escapeHtml(data.hero.eyebrow)}</p>
-    <h1>${escapeHtml(data.hero.title)}</h1>
-    <p class="hero-lede">${escapeHtml(data.hero.lede)}</p>
-    <p class="roadmap-updated">Last updated <time datetime="${escapeHtml(data.lastUpdated)}">${escapeHtml(data.lastUpdated)}</time>. This page rebuilds from the product repo when PostPath ships.</p>
-    <p class="roadmap-proof" data-roadmap-proof hidden></p>
+    <section class="roadmap-hero" data-reveal>
+      <p class="roadmap-live-pill"><i class="roadmap-live-dot" aria-hidden="true"></i> Room 1 Live · Updated automatically from main</p>
+      <p class="eyebrow pill-eye">${escapeHtml(data.hero.eyebrow)}</p>
+      <h1>${escapeHtml(data.hero.title)}</h1>
+      <p class="hero-lede">${escapeHtml(data.hero.lede)}</p>
+      <p class="roadmap-updated">Last updated <time datetime="${escapeHtml(data.lastUpdated)}">${escapeHtml(data.lastUpdated)}</time>. This page rebuilds from the product repo when PostPath ships.</p>
+      <p class="roadmap-proof" data-roadmap-proof hidden></p>
+      <div class="roadmap-filters" role="toolbar" aria-label="Filter roadmap stages">
+          ${filters}
+      </div>
+    </section>
 
-    <section class="roadmap-rooms" aria-labelledby="rooms-title">
+    <section class="roadmap-rooms" aria-labelledby="rooms-title" data-reveal>
       <div class="section-head">
         <p class="eyebrow">The 5 rooms of the Brand OS</p>
         <h2 class="section-title" id="rooms-title">One Brand Memory. Five rooms.</h2>
         <p class="section-sub">Room 1 is open today. The other rooms sit on the same foundation and stay closed until they ship.</p>
       </div>
-      <div class="roadmap-room-grid">
-        ${rooms}
+      <div class="roadmap-architecture">
+        <div class="roadmap-room-grid">
+          ${rooms}
+        </div>
+        <svg class="roadmap-flow" viewBox="0 0 1000 92" preserveAspectRatio="none" aria-hidden="true">
+          <path class="roadmap-flow-line is-live" data-flow="1" d="M100 0 C100 46 500 46 500 92" />
+          <path class="roadmap-flow-line" data-flow="2" d="M300 0 C300 46 500 46 500 92" />
+          <path class="roadmap-flow-line" data-flow="3" d="M500 0 L500 92" />
+          <path class="roadmap-flow-line" data-flow="4" d="M700 0 C700 46 500 46 500 92" />
+          <path class="roadmap-flow-line" data-flow="5" d="M900 0 C900 46 500 46 500 92" />
+          <circle class="roadmap-flow-pulse" r="4.5" cx="100" cy="0">
+            <animateMotion dur="2.8s" repeatCount="indefinite" path="M100 0 C100 46 500 46 500 92" />
+          </circle>
+        </svg>
+        <p class="roadmap-foundation">${escapeHtml(data.foundation)}</p>
       </div>
-      <p class="roadmap-foundation">${escapeHtml(data.foundation)}</p>
+      <div class="roadmap-room-preview" id="room-preview" aria-live="polite">
+        ${roomPreview}
+      </div>
     </section>
 
-    <section class="roadmap-preview" aria-labelledby="preview-title">
+    <section class="roadmap-preview" aria-labelledby="preview-title" data-reveal>
       <div class="section-head">
         <p class="eyebrow">Live in Room 1</p>
         <h2 class="section-title" id="preview-title">See the desk that is already open.</h2>
@@ -406,7 +532,7 @@ export function renderRoadmapPage(data) {
       </div>
     </section>
 
-    <section class="roadmap-shipped" aria-labelledby="shipped-title">
+    <section class="roadmap-shipped" aria-labelledby="shipped-title" data-reveal>
       <div class="section-head">
         <p class="eyebrow">Recently shipped</p>
         <h2 class="section-title" id="shipped-title">What just landed.</h2>
@@ -416,18 +542,22 @@ export function renderRoadmapPage(data) {
       </div>
     </section>
 
-    <section class="roadmap-board" aria-labelledby="board-title">
+    <section class="roadmap-board" aria-labelledby="board-title" data-reveal>
       <div class="section-head">
         <p class="eyebrow">Status board</p>
         <h2 class="section-title" id="board-title">Live now, then what comes next.</h2>
       </div>
-      ${stages}
+      <div class="roadmap-board-track">
+        <div class="roadmap-spine" aria-hidden="true"><span class="roadmap-spine-fill"></span></div>
+        ${stages}
+      </div>
     </section>
 
-    <section class="roadmap-cta" aria-labelledby="roadmap-cta-title">
+    <section class="roadmap-cta" aria-labelledby="roadmap-cta-title" data-reveal>
+      <p class="roadmap-bridge">1stStep.ai puts you on the PostPath. 1stStep.ai gets you in the door. PostPath takes it from there.</p>
       <h2 class="section-title" id="roadmap-cta-title">${escapeHtml(data.cta.primary)}</h2>
       <p><a class="btn" href="${escapeHtml(data.cta.primaryHref)}" data-cta="Start free with 1 brand" data-placement="roadmap">${escapeHtml(data.cta.primary)}</a></p>
-      <p class="roadmap-founding">${escapeHtml(data.cta.founding)} <a href="/postpath/#pricing" data-home-link data-home-hash="#pricing">See pricing</a>.</p>
+      <p class="roadmap-founding">1stStep.ai gets you set up and puts you on the PostPath. ${escapeHtml(data.cta.founding)} <a href="/postpath/#pricing" data-home-link data-home-hash="#pricing">See pricing</a>.</p>
     </section>
   </main>
 
@@ -461,6 +591,7 @@ export function renderRoadmapPage(data) {
   <script type="module" src="/src/analytics.js"></script>
   <script type="module" src="/postpath/postpath.js"></script>
   <script type="module" src="/postpath/roadmap-live.js"></script>
+  <script type="module" src="/postpath/roadmap.js"></script>
 </body>
 </html>
 `;
