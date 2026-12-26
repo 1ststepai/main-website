@@ -290,6 +290,7 @@ function csvImportPanel() {
   return `<section class="panel csv-import" data-csv-import>
 <h2>Bulk CSV Import</h2>
 <p>Load up to 30 days of posts with zero AI calls. Preview every row, then save them as Review drafts.</p>
+<p class="note">Import doesn't check copyright. You confirm you have rights to every caption and media file in this file.</p>
 <p><a class="btn quiet" href="/workspace/compose/sample-csv" download="postpath-sample.csv">Download sample CSV</a></p>
 <label class="dropzone" data-csv-drop tabindex="0">
 <input class="sr-only" type="file" accept=".csv,text/csv" data-csv-file />

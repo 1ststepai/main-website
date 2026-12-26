@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath legal hardening for AI credits, checkout, and copyright
+
+- **Owner / status:** Model Council Legal Audit requested. Implementation on `cursor/postpath-legal-hardening-4c3f`. No merge and no public deploy.
+- **Decision:** PostPath `/terms` and `/privacy` stay standalone PostPath pages and keep `Pancis Financial Consulting LLC d/b/a PostPath`. Terms add AI credit, top-up, BYOK, and AI-output clauses; an AS IS / AS AVAILABLE warranty disclaimer; indemnification for every user; current-paid-billing-period cancellation wording; live-streaming and recording-consent duties; and a DMCA notice, counter-notice, and repeat-infringer policy. Privacy adds AI provider prompt processing and Live Studio session-data disclosures. Workspace checkout, AI-key, top-up, and CSV panels show the matching plain-English micro-disclosures. PR #181 YouTube web-only, human-approval, and MCP-exclusion copy stays verbatim. Live Studio application files stay out of this change.
+- **Why:** Buyers need the credit, key, checkout, copyright, and live-recording rules in the same plain language as the rest of PostPath before they pay or import content.
+- **Affected systems:** `postpath/terms/index.html`, `postpath/privacy/index.html`, `packages/social-mcp` workspace settings, billing checkout, and CSV import copy.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath Live Studio generic v1
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-live-studio-b19a`. No merge and no public deploy.
