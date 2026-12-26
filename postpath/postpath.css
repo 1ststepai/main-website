@@ -2455,7 +2455,7 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
     padding-bottom: 0.25rem;
     -webkit-overflow-scrolling: touch;
   }
-  .live-activity-card { flex: 0 0 220px; scroll-snap-align: start; }
+  .live-activity-card { flex: 0 0 248px; scroll-snap-align: start; }
 }
 .proof-strip a, .founding-contact a {
   display: inline-flex;
