@@ -29,7 +29,24 @@ async function main() {
     const { url } = await desk.start({ open: !args.includes("--no-open") });
     console.log(`${PRODUCT_TITLE} desk: ${url}`);
     console.log("Leave this process running. Press Ctrl+C to stop.");
-    await new Promise(() => {});
+    await new Promise(() => {
+      let stopping = false;
+      const halt = async (signal) => {
+        if (stopping) return;
+        stopping = true;
+        try {
+          await desk.stop({ closeStore: true });
+        } finally {
+          process.exit(signal === "SIGINT" ? 130 : 143);
+        }
+      };
+      process.on("SIGTERM", () => {
+        halt("SIGTERM");
+      });
+      process.on("SIGINT", () => {
+        halt("SIGINT");
+      });
+    });
     return;
   }
 

@@ -740,6 +740,15 @@ export function publicAsset(asset) {
     media_path: asset.media_path,
     public_url: asset.public_url || null,
     created_at: asset.created_at,
+    media_sha256: asset.media_sha256 || asset.content_sha256 || null,
+    width: asset.width || 0,
+    height: asset.height || 0,
+    aspect_ratio: asset.aspect_ratio || "",
+    duration_sec: asset.duration_sec || 0,
+    has_audio: Boolean(asset.has_audio),
+    audio_fingerprint: asset.audio_fingerprint || "",
+    silent_audio: Boolean(asset.silent_audio),
+    warnings: Array.isArray(asset.warnings) ? asset.warnings : [],
   };
 }
 

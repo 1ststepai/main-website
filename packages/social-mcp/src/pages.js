@@ -639,10 +639,20 @@ function upgradeHref(trial) {
   return tier ? `/billing/checkout?tier=${tier}` : "/?tab=billing";
 }
 
+function timezoneField() {
+  return `<label>Time zone
+<select name="timezone" data-timezone-select>
+<option value="">Use this device's time zone</option>
+</select>
+</label>
+<p class="note" data-timezone-note>Scheduled times use this time zone.</p>`;
+}
+
 function firstBrandForm() {
   return `<form method="post" action="/workspace/brand">
 <div class="fields"><label>What's your brand or business name? <input name="name" type="text" autocomplete="organization" required maxlength="80" placeholder="Northside Coffee" /></label>
 <label>Short description or voice note (optional) <textarea name="voice" maxlength="280" rows="3" placeholder="Warm, local, and short."></textarea></label>
+${timezoneField()}
 <div><button class="btn yes big" type="submit">Create Brand</button></div></div>
 </form>`;
 }
@@ -662,6 +672,7 @@ ${subscribed ? `<a class="btn no" href="/billing/portal">Manage billing</a>` : "
 <form method="post" action="/workspace/brand">
 <div class="fields"><label>Brand or business name <input name="name" type="text" autocomplete="organization" required maxlength="80" placeholder="Harbor Fitness" /></label>
 <label>Short description or voice note (optional) <textarea name="voice" maxlength="280" rows="3" placeholder="Friendly coach, plain language."></textarea></label>
+${timezoneField()}
 <div><button class="btn yes block" type="submit">Add brand</button></div></div>
 </form>`;
   return `<dialog id="add-brand" aria-labelledby="add-brand-title"${brandLimitHit ? " data-open" : ""}>
@@ -1325,6 +1336,12 @@ function cadenceSettingsForm(profile) {
   return `<details class="setup" id="brand-cadence"><summary>${icon("calendar")}Posting cadence</summary>
 <p class="note">These defaults keep each network from flooding. Change them only if this brand needs a different pace. LinkedIn prefers weekdays.</p>
 <form method="post" action="/workspace/brand/cadence"><input type="hidden" name="profile_id" value="${esc(profile.id)}" />
+<label>Time zone
+<select name="timezone" data-timezone-select data-timezone-current="${esc(profile.timezone || "")}">
+<option value="${esc(profile.timezone || "")}">${esc(profile.timezone || "Use this device's time zone")}</option>
+</select>
+</label>
+<p class="note">Active time zone: <span data-timezone-active>${esc(profile.timezone || "this device")}</span></p>
 <div class="cadence-settings">${rows}</div>
 <button class="btn no" type="submit">Save cadence</button></form></details>`;
 }
@@ -1697,6 +1714,9 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true, ap
   } else if (post.status === "delivery_uncertain") {
     tone = "warn";
     status = `We could not confirm it went out. Check ${network} before sending it again.`;
+    action = manage
+      ? `<form method="post" action="/owner/posts/check-delivery"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn no" type="submit">Check ${esc(network)}</button></form><form method="post" action="/owner/posts/retry"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn quiet" type="submit">Retry send</button></form><form method="post" action="/owner/posts/move-to-draft"><input type="hidden" name="post_id" value="${esc(post.id)}" /><button class="btn quiet" type="submit">Move to Drafts</button></form>`
+      : "";
   } else {
     status = "Approved, not sent yet.";
     action = retry("Publish now");

@@ -291,7 +291,7 @@ export async function saveComposerDraft(engine, body, env) {
 export async function issueWorkspaceUpload(engine, body) {
   const clean = validateWebUpload(body);
   try {
-    return await engine.createUploadUrl(clean);
+    return await engine.createUploadUrl({ ...clean, profile_id: body.profile_id });
   } catch (error) {
     throw mcpError(error.code || "invalid_media", friendlyMediaError(error), error.status || 400);
   }

@@ -2096,6 +2096,8 @@ html[data-theme="light"] .item:hover {
 /* Composer */
 .compose-launch { min-height: 36px; padding: 0 14px; white-space: nowrap; }
 .composer { display: grid; gap: 16px; }
+.composer-format { margin: 0; }
+.composer-format .btn { min-height: 44px; }
 .composer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .composer .hint { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--warn-border); background: var(--warn-bg); color: var(--warn-fg); }
 .composer .field-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
