@@ -6,8 +6,8 @@
   "websiteUrl": "https://postpath.dev/",
   "documentationUrl": "https://postpath.dev/llms.txt",
   "publisher": {
-    "name": "1stStep.ai",
-    "url": "https://www.1ststep.ai/"
+    "name": "PostPath",
+    "url": "https://postpath.dev/"
   },
   "transport": {
     "type": "streamable-http",

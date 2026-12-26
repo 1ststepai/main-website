@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath public roadmap and homepage visual overhaul
+
+- **Owner / status:** Model Council consensus, implemented on `cursor/postpath-visual-overhaul-8c11`. No merge and no public deploy.
+- **Decision:** Rebuild `/roadmap` as a short visual changelog from `postpath/roadmap.json` and `scripts/postpath-roadmap.mjs`. Command Center, AI credits/BYOK, and Accounts Hub stay Live Now. Evergreen Vault/CSV and Live Studio stay Shipping Next until the Linode workspace deploy. TikTok Direct Post, LinkedIn, and Pinterest stay In Review or coming soon. Outlier Radar and hosted watch pages stay off the page. Homepage removes the hero pill, adds the Claude logo, and keeps PR #181 YouTube approval sentences verbatim.
+- **Why:** The shipped grid collapsed into slivers, the roadmap repeated too much copy, and public pages still mixed 1stStep.ai publisher branding into PostPath.
+- **Affected systems:** `postpath/` marketing pages, roadmap generator, FAQ partial, llms files, OG image, discovery publisher metadata.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath legal hardening for AI credits, checkout, and copyright
 
 - **Owner / status:** Model Council Legal Audit requested. Implementation on `cursor/postpath-legal-hardening-4c3f`. No merge and no public deploy.

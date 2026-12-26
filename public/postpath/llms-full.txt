@@ -48,7 +48,7 @@ Public signup and live Stripe billing are open. Start free with 1 brand.
 
 ## What is included
 
-- Room 1, live today: Unified Accounts Hub, compact content calendar, and a web composer with drag-and-drop media upload and live-ranked tags. Public roadmap: https://postpath.dev/roadmap
+- Room 1, live today: Unified Accounts Hub, compact content calendar, Command Center, AI credits or your own key, and a web composer with drag-and-drop media upload and live-ranked tags. Evergreen Vault, CSV import, and Live Studio are shipping next. Public roadmap: https://postpath.dev/roadmap
 - Edit on the Approve screen: change the caption, or pick a new date and time shown in your own time zone, then approve. Every plan.
 - Client approval links: a client approves one post, or asks for a change, from a private link with no PostPath account. Growth and Agency. Agency can hide the PostPath logo on that page.
 - Team invites and roles: Owner, Editor, and Approver. Seats are 1 on Free, 2 on Starter, 10 on Growth, and unlimited on Agency. Every post stays locked to its own brand.
@@ -102,7 +102,13 @@ PostPath is a registered alternate name of Pancis Financial Consulting LLC. Buil
 ## FAQ
 
 What is PostPath?
-PostPath is an AI social posting desk. You ask Claude, ChatGPT, Grok, Gemini, or Cursor to write a post. The draft waits in your approval inbox until you tap Approve. You can later turn on Auto-post for one brand if you want.
+PostPath is an AI social posting desk. You ask Claude, ChatGPT, Grok, Gemini, or Cursor to write a post. The draft waits in your approval inbox until you tap Approve. Auto-post is optional for supported networks. It is never available for YouTube. You approve every YouTube upload, post, and reply yourself.
+
+How do I start posting for a new brand?
+Create a brand, connect a supported social account, and add your voice to Brand Memory. Ask your AI to draft your first post, review it, and choose when it goes out.
+
+Does PostPath learn what works for my brand?
+Yes. Brand Memory keeps your rules and the numbers from posts that went out on Facebook and Instagram. Your AI can read them before it writes the next post. YouTube results stay in your PostPath workspace.
 
 How does PostPath keep one brand from posting as another?
 Each draft is locked to one brand. A Northside Coffee post can never go out on Harbor Fitness. If you edit a draft, you must approve it again.
@@ -116,14 +122,31 @@ Yes. Change the words or pick a new day and time right on the Approve screen. Ti
 Can my client approve a post without an account?
 Yes, on Growth and Agency. Send your client a private link to one post. They tap Approve or ask for a change. They do not need a PostPath account. On Agency, you can hide the PostPath logo on that page.
 
-Does PostPath learn what works for my brand?
-Yes. Brand Memory keeps your rules and the numbers from posts that went out on Facebook and Instagram. Your AI can read them before it writes the next post. YouTube results stay in the PostPath workspace.
+Can I schedule a month of posts from a spreadsheet?
+CSV import and the Evergreen Vault are shipping next. Check the roadmap before you plan a month of posts from a spreadsheet.
 
-How is PostPath different from Buffer or Metricool?
-Your AI writes the draft into PostPath. You check it and tap Approve. PostPath uses official connections. It does not ask for your social passwords.
+Is PostPath an alternative to Buffer, Hootsuite, or Metricool?
+PostPath is a multi-brand desk where your AI drafts and you tap Approve. It keeps each brand in its own lane and uses official connections, so it never asks for your social passwords.
 
-How do I delete my data or revoke access?
-Open the data deletion page, or email evan@1ststep.ai. You can also revoke PostPath in your Meta or Google account settings.
+Can one workspace handle scheduling, video prep, and client approvals?
+Yes. PostPath combines a calendar, video covers, draft quality scores, and approvals. Client approval links are on Growth and Agency. YouTube prep and approval happen in your signed-in workspace.
+
+Can PostPath help prepare YouTube videos like TubeBuddy?
+PostPath helps you prepare video covers, titles, descriptions, and metadata, and scores each draft from 0 to 100. It does not predict views or replace dedicated YouTube research tools. You approve every upload inside your PostPath workspace.
+
+Can I go live from my browser?
+PostPath Live Studio, for browser streaming and recording, is coming next. Check the roadmap for its status before changing your live setup.
+
+Can AI publish to YouTube without my approval?
+No. YouTube is available only inside your PostPath workspace. Outside apps cannot access YouTube through PostPath. You approve every YouTube upload, post, and reply yourself.
 
 How does pricing work?
 Free is $0/mo for 1 brand and 1 seat. Starter is $29/mo for up to 3 brands and 2 seats, with an optional +$29/mo Brand Command Center add-on. Growth is $89/mo for up to 15 client brands and 10 seats. Agency is $199/mo for up to 50 client brands and unlimited seats. Growth and Agency include Brand Command Center and client approval links that need no PostPath login, and every plan has the Approval Queue and Brand Memory. Free includes up to 5 publishes per day and 20 drafts per day. Paid plans have no monthly post caps. They have daily fair-use safety limits: 75 publishes per day on Starter, 375 per day on Growth, and 1,250 per day on Agency, subject to each social platform's own limits. Ten Done-For-You Founding Spots are $250 one-time: 3 brands connected and a Founder Brief written by Evan. Start free with 1 brand. Paid plans use live Stripe billing.
+
+## Quotable answers
+
+PostPath is a multi-brand AI posting desk. Each brand stays in its own lane, AI drafts, and a person taps Approve before anything goes out.
+
+PostPath starts every brand in Review mode. AI assistants can draft and request approval, but cannot approve their own posts. YouTube always requires human approval inside the PostPath workspace.
+
+PostPath combines social scheduling, approvals, and video preparation. Browser live streaming is coming next, and dedicated YouTube research and hosted outreach-video sharing are outside its current feature set.

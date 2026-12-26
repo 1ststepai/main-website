@@ -19,11 +19,13 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   const hero = html.match(/<section class="hero[\s\S]*?<\/section>/)?.[0] || "";
   assert.match(html, /rel="canonical" href="https:\/\/postpath\.dev\/"/);
   assert.match(html, /PostPath/);
-  assert.match(html, /1stStep\.ai/);
+  assert.match(html, /evan@1ststep\.ai/);
+  assert.doesNotMatch(html, /href="https:\/\/www\.1ststep\.ai\/"/);
   assert.match(html, /<h1 id="hero-title">Ask AI to write a post\. You tap Approve\.<\/h1>/);
   assert.match(html, /<title>PostPath — Ask AI for a post\. Approve it\. Send it out\.<\/title>/);
   assert.doesNotMatch(html, /Approve once\. Queue every brand/);
   assert.match(html, /Start free with 1 brand/);
+  assert.doesNotMatch(html, /<p class="eyebrow pill-eye">AI social posting desk<\/p>/);
   assert.match(html, /AI social posting desk/);
   assert.match(html, /PostPath keeps every brand in its own lane/);
   assert.match(html, /founders and small agencies managing multiple brands/);
@@ -105,7 +107,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Cursor/);
   assert.match(html, /Claude/);
   assert.doesNotMatch(html, /Claude \(Anthropic\)/);
-  assert.doesNotMatch(html, /assets\/postpath\/mcp\/claude\.svg/);
+  assert.match(html, /assets\/postpath\/mcp\/claude\.svg" width="18" height="18"/);
   assert.match(html, /assets\/postpath\/mcp\/openai\.svg/);
   assert.match(html, /assets\/postpath\/mcp\/grok\.svg/);
   assert.match(html, /assets\/postpath\/mcp\/gemini\.svg/);
@@ -154,7 +156,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Harbor Fitness/);
   assert.match(html, /Northside Coffee — Saturday roast/);
   assert.match(html, /Wrong brand/);
-  assert.match(html, /1stStep\.ai/);
+  assert.match(html, /evan@1ststep\.ai/);
   assert.doesNotMatch(html, /SkillSprout|Swing Trade Pros|DaySetGo|Parsippany Cleaning|North Jersey Water Damage|Lions Life|Lyons Life|Professor Node/);
   assert.doesNotMatch(html, /Velo Running|Apex Coffee|Northshore Studio/);
   assert.match(html, />Approve</);
@@ -190,7 +192,7 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.doesNotMatch(html, /guaranteed revenue|fake review|#1 social tool/i);
   assert.doesNotMatch(html, /#D4FF3A|#d4ff3a/);
   assert.match(html, /<!--postpath:faq-->/);
-  assert.match(await source("src/partials/postpath-faq.html"), /Buffer or Metricool/);
+  assert.match(await source("src/partials/postpath-faq.html"), /Buffer, Hootsuite, or Metricool/);
 });
 
 test("PostPath developers page holds parked technical specs", async () => {
@@ -249,7 +251,8 @@ test("PostPath about and pricing pages stay on-brand", async () => {
   assert.match(about, /rel="canonical" href="https:\/\/postpath\.dev\/about"/);
   assert.match(about, /approval inbox/);
   assert.match(about, /Auto-post/);
-  assert.match(about, /built by Evan Pancis with 1stStep\.ai/);
+  assert.match(about, /PostPath is built by Evan Pancis\./);
+  assert.doesNotMatch(about, /1stStep\.ai/);
   assert.doesNotMatch(about, /Queue Draft/);
   assert.doesNotMatch(about, /Morris Plains/);
   assert.doesNotMatch(about, /Pancis Financial Consulting LLC/);
@@ -548,11 +551,15 @@ test("PostPath FAQ JSON-LD matches the visible FAQ answers", async () => {
   assert.ok(faq);
   assert.match(home, /<!--postpath:faq-->/);
   assert.match(developers, /<!--postpath:faq-->/);
-  for (const item of faq.mainEntity) {
-    const question = new RegExp(`<summary>${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</summary>`);
-    const answer = new RegExp(item.acceptedAnswer.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    assert.match(faqHtml, question);
-    assert.match(faqHtml, answer);
+  const visible = [...faqHtml.matchAll(/<summary>([^<]+)<\/summary>\s*<p>([^<]+)<\/p>/g)].map((match) => ({
+    name: match[1],
+    text: match[2],
+  }));
+  assert.equal(visible.length, faq.mainEntity.length);
+  assert.equal(visible.length, 14);
+  for (const [index, item] of faq.mainEntity.entries()) {
+    assert.equal(visible[index].name, item.name);
+    assert.equal(visible[index].text, item.acceptedAnswer.text);
   }
 });
 
