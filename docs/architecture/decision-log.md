@@ -8,6 +8,14 @@
 - **Affected systems:** `postpath/terms/index.html`, `postpath/privacy/index.html`, `packages/social-mcp` workspace settings, billing checkout, and CSV import copy.
 - **Rollback:** Revert the PR commits.
 
+## 2026-12-26: PostPath Live Studio generic v1
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-live-studio-b19a`. No merge and no public deploy.
+- **Decision:** PostPath Live Studio lives at `/workspace/live` and is reached from the More menu so the five-tab desk bar stays intact. The browser records H.264/AAC fragmented MP4, and the 1-vCPU FFmpeg relay stream-copies that input (`-c copy`) to at most four encrypted RTMP/RTMPS destinations. Each live output uses `-bsf:v h264_mp4toannexb`, `-tag:v 0`, and FLV flags because this FFmpeg build rejects MP4 `avc1` tags on FLV, and the tee muxer does not apply that bitstream filter. The local recording stays a plain MP4 copy. If every destination fails, the broadcast status becomes `error` instead of staying `Live`. WebSocket ingest uses the same workspace session and owner PIN checks as `/api/live/*`. Recording uploads stream to disk with a 500 MiB cap. Relay processes are tracked process-wide and stopped with SIGTERM, then SIGKILL after 3 seconds. Browsers that cannot record H.264/AAC are told to use Chrome or Edge instead of triggering server transcoding. Stream keys are encrypted with the existing vault helper and returned only as last-4 masks. Named studio presets are generic per brand; `swing-trade-pros` receives one idempotent seeded preset. Ended broadcasts create Approval Queue review drafts only, and TikTok clips stay in Drafts / Inbox. YouTube Live stays pasted-RTMP and strictly human-initiated in the signed-in browser studio: MCP Live Studio tools never list YouTube destinations or broadcasts, never start or end a YouTube Live broadcast, never create or auto-schedule a YouTube clip, and never return YouTube clip draft IDs. Post-stream YouTube drafts always require owner approval, even on Auto-post brands.
+- **Why:** Brands need a $0-fixed-cost, watermark-free browser studio on the existing VPS, plus post-stream clips that still wait for human approval.
+- **Affected systems:** `packages/social-mcp` desk, SQLite vault, MCP tools, PostPath discovery docs.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath Evergreen Auto-Recycle Vault and Bulk CSV Import
 
 - **Owner / status:** Evan approved building the Zero-AI Fallback Stack. Local implementation on `cursor/postpath-evergreen-csv-feed`. No merge and no public deploy.

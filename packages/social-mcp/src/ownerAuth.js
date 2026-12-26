@@ -179,6 +179,8 @@ export function safeOwnerReturnPath(value) {
     path.startsWith("/workspace?") ||
     path === "/workspace/compose" ||
     path.startsWith("/workspace/compose?") ||
+    path === "/workspace/live" ||
+    path.startsWith("/workspace/live?") ||
     path.startsWith("/?tab=") ||
     path === "/reconnect/meta" ||
     path === "/reconnect/youtube" ||

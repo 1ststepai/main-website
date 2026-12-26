@@ -82,6 +82,8 @@ import { CALENDAR_PLATFORMS, buildCalendarModel } from "../calendar.js";
 import { calendarBody } from "../calendarPage.js";
 import { accountsReturnPath, buildAccountsHub } from "../accountsHub.js";
 import { composerBody } from "./composerPage.js";
+import { handleLiveHttp, handleLiveUpgrade, rejectLiveUpgrade } from "./liveRoutes.js";
+import { releaseLiveRelaySignals, retainLiveRelaySignals, shutdownAllLiveRelays } from "../liveStudio.js";
 import { cadenceStatus, cadenceStripHtml } from "../cadenceTracker.js";
 import { composerSuggestionPayload, issueWorkspaceUpload, saveComposerDraft } from "./webMediaUpload.js";
 import { accountsHubBody } from "../accountsHubPage.js";
@@ -1384,6 +1386,39 @@ export function createDeskServer({
       }
     });
   });
+  server.on("upgrade", (req, socket, head) => {
+    try {
+      assertLocalHost(req, port, env);
+      const url = new URL(req.url || "/", `${publicBase(env, port)}`);
+      if (!/^\/api\/live\/broadcasts\/[^/]+\/(ingest|health)$/.test(url.pathname)) {
+        socket.destroy();
+        return;
+      }
+      const gated = pinRequired(env) || deskRuntime.enabled;
+      const engine = requestEngine(req) || (!deskRuntime.enabled ? rootEngine : null);
+      if (!engine || (gated && !requestEngine(req) && deskRuntime.enabled)) {
+        rejectLiveUpgrade(socket, 401, "Unauthorized");
+        return;
+      }
+      if (
+        pinRequired(env) &&
+        !currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) &&
+        !tenantSessionAuthenticated(req) &&
+        !localOwnerBrowser(req, env)
+      ) {
+        rejectLiveUpgrade(socket, 401, "Unauthorized");
+        return;
+      }
+      const role = viewer(req).role;
+      if (!memberMayRequest(role, "GET", url.pathname) && role !== "owner") {
+        rejectLiveUpgrade(socket, 403, "Forbidden");
+        return;
+      }
+      if (!handleLiveUpgrade({ req, socket, head, engine })) socket.destroy();
+    } catch {
+      rejectLiveUpgrade(socket, 401, "Unauthorized");
+    }
+  });
 
   async function handleRequest(req, res) {
     let engine = rootEngine;
@@ -2034,6 +2069,10 @@ export function createDeskServer({
       engine = deskEngine;
       if (!["GET", "HEAD"].includes(req.method) && /^\/(?:api|posts)\//.test(url.pathname)) {
         assertOwnerBrowserRequest(req, { env, port });
+      }
+
+      if (await handleLiveHttp({ req, res, url, engine, viewer: viewer(req), sendJson, sendText, readJson })) {
+        return;
       }
 
       if (req.method === "GET" && (url.pathname === "/owner" || url.pathname === "/owner/session")) {
@@ -3103,6 +3142,7 @@ export function createDeskServer({
       console.warn("Google sign-in is off: POSTPATH_GOOGLE_LOGIN_CLIENT_ID is the YouTube client. Create a separate Google client for sign-in.");
     }
     const url = await listen();
+    retainLiveRelaySignals();
     startDueLoop();
     if (open) openDesktopApp(url);
     return { url, port, due_interval_ms: dueIntervalMs };
@@ -3111,6 +3151,9 @@ export function createDeskServer({
   async function stop() {
     stopDueLoop();
     metricsStop.abort();
+    rootEngine.liveStudio?.shutdown();
+    shutdownAllLiveRelays();
+    releaseLiveRelaySignals();
     await Promise.all([metricsRun, ...ownerRefreshes]);
     await new Promise((resolve) => server.close(() => resolve()));
     clientLinks?.close();

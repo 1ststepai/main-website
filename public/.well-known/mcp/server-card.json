@@ -56,7 +56,10 @@
     "generate_post_image",
     "save_evergreen",
     "list_evergreen",
-    "recycle_evergreen"
+    "recycle_evergreen",
+    "list_live_destinations",
+    "get_live_broadcast_status",
+    "create_live_broadcast_clips"
   ],
   "roadmap": [
     "Unified comment and DM inbox",
