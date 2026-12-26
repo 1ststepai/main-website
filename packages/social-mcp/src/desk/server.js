@@ -80,7 +80,8 @@ import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, comma
 import { commandCenterBody, commandCenterPreview, commandCenterState } from "../commandCenterPage.js";
 import { CALENDAR_PLATFORMS, buildCalendarModel } from "../calendar.js";
 import { calendarBody } from "../calendarPage.js";
-import { accountsReturnPath, buildAccountsHub } from "../accountsHub.js";
+import { accountsReturnPath, buildAccountsHub, verifySummaryBanner } from "../accountsHub.js";
+import { LIVE_VERIFY_INTERVAL_MS } from "../accountHealth.js";
 import { composerBody } from "./composerPage.js";
 import { handleLiveHttp, handleLiveUpgrade, rejectLiveUpgrade } from "./liveRoutes.js";
 import { releaseLiveRelaySignals, retainLiveRelaySignals, shutdownAllLiveRelays } from "../liveStudio.js";
@@ -684,6 +685,13 @@ function resolveMetricsIntervalMs(env) {
   return raw >= 60_000 ? Math.floor(raw) : 15 * 60_000;
 }
 
+/** 0 turns the 6-hour live connection check off. Tests can shorten it. */
+function resolveVerifyIntervalMs(env) {
+  const raw = Number(env.POSTPATH_VERIFY_INTERVAL_MS || NaN);
+  if (raw === 0) return 0;
+  return raw >= 1000 ? Math.floor(raw) : LIVE_VERIFY_INTERVAL_MS;
+}
+
 export function createDeskServer({
   engine: rootEngine,
   env = process.env,
@@ -966,6 +974,10 @@ export function createDeskServer({
   let dueTimer = null;
   let dueInFlight = false;
   let acceptingPublish = true;
+  const verifyIntervalMs = resolveVerifyIntervalMs(env);
+  let verifyTimer = null;
+  let verifyRun = null;
+  const verifyStop = new AbortController();
   const metricsIntervalMs = resolveMetricsIntervalMs(env);
   const reminderRetryAt = new Map();
   const metricsStop = new AbortController();
@@ -1081,6 +1093,44 @@ export function createDeskServer({
     dueTimer = null;
   }
 
+  async function verifyAllWorkspaces() {
+    const { signal } = verifyStop;
+    const run = async (id, work) => {
+      try {
+        await work();
+      } catch (error) {
+        console.error("[postpath] live verify failed for", id, error?.code || error?.name || "error");
+      }
+    };
+    if (!deskRuntime.enabled) {
+      await run("owner", () => rootEngine.verifyLiveConnections({ signal }));
+      return;
+    }
+    for (const tenant of deskRuntime.tenants.listTenants()) {
+      if (signal.aborted) return;
+      await run(tenant.id, () => deskRuntime.withBackgroundEngine(tenant.id, (engine) => engine.verifyLiveConnections({ signal })));
+    }
+  }
+
+  function startVerifyLoop() {
+    if (!verifyIntervalMs || verifyTimer) return;
+    verifyTimer = setInterval(() => {
+      if (verifyRun || verifyStop.signal.aborted) return;
+      verifyRun = verifyAllWorkspaces().finally(() => {
+        verifyRun = null;
+      });
+    }, verifyIntervalMs);
+    if (typeof verifyTimer.unref === "function") verifyTimer.unref();
+  }
+
+  function stopVerifyLoop() {
+    if (verifyTimer) {
+      clearInterval(verifyTimer);
+      verifyTimer = null;
+    }
+    verifyStop.abort();
+  }
+
   function snapshot(activeEngine = rootEngine) {
     loadOAuthEnvFile(homePaths, env);
     const envValues = existsSync(homePaths.oauthEnv)
@@ -1141,6 +1191,7 @@ export function createDeskServer({
 
   function workspaceTab(engine, url, extra) {
     if (url.pathname === "/owner") return "queue";
+    if (url.pathname === "/owner/accounts") return "accounts";
     if (url.pathname === "/workspace/compose") return "compose";
     const { access } = extra;
     const asked = resolveWorkspaceTab(String(url.searchParams.get("tab") || extra.tab || ""));
@@ -1225,7 +1276,18 @@ export function createDeskServer({
         pinterest: engine.pinterestConfigured(),
         tiktok: engine.tiktokConfigured(),
       },
+      now: engine.now(),
     });
+    const verifyBanner =
+      url.searchParams.get("verify_error") ||
+      (url.searchParams.has("verified")
+        ? verifySummaryBanner({
+            live: url.searchParams.get("verified"),
+            total: url.searchParams.get("total"),
+            needs_reconnect: url.searchParams.get("reconnect"),
+            warnings: url.searchParams.get("warnings"),
+          })
+        : "");
     return workspacePage({
       tab: "accounts",
       profiles,
@@ -1238,7 +1300,12 @@ export function createDeskServer({
       pinterest: engine.pinterestConfigured(),
       tiktok: engine.tiktokConfigured(),
       accountsHub: {
-        body: accountsHubBody({ model, manage: extra.access?.manage !== false }),
+        body: accountsHubBody({
+          model,
+          manage: extra.access?.manage !== false,
+          csrf: extra.access?.manage === false ? "" : issueOwnerCsrf(engine.store.key, "/owner/accounts"),
+          verifyBanner,
+        }),
       },
       commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
       ...accountView(engine.tenantId),
@@ -2175,6 +2242,39 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/owner/accounts") {
+        sendText(res, 200, workspaceView(engine, url, { access: viewer(req), ...ownerPageState(req, engine, env) }), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/owner/accounts/verify-all") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        if (!roleCan(viewer(req).role, "manage") && viewer(req).role !== "owner") {
+          throw mcpError("role_forbidden", "Your role cannot verify social accounts.", 403);
+        }
+        if (!verifyOwnerCsrf(body.csrf, engine.store.key, "/owner/accounts")) {
+          throw mcpError("forbidden", "This verify request expired. Open Accounts and try again.", 403);
+        }
+        try {
+          assertWorkspaceLimit(engine.tenantId || "owner", "accounts-verify", 8, 10 * 60 * 1000);
+        } catch (error) {
+          seeOther(res, `/owner/accounts?verify_error=${encodeURIComponent("Wait a few minutes before verifying connections again.")}`);
+          return;
+        }
+        const result = await engine.verifyLiveConnections();
+        const query = new URLSearchParams({
+          verified: String(result.live || 0),
+          total: String(result.total || 0),
+          reconnect: String(result.needs_reconnect || 0),
+          warnings: String(result.warnings || 0),
+        });
+        seeOther(res, `/owner/accounts?${query}`);
+        return;
+      }
+
       if (req.method === "GET" && (url.pathname === "/owner" || url.pathname === "/owner/session")) {
         const signedIn = Boolean(
           currentOwnerSession(req, engine.store.key, env, ownerSessionOpts(req, engine, env)) ||
@@ -2796,6 +2896,33 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/accounts/verify") {
+        const connections = engine.store.listConnections().map((row) => ({
+          profile_id: row.profile_id,
+          platform: row.platform,
+          status: row.status,
+          last_verified_at: row.last_verified_at || null,
+          last_verify_error: row.last_verify_error || null,
+          last_verify_warning: row.last_verify_warning || null,
+        }));
+        sendJson(res, 200, { ok: true, connections });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/accounts/verify") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readJson(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        assertWorkspaceLimit(engine.tenantId || "owner", "accounts-verify", 8, 10 * 60 * 1000);
+        const result = await engine.verifyLiveConnections({
+          profile_id: body.profile_id,
+          platform: body.platform,
+        });
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/ai/credits") {
         sendJson(res, 200, { ok: true, ...engine.getAiCredits() });
         return;
@@ -3390,6 +3517,7 @@ export function createDeskServer({
     const url = await listen();
     retainLiveRelaySignals();
     startDueLoop();
+    startVerifyLoop();
     if (open) openDesktopApp(url);
     return { url, port, due_interval_ms: dueIntervalMs };
   }
@@ -3406,11 +3534,12 @@ export function createDeskServer({
 
   async function stop({ closeStore = false } = {}) {
     await drainPublishing();
+    stopVerifyLoop();
     metricsStop.abort();
     rootEngine.liveStudio?.shutdown();
     shutdownAllLiveRelays();
     releaseLiveRelaySignals();
-    await Promise.all([metricsRun, ...ownerRefreshes]);
+    await Promise.all([metricsRun, verifyRun, ...ownerRefreshes]);
     await new Promise((resolve) => server.close(() => resolve()));
     clientLinks?.close();
     await deskRuntime.stop();
@@ -3432,6 +3561,8 @@ export function createDeskServer({
     },
     startDueLoop,
     stopDueLoop,
+    startVerifyLoop,
+    stopVerifyLoop,
     runPublishDue,
     runtime: deskRuntime,
   };
