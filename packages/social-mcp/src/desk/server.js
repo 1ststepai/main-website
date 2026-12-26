@@ -73,7 +73,7 @@ import {
 import { createFoundingSpots, foundingSaleEmail, isFoundingCheckout } from "../foundingSpots.js";
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
 import { commandCenterBody, commandCenterPreview, commandCenterState } from "../commandCenterPage.js";
-import { buildCalendarModel } from "../calendar.js";
+import { CALENDAR_PLATFORMS, buildCalendarModel } from "../calendar.js";
 import { calendarBody } from "../calendarPage.js";
 import { readPortfolio } from "../portfolio.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
@@ -97,7 +97,7 @@ import { normalizePrivacyStatus } from "../privacy.js";
 import { awaitsApproval, verifyApprovalToken } from "../approval.js";
 import { brandLogoPath, loadBrandLogo, monogramSvg } from "../brandLogo.js";
 import { loadPostThumbnail, postThumbnailPath } from "../postThumbnail.js";
-import { linkedinConfigured, pinterestConfigured } from "../livePlatforms.js";
+import { linkedinConfigured, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
 import { ONE_BRAND_LOGINS, PLATFORM_LABELS } from "../platforms.js";
 import { contentType, hasTitle, pinDetails, postLink, postedText } from "../postView.js";
 import { NOTIFICATION_PREFS, networkName, notificationPrefs, sendPostNotifications } from "../notifications.js";
@@ -501,7 +501,15 @@ function freshApprovePath(engine, post, params = {}) {
   return `${new URL(engine.approvalFields(post).approval_url).pathname}${query ? `?${query}` : ""}`;
 }
 
-function reviewPageHtml(req, engine, env, post, view = {}) {
+async function reviewPageHtml(req, engine, env, post, view = {}) {
+  let tiktok = view.tiktok || null;
+  if (!tiktok && post.platform === "tiktok" && !post.sample_only && engine.tiktokConfigured()) {
+    try {
+      tiktok = await engine.tiktokCreatorInfo(post.profile_id);
+    } catch {
+      tiktok = null;
+    }
+  }
   return approvalPage({
     access: view.access,
     post,
@@ -511,6 +519,7 @@ function reviewPageHtml(req, engine, env, post, view = {}) {
     profiles: brandProfiles(engine),
     posts: engine.store.listPosts(),
     pendingItems: engine.listPendingApprovals().items,
+    tiktok,
     ...ownerPageState(req, engine, env),
     ...view,
   });
@@ -588,7 +597,7 @@ function oauthReady(values) {
   return {
     google: Boolean(values.GOOGLE_OAUTH_CLIENT_ID && values.GOOGLE_OAUTH_CLIENT_SECRET),
     meta: Boolean(values.META_APP_ID && values.META_APP_SECRET),
-    tiktok: Boolean(values.TIKTOK_CLIENT_KEY && values.TIKTOK_CLIENT_SECRET),
+    tiktok: Boolean(values.POSTPATH_TIKTOK_CLIENT_KEY && values.POSTPATH_TIKTOK_CLIENT_SECRET),
     linkedin: Boolean(values.POSTPATH_LINKEDIN_CLIENT_ID && values.POSTPATH_LINKEDIN_CLIENT_SECRET),
     x: Boolean(values.X_CLIENT_ID && values.X_CLIENT_SECRET),
     pinterest: Boolean(values.POSTPATH_PINTEREST_CLIENT_ID && values.POSTPATH_PINTEREST_CLIENT_SECRET),
@@ -1089,7 +1098,14 @@ export function createDeskServer({
       posts,
       trial: snap.trial,
       selectedBrandId: model.state.brandId,
-      calendar: { body: calendarBody({ model, profiles, access: extra.access }) },
+      calendar: {
+        body: calendarBody({
+          model,
+          profiles,
+          access: extra.access,
+          platforms: CALENDAR_PLATFORMS.filter((platform) => platform !== "tiktok" || engine.tiktokConfigured()),
+        }),
+      },
       commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
       ...accountView(engine.tenantId),
       ...extra,
@@ -1188,6 +1204,7 @@ export function createDeskServer({
       connections: snap.connections,
       linkedin: engine.linkedinConfigured(),
       pinterest: engine.pinterestConfigured(),
+      tiktok: engine.tiktokConfigured(),
       boardsOf: (profileId) => engine.store.getConnection(profileId, "pinterest")?.boards || [],
       pendingItems: queueItems(engine),
       posts: engine.store.listPosts(),
@@ -1672,7 +1689,7 @@ export function createDeskServer({
         const scoped = signedInEngine(req, body);
         const profileId = String(body.profile_id || "").trim();
         const platform = String(body.platform || "").trim();
-        if (!profileId || !["facebook", "instagram", "youtube", "linkedin", "pinterest"].includes(platform)) {
+        if (!profileId || !["facebook", "instagram", "youtube", "linkedin", "pinterest", "tiktok"].includes(platform)) {
           throw mcpError("invalid_request", "Choose a brand and a connected account to disconnect.", 400);
         }
         await scoped.disconnectAccount({ profile_id: profileId, platform });
@@ -2033,7 +2050,7 @@ export function createDeskServer({
           returnTo: commandCenterReturn(url.searchParams.get("return")),
           saved: url.searchParams.get("saved") === "1",
         };
-        sendText(res, 200, reviewPageHtml(req, engine, env, post, view), "text/html; charset=utf-8");
+        sendText(res, 200, await reviewPageHtml(req, engine, env, post, view), "text/html; charset=utf-8");
         return;
       }
 
@@ -2049,14 +2066,14 @@ export function createDeskServer({
           throw mcpError("role_forbidden", "Your role can edit drafts, not approve or reject them. Ask an Owner or Approver.", 403);
         }
         /** Nothing was saved, so the page comes back with the owner's words still in it. */
-        const sendBack = (status, error, view = {}) =>
-          sendText(res, status, reviewPageHtml(req, engine, env, engine.store.getPost(payload.post_id), { access, returnTo, error, draft: body, ...view }), "text/html; charset=utf-8");
+        const sendBack = async (status, error, view = {}) =>
+          sendText(res, status, await reviewPageHtml(req, engine, env, engine.store.getPost(payload.post_id), { access, returnTo, error, draft: body, ...view }), "text/html; charset=utf-8");
         let session;
         try {
           session = ownerActionSession(req, engine, body);
         } catch (error) {
           if (!saving || payload.expired || error.statusCode !== 401 || !engine.store.getPost(payload.post_id)) throw error;
-          sendBack(401, error.message);
+          await sendBack(401, error.message);
           return;
         }
         attachOwnerCookie(res, engine, env, session, req);
@@ -2070,11 +2087,11 @@ export function createDeskServer({
         if (!REVIEW_DECISIONS.includes(body.decision)) throw mcpError("invalid_decision", "Decision must be approve or reject.");
         if (engine.approvalFields(post).content_hash !== payload.content_hash) {
           if (!saving) throw mcpError("approval_void", "This draft changed after the link was issued. Request a new approval link.", 409);
-          sendBack(409, "This draft changed while you were editing, so nothing was saved. Your version is below. Saving it replaces the newer one.", { ...signedIn, newerText: postedText(post) });
+          await sendBack(409, "This draft changed while you were editing, so nothing was saved. Your version is below. Saving it replaces the newer one.", { ...signedIn, newerText: postedText(post) });
           return;
         }
         if (payload.expired) {
-          sendBack(410, `This page was open for a while, so nothing was ${saving ? "saved" : "sent"} yet. Check the post and press ${saving ? "Save" : body.decision === "reject" ? "Reject" : "Approve"} again.`, signedIn);
+          await sendBack(410, `This page was open for a while, so nothing was ${saving ? "saved" : "sent"} yet. Check the post and press ${saving ? "Save" : body.decision === "reject" ? "Reject" : "Approve"} again.`, signedIn);
           return;
         }
         let current = post;
@@ -2083,7 +2100,7 @@ export function createDeskServer({
             ({ post: current } = await engine.ownerEditDraft({ post_id: post.id, ...submittedEdits(body), by: actedBy(req) }));
           } catch (error) {
             if (error.code !== "invalid_edit") throw error;
-            sendBack(400, error.message, { ...signedIn, invalid: error.field });
+            await sendBack(400, error.message, { ...signedIn, invalid: error.field });
             return;
           }
         }
@@ -2094,7 +2111,27 @@ export function createDeskServer({
           return;
         }
         const decision = body.decision === "reject" ? "reject" : "approve";
-        await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason, by: actedBy(req) });
+        const tiktok =
+          post.platform === "tiktok"
+            ? {
+                publish_mode: body.publish_mode,
+                privacy_level: body.privacy_level,
+                allow_comment: body.allow_comment,
+                allow_duet: body.allow_duet,
+                allow_stitch: body.allow_stitch,
+                commercial_disclosure: body.commercial_disclosure,
+                your_brand: body.your_brand,
+                branded_content: body.branded_content,
+                music_confirmation: body.music_confirmation,
+              }
+            : null;
+        try {
+          await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason, by: actedBy(req), tiktok });
+        } catch (error) {
+          if (!String(error.code || "").startsWith("tiktok_")) throw error;
+          await sendBack(error.statusCode || 400, error.message, signedIn);
+          return;
+        }
         const outcome = decision === "approve" ? await sendApproved(engine, engine.store.getPost(post.id)) : { state: "rejected" };
         if (returnTo) {
           returnToCommandCenter(res, returnTo, outcome.state);
@@ -2236,6 +2273,7 @@ export function createDeskServer({
             setupMessage: setup.public_configured && !setup.ready ? SETUP_INCOMPLETE_COPY : "",
             linkedin: engine.linkedinConfigured(),
             pinterest: engine.pinterestConfigured(),
+            tiktok: engine.tiktokConfigured(),
             ...ownerPageState(req, engine, env),
           }),
           "text/html; charset=utf-8",
@@ -2257,6 +2295,7 @@ export function createDeskServer({
             page_id: body[`page_id_${i}`],
             person_urn: body[`person_urn_${i}`],
             pinterest_user_id: body[`pinterest_user_id_${i}`],
+            open_id: body[`open_id_${i}`],
             board_id: body[`board_id_${i}`] || "",
             channel_id: body[`channel_id_${i}`],
             instagram_id: body[`instagram_id_${i}`],
@@ -2596,6 +2635,9 @@ export function createDeskServer({
     }
     if (env.POSTPATH_PINTEREST_CLIENT_ID && !pinterestConfigured(env)) {
       console.warn("[postpath] Pinterest stays off: set POSTPATH_PINTEREST_CLIENT_SECRET too. If set, POSTPATH_PINTEREST_REDIRECT_URI must be this server's own callback address and POSTPATH_PINTEREST_API_BASE an https address on pinterest.com.");
+    }
+    if (env.POSTPATH_TIKTOK_CLIENT_KEY && !tiktokConfigured(env)) {
+      console.warn("[postpath] TikTok stays off: set POSTPATH_TIKTOK_CLIENT_SECRET too, and make POSTPATH_TIKTOK_REDIRECT_URI, if set, this server's own callback address.");
     }
     if (googleLoginReusesYouTubeClient(env)) {
       console.warn("Google sign-in is off: POSTPATH_GOOGLE_LOGIN_CLIENT_ID is the YouTube client. Create a separate Google client for sign-in.");

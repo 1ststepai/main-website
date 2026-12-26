@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from "node:fs";
-import { assertNetworkAvailable, linkedinConfigured, livePlatforms, pinterestConfigured } from "./livePlatforms.js";
+import { assertNetworkAvailable, linkedinConfigured, livePlatforms, pinterestConfigured, tiktokConfigured } from "./livePlatforms.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
@@ -14,6 +14,7 @@ import {
   exchangeLinkedInToken,
   exchangeMetaUserToken,
   exchangePinterestToken,
+  exchangeTikTokToken,
   fetchLinkedInProfile,
   fetchPinterestAccount,
   keptBoard,
@@ -50,7 +51,15 @@ import {
 import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
-import { publishTikTokInboxFromFile } from "./publish/tiktok.js";
+import {
+  fetchTikTokUser,
+  normalizeTikTokOptions,
+  probeTikTokToken,
+  publishTikTokVideo,
+  queryCreatorInfo,
+  tiktokDraftFields,
+  tiktokSecrets,
+} from "./publish/tiktok.js";
 import { publishMetaReel } from "./publish/meta.js";
 import { isRetryablePublishFailure } from "./publish/providerError.js";
 import { linkedInSecrets, probeLinkedInToken, publishLinkedInPost } from "./publish/linkedin.js";
@@ -61,7 +70,7 @@ import { connectBlueskyAccount, publishBlueskyPost } from "./publish/bluesky.js"
 import { publishGoogleBusinessPost } from "./publish/google_business.js";
 import { publishRedditPost } from "./publish/reddit.js";
 import { publishSnapchatScaffold, publishWhatsAppScaffold } from "./publish/restricted.js";
-import { DRAFT_FIELD_LIMITS, YOUTUBE_TITLE_COPY, captionLimit, descriptionLimit, linkedInAttachmentError, pinterestAttachmentError, validateDraftForPublish } from "./publish/validate.js";
+import { DRAFT_FIELD_LIMITS, YOUTUBE_TITLE_COPY, captionLimit, descriptionLimit, linkedInAttachmentError, pinterestAttachmentError, tiktokAttachmentError, validateDraftForPublish } from "./publish/validate.js";
 import { ONE_BRAND_LOGINS, PLATFORM_LABELS } from "./platforms.js";
 import { hasTitle, postedText, textLimit } from "./postView.js";
 import { dropBrandLogo } from "./brandLogo.js";
@@ -137,7 +146,7 @@ function optionalAltText(platform, value) {
 }
 
 function assertDraftAttachments(post) {
-  const problem = { linkedin: linkedInAttachmentError, pinterest: pinterestAttachmentError }[post.platform]?.(post);
+  const problem = { linkedin: linkedInAttachmentError, pinterest: pinterestAttachmentError, tiktok: tiktokAttachmentError }[post.platform]?.(post);
   if (problem) throw mcpError("invalid_attachment", problem);
 }
 
@@ -151,6 +160,7 @@ function destinationOf(post, connection) {
     channel_id: connection.channel_id || null,
     ...(connection.person_urn ? { person_urn: connection.person_urn } : {}),
     ...(connection.pinterest_user_id ? { pinterest_user_id: connection.pinterest_user_id } : {}),
+    ...(connection.open_id ? { open_id: connection.open_id } : {}),
   };
 }
 
@@ -424,6 +434,14 @@ export function createEngine({
           fetchImpl,
           now: now(),
           onSecrets: (next) => store.updateSecrets(connection.profile_id, "pinterest", next),
+        });
+      } else if (connection.platform === "tiktok") {
+        probe = await probeTikTokToken({
+          secrets,
+          oauth: oauthConfig(env, oauth.redirectUri).tiktok,
+          fetchImpl,
+          now: now(),
+          onSecrets: (next) => store.updateSecrets(connection.profile_id, "tiktok", next),
         });
       }
       if (!probe.ok && !probe.transient) {
@@ -966,7 +984,7 @@ export function createEngine({
    * `by` records a teammate or client who decided instead of the owner. A client's taste is not the owner's,
    * so their decisions are never taught to Brand Memory.
    */
-  async function ownerDecide({ post_id, decision, scheduled_at, reason, by = null }) {
+  async function ownerDecide({ post_id, decision, scheduled_at, reason, by = null, tiktok = null }) {
     const client = by?.role === "client";
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
@@ -986,6 +1004,27 @@ export function createEngine({
     if (decision === "approve" && lacksTitle(post)) throw mcpError("title_required", YOUTUBE_TITLE_COPY, 400);
     const connection = store.getConnection(post.profile_id, post.platform);
     if (decision === "approve" && post.platform === "pinterest") pinBoard(post, connection);
+    if (decision === "approve" && post.platform === "tiktok") {
+      const creator = await queryCreatorInfo({
+        secrets: store.readSecrets(post.profile_id, "tiktok"),
+        oauth: oauthConfig(env, oauth.redirectUri).tiktok,
+        fetchImpl,
+        now: now(),
+        onSecrets: (next) => store.updateSecrets(post.profile_id, "tiktok", next),
+      });
+      const options = normalizeTikTokOptions(tiktok || {
+        publish_mode: post.tiktok_publish_mode,
+        privacy_level: post.tiktok_privacy_level,
+        allow_comment: post.tiktok_allow_comment,
+        allow_duet: post.tiktok_allow_duet,
+        allow_stitch: post.tiktok_allow_stitch,
+        commercial_disclosure: post.tiktok_commercial_disclosure,
+        your_brand: post.tiktok_your_brand,
+        branded_content: post.tiktok_branded_content,
+        music_confirmation: true,
+      }, creator);
+      Object.assign(post, tiktokDraftFields(options));
+    }
     post.destination = destinationOf(post, connection);
     // Cleared before hashing: a bound time is part of the hash, and the rejected draft must keep matching it.
     const proposedAt = post.scheduled_at;
@@ -1230,12 +1269,14 @@ export function createEngine({
       });
     }
     if (post.platform === "tiktok") {
-      return publishTikTokInboxFromFile({
+      return publishTikTokVideo({
         post,
+        connection,
         mediaRoot,
         secrets,
         oauth: config.tiktok,
         fetchImpl,
+        now: now(),
         onSecrets,
       });
     }
@@ -1642,6 +1683,7 @@ export function createEngine({
         row.channel_id && `youtube_channel:${row.channel_id}`,
         row.person_urn && `linkedin:${row.person_urn}`,
         row.pinterest_user_id && `pinterest:${row.pinterest_user_id}`,
+        row.open_id && `tiktok:${row.open_id}`,
       ].filter(Boolean));
     const used = new Set(idsOf(left));
     const providers = new Set(removed.map((row) => providerForPlatform(row.platform)));
@@ -1982,8 +2024,17 @@ export function createEngine({
       discovery.accounts = discoveredAccountRows({ network: "pinterest", members: [member], fallbackProfileId: discovery.profile_id });
       discovery.secrets_enc = encryptJson({ member, login: pinterestSecrets(payload, now()) }, "discovery", store.key);
       store.saveDiscovery(discovery);
+    } else if (state.provider === "tiktok") {
+      const payload = await exchangeTikTokToken(code, config, fetchImpl, state.code_verifier || "");
+      const token = payload.access_token || payload.data?.access_token;
+      const member = await fetchTikTokUser(token, fetchImpl);
+      discovery.status = "discovered";
+      discovery.network = "tiktok";
+      discovery.accounts = discoveredAccountRows({ network: "tiktok", members: [member], fallbackProfileId: discovery.profile_id });
+      discovery.secrets_enc = encryptJson({ member, login: tiktokSecrets(payload, now()) }, "discovery", store.key);
+      store.saveDiscovery(discovery);
     } else {
-      throw mcpError("invalid_provider", "Discovery currently supports Meta, YouTube, LinkedIn, and Pinterest.");
+      throw mcpError("invalid_provider", "Discovery currently supports Meta, YouTube, LinkedIn, Pinterest, and TikTok.");
     }
     if (discovery.reconnect || state.reconnect) {
       await refreshMappedTokensFromDiscovery(discovery);
@@ -2099,7 +2150,13 @@ export function createEngine({
 
   function claimAccounts(network, signIn, rows) {
     if (typeof bindOAuthIdentity !== "function" || !rows.length) return;
-    const login = { meta: ["meta", signIn.meta_user_id], youtube: ["google", signIn.google_account_id], linkedin: ["linkedin", signIn.member?.person_urn], pinterest: ["pinterest", signIn.member?.pinterest_user_id] }[network];
+    const login = {
+      meta: ["meta", signIn.meta_user_id],
+      youtube: ["google", signIn.google_account_id],
+      linkedin: ["linkedin", signIn.member?.person_urn],
+      pinterest: ["pinterest", signIn.member?.pinterest_user_id],
+      tiktok: ["tiktok", signIn.member?.open_id],
+    }[network];
     const accounts = rows.flatMap((row) => [["page", row.page_id], ["instagram", row.instagram_id], ["youtube_channel", row.channel_id]]);
     for (const [provider, accountId] of [login, ...accounts]) if (accountId) bindOAuthIdentity({ tenantId, provider, accountId });
   }
@@ -2391,6 +2448,18 @@ export function createEngine({
     baseUrl,
     linkedinConfigured: () => linkedinConfigured(env),
     pinterestConfigured: () => pinterestConfigured(env),
+    tiktokConfigured: () => tiktokConfigured(env),
+    async tiktokCreatorInfo(profileId) {
+      const connection = store.getConnection(profileId, "tiktok");
+      if (!connection?.open_id) throw mcpError("tiktok_not_connected", "Reconnect TikTok.", 409);
+      return queryCreatorInfo({
+        secrets: store.readSecrets(profileId, "tiktok"),
+        oauth: oauthConfig(env, oauth.redirectUri).tiktok,
+        fetchImpl,
+        now: now(),
+        onSecrets: (next) => store.updateSecrets(profileId, "tiktok", next),
+      });
+    },
     commandCenterEntitled,
     publishingPaused,
     /** True while something in this process depends on the engine staying in memory. */

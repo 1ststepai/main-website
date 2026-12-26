@@ -110,6 +110,15 @@ export function pinterestAttachmentError(post) {
   return "";
 }
 
+/** What a TikTok draft cannot carry. Checked when a draft is written and again before it is sent. */
+export function tiktokAttachmentError(post) {
+  if (!hasNonEmpty(post?.media_path)) return "";
+  if (post.media?.length > 1) return "TikTok posts from PostPath can have one video. Remove the others.";
+  const type = String(post.media_content_type || "").toLowerCase();
+  if (type && !type.startsWith("video/")) return "TikTok posts from PostPath need a video file.";
+  return "";
+}
+
 /**
  * Pure pre-publish validation for a PostPath draft/post object.
  * Does not call live APIs and does not mutate the post.
@@ -171,6 +180,8 @@ export function validateDraftForPublish(post) {
 
     case "tiktok":
       requireMediaPath(post, errors, "TikTok");
+      push(errors, tiktokAttachmentError(post));
+      warnIfOver(warnings, "TikTok caption", primaryText(post), DRAFT_FIELD_LIMITS.caption);
       break;
 
     case "instagram":

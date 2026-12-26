@@ -68,6 +68,17 @@ export function discoveredAccountRows({ network, pages = [], channels = [], memb
       suggested_profile_id: fallbackProfileId || "",
     }));
   }
+  if (network === "tiktok") {
+    return members.map((member) => ({
+      kind: "tiktok_account",
+      platform: "tiktok",
+      account_id: member.open_id,
+      open_id: member.open_id,
+      name: member.account_label,
+      avatar: member.avatar || "",
+      suggested_profile_id: fallbackProfileId || "",
+    }));
+  }
   return (channels || []).map((channel) => ({
     kind: "youtube_channel",
     platform: "youtube",
@@ -107,6 +118,7 @@ function inferredLinkPlatform(link) {
   if (link.channel_id) return "youtube";
   if (link.person_urn) return "linkedin";
   if (link.pinterest_user_id) return "pinterest";
+  if (link.open_id) return "tiktok";
   if (link.instagram_id && !link.facebook) return "instagram";
   return "facebook";
 }
@@ -114,7 +126,7 @@ function inferredLinkPlatform(link) {
 export function assertOneAccountOneBrand(links) {
   const seen = new Map();
   for (const link of links || []) {
-    const accountId = String(link.account_id || link.page_id || link.instagram_id || link.channel_id || link.person_urn || link.pinterest_user_id || "");
+    const accountId = String(link.account_id || link.page_id || link.instagram_id || link.channel_id || link.person_urn || link.pinterest_user_id || link.open_id || "");
     const platform = String(link.platform || inferredLinkPlatform(link));
     const key = `${platform}:${accountId}`;
     if (!accountId) continue;
@@ -136,7 +148,7 @@ export function filterAccountRows(rows, query) {
 
 export function unresolvedReconnectRows({ discovered, connections }) {
   const mapped = new Set(
-    (connections || []).map((row) => `${row.platform}:${row.page_id || row.instagram_id || row.channel_id || row.person_urn || row.pinterest_user_id || ""}`),
+    (connections || []).map((row) => `${row.platform}:${row.page_id || row.instagram_id || row.channel_id || row.person_urn || row.pinterest_user_id || row.open_id || ""}`),
   );
   const found = new Set((discovered || []).map((row) => `${row.platform}:${row.account_id}`));
   const added = (discovered || []).filter((row) => !mapped.has(`${row.platform}:${row.account_id}`));

@@ -1,5 +1,5 @@
 import { ownerApprovalHint, pinRequired } from "../ownerAuth.js";
-import { linkedinConfigured, pinterestConfigured } from "../livePlatforms.js";
+import { linkedinConfigured, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
 
 /** People know their brand by name. Ids are for tools, so the assistant looks them up and never asks. */
 export const BRAND_GUIDANCE = `Finding the brand is your job, not the user's:
@@ -15,6 +15,10 @@ LinkedIn works for personal profiles only, not Company Pages. Call connect_socia
 const PINTEREST_GUIDANCE = `
 
 Pinterest publishes image Pins. Call connect_socials with network "pinterest" and the brand's profile_id; that sign-in belongs to that one brand. A Pin needs one image: an uploaded JPG or PNG, or a public https media_url. Give it a title (100 characters), a description (800), and optionally a link and alt_text. It goes to the brand's default board unless you pass board_id; list_accounts with a profile_id lists that brand's boards. Pins are Public. Video and multiple images are not supported.`;
+
+const TIKTOK_GUIDANCE = `
+
+TikTok publishes videos. Call connect_socials with network "tiktok" and the brand's profile_id; that sign-in belongs to that one brand. A draft needs a video media_path (mp4 or similar). The owner chooses Direct Post or Send to TikTok Drafts on Approve, picks privacy with no silent public default, and sets comment, Duet, Stitch, and commercial disclosure there. Do not invent privacy or interaction settings in the draft.`;
 
 export function postpathInstructions(env = process.env) {
   const pinLine = pinRequired(env)
@@ -38,7 +42,7 @@ What you can and cannot do: you can read, draft, attach media, and return approv
 
 connect_socials returns a clickable connect_url. The owner finishes Meta or Google sign-in on that page and maps discovered Pages, Instagram accounts, or YouTube channels to brands. If a browser cannot be opened, show that URL; never claim a browser opened unless browser_opened is true.
 
-Upload media with upload_media: ask for a signed upload link or import a public https URL. Do not paste file bytes. If list_accounts shows needs_reconnect, give the owner the reconnect_url. Facebook and Instagram drafts are Public. YouTube drafts start Private.${linkedinConfigured(env) ? LINKEDIN_GUIDANCE : ""}${pinterestConfigured(env) ? PINTEREST_GUIDANCE : ""}
+Upload media with upload_media: ask for a signed upload link or import a public https URL. Do not paste file bytes. If list_accounts shows needs_reconnect, give the owner the reconnect_url. Facebook and Instagram drafts are Public. YouTube drafts start Private.${linkedinConfigured(env) ? LINKEDIN_GUIDANCE : ""}${pinterestConfigured(env) ? PINTEREST_GUIDANCE : ""}${tiktokConfigured(env) ? TIKTOK_GUIDANCE : ""}
 
 Every brand starts on Review. Only the owner can switch a brand between Review and Auto-post on the authenticated owner page. A 1-click approval link is bound to the draft content hash; any later edit voids the approval.`;
 }

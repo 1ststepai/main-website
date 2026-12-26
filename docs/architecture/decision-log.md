@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath marketing copy names TikTok Drafts as live and keeps LinkedIn and Pinterest coming soon
+
+- **Owner / status:** Requested by Evan. Local copy update on `cursor/postpath-pricing-faq-limits-2e77`. No merge and no public deploy.
+- **Decision:** `postpath.dev` lists Facebook, Instagram, YouTube, and TikTok as live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn stays coming soon: personal profiles are ready, and Company Pages are in review. Pinterest stays coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet. This replaces the older line that TikTok, X, Threads, and Pinterest were not available yet, and the March 2027 LinkedIn Company Pages date on the marketing pages.
+- **Why:** Visitors were seeing outdated platform status. Pinterest is not advertised as live while Trial Access is pending.
+- **Affected systems:** `postpath/`, `public/postpath/`, `src/partials/postpath-faq.html`, tests. No `packages/social-mcp` change.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-25: PostPath desk Light / Dark / System theme with semantic tokens
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-desk-light-dark-theme-4f0d`. No merge and no public deploy.
@@ -1170,6 +1178,13 @@
 - **Open question:** Evan's scope list is `user_accounts:read,boards:read,pins:read,pins:write`. Pinterest's API reference also lists `boards:write` for creating Pins. A sandbox Pin has to confirm whether it is needed.
 - **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, MCP), tests.
 - **Rollback:** Unset the two settings to turn Pinterest off, or revert the PR commits.
+
+## 2026-12-26: PostPath TikTok OAuth and Content Posting API v2
+
+- **Owner / status:** Evan requested it. Locally verified against stubbed TikTok responses; no live TikTok call yet. Open PR, no merge and no deploy.
+- **Decision:** (1) TikTok appears in the desk and MCP only when `POSTPATH_TIKTOK_CLIENT_KEY` and `POSTPATH_TIKTOK_CLIENT_SECRET` are set, with a redirect URI on this server. (2) OAuth uses Login Kit with PKCE (`user.info.basic`, `video.upload`, `video.publish`). A sign-in belongs to the brand it started from (`open_id` brand isolation). (3) Approve loads fresh `creator_info`, requires an explicit privacy level (no silent public default), leaves Comment/Duet/Stitch off unless checked, supports commercial disclosure, and requires TikTok's Music Usage Confirmation for Direct Post. (4) Owners choose Direct Post or Draft Inbox per video. (5) Publish uses `FILE_UPLOAD` (chunked) plus status polling so domain verification is not required; Draft Inbox is marked `handed_off`. (6) A post that may already be processing is marked delivery uncertain and never resent. (7) `postpath.dev` marketing copy is unchanged; `/privacy` gains a TikTok section.
+- **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, calendar filter, MCP), `postpath/privacy/`, tests.
+- **Rollback:** Unset the TikTok settings to turn it off, or revert the PR commits.
 
 ## 2026-12-25: PostPath Command Center engagement dashboard and channel totals
 

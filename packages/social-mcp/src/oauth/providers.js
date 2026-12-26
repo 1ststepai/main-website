@@ -1,15 +1,15 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mcpError } from "../errors.js";
 import { CONNECT_ORDER, PLATFORMS } from "../platforms.js";
-import { linkedinRedirectUri, pinterestRedirectUri } from "../publicUrl.js";
+import { linkedinRedirectUri, pinterestRedirectUri, tiktokRedirectUri } from "../publicUrl.js";
 import { linkedInSecrets } from "../publish/linkedin.js";
 import { pinterestSecrets, requestPinterestToken } from "../publish/pinterest.js";
+import { fetchTikTokUser, requestTikTokToken, tiktokSecrets } from "../publish/tiktok.js";
 
 const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
 const META_GRAPH = "https://graph.facebook.com/v22.0";
 const TIKTOK_AUTH = "https://www.tiktok.com/v2/auth/authorize/";
-const TIKTOK_TOKEN = "https://open.tiktokapis.com/v2/oauth/token/";
 const LINKEDIN_AUTH = "https://www.linkedin.com/oauth/v2/authorization";
 const LINKEDIN_TOKEN = "https://www.linkedin.com/oauth/v2/accessToken";
 const X_AUTH = "https://twitter.com/i/oauth2/authorize";
@@ -47,7 +47,8 @@ export const META_SCOPES = [
 ];
 
 export const THREADS_SCOPES = ["threads_basic", "threads_content_publish"];
-export const TIKTOK_SCOPES = ["video.upload"];
+/** Login Kit + Content Posting: profile label, draft inbox, and direct post. */
+export const TIKTOK_SCOPES = ["user.info.basic", "video.upload", "video.publish"];
 /** Personal profiles only. Company Pages need LinkedIn's reviewed Community Management API and a separate app. */
 export const LINKEDIN_SCOPES = ["openid", "profile", "email", "w_member_social"];
 /** LinkedIn keeps each monthly version for at least a year. */
@@ -79,6 +80,13 @@ function pinterestApiBase(value) {
   return trusted ? url.href : "";
 }
 
+/** Comma-separated scopes from the env, or the Content Posting defaults. Empty parts are dropped. */
+function tiktokScopes(source) {
+  const raw = String(source.POSTPATH_TIKTOK_SCOPES || "").trim();
+  const list = (raw || TIKTOK_SCOPES.join(",")).split(",").map((part) => part.trim()).filter(Boolean);
+  return list.length ? list : [...TIKTOK_SCOPES];
+}
+
 export function oauthConfig(env, redirectUri) {
   const source = env || process.env;
   const apiVersion = String(source.POSTPATH_LINKEDIN_API_VERSION || "").trim();
@@ -94,9 +102,10 @@ export function oauthConfig(env, redirectUri) {
       redirectUri,
     },
     tiktok: {
-      clientKey: String(source.TIKTOK_CLIENT_KEY || "").trim(),
-      clientSecret: String(source.TIKTOK_CLIENT_SECRET || "").trim(),
-      redirectUri,
+      clientKey: String(source.POSTPATH_TIKTOK_CLIENT_KEY || "").trim(),
+      clientSecret: String(source.POSTPATH_TIKTOK_CLIENT_SECRET || "").trim(),
+      redirectUri: tiktokRedirectUri(source, redirectUri),
+      scopes: tiktokScopes(source),
     },
     linkedin: {
       clientId: String(source.POSTPATH_LINKEDIN_CLIENT_ID || "").trim(),
@@ -133,7 +142,7 @@ const PROVIDER_CHECKS = {
   google_business: (c) => c.google.clientId && c.google.clientSecret,
   meta: (c) => c.meta.appId && c.meta.appSecret,
   threads: (c) => c.meta.appId && c.meta.appSecret,
-  tiktok: (c) => c.tiktok.clientKey && c.tiktok.clientSecret,
+  tiktok: (c) => c.tiktok.clientKey && c.tiktok.clientSecret && c.tiktok.redirectUri,
   linkedin: (c) => c.linkedin.clientId && c.linkedin.clientSecret && c.linkedin.redirectUri,
   x: (c) => c.x.clientId && c.x.clientSecret,
   pinterest: (c) => c.pinterest.clientId && c.pinterest.clientSecret && c.pinterest.redirectUri && c.pinterest.apiBase,
@@ -199,12 +208,15 @@ export function authorizationUrl(provider, { state, config, pkce }) {
     })}`;
   }
   if (provider === "tiktok") {
+    if (!pkce?.challenge) throw mcpError("oauth_failed", "TikTok OAuth requires PKCE.", 500);
     return `${TIKTOK_AUTH}?${new URLSearchParams({
       client_key: config.tiktok.clientKey,
       redirect_uri: config.tiktok.redirectUri,
       response_type: "code",
-      scope: TIKTOK_SCOPES.join(","),
+      scope: (config.tiktok.scopes || TIKTOK_SCOPES).join(","),
       state,
+      code_challenge: pkce.challenge,
+      code_challenge_method: "S256",
     })}`;
   }
   if (provider === "linkedin") {
@@ -446,24 +458,28 @@ async function exchangeThreadsCode(code, config, fetchImpl) {
   };
 }
 
-async function exchangeTikTokCode(code, config, fetchImpl) {
-  const response = await fetchImpl(TIKTOK_TOKEN, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_key: config.tiktok.clientKey,
-      client_secret: config.tiktok.clientSecret,
+export async function exchangeTikTokToken(code, config, fetchImpl = fetch, codeVerifier = "") {
+  if (!codeVerifier) throw mcpError("oauth_failed", "Missing PKCE verifier for TikTok.", 500);
+  const { response, payload } = await requestTikTokToken(
+    {
       code,
       grant_type: "authorization_code",
       redirect_uri: config.tiktok.redirectUri,
-    }),
-  });
-  const payload = await readJson(response);
+      code_verifier: codeVerifier,
+    },
+    config.tiktok,
+    fetchImpl,
+  );
   const token = payload.access_token || payload.data?.access_token;
-  const refresh = payload.refresh_token || payload.data?.refresh_token;
-  if (!response.ok || !token || !refresh) {
-    throw mcpError("oauth_failed", "TikTok did not return a refresh token.", 502);
+  if (!response.ok || !token) {
+    throw mcpError("oauth_failed", "TikTok did not return an access token.", 502);
   }
+  return payload;
+}
+
+async function exchangeTikTokCode(code, config, fetchImpl, codeVerifier) {
+  const payload = await exchangeTikTokToken(code, config, fetchImpl, codeVerifier);
+  const token = payload.access_token || payload.data?.access_token;
   const user = await fetchTikTokUser(token, fetchImpl);
   return {
     platforms: {
@@ -472,8 +488,9 @@ async function exchangeTikTokCode(code, config, fetchImpl) {
           platform: "tiktok",
           account_label: user.account_label,
           open_id: user.open_id || String(payload.open_id || payload.data?.open_id || ""),
+          avatar: user.avatar || "",
         },
-        secrets: tokenBundle(token, refresh, payload.expires_in || payload.data?.expires_in, payload.scope || TIKTOK_SCOPES.join(",")),
+        secrets: tiktokSecrets(payload),
       },
     },
   };
@@ -712,7 +729,7 @@ export async function exchangeCode(provider, { code, config, fetchImpl = fetch, 
   if (provider === "google_business") return exchangeGoogleCode(code, config, fetchImpl, "google_business");
   if (provider === "meta") return exchangeMetaCode(code, config, fetchImpl);
   if (provider === "threads") return exchangeThreadsCode(code, config, fetchImpl);
-  if (provider === "tiktok") return exchangeTikTokCode(code, config, fetchImpl);
+  if (provider === "tiktok") return exchangeTikTokCode(code, config, fetchImpl, codeVerifier);
   if (provider === "linkedin") return exchangeLinkedInCode(code, config, fetchImpl);
   if (provider === "x") return exchangeXCode(code, config, fetchImpl, codeVerifier);
   if (provider === "pinterest") return exchangePinterestCode(code, config, fetchImpl);
@@ -777,22 +794,6 @@ async function fetchMetaPages(accessToken, fetchImpl) {
       avatar: String(page.picture?.data?.url || page.picture?.url || "").slice(0, 500),
       instagram_avatar: String(page.instagram_business_account?.profile_picture_url || "").slice(0, 500),
     }));
-}
-
-async function fetchTikTokUser(accessToken, fetchImpl) {
-  const response = await fetchImpl("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username", {
-    headers: { authorization: `Bearer ${accessToken}` },
-  });
-  const payload = await readJson(response);
-  const user = payload.data?.user || {};
-  if (!response.ok || (payload?.error?.code && payload.error.code !== "ok")) {
-    throw mcpError("oauth_failed", "The TikTok account could not be read.", 502);
-  }
-  const username = String(user.username || user.display_name || user.open_id || "TikTok").replace(/^@/, "");
-  return {
-    open_id: String(user.open_id || "").slice(0, 80),
-    account_label: `@${username}`.slice(0, 120),
-  };
 }
 
 export function missingProviders(connections) {

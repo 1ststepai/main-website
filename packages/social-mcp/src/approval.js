@@ -22,6 +22,14 @@ export function draftContentHash(post) {
     ...(post?.link_url ? { link_url: post.link_url } : {}),
     ...(post?.board_id ? { board_id: post.board_id } : {}),
     ...(post?.alt_text ? { alt_text: post.alt_text } : {}),
+    ...(post?.tiktok_publish_mode ? { tiktok_publish_mode: post.tiktok_publish_mode } : {}),
+    ...(post?.tiktok_privacy_level ? { tiktok_privacy_level: post.tiktok_privacy_level } : {}),
+    ...(post?.tiktok_allow_comment ? { tiktok_allow_comment: true } : {}),
+    ...(post?.tiktok_allow_duet ? { tiktok_allow_duet: true } : {}),
+    ...(post?.tiktok_allow_stitch ? { tiktok_allow_stitch: true } : {}),
+    ...(post?.tiktok_commercial_disclosure ? { tiktok_commercial_disclosure: true } : {}),
+    ...(post?.tiktok_your_brand ? { tiktok_your_brand: true } : {}),
+    ...(post?.tiktok_branded_content ? { tiktok_branded_content: true } : {}),
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
@@ -101,5 +109,5 @@ export { APPROVAL_TTL_MS };
 export function destinationMatches(post, connection) {
   const locked = post.approval?.destination;
   if (!locked) return true;
-  return ["page_id", "instagram_id", "channel_id", "person_urn", "pinterest_user_id"].every((key) => !locked[key] || !connection[key] || String(locked[key]) === String(connection[key]));
+  return ["page_id", "instagram_id", "channel_id", "person_urn", "pinterest_user_id", "open_id"].every((key) => !locked[key] || !connection[key] || String(locked[key]) === String(connection[key]));
 }
