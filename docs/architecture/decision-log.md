@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath Command Center brand cards and overview strip
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/command-center-cards-ee67`. No merge and no public deploy.
+- **Decision:** Command Center opens with four overview stats (`Total Brands`, `Waiting Approval`, `Scheduled This Week`, `Avg Quality Score`). Each brand is a full card with a status badge, connected platform icons, a 2×2 metric grid, and one next-step action. Desktop uses an auto-fit grid with a 360px minimum card width; mobile stacks to one column. The 5-tab desktop nav and 5-item mobile bottom bar stay as shipped in PR #175. Card status, next post, and footer actions share one priority: reconnect, failed post, pending drafts or account changes, on track, then quiet. Next Post uses a local-time stamp and includes scheduled drafts waiting for approval. Workspace average quality is weighted by scored posts.
+- **Why:** The previous brand rows packed name, follower counts, and badges into one line, so numbers and labels collided on desktop and mobile. After the card redesign, UTC-only next-post text, draft-only next times, and mixed approval counts still made the cards contradict each other.
+- **Affected systems:** `packages/social-mcp` Command Center page, brief summary fields, desk CSS.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath hosted AI credits and BYOK studio
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-ai-credits-byok-47cc`. No merge and no public deploy.
