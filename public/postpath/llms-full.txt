@@ -67,7 +67,7 @@ Assistants cannot self-approve. Every brand starts on Review. Only the owner can
 
 Canonical URL: https://mcp.postpath.dev/mcp
 Auth: OAuth 2.1 authorization code with PKCE S256 and dynamic client registration.
-Default tools (15): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions, refresh_metrics, get_cadence_status.
+Default tools (18): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions, refresh_metrics, get_cadence_status, save_evergreen, list_evergreen, recycle_evergreen.
 Create or rename a brand workspace with upsert_profile. Attach media with upload_media. Advanced and legacy tools stay behind POSTPATH_MCP_TOOLS=full. refresh_metrics reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them.
 
 Local mode: run the PostPath package, open the desk, and add the `postpath` stdio server.

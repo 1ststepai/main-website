@@ -2,6 +2,7 @@ import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { METRIC_NETWORKS, accountIdOf, createPostMetrics, createPostMetricsTables } from "./analytics.js";
 import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
+import { createEvergreenStore, createEvergreenTables } from "./evergreenStore.js";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
 import { paths } from "./home.js";
@@ -64,12 +65,13 @@ export function normalizeProfileId(id) {
   return out.slice(0, 64);
 }
 
-export function createStore({ home, env = process.env, now = () => Date.now(), getBillingPolicy } = {}) {
+export function createStore({ home, env = process.env, now = () => Date.now(), getBillingPolicy, tenantId = "owner" } = {}) {
   const homePaths = paths(home);
   const key = loadOrCreateKey(homePaths, env);
   const sqlite = openSqlite(homePaths);
   const postMetrics = createPostMetrics({ sqlite, now });
   const brandMemory = createBrandMemory({ sqlite, now, performanceOf: postMetrics.summary });
+  const evergreen = createEvergreenStore({ sqlite, tenantId, now });
   let db = loadDb(homePaths, sqlite);
   retireLegacyFile(homePaths.dbFile);
   let writes = 0;
@@ -604,6 +606,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     sqlite,
     postMetrics,
     brandMemory,
+    evergreen,
     incrementCounter: (scope, name, period) => incrementCounter(sqlite, scope, name, period),
     readCounter: (scope, name, period) => readCounter(sqlite, scope, name, period),
     assertBrandSlotAvailable,
@@ -641,6 +644,7 @@ function openSqlite(homePaths) {
   )`);
   createBrandMemoryTables(sqlite);
   createPostMetricsTables(sqlite);
+  createEvergreenTables(sqlite);
   return sqlite;
 }
 

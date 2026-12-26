@@ -155,5 +155,5 @@ export function cadenceStripHtml(report, { esc }) {
       return `<li class="cadence-row"><span class="pill ${tone}">${esc(row.status.replace("_", " "))}</span><strong>${esc(row.brand)}</strong><span>${esc(row.suggestion)}</span>${catchUp}</li>`;
     })
     .join("");
-  return `<section class="panel cadence-health reveal" data-cadence-health><h2>Cadence Health</h2><ul>${rows}</ul></section>`;
+  return `<section class="panel cadence-health reveal" data-cadence-health><div class="cadence-head"><h2>Cadence Health</h2><form method="post" action="/workspace/compose/fill-evergreen"><button class="btn quiet" type="submit">Fill gaps from Evergreen</button></form></div><ul>${rows}</ul></section>`;
 }

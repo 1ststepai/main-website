@@ -104,6 +104,21 @@
       "detect": { "file": "packages/social-mcp/src/accountsHub.js" }
     },
     {
+      "id": "evergreen-csv-fallback",
+      "stage": "live",
+      "room": 1,
+      "title": "Evergreen Auto-Recycle Vault & Bulk CSV Import",
+      "summary": "Keep a zero-AI backup of proven posts, refill cadence gaps, and batch-load Review drafts from a CSV.",
+      "publicLive": true,
+      "detect": {
+        "all": [
+          { "file": "packages/social-mcp/src/evergreen.js" },
+          { "file": "packages/social-mcp/src/csvImport.js" },
+          { "fileContains": { "path": "packages/social-mcp/src/mcp/tools.js", "text": "save_evergreen" } }
+        ]
+      }
+    },
+    {
       "id": "video-covers-youtube-metadata",
       "stage": "live",
       "room": 1,
@@ -233,6 +248,13 @@
     }
   ],
   "recentlyShipped": [
+    {
+      "title": "Evergreen Auto-Recycle Vault & Bulk CSV Import",
+      "summary": "Save proven posts as Evergreen, fill cadence gaps with spaced Review drafts, and import a month of content from CSV with no AI calls.",
+      "date": "2026-12-26",
+      "room": 1,
+      "phase": "Room 1"
+    },
     {
       "title": "Shared Video Covers, Thumbnail Studio & YouTube Metadata",
       "summary": "Grab or upload a cover, score the draft automatically, and finish YouTube category, playlist, and tags in the composer.",

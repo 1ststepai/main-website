@@ -102,6 +102,11 @@ export function composerBody({
   const coverMs = draft.cover_timestamp_ms ?? post?.cover_timestamp_ms ?? "";
   const thumbAsset = thumbId ? engine.store.getAsset(thumbId) : null;
   const mediaAsset = assets[0];
+  const evergreenItem = post ? engine.store.evergreen.findByPost(post.id) : null;
+  const evergreenOn = Boolean(draft.evergreen === "1" || draft.evergreen === "on" || post?.evergreen || evergreenItem);
+  const evergreenHooks = draft.evergreen_hooks ?? (evergreenItem?.evergreen_hooks || []).join("\n");
+  const evergreenCooldown = draft.evergreen_cooldown_days || evergreenItem?.evergreen_cooldown_days || 30;
+  const vault = engine.listEvergreen({ profile_id: brandId }).items || [];
   const liveScore =
     post?.quality_score ||
     scoreDraft(
@@ -139,7 +144,12 @@ export function composerBody({
   const duplicate = post?.duplicate_warning;
   const floor = post?.quality_floor;
   return `<header class="page-head reveal"><div><h1>${editing ? "Edit post" : "New Post"}</h1><p>Write the caption, add hashtags or mentions, and attach images or video. Nothing goes live until you approve it.</p></div></header>
-${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+<nav class="compose-tabs" aria-label="Composer modes">
+<a href="/workspace/compose${brandId ? `?brand=${encodeURIComponent(brandId)}` : ""}"${draft.tab === "csv" ? "" : ' aria-current="page"'}>Write a post</a>
+<a href="/workspace/compose?tab=csv${brandId ? `&brand=${encodeURIComponent(brandId)}` : ""}"${draft.tab === "csv" ? ' aria-current="page"' : ""}>Bulk CSV Import</a>
+</nav>
+${draft.tab === "csv" ? csvImportPanel({ vault }) : ""}
+${draft.tab === "csv" ? "" : `${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${spaced ? `<p class="ok" role="status">This time was moved from ${esc(spaced.original_scheduled_at)} to ${esc(spaced.adjusted_scheduled_at)} so it stays at least ${esc(String(spaced.min_gap_hours))} hours from another post on this brand and platform.</p>` : ""}
 ${duplicate ? `<p class="note" role="status">${esc(duplicate.reason)}</p>` : ""}
 ${floor ? `<p class="note" role="status">This draft is still under 85 after automatic polish. ${(floor.remaining || []).map((line) => esc(line)).join(" ")}</p>` : ""}
@@ -250,9 +260,64 @@ ${suggestionGroup("mention", "Ranked @Mentions", suggestions.mentions)}
 <input name="local_time" type="datetime-local" value="${esc(whenValue)}"${post?.scheduled_at ? ` data-utc="${esc(post.scheduled_at)}"` : ""} />
 </label>
 <input type="hidden" name="utc_at" value="" />
+<label class="confirm-row"><input type="checkbox" name="evergreen" value="1"${evergreenOn ? " checked" : ""} data-evergreen-toggle /><span>Save as Evergreen</span></label>
+<p class="note">Evergreen posts can refill a cadence gap later with no AI calls. Recycled copies wait for Review unless Auto-post is on and the score is 90 or higher.</p>
+<label>Hook variations
+<textarea name="evergreen_hooks" rows="3" maxlength="840" placeholder="Optional. One alternate opening per line, up to 3." data-evergreen-hooks>${esc(evergreenHooks)}</textarea>
+</label>
+<label>Cooldown days
+<input type="number" name="evergreen_cooldown_days" min="1" max="365" value="${esc(String(evergreenCooldown))}" />
+</label>
 <div class="composer-actions">
 <a class="btn quiet" href="/owner">Cancel</a>
 <button class="btn yes" type="submit" data-busy-label="Saving"><span data-label>${editing ? "Save changes" : "Save draft"}</span></button>
 </div>
-</form>`;
+</form>
+${evergreenVaultPanel(vault)}`}
+`;
+}
+
+function csvImportPanel() {
+  return `<section class="panel csv-import" data-csv-import>
+<h2>Bulk CSV Import</h2>
+<p>Load up to 30 days of posts with zero AI calls. Preview every row, then save them as Review drafts.</p>
+<p><a class="btn quiet" href="/workspace/compose/sample-csv" download="postpath-sample.csv">Download sample CSV</a></p>
+<label class="dropzone" data-csv-drop tabindex="0">
+<input class="sr-only" type="file" accept=".csv,text/csv" data-csv-file />
+<p><strong>Drag and drop a CSV, or click to browse</strong></p>
+</label>
+<label>Or paste CSV
+<textarea rows="8" data-csv-text placeholder="brand,platform,caption,title,description,tags,media_url,scheduled_at,evergreen"></textarea>
+</label>
+<div class="composer-actions">
+<button type="button" class="btn no" data-csv-preview>Preview rows</button>
+<button type="button" class="btn yes" data-csv-import disabled>Import All as Review Drafts</button>
+</div>
+<p class="note" data-csv-status role="status"></p>
+<div class="csv-preview-wrap" data-csv-preview-wrap hidden>
+<table class="csv-preview" data-csv-table>
+<thead><tr><th>Row</th><th>Brand</th><th>Platform</th><th>Peak time</th><th>Score</th><th>Notes</th></tr></thead>
+<tbody></tbody>
+</table>
+<ol class="csv-preview-cards" data-csv-cards></ol>
+</div>
+</section>`;
+}
+
+function evergreenVaultPanel(vault) {
+  const rows = (vault || [])
+    .map(
+      (item) => `<li class="evergreen-row" data-evergreen-id="${esc(item.id)}">
+<strong>${esc(item.platform)}</strong>
+<span>${esc((item.caption || item.title || "").slice(0, 90))}</span>
+<span class="note">${item.eligible ? "Ready to recycle" : "Cooling down"} · ${esc(String(item.recycle_count || 0))} recycles</span>
+<button type="button" class="btn quiet" data-recycle-evergreen="${esc(item.id)}">Recycle</button>
+</li>`,
+    )
+    .join("");
+  return `<section class="panel evergreen-vault" data-evergreen-vault>
+<div class="cadence-head"><h2>Evergreen Vault</h2>
+<form method="post" action="/workspace/compose/fill-evergreen"><button class="btn quiet" type="submit">Fill gaps from Evergreen</button></form></div>
+${rows ? `<ul>${rows}</ul>` : `<p class="note">Mark a post as Evergreen to keep a zero-AI backup for cadence gaps.</p>`}
+</section>`;
 }

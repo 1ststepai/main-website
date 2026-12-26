@@ -56,6 +56,8 @@ import { DEFAULT_TIMEZONE, QUALITY_PLATFORMS, autoPolishDraft, isVideoPost, next
 import { findDuplicateWarning, spaceScheduledAt } from "./scheduleGuard.js";
 import { listYouTubePlaylists } from "./youtubeMeta.js";
 import { cadenceStatus as buildCadenceStatus } from "./cadenceTracker.js";
+import { fillCadenceFromEvergreen, listEvergreenItems, recycleEvergreenItem, saveEvergreenItem } from "./evergreen.js";
+import { importCsvAsReviewDrafts, previewCsvImport, SAMPLE_CSV } from "./csvImport.js";
 import { googleRevokeTokenFromSecrets, revokeGoogleToken } from "./googleRevoke.js";
 import { flagOn } from "./complianceFlags.js";
 import {
@@ -200,7 +202,7 @@ export function createEngine({
   getTrialState,
   publishGuard,
 } = {}) {
-  const store = createStore({ home, env, now, getBillingPolicy });
+  const store = createStore({ home, env, now, getBillingPolicy, tenantId });
   const mediaRoot = store.homePaths.mediaDir;
   const inFlight = publishGuard || new Set();
   const sending = new Set();
@@ -650,7 +652,7 @@ export function createEngine({
       if (row.sample_only || row.platform !== platform || wasRejected(row)) return false;
       return row.content_hash === post.content_hash && row.media_hash === post.media_hash && ["draft", "scheduled", "published", "on_hold"].includes(row.status);
     });
-    if (duplicate && !input.sample_only) {
+    if (duplicate && !input.sample_only && !input.allow_duplicate) {
       return { post: duplicate, ...approvalFields(duplicate), deduped: true };
     }
     const duplicateWarning = applyDuplicateWarning(post);
@@ -2672,6 +2674,27 @@ export function createEngine({
     listPosts,
     cadenceStatus(input = {}) {
       return buildCadenceStatus({ store, now }, input);
+    },
+    saveEvergreen(input = {}) {
+      return saveEvergreenItem(self, input);
+    },
+    listEvergreen(input = {}) {
+      return listEvergreenItems(self, input);
+    },
+    recycleEvergreen(input = {}) {
+      return recycleEvergreenItem(self, input);
+    },
+    fillCadenceFromEvergreen(input = {}) {
+      return fillCadenceFromEvergreen(self, input);
+    },
+    previewCsvImport(csv, input = {}) {
+      return previewCsvImport(self, csv, { env, now: now(), ...input });
+    },
+    importCsv(csv, input = {}) {
+      return importCsvAsReviewDrafts(self, csv, { env, ...input });
+    },
+    sampleCsv() {
+      return SAMPLE_CSV;
     },
     async listYouTubePlaylistsForBrand(profileId) {
       const secrets = store.readSecrets(profileId, "youtube");

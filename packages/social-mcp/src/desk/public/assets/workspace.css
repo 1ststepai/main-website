@@ -1954,8 +1954,26 @@ html[data-theme="light"] .item:hover {
 .score-hints ul { margin: 8px 0 0; padding-left: 18px; }
 .cadence-health ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .cadence-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.cadence-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; }
+.compose-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.compose-tabs a { min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.compose-tabs a[aria-current="page"] { border-color: var(--cobalt); background: var(--inset); }
+.csv-import, .evergreen-vault { display: grid; gap: 12px; margin-top: 16px; }
+.csv-preview-wrap { overflow-x: auto; }
+.csv-preview { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.csv-preview th, .csv-preview td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.csv-preview tr.is-invalid { color: var(--bad-fg); }
+.csv-preview-cards { display: none; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.csv-preview-cards li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--inset); }
+.csv-preview-cards li.is-invalid { color: var(--bad-fg); }
+.evergreen-vault ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.evergreen-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.evergreen-toggle { margin: 8px 0; }
+.composer input[type="number"] { max-width: 8rem; }
 @media (max-width: 760px) {
-  .composer-grid, .suggest-item { grid-template-columns: minmax(0, 1fr); }
+  .composer-grid, .suggest-item, .evergreen-row { grid-template-columns: minmax(0, 1fr); }
+  .csv-preview { display: none; }
+  .csv-preview-cards { display: grid; }
   .compose-launch { min-height: 44px; }
   .composer-actions { flex-direction: column-reverse; }
   .composer-actions .btn, .composer-actions button { width: 100%; }

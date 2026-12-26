@@ -920,6 +920,7 @@ function reviewFacts(item, profile) {
     item.publishing_on === false && !item.sample_only ? `<li class="warn">${icon("alert")}Publishing is currently off for ${esc(brand)}. Approving turns it on.</li>` : "",
     item.platform === "youtube" ? `<li>${icon("eye")}YouTube visibility: ${esc(item.privacy_status || "private")}</li>` : "",
     score ? `<li><span class="score-pill" data-bracket="${esc(score.bracket || "")}">${esc(String(score.total))} / 100</span>${item.platform === "youtube" || String(item.media_content_type || "").startsWith("video/") ? (score.thumbnail_score != null ? ` · Thumbnail ${esc(String(score.thumbnail_score))}` : "") : ""}${item.hold_reason ? ` · ${esc(item.hold_reason)}` : ""}</li>` : "",
+    item.evergreen ? `<li>Saved in the Evergreen Vault</li>` : "",
     item.cover_url ? `<li><img class="cover-preview" src="${esc(item.cover_url)}" alt="Video cover" /></li>` : "",
   ].join("");
   return facts ? `<ul class="facts">${facts}</ul>` : "";
@@ -1913,6 +1914,7 @@ ${access.approve ? approvalRemovedCard(post) : ""}
 <section class="panel decide reveal" style="--i:2">
 ${editing ? timeEditor(item, editing) : scheduleRow(item, access)}
 ${reviewFacts(item, profile)}
+${item.sample_only ? "" : `<form method="post" action="/workspace/compose/evergreen" class="evergreen-toggle"><input type="hidden" name="post_id" value="${esc(post.id)}" /><input type="hidden" name="return" value="${esc(path)}" /><input type="hidden" name="evergreen" value="${item.evergreen ? "0" : "1"}" /><button class="btn quiet" type="submit">${item.evergreen ? "Remove from Evergreen" : "Save as Evergreen"}</button></form>`}
 ${access.approve && !item.sample_only ? tiktokPublishControls(tiktok, draft) : ""}
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 ${!access.approve ? `<p class="settled">You can edit this draft. An Owner or Approver decides if it goes live.</p>` : `<div class="fields settled">

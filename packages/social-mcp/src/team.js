@@ -42,6 +42,14 @@ const MEMBER_ROUTES = [
   ["GET", /^\/workspace\/compose$/, "edit"],
   ["POST", /^\/workspace\/compose$/, "edit"],
   ["POST", /^\/workspace\/compose\/suggest$/, "edit"],
+  ["POST", /^\/workspace\/compose\/score$/, "edit"],
+  ["GET", /^\/workspace\/compose\/playlists$/, "edit"],
+  ["GET", /^\/workspace\/compose\/evergreen$/, "edit"],
+  ["POST", /^\/workspace\/compose\/evergreen$/, "edit"],
+  ["POST", /^\/workspace\/compose\/fill-evergreen$/, "edit"],
+  ["GET", /^\/workspace\/compose\/sample-csv$/, "edit"],
+  ["POST", /^\/api\/compose\/import-csv$/, "edit"],
+  ["POST", /^\/workspace\/compose\/import-csv$/, "edit"],
   ["POST", /^\/workspace\/media\/upload-url$/, "edit"],
   ["GET", /^\/(?:assets|brand-logo|media\/assets|media\/preview|auth)\/.+$/, "view"],
   ["GET", /^\/(?:approve|owner\/review)\/[^/]+$/, "view"],
@@ -82,6 +90,9 @@ const EDITOR_TOOLS = new Set([
   "get_posting_permissions",
   "refresh_metrics",
   "get_cadence_status",
+  "save_evergreen",
+  "list_evergreen",
+  "recycle_evergreen",
 ]);
 
 /** An AI acts as the person who connected it, so it cannot do more than they can. */

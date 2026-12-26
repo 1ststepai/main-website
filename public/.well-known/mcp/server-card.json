@@ -50,7 +50,10 @@
     "list_posts",
     "get_posting_permissions",
     "refresh_metrics",
-    "get_cadence_status"
+    "get_cadence_status",
+    "save_evergreen",
+    "list_evergreen",
+    "recycle_evergreen"
   ],
   "roadmap": [
     "Unified comment and DM inbox",
