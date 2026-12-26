@@ -65,6 +65,7 @@ import {
   checkoutPathForPlan,
   checkoutSessionPaid,
   createCheckoutSession,
+  createCreditPackCheckoutSession,
   createPortalSession,
   intendedPlanNext,
   normalizeTierId,
@@ -73,6 +74,7 @@ import {
   verifyStripeWebhookSignature,
 } from "../billing.js";
 import { createFoundingSpots, foundingSaleEmail, isFoundingCheckout } from "../foundingSpots.js";
+import { creditPackCreditsFromSession, isCreditPackCheckout } from "../aiCredits.js";
 import { flagOn } from "../complianceFlags.js";
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
 import { commandCenterBody, commandCenterPreview, commandCenterState } from "../commandCenterPage.js";
@@ -1136,6 +1138,7 @@ export function createDeskServer({
       },
       commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
       ...accountView(engine.tenantId),
+      aiCredits: engine.getAiCredits(),
       ...extra,
     });
   }
@@ -1170,6 +1173,7 @@ export function createDeskServer({
       },
       commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },
       ...accountView(engine.tenantId),
+      aiCredits: engine.getAiCredits(),
       ...extra,
     });
   }
@@ -1203,6 +1207,7 @@ export function createDeskServer({
           access: extra.access,
         }),
       },
+      aiCredits: engine.getAiCredits(),
       ...extra,
     });
   }
@@ -1293,6 +1298,7 @@ export function createDeskServer({
                 when: extra.draft?.when || (url.searchParams.get("scheduled_at") ? "later" : extra.draft?.when),
               },
               error: extra.error || "",
+              aiCredits: engine.getAiCredits(),
             })
           : "",
       commandCenter: { entitled, body: tab === "command-center" ? commandCenterOffer(engine.tenantId) : "" },
@@ -1321,6 +1327,7 @@ export function createDeskServer({
       connectedApps: tab === "ai" && extra.access.manage ? connectedApps(engine) : null,
       mcpConsentAt: mcpConsentStamp(engine),
       done: url.searchParams.get("done") || "",
+      aiCredits: engine.getAiCredits(),
       ...extra,
     });
   }
@@ -1437,6 +1444,17 @@ export function createDeskServer({
           object?.metadata?.tenant_id ||
           object?.client_reference_id ||
           deskRuntime.tenants.tenantIdForCustomer(object?.customer);
+        if (isCreditPackCheckout(event)) {
+          if (tenantId && deskRuntime.tenants.getTenant(tenantId) && checkoutSessionPaid(object)) {
+            deskRuntime.engineFor(tenantId).grantAiBonusCredits({
+              sessionId: object.id,
+              credits: creditPackCreditsFromSession(object, env),
+            });
+          }
+          deskRuntime.tenants.rememberEvent(event.id);
+          sendJson(res, 200, { ok: true, received: true, credit_pack: true });
+          return;
+        }
         if (tenantId && deskRuntime.tenants.getTenant(tenantId)) {
           const current = deskRuntime.tenants.getTenant(tenantId);
           const next = deskRuntime.tenants.updateTenant(tenantId, applyStripeEvent(event, current, env));
@@ -2443,6 +2461,78 @@ export function createDeskServer({
 
       if (req.method === "GET" && url.pathname === "/api/status") {
         sendJson(res, 200, { ok: true, ...snapshot(engine) });
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/ai/credits") {
+        sendJson(res, 200, { ok: true, ...engine.getAiCredits() });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/ai/keys") {
+        if (!roleCan(viewer(req).role, "manage")) throw mcpError("role_forbidden", "Only the workspace owner can save AI keys.", 403);
+        const json = String(req.headers["content-type"] || "").includes("application/json");
+        const body = json ? await readJson(req) : await readForm(req);
+        const saved = engine.saveAiKey(body);
+        if (!json && wantsHtmlPage(req)) {
+          res.writeHead(303, { location: "/?tab=settings&saved=1#ai-credits", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, { ok: true, key: saved, credits: engine.getAiCredits() });
+        return;
+      }
+
+      if ((req.method === "DELETE" || req.method === "POST") && url.pathname.startsWith("/api/ai/keys/")) {
+        if (!roleCan(viewer(req).role, "manage")) throw mcpError("role_forbidden", "Only the workspace owner can remove AI keys.", 403);
+        const parts = url.pathname.split("/").filter(Boolean);
+        const provider = decodeURIComponent(parts[3] || "");
+        if (req.method === "POST" && parts[4] !== "delete") throw mcpError("not_found", "Unknown AI key action.", 404);
+        const removed = engine.deleteAiKey(provider);
+        if (req.method === "POST" && wantsHtmlPage(req)) {
+          res.writeHead(303, { location: "/?tab=settings&saved=1#ai-credits", ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, { ok: true, key: removed, credits: engine.getAiCredits() });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/ai/generate-copy") {
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot draft posts.", 403);
+        const json = String(req.headers["content-type"] || "").includes("application/json");
+        const body = json ? await readJson(req) : await readForm(req);
+        sendJson(res, 200, await engine.generatePostCopy(body));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/ai/generate-image") {
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot draft posts.", 403);
+        const json = String(req.headers["content-type"] || "").includes("application/json");
+        const body = json ? await readJson(req) : await readForm(req);
+        sendJson(res, 200, await engine.generatePostImage(body));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/ai/credits/topup") {
+        if (!roleCan(viewer(req).role, "manage")) throw mcpError("role_forbidden", "Only the workspace owner can buy credits.", 403);
+        const tenant = deskRuntime.tenantFromRequest(req);
+        const billingTenant = tenant?.id ? deskRuntime.tenants.getTenant(tenant.id) : null;
+        const checkout = await createCreditPackCheckoutSession({
+          tenantId: billingTenant?.id || engine.tenantId,
+          customerId: billingTenant?.stripe_customer_id,
+          customerEmail: billingTenant?.email,
+          successUrl: `${publicBase(env, port)}/?tab=billing&credits=1`,
+          cancelUrl: `${publicBase(env, port)}/?tab=billing`,
+          env,
+          fetchImpl,
+        });
+        if (checkout.submitted && checkout.url && !wantsJson(req)) {
+          res.writeHead(303, { location: checkout.url, ...SECURITY_HEADERS });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, { ok: true, checkout });
         return;
       }
 

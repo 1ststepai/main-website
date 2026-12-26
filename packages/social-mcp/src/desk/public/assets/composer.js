@@ -654,6 +654,65 @@
       showError(error.message);
     }
   });
+  async function postAi(path, body) {
+    const status = form.querySelector("[data-ai-status]");
+    if (status) status.textContent = "Working…";
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || data.error || "AI request failed.");
+    if (status) status.textContent = data.billing === "byok" ? "Used your own key. 0 credits." : `Used ${data.credits_spent || 0} credit${data.credits_spent === 1 ? "" : "s"}.`;
+    return data;
+  }
+
+  form.querySelector("[data-ai-copy]")?.addEventListener("click", async () => {
+    try {
+      const data = await postAi("/api/ai/generate-copy", {
+        profile_id: brand.value,
+        platform: platform.value,
+        topic: form.querySelector("[data-ai-topic]")?.value || caption.value || "this brand",
+      });
+      if (data.caption) caption.value = data.hashtags?.length && !data.caption.includes("#") ? `${data.caption}\n\n${data.hashtags.join(" ")}` : data.caption;
+      if (title && data.title) title.value = data.title;
+      caption.dispatchEvent(new Event("input"));
+      title?.dispatchEvent(new Event("input"));
+      const made = form.querySelector('input[name="made_with_ai"]');
+      if (made) made.checked = true;
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
+  form.querySelector("[data-ai-image]")?.addEventListener("click", async () => {
+    try {
+      const data = await postAi("/api/ai/generate-image", {
+        profile_id: brand.value,
+        prompt: form.querySelector("[data-ai-topic]")?.value || caption.value || title?.value || "brand photo",
+        aspect_ratio: platform.value === "youtube" ? "16:9" : platform.value === "tiktok" ? "9:16" : "1:1",
+      });
+      if (data.asset_id) {
+        mediaList.insertAdjacentHTML(
+          "beforeend",
+          `<li class="media-card" data-media-id="${data.asset_id}" draggable="true">
+<img src="${data.preview_url || `/media/assets/${data.asset_id}`}" alt="" />
+<div class="media-meta"><strong>AI image</strong><span>Generated</span></div>
+<div class="media-tools">
+<button type="button" class="btn quiet" data-move="-1">Up</button>
+<button type="button" class="btn quiet" data-move="1">Down</button>
+<button type="button" class="btn quiet danger" data-remove-media>Remove</button>
+</div>
+<input type="hidden" name="media" value="${data.asset_id}" />
+</li>`,
+        );
+      }
+    } catch (error) {
+      showError(error.message);
+    }
+  });
+
   form.querySelector("[data-use-best-time]")?.addEventListener("click", () => {
     const iso = form.querySelector("[data-next-slot]")?.textContent || "";
     if (!iso || !picker) return;

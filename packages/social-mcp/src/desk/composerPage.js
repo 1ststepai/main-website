@@ -71,6 +71,7 @@ export function composerBody({
   post = null,
   error = "",
   draft = {},
+  aiCredits = null,
 } = {}) {
   if (draft.scheduled_at && !draft.when) draft = { ...draft, when: "later", local_time: String(draft.scheduled_at).slice(0, 16) };
   const platforms = composerPlatforms(env);
@@ -182,6 +183,14 @@ ${playlist ? `<option value="${esc(playlist)}" selected>${esc(playlist)}</option
 </div>
 <label class="confirm-row"><input type="checkbox" name="made_with_ai" value="1"${madeWithAi ? " checked" : ""} /><span>Made with AI</span></label>
 <p class="note">Optional. Instagram, TikTok, and YouTube receive this disclosure when their APIs support it.</p>
+<div class="ai-compose-bar">
+<button type="button" class="btn no" data-ai-copy>${aiCredits?.byok_configured ? "AI Draft Copy (Free with BYOK)" : "AI Draft Copy (1 cr / Free with BYOK)"}</button>
+<button type="button" class="btn no" data-ai-image>${aiCredits?.byok_configured ? "AI Generate Image (Free with BYOK)" : "AI Generate Image (5 cr / Free with BYOK)"}</button>
+<span class="note" data-ai-status></span>
+</div>
+<label class="ai-topic">Topic or goal
+<input type="text" data-ai-topic maxlength="400" placeholder="What should this post be about?" />
+</label>
 <div class="field-head"><label for="composer-caption" data-caption-label>${esc(limits.label)}</label><span class="counter" data-count-for="caption"><b data-count>${String(caption).length.toLocaleString("en-US")}</b> / ${limits.text.toLocaleString("en-US")}<span class="sr-only"> characters for ${esc(PLATFORM_LABELS[platform] || platform)}</span></span></div>
 <textarea id="composer-caption" name="caption" rows="7" data-composer-caption data-limit="${limits.text}">${esc(caption)}</textarea>
 <p class="note" data-above-fold hidden>Above the fold (first 150 characters): <span data-fold-preview>${esc(String(caption).slice(0, 150))}</span></p>

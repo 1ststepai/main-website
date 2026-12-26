@@ -610,3 +610,68 @@ export async function cancelIncludedAddon({ tenant, env = process.env, fetchImpl
   }
   return { bcc_subscription_id: null, superseded_subscription_ids: supersede(tenant, id) };
 }
+
+export function creditPackPriceId(env = process.env) {
+  return String(env.POSTPATH_STRIPE_CREDIT_PACK_PRICE_ID || "").trim();
+}
+
+export function creditPackCheckoutDraft({
+  successUrl,
+  cancelUrl,
+  tenantId,
+  customerId,
+  customerEmail,
+  env = process.env,
+} = {}) {
+  const price = creditPackPriceId(env);
+  if (!price) {
+    throw mcpError("stripe_price_missing", "Credit packs are not on sale yet. Set POSTPATH_STRIPE_CREDIT_PACK_PRICE_ID to enable checkout.", 503);
+  }
+  const tenant_id = String(tenantId || "").trim();
+  const metadata = {
+    postpath_credit_pack: "1",
+    tenant_id,
+    credits: String(env.POSTPATH_CREDIT_PACK_CREDITS || "250"),
+  };
+  const draft = {
+    mode: "payment",
+    line_items: [{ price, quantity: 1 }],
+    success_url: successUrl || "",
+    cancel_url: cancelUrl || "",
+    client_reference_id: tenant_id,
+    metadata,
+  };
+  if (customerId) draft.customer = customerId;
+  else if (customerEmail) draft.customer_email = customerEmail;
+  if (!stripeLiveEnabled(env)) {
+    return { submitted: false, draft, note: "Dry-run only. POSTPATH_STRIPE_LIVE is not true." };
+  }
+  return { submitted: false, draft, note: "Draft ready for live Stripe Checkout." };
+}
+
+export async function createCreditPackCheckoutSession({
+  successUrl,
+  cancelUrl,
+  tenantId,
+  customerId,
+  customerEmail,
+  env = process.env,
+  fetchImpl = fetch,
+} = {}) {
+  const prepared = creditPackCheckoutDraft({ successUrl, cancelUrl, tenantId, customerId, customerEmail, env });
+  if (!stripeLiveEnabled(env)) return prepared;
+  const secret = String(env.STRIPE_SECRET_KEY || "").trim();
+  if (!secret) throw mcpError("stripe_unconfigured", "STRIPE_SECRET_KEY is required before live Checkout.", 503);
+  const session = await postStripeForm({
+    url: STRIPE_CHECKOUT_URL,
+    secret,
+    body: prepared.draft,
+    fetchImpl,
+  });
+  return {
+    submitted: true,
+    id: session.id || null,
+    url: safeStripeRedirectUrl(session.url),
+    draft: prepared.draft,
+  };
+}

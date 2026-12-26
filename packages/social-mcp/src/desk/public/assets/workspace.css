@@ -1526,7 +1526,7 @@ td .acct + .pill { margin-top: 9px; white-space: normal; }
   .top.bare .btn { order: 3; min-height: 44px; }
   .top .brand { flex: none; }
   .top .spacer { display: none; }
-  .top .plan { display: none; }
+  .top .plan, .top .ai-credit-pill { display: none; }
   .top .status-link { display: none; }
   .top .me { margin-left: auto; }
   .top .me > summary { min-height: 44px; min-width: 44px; padding: 0 8px; justify-content: center; }
@@ -1941,6 +1941,12 @@ html[data-theme="light"] .item:hover {
 .tag-helpers { display: grid; gap: 10px; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-pill { min-height: 34px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--chip-bg); color: var(--text); }
+.ai-credit-pill { display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--info-border); background: var(--inset); color: var(--text); font-size: 0.82rem; font-variant-numeric: tabular-nums; text-decoration: none; }
+.ai-compose-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ai-topic { display: grid; gap: 6px; }
+.ai-key-form { display: grid; gap: 10px; margin: 12px 0; }
+.ai-key-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.ai-key-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .composer-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .score-board, .cover-studio { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--inset); }
 .score-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }

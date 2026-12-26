@@ -42,6 +42,9 @@ const MEMBER_ROUTES = [
   ["GET", /^\/workspace\/compose$/, "edit"],
   ["POST", /^\/workspace\/compose$/, "edit"],
   ["POST", /^\/workspace\/compose\/suggest$/, "edit"],
+  ["GET", /^\/api\/ai\/credits$/, "view"],
+  ["POST", /^\/api\/ai\/generate-copy$/, "edit"],
+  ["POST", /^\/api\/ai\/generate-image$/, "edit"],
   ["POST", /^\/workspace\/media\/upload-url$/, "edit"],
   ["GET", /^\/(?:assets|brand-logo|media\/assets|media\/preview|auth)\/.+$/, "view"],
   ["GET", /^\/(?:approve|owner\/review)\/[^/]+$/, "view"],
@@ -82,6 +85,9 @@ const EDITOR_TOOLS = new Set([
   "get_posting_permissions",
   "refresh_metrics",
   "get_cadence_status",
+  "get_ai_credits",
+  "generate_post_copy",
+  "generate_post_image",
 ]);
 
 /** An AI acts as the person who connected it, so it cannot do more than they can. */

@@ -6,6 +6,7 @@ import { decryptJson, encryptJson } from "./crypto.js";
 import { REFRESH_HOURS, metricStatuses, refreshPostMetrics } from "./analytics.js";
 import { REJECT_REASONS } from "./brandMemory.js";
 import { refreshChannelMetrics } from "./channelMetrics.js";
+import { createAiStudio } from "./aiCredits.js";
 import { createStore, normalizeProfileId, postAssetIds } from "./store.js";
 import { createOAuthRuntime } from "./oauth/server.js";
 import {
@@ -202,6 +203,11 @@ export function createEngine({
 } = {}) {
   const store = createStore({ home, env, now, getBillingPolicy });
   const mediaRoot = store.homePaths.mediaDir;
+  function currentAiPlan() {
+    if (typeof getBillingPolicy === "function") return getBillingPolicy()?.plan || "free";
+    if (typeof getTrialState === "function") return getTrialState()?.plan || "free";
+    return env.POSTPATH_TIER || env.POSTPATH_PLAN || "free";
+  }
   const inFlight = publishGuard || new Set();
   const sending = new Set();
   const oauth = createOAuthRuntime({
@@ -1989,6 +1995,16 @@ export function createEngine({
     return publicAsset(asset);
   }
 
+  const ai = createAiStudio({
+    store,
+    env,
+    fetchImpl,
+    now,
+    tenantId,
+    getPlan: currentAiPlan,
+    saveGeneratedAsset: (input) => saveImportedAsset(input),
+  });
+
   async function stageMedia({ filename, bytes_base64, mime }) {
     const bytes = Buffer.from(String(bytes_base64 || ""), "base64");
     if (!bytes.length || bytes.length > STAGE_MEDIA_MAX_BYTES) {
@@ -2718,6 +2734,13 @@ export function createEngine({
     },
     approvalFields,
     statuses: POST_STATUSES,
+    ai,
+    getAiCredits: () => ai.snapshot(),
+    saveAiKey: (input) => ai.saveKey(input),
+    deleteAiKey: (provider) => ai.deleteKey(provider),
+    generatePostCopy: (input) => ai.generateCopy(input),
+    generatePostImage: (input) => ai.generateImage(input),
+    grantAiBonusCredits: (input) => ai.grantBonusCredits(input),
   };
   return self;
 }
