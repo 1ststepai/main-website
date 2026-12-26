@@ -400,6 +400,7 @@ export function calendarBody({
 
   return `<div class="cal-app" data-cal-app data-view="${esc(state.view)}">
 <header class="page-head cal-head reveal"><div><h1>Calendar</h1><p>See how far content is scheduled across your brands. <span data-zone>Times convert to your time zone</span>.</p></div>
+${access.edit === false ? "" : `<a class="btn yes" href="/workspace/compose${state.brandId ? `?brand=${encodeURIComponent(state.brandId)}` : ""}">${icon("plus")}+ New Post</a>`}
 ${filters({ state, brands, platforms })}</header>
 ${volumeStrip({ volume, state, colors })}
 <div class="cal-nav reveal" style="--i:1">

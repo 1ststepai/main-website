@@ -59,13 +59,14 @@ test("generated roadmap data stays honest and publishes the shared JSON", async 
   const next = disk.items.filter((item) => item.stage === "next").map((item) => item.id);
   assert.ok(live.includes("official-publishing"));
   assert.ok(live.includes("brand-memory"));
-  assert.equal(live.includes("web-media-upload"), false);
+  assert.ok(live.includes("web-media-upload"));
   assert.ok(live.includes("accounts-hub"));
   assert.equal(live.includes("linkedin"), false);
   assert.equal(live.includes("tiktok-direct-post"), false);
   assert.equal(live.includes("pinterest"), false);
-  assert.ok(next.includes("web-media-upload"));
+  assert.equal(next.includes("web-media-upload"), false);
   assert.equal(next.includes("accounts-hub"), false);
+  assert.ok(disk.items.some((item) => item.id === "chatgpt-ads" && item.stage === "phase2" && item.room === 5));
   assert.ok(disk.recentlyShipped.length > 0);
   assert.ok(disk.recentlyShipped.every((entry) => entry.title && entry.summary && entry.date && "pr" in entry && entry.phase));
   const annotated = disk.recentlyShipped.find((entry) => entry.title === "TikTok Drafts to Inbox");
@@ -73,7 +74,7 @@ test("generated roadmap data stays honest and publishes the shared JSON", async 
   assert.equal(annotated.demoUrl, "https://postpath.dev/");
   assert.equal(disk.recentlyShipped.some((entry) => /roadmap\.json|build script/i.test(entry.summary)), false);
   const rebuilt = buildRoadmapData();
-  assert.equal(rebuilt.items.find((item) => item.id === "web-media-upload").stage, "next");
+  assert.equal(rebuilt.items.find((item) => item.id === "web-media-upload").stage, "live");
 });
 
 test("/roadmap and /roadmap-data.json are served on every PostPath host", async () => {
@@ -131,8 +132,9 @@ test("the roadmap page is visual, honest, and uses the shared footer pattern", a
   assert.match(html, /\/postpath\/roadmap\.css/);
   assert.match(html, /\/postpath\/roadmap\.js/);
   assert.match(html, /<nav class="links" aria-label="Primary">[\s\S]*data-roadmap-link[^>]*>Roadmap</);
-  assert.doesNotMatch(live, /drag-and-drop|file-picker web media upload/i);
-  assert.match(next, /drag-and-drop and file-picker web media upload/);
+  assert.match(live, /drag-and-drop and file-picker web media upload/);
+  assert.doesNotMatch(next, /drag-and-drop and file-picker web media upload/);
+  assert.match(html, /ChatGPT Ads/);
   assert.match(next, /In Review/);
   assert.doesNotMatch(html, /LinkedIn is live|Pinterest is live|Direct Post is live/);
   assert.match(await source("src/partials/postpath-site-footer.html"), /data-roadmap-link/);

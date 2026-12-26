@@ -682,12 +682,19 @@ export function createEngine({
       if (!asset) throw mcpError("invalid_media", `Unknown media asset ${id}.`);
       return asset;
     });
+    for (const asset of assets) {
+      if (asset.pending || !asset.media_path) throw mcpError("invalid_media", "That upload is not ready yet. Wait for it to finish, then save.");
+    }
     validateCarousel(post.platform, assets);
     post.media = assets.map((asset) => asset.id);
     if (assets[0]) {
       post.media_path = assets[0].media_path;
       post.media_content_type = assets[0].mime;
       if (assets[0].public_url) post.media_url = refreshAssetPublicUrl(assets[0]) || assets[0].public_url;
+    } else {
+      post.media_path = null;
+      post.media_url = null;
+      post.media_content_type = null;
     }
   }
 

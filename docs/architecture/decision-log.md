@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath web composer uploads media and writes drafts in the browser
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/web-composer-media-upload-02a8`. No merge and no public deploy.
+- **Decision:** Signed-in editors get a `+ New Post` composer at `/workspace/compose`. They can save text-only drafts on platforms that allow them, attach images or video through the existing signed upload pipeline, and edit media on a waiting draft. Hashtag, keyword, and mention suggestions are ranked from the draft text, Brand Memory, and that brand's own posts. ChatGPT Ads is listed as Phase 2, after v1 platform reviews and paying users.
+- **Why:** People without an AI/MCP handoff still need to write and attach media in the workspace. Suggestions stay local so the composer needs no extra API keys.
+- **Affected systems:** `packages/social-mcp` desk composer, media upload routes, workspace CSS/JS, `postpath/roadmap.json`.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath workspace calendar is a compact volume view
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/compact-calendar-view-fcd5`. No merge and no public deploy.
