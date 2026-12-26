@@ -62,8 +62,6 @@ export async function withSelfServeDesk({ port: _requestedPort, envExtra = {}, f
     ...GOOGLE_LOGIN_ENV,
     POSTPATH_MAIL_LIVE: "true",
     RESEND_API_KEY: "re_test_key",
-    SOCIAL_MCP_DESK_PORT: "0",
-    SOCIAL_MCP_OAUTH_PORT: "0",
     ...envExtra,
     SOCIAL_MCP_DESK_PORT: "0",
     SOCIAL_MCP_OAUTH_PORT: "0",

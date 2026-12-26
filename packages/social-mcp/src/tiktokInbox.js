@@ -11,7 +11,7 @@ export const TIKTOK_INBOX_LABEL = "Sent to TikTok Inbox";
 const INBOX_HANDOFFS = new Set(["tiktok_inbox", "inbox_handoff", "draft_inbox"]);
 
 export function isTikTokInboxHandoff(post) {
-  if (!post || post.platform !== "tiktok") return false;
+  if (post?.platform !== "tiktok") return false;
   const handoff = String(post.handoff || post.delivery_mode || "");
   if (INBOX_HANDOFFS.has(handoff)) return true;
   const mode = String(post.tiktok_publish_mode || post.publish_mode || "");

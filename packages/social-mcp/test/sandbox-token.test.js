@@ -20,8 +20,6 @@ async function withDesk({ port, env: extra }, fn) {
     POSTPATH_OWNER_PIN: OWNER_PIN,
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "0",
-    SOCIAL_MCP_OAUTH_PORT: "0",
     ...extra,
     SOCIAL_MCP_DESK_PORT: "0",
     SOCIAL_MCP_OAUTH_PORT: "0",

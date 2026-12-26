@@ -14,8 +14,7 @@ export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk
 export const soon = (hours) => new Date(Math.floor((Date.now() + hours * HOUR) / 60_000) * 60_000).toISOString();
 
 /** One hosted desk several people can use, with a record of what was posted and what was emailed. */
-export async function withTeamDesk(port, fn, { envExtra = {}, network = null, google = null, metrics = null } = {}) {
-  void port;
+export async function withTeamDesk(_port, fn, { envExtra = {}, network = null, google = null, metrics = null } = {}) {
   const sent = [];
   const mail = [];
   const state = { mailStatus: 200 };

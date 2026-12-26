@@ -1,12 +1,11 @@
 import { createServer } from "node:http";
-import { DEFAULT_OAUTH_PORT, listenPort } from "../home.js";
+import { CONNECT_ORDER, DEFAULT_OAUTH_PORT, listenPort } from "../home.js";
 import { signState, verifyState } from "../crypto.js";
 import { readCookie } from "../cookies.js";
 import { logSafe, mcpError } from "../errors.js";
 import { tryOpenBrowser } from "../browserOpen.js";
 import { SOCIAL_CALLBACK_PATHS, isHostedMode, publicBase, socialRedirectUri } from "../publicUrl.js";
 import { authorizationUrl, createPkcePair, exchangeCode, keptBoard, missingProviders, oauthConfig } from "./providers.js";
-import { CONNECT_ORDER } from "../home.js";
 import { oauthResultPage } from "../pages.js";
 
 function escapeHtml(value) {

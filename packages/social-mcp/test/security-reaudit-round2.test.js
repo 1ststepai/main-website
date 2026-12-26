@@ -31,8 +31,6 @@ async function withHostedDesk({ port, oauthPort, envExtra = {}, fetchImpl, looku
     POSTPATH_OWNER_PIN: "owner-pin-round2",
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "0",
-    SOCIAL_MCP_OAUTH_PORT: "0",
     META_APP_ID: "meta-id",
     META_APP_SECRET: "meta-secret",
     ...envExtra,

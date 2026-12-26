@@ -42,8 +42,6 @@ async function withHostedDesk({ port: _port, oauthPort: _oauthPort, envExtra = {
     POSTPATH_OWNER_PIN: "owner-pin-postmerge",
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "0",
-    SOCIAL_MCP_OAUTH_PORT: "0",
     ...envExtra,
     SOCIAL_MCP_DESK_PORT: "0",
     SOCIAL_MCP_OAUTH_PORT: "0",

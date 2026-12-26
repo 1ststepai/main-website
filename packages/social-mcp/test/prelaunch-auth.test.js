@@ -4,14 +4,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createEngine } from "../src/engine.js";
-import { createDeskServer } from "../src/desk/server.js";
-import { createRuntime } from "../src/runtime.js";
-import { resetRateLimits } from "../src/rateLimit.js";
-import { resetMcpSessions } from "../src/mcp/http.js";
 import { authorizationUrl, oauthConfig } from "../src/oauth/providers.js";
 import { createMagicLinkStore, MAGIC_TTL_MS } from "../src/userAuth.js";
-import { GOOGLE_LOGIN_ENV, finishMagicSignIn, googleLoginFetch, googleSignIn } from "./helpers/selfServeDesk.js";
+import { finishMagicSignIn, googleLoginFetch, googleSignIn, withSelfServeDesk } from "./helpers/selfServeDesk.js";
 
 function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-prelaunch-auth-"));
@@ -31,37 +26,10 @@ function cookieValue(res, name) {
 }
 
 async function withDesk({ port, envExtra = {}, fetchImpl }, fn) {
-  resetRateLimits();
-  const home = tempHome();
-  const env = {
-    POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test",
-    POSTPATH_OWNER_PIN: "owner-pin-prelaunch",
-    POSTPATH_OWNER_EMAIL: "owner@example.com",
-    POSTPATH_MULTI_TENANT: "true",
-    POSTPATH_ALLOW_PUBLIC_SIGNUP: "true",
-    POSTPATH_NO_BROWSER: "1",
-    GOOGLE_OAUTH_CLIENT_ID: "gid.apps.googleusercontent.com",
-    GOOGLE_OAUTH_CLIENT_SECRET: "gsecret",
-    ...GOOGLE_LOGIN_ENV,
-    POSTPATH_MAIL_LIVE: "true",
-    RESEND_API_KEY: "re_test_key",
-    SOCIAL_MCP_DESK_PORT: "0",
-    SOCIAL_MCP_OAUTH_PORT: "0",
-    ...envExtra,
-    SOCIAL_MCP_DESK_PORT: "0",
-    SOCIAL_MCP_OAUTH_PORT: "0",
-  };
-  const engine = createEngine({ home, env, fetchImpl });
-  const runtime = createRuntime({ home, env, engine, fetchImpl });
-  const desk = createDeskServer({ engine, env, port: 0, runtime, fetchImpl });
-  try {
-    const started = await desk.start({ open: false });
-    await fn({ base: `http://127.0.0.1:${started.port}`, env, home, engine, runtime });
-  } finally {
-    resetMcpSessions();
-    await desk.stop();
-    rmSync(home, { recursive: true, force: true });
-  }
+  await withSelfServeDesk(
+    { port, fetchImpl, envExtra: { POSTPATH_OWNER_PIN: "owner-pin-prelaunch", ...envExtra } },
+    fn,
+  );
 }
 
 /** What a visitor sees before opening the PIN section. */

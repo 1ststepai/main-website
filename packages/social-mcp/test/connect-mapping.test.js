@@ -21,8 +21,7 @@ const MAPPED = [
 const NEW_PAGE = { id: "p-post", name: "PostPath", instagram_id: "ig-post", instagram_username: "postpath.dev" };
 
 /** A workspace with four brands mapped on both networks, and a connect link made for PostPath, which has nothing connected. */
-async function withConnectLink(port, run, { mapped = MAPPED, pages = [...mapped, NEW_PAGE] } = {}) {
-  void port;
+async function withConnectLink(_port, run, { mapped = MAPPED, pages = [...mapped, NEW_PAGE] } = {}) {
   const home = mkdtempSync(join(tmpdir(), "postpath-connect-map-"));
   const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const engine = createEngine({ home, env });

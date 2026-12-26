@@ -12,6 +12,20 @@ function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-inbox-"));
 }
 
+async function withLocalDesk(fn) {
+  const home = tempHome();
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
+  const engine = createEngine({ home, env });
+  const desk = createDeskServer({ engine, env, port: 0 });
+  try {
+    await desk.start({ open: false });
+    await fn({ home, engine, desk, base: `http://127.0.0.1:${desk.port}` });
+  } finally {
+    await desk.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
 test("Facebook and Instagram drafts default to public and coerce private", async () => {
   const home = tempHome();
   const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
@@ -95,12 +109,7 @@ test("approving a coerced Instagram draft does not hit the private publish trap"
 });
 
 test("unified pending inbox approve-all skips items whose hash changed", async () => {
-  const home = tempHome();
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
-  const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 0 });
-  try {
-    await desk.start({ open: false });
+  await withLocalDesk(async ({ engine, base }) => {
     await engine.upsertProfile({ id: "skillsprout", name: "SkillSprout" });
     const first = await engine.createDraft({
       profile_id: "skillsprout",
@@ -122,7 +131,7 @@ test("unified pending inbox approve-all skips items whose hash changed", async (
       payload: { bio: "SkillSprout helps learners." },
     });
 
-    const inbox = await fetch(`http://127.0.0.1:${desk.port}/owner`).then((res) => res.text());
+    const inbox = await fetch(`${base}/owner`).then((res) => res.text());
     assert.match(inbox, /Pending approvals/);
     assert.match(inbox, /Approve all/);
     assert.match(inbox, /Update Page bio/);
@@ -139,7 +148,7 @@ test("unified pending inbox approve-all skips items whose hash changed", async (
       body.set(`id_${index}`, item.id);
       body.set(`hash_${index}`, item.content_hash);
     });
-    const approveAll = await fetch(`http://127.0.0.1:${desk.port}/owner/approve-all`, {
+    const approveAll = await fetch(`${base}/owner/approve-all`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body,
@@ -155,19 +164,11 @@ test("unified pending inbox approve-all skips items whose hash changed", async (
     assert.equal(firstPost.approval.content_hash, draftContentHash(firstPost));
     assert.equal(secondPost.approval, null);
     assert.equal(savedAction.status, "approved");
-  } finally {
-    await desk.stop();
-    rmSync(home, { recursive: true, force: true });
-  }
+  });
 });
 
 test("owner trust toggle stays owner-only and MCP cannot escalate", async () => {
-  const home = tempHome();
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
-  const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 0 });
-  try {
-    await desk.start({ open: false });
+  await withLocalDesk(async ({ engine, base }) => {
     await engine.upsertProfile({ id: "skillsprout", name: "SkillSprout" });
     const created = await engine.createDraft({
       profile_id: "skillsprout",
@@ -176,13 +177,13 @@ test("owner trust toggle stays owner-only and MCP cannot escalate", async () => 
       media_url: "https://cdn.example.com/reel.mp4",
     });
     const approvePath = new URL(created.approval_url).pathname;
-    const page = await fetch(`http://127.0.0.1:${desk.port}${approvePath}`).then((res) => res.text());
+    const page = await fetch(`${base}${approvePath}`).then((res) => res.text());
     assert.match(page, /Review this post/);
     assert.doesNotMatch(page, /owner\/trust|Auto-post/, "trust mode is set per brand in Socials, not while reviewing one post");
-    const socials = await fetch(`http://127.0.0.1:${desk.port}/?tab=socials&brand=skillsprout`).then((res) => res.text());
+    const socials = await fetch(`${base}/?tab=socials&brand=skillsprout`).then((res) => res.text());
     assert.match(socials, /action="\/owner\/trust"/);
 
-    const raised = await fetch(`http://127.0.0.1:${desk.port}/owner/trust`, {
+    const raised = await fetch(`${base}/owner/trust`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ profile_id: "skillsprout", mode: "auto_post" }),
@@ -195,7 +196,7 @@ test("owner trust toggle stays owner-only and MCP cannot escalate", async () => 
     assert.doesNotMatch(raisedHtml, /http:\/\/postpath/);
     assert.equal(engine.store.getProfile("skillsprout").trust_mode, "full_auto_post");
 
-    const bearer = await fetch(`http://127.0.0.1:${desk.port}/owner/trust`, {
+    const bearer = await fetch(`${base}/owner/trust`, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -211,8 +212,5 @@ test("owner trust toggle stays owner-only and MCP cannot escalate", async () => 
     assert.equal(tools.set_trust_mode, undefined);
     assert.equal(tools.approve_post, undefined);
     assert.equal(tools.approve_all, undefined);
-  } finally {
-    await desk.stop();
-    rmSync(home, { recursive: true, force: true });
-  }
+  });
 });
