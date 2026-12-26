@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath publishes a data-driven public roadmap
+
+- **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-roadmap-page-c6e7`. No merge and no public deploy.
+- **Decision:** `postpath.dev/roadmap` and `postpath.1ststep.ai/roadmap` serve one public roadmap. `postpath/roadmap.json` is the editable source. A build script derives live status from repo markers, writes the page, and publishes the same payload at `/roadmap-data.json` for the page and the Ship-to-Social routine. `overrideStatus` can hold an item back or mark it by hand. Recently shipped cards may carry optional `demoUrl` and `updateUrl`. Manual drag-and-drop web media upload stays off Live Now until its marker file exists.
+- **Why:** Visitors need an honest picture of Room 1 versus later Brand OS rooms, and the page should move when the repo ships without a separate copy edit.
+- **Affected systems:** `postpath/roadmap.json`, `scripts/postpath-roadmap.mjs`, `/roadmap`, `/roadmap-data.json`, PostPath footer, host rewrites, sitemap, tests.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath Accounts Hub for every brand's social channels
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/accounts-hub-5456`. No merge and no public deploy.

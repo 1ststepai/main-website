@@ -7,6 +7,8 @@
 - For developers: https://postpath.dev/developers
 - Docs: https://postpath.dev/docs
 - Proof: https://postpath.dev/proof (live server check, and the posts PostPath published for its own account)
+- Roadmap: https://postpath.dev/roadmap
+- Roadmap data: https://postpath.dev/roadmap-data.json
 - Privacy Policy: https://postpath.dev/privacy
 - Data deletion: https://postpath.dev/data-deletion
 - Terms of Service: https://postpath.dev/terms

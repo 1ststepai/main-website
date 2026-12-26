@@ -378,7 +378,7 @@ test("PostPath logo assets exist", async () => {
   assert.equal(await exists("public/assets/postpath/firststep-youtube.png"), true);
   assert.equal(await exists("public/assets/postpath/skillsprout-mark.png"), true);
   assert.equal(await exists("public/assets/postpath/swingtradepros-logo.png"), true);
-  for (const page of ["", "about/", "pricing/", "guide/", "proof/", "docs/", "developers/", "privacy/", "terms/", "data-deletion/"]) {
+  for (const page of ["", "about/", "pricing/", "guide/", "proof/", "roadmap/", "docs/", "developers/", "privacy/", "terms/", "data-deletion/"]) {
     const html = await source(`postpath/${page}index.html`);
     assert.match(html, /rel="icon" href="\/assets\/postpath\/postpath-favicon\.svg"/, page);
     assert.match(html, /rel="apple-touch-icon" href="\/assets\/postpath\/postpath-touch-180\.png"/, page);
@@ -567,6 +567,7 @@ test("PostPath header nav CTA says Log in while page CTAs still start free", asy
     ["postpath/docs/index.html", "docs-nav"],
     ["postpath/developers/index.html", "developers-nav"],
     ["postpath/proof/index.html", "proof-nav"],
+    ["postpath/roadmap/index.html", "roadmap-nav"],
   ];
   for (const [file, placement] of pages) {
     const html = await source(file);
