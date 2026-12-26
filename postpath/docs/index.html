@@ -8,17 +8,17 @@
   <link rel="canonical" href="https://postpath.dev/docs" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="PostPath" />
-  <meta property="og:title" content="PostPath Docs — MCP server for Instagram, Facebook, YouTube, and TikTok" />
-  <meta property="og:description" content="Connect the PostPath MCP server for Instagram, Facebook, YouTube, and TikTok. OAuth 2.1 with PKCE. Start free with 1 brand." />
+  <meta property="og:title" content="PostPath Docs — MCP server for Facebook, Instagram, and TikTok" />
+  <meta property="og:description" content="Connect PostPath for Facebook, Instagram, and TikTok. YouTube stays in your PostPath workspace. Start free with 1 brand." />
   <meta property="og:url" content="https://postpath.dev/docs" />
   <meta property="og:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="PostPath Docs — MCP setup" />
-  <meta name="twitter:description" content="MCP server for Instagram, Facebook, YouTube, and TikTok. Copy one link into Claude, ChatGPT, Grok, or Cursor." />
+  <meta name="twitter:description" content="MCP server for Facebook, Instagram, and TikTok. YouTube stays in your PostPath workspace." />
   <meta name="twitter:image" content="https://postpath.dev/assets/postpath/postpath-og-1200x630.png" />
-  <title>PostPath Docs — MCP server for Instagram, Facebook, YouTube, and TikTok</title>
+  <title>PostPath Docs — MCP server for Facebook, Instagram, and TikTok</title>
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"PostPath is an MCP server for Instagram, Facebook, YouTube, and TikTok. An AI assistant drafts. The owner approves.","url":"https://postpath.dev/docs"}
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"PostPath is an MCP server for Facebook, Instagram, and TikTok. YouTube is available only in the PostPath workspace and always needs human approval.","url":"https://postpath.dev/docs"}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"HowTo","name":"Connect PostPath in an AI client","description":"Copy one MCP link, sign in, then let the assistant draft while you approve.","step":[{"@type":"HowToStep","position":1,"name":"Copy the PostPath link","text":"Copy https://mcp.postpath.dev/mcp."},{"@type":"HowToStep","position":2,"name":"Paste it into your AI app","text":"Add the link in Claude, ChatGPT, Grok, Cursor, or Gemini. The beginner guide lists the two steps for each app."},{"@type":"HowToStep","position":3,"name":"Sign in","text":"Sign in with the same Google account or email you used for PostPath."}]}
@@ -52,7 +52,6 @@
         <img src="/assets/postpath/postpath-mark.svg" width="512" height="512" alt="" />
         <span class="brand-text">
           <strong>Post<span>Path</span></strong>
-          <em>by 1stStep.ai</em>
         </span>
       </a>
       <fieldset class="mode-switch">
@@ -83,8 +82,8 @@
     <div id="human-view">
       <p class="eyebrow">Developer docs</p>
       <h1>Connect PostPath in any AI client</h1>
-      <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft while you approve. Drafts wait in your approval inbox by default. Auto-post is optional per brand after the owner opts in. Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.</p>
-      <p>The default hosted MCP surface is 15 tools. Create or rename a brand with <code>upsert_profile</code>. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>. <code>refresh_metrics</code> reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them.</p>
+      <p class="hero-lede">Read the MCP setup, complete OAuth 2.1 sign-in with PKCE, then let the assistant draft Facebook, Instagram, and TikTok posts while you approve. Drafts wait in your approval inbox by default. Auto-post is optional for supported networks. It is never available for YouTube. YouTube is available only inside your PostPath workspace and always requires human approval. Facebook, Instagram, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.</p>
+      <p>The default hosted MCP surface is 15 tools. Create or rename a brand with <code>upsert_profile</code>. Attach media with <code>upload_media</code>. Advanced and legacy tools stay behind <code>POSTPATH_MCP_TOOLS=full</code>. <code>refresh_metrics</code> reads views, likes, and comments for published Facebook and Instagram posts, when the network provides them. Outside apps cannot access YouTube through PostPath.</p>
       <div class="mcp-url">
         <code id="mcp-url">https://mcp.postpath.dev/mcp</code>
         <button class="btn tiny" type="button" id="copy-mcp">Copy URL</button>
@@ -138,7 +137,6 @@
       <img src="/assets/postpath/postpath-mark.svg" width="30" height="30" alt="" />
       <span class="brand-text">
         <strong>Post<span>Path</span></strong>
-        <em>by 1stStep.ai</em>
       </span>
     </a>
     <div class="footer-links">

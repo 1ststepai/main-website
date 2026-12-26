@@ -85,7 +85,14 @@ export function verifyApprovalToken(token, key, { allowExpired = false } = {}) {
 
 export function approvalIsValid(post) {
   if (!post?.approval?.content_hash || post.approval.status !== "approved") return false;
-  return post.approval.content_hash === draftContentHash(post);
+  if (post.approval.content_hash !== draftContentHash(post)) return false;
+  if (post.platform === "youtube") {
+    const approval = post.approval;
+    if (approval.source !== "web_ui") return false;
+    if (!approval.approver || !approval.approved_at || !approval.profile_id || !approval.action) return false;
+    if (!approval.channel && !approval.destination?.channel_id) return false;
+  }
+  return true;
 }
 
 /** Still waiting for the owner. A rejected draft leaves the queue until it is edited. */

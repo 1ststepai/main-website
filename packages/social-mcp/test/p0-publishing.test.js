@@ -257,7 +257,8 @@ test("tool results and errors never tell an assistant where files are stored", a
       answers.push(text);
       return text;
     };
-    const created = JSON.parse(await ask("create_draft", { profile_id: "acme", platform: "youtube", title: "Tour", media_path: file("one.mp4") }));
+    const drafted = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Tour", media_path: file("one.mp4") });
+    const created = { post: drafted.post };
     assert.equal(engine.store.getPost(created.post.id).media_path.endsWith("one.mp4"), true, "the file stays attached");
     await engine.ownerDecide({ post_id: created.post.id, decision: "approve" });
     const edited = JSON.parse(await ask("update_draft", { post_id: created.post.id, media_path: file("two.mp4") }));
@@ -265,7 +266,8 @@ test("tool results and errors never tell an assistant where files are stored", a
     await ask("list_posts", {});
     await ask("get_post_status", { post_id: created.post.id });
     await ask("stage_media", { filename: "a.png", bytes_base64: Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64"), mime: "image/png" });
-    assert.match(await ask("create_draft", { profile_id: "acme", platform: "youtube", media_path: "/etc/passwd" }), /invalid_media/);
+    assert.match(await ask("create_draft", { profile_id: "acme", platform: "facebook", media_path: "/etc/passwd" }), /invalid_media/);
+    assert.match(await ask("create_draft", { profile_id: "acme", platform: "youtube", title: "Tour", media_path: file("one.mp4") }), /YOUTUBE_WEB_ONLY/);
 
     engine.getPostStatus = async () => {
       throw new Error(`ENOENT: no such file, open '${join(home, "media", "one.mp4")}'`);

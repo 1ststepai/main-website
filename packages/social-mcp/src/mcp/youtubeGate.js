@@ -1,0 +1,152 @@
+import { mcpError } from "../errors.js";
+import {
+  hasYoutubeProfileFields,
+  hasYoutubeWriteFields,
+  isYoutube,
+  platformsIncludeYoutube,
+  rejectYoutubeWebOnly,
+  stripYoutubeFromAccounts,
+  stripYoutubeFromBrandBrief,
+  stripYoutubeFromCadence,
+  stripYoutubeFromMetrics,
+  stripYoutubeFromStatus,
+  stripYoutubePerformance,
+} from "../youtubePolicy.js";
+
+function postIsYoutube(engine, postId) {
+  return isYoutube(engine.store.getPost(postId)?.platform);
+}
+
+function rejectIfYoutubePost(engine, postId) {
+  if (postIsYoutube(engine, postId)) rejectYoutubeWebOnly();
+}
+
+/**
+ * MCP and other assistant surfaces share the workspace engine. This wrapper is applied only after
+ * trusted MCP bearer routing, never from a caller-supplied flag.
+ */
+export function gateEngineForExternal(engine) {
+  const gated = Object.create(engine);
+
+  gated.publicStatus = () => stripYoutubeFromStatus(engine.publicStatus());
+
+  gated.upsertProfile = async (input = {}) => {
+    if (hasYoutubeProfileFields(input)) rejectYoutubeWebOnly();
+    return engine.upsertProfile(input);
+  };
+
+  gated.listAccounts = async (profileId) => stripYoutubeFromAccounts(await engine.listAccounts(profileId));
+
+  gated.checkAccountHealth = async (input = {}) => {
+    if (isYoutube(input.platform)) rejectYoutubeWebOnly();
+    const result = await engine.checkAccountHealth({ ...input, skip_youtube: true });
+    return { ...result, connections: (result.connections || []).filter((row) => !isYoutube(row.platform)) };
+  };
+
+  gated.connectSocials = async (input = {}) => {
+    if (isYoutube(input.network) || String(input.network || "").toLowerCase() === "google") rejectYoutubeWebOnly();
+    return engine.connectSocials(input);
+  };
+
+  gated.connectAccounts = async (profileId, options = {}) => {
+    if (platformsIncludeYoutube(options.platforms)) rejectYoutubeWebOnly();
+    const platforms = Array.isArray(options.platforms) && options.platforms.length
+      ? options.platforms.filter((platform) => !isYoutube(platform) && String(platform).toLowerCase() !== "google")
+      : ["meta", "tiktok", "linkedin", "pinterest", "instagram", "facebook"];
+    if (!platforms.length) rejectYoutubeWebOnly();
+    return engine.connectAccounts(profileId, { ...options, platforms });
+  };
+
+  gated.createDraft = async (input = {}) => {
+    if (isYoutube(input.platform) || hasYoutubeWriteFields(input)) rejectYoutubeWebOnly();
+    return engine.createDraft(input);
+  };
+
+  gated.updateDraft = async (input = {}) => {
+    rejectIfYoutubePost(engine, input.post_id);
+    if (hasYoutubeWriteFields(input)) rejectYoutubeWebOnly();
+    return engine.updateDraft(input);
+  };
+
+  gated.requestApproval = async (input = {}) => {
+    rejectIfYoutubePost(engine, input.post_id);
+    return engine.requestApproval(input);
+  };
+
+  gated.schedulePost = async (input = {}) => {
+    rejectIfYoutubePost(engine, input.post_id);
+    return engine.schedulePost(input);
+  };
+
+  gated.cancelScheduledPost = async (input = {}) => {
+    rejectIfYoutubePost(engine, input.post_id);
+    return engine.cancelScheduledPost(input);
+  };
+
+  gated.publishPost = async (input = {}) => {
+    rejectIfYoutubePost(engine, input.post_id);
+    return engine.publishPost(input);
+  };
+
+  gated.publishDue = async (input = {}) => engine.publishDue({ ...input, skip_youtube: true });
+
+  gated.listPosts = async (input = {}) => {
+    const result = await engine.listPosts(input);
+    return { posts: (result.posts || []).filter((post) => !isYoutube(post.platform)) };
+  };
+
+  gated.getPostStatus = async (postId) => {
+    const post = engine.store.getPost(postId);
+    if (!post || isYoutube(post.platform)) throw mcpError("not_found", "Post not found.", 404);
+    return engine.getPostStatus(postId);
+  };
+
+  gated.getPostingPermissions = async (profileId) => {
+    const result = await engine.getPostingPermissions(profileId);
+    return {
+      ...result,
+      brands: (result.brands || []).map((brand) => ({
+        ...brand,
+        brand_brief: stripYoutubeFromBrandBrief(brand.brand_brief),
+        youtube_requires_approval: true,
+      })),
+    };
+  };
+
+  gated.listAutolists = async (input = {}) => {
+    const result = await engine.listAutolists(input);
+    return {
+      ...result,
+      autolists: (result.autolists || []).filter((row) => !isYoutube(row.platform) && !platformsIncludeYoutube(row.platforms)),
+    };
+  };
+
+  gated.refreshMetricsReport = async (input = {}) =>
+    stripYoutubeFromMetrics(await engine.refreshMetricsReport({ ...input, skip_youtube: true }));
+
+  gated.cadenceStatus = (input = {}) => stripYoutubeFromCadence(engine.cadenceStatus(input));
+
+  gated.commandCenterBrief = (input = {}) => engine.commandCenterBrief?.(input);
+
+  gated.assertApprovedForAssistant = (post) => {
+    if (isYoutube(post?.platform)) rejectYoutubeWebOnly();
+    return engine.assertApprovedForAssistant(post);
+  };
+
+  return gated;
+}
+
+export function stripYoutubeCommandCenter(brief) {
+  if (!brief || typeof brief !== "object") return brief;
+  const next = { ...brief };
+  if (Array.isArray(next.attention)) next.attention = next.attention.filter((row) => !isYoutube(row.platform));
+  if (Array.isArray(next.upcoming)) next.upcoming = next.upcoming.filter((row) => !isYoutube(row.platform));
+  if (Array.isArray(next.brands)) {
+    next.brands = next.brands.map((brand) => ({
+      ...brand,
+      channels: (brand.channels || []).filter((row) => !isYoutube(row.platform)),
+      performance: stripYoutubePerformance(brand.performance),
+    }));
+  }
+  return next;
+}

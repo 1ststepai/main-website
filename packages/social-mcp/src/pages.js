@@ -919,6 +919,11 @@ function reviewFacts(item, profile) {
     item.connected === false && !item.sample_only ? `<li class="warn">${icon("alert")}${esc(network)} is not connected for ${esc(brand)}</li>` : "",
     item.publishing_on === false && !item.sample_only ? `<li class="warn">${icon("alert")}Publishing is currently off for ${esc(brand)}. Approving turns it on.</li>` : "",
     item.platform === "youtube" ? `<li>${icon("eye")}YouTube visibility: ${esc(item.privacy_status || "private")}</li>` : "",
+    item.platform === "youtube" ? `<li>${icon("eye")}Audience: ${item.made_for_kids ? "Made for kids" : "Not made for kids"}</li>` : "",
+    item.platform === "youtube" ? `<li class="note">YouTube always requires your approval.</li>` : "",
+    item.platform === "youtube" && item.title ? `<li>Title: ${esc(item.title)}</li>` : "",
+    item.platform === "youtube" && (item.description || item.caption) ? `<li>Description: ${esc(item.description || item.caption)}</li>` : "",
+    item.platform === "youtube" && item.account_label ? `<li>Channel: ${esc(item.account_label)}</li>` : "",
     score ? `<li><span class="score-pill" data-bracket="${esc(score.bracket || "")}">${esc(String(score.total))} / 100</span>${item.platform === "youtube" || String(item.media_content_type || "").startsWith("video/") ? (score.thumbnail_score != null ? ` · Thumbnail ${esc(String(score.thumbnail_score))}` : "") : ""}${item.hold_reason ? ` · ${esc(item.hold_reason)}` : ""}</li>` : "",
     item.cover_url ? `<li><img class="cover-preview" src="${esc(item.cover_url)}" alt="Video cover" /></li>` : "",
   ].join("");
@@ -998,7 +1003,7 @@ function postQueueCard(item, profile, { ownerSignedIn, scheduled, access = OWNER
   const verb = isLater(item.scheduled_at) ? "schedule" : "publish";
   // One-click approval only when the card already shows everything the review page would.
   const reviewPath = ownerSignedIn ? approvePath(item.approval_url) : "";
-  const direct = access.approve && item.connected && !item.changed && !item.sample_only ? reviewPath : "";
+  const direct = access.approve && item.connected && !item.changed && !item.sample_only && item.platform !== "youtube" ? reviewPath : "";
   const editable = Boolean(item.editable && reviewPath);
   const card = `${postPreview(item, profile, editable ? {} : null)}
 <div class="card-foot">
@@ -1085,15 +1090,32 @@ function scheduledOverview({ profiles, posts, pendingItems }) {
     .join("")}</div></section>`;
 }
 
-function trustControl(profile) {
+function brandNetworks(connections, profile) {
+  return (connections || []).filter((row) => row.profile_id === profile.id);
+}
+
+function youtubeTrustNote(profile, connections) {
+  const networks = brandNetworks(connections, profile).map((row) => row.platform);
+  if (!networks.includes("youtube")) return "";
+  return `<p class="note youtube-review">YouTube always requires your approval.</p>`;
+}
+
+function trustControl(profile, connections = []) {
   const review = profile.trust_mode === "review" || !profile.trust_mode;
   const name = brandName(profile);
-  const autoConfirm = review ? ` data-confirm="${esc(`Warning: turning on Auto-post lets your AI publish to ${name} without waiting for your click.`)}"` : "";
+  const networks = brandNetworks(connections, profile).map((row) => row.platform);
+  const youtubeOnly = networks.length > 0 && networks.every((platform) => platform === "youtube");
+  const mixedYoutube = networks.includes("youtube") && !youtubeOnly;
+  const autoLabel = mixedYoutube ? "Auto-post for other networks" : "Auto-post";
+  const autoConfirm = review && !youtubeOnly ? ` data-confirm="${esc(`Warning: turning on Auto-post lets your AI publish to ${name} without waiting for your click. YouTube always requires your approval.`)}"` : "";
+  const autoButton = youtubeOnly
+    ? `<button type="button" disabled aria-pressed="false" title="YouTube always requires your approval.">Auto-post</button>`
+    : `<button type="submit" name="mode" value="auto_post" aria-pressed="${!review}"${autoConfirm}>${autoLabel}</button>`;
   return `<form class="trust" method="post" action="/owner/trust">
 <input type="hidden" name="profile_id" value="${esc(profile.id)}" />
 <span class="note">Posting</span>
-<span class="seg" role="group" aria-label="Posting for ${esc(name)}"><button type="submit" name="mode" value="review" aria-pressed="${review}">Review</button><button type="submit" name="mode" value="auto_post" aria-pressed="${!review}"${autoConfirm}>Auto-post</button></span>
-</form>`;
+<span class="seg" role="group" aria-label="Posting for ${esc(name)}"><button type="submit" name="mode" value="review" aria-pressed="${review || youtubeOnly}">Review</button>${autoButton}</span>
+</form>${youtubeTrustNote(profile, connections)}`;
 }
 
 const MEMORY_DONE = {
@@ -1188,8 +1210,8 @@ function brandCard(profile, { connections, posts, pendingItems, memoryOf, memory
   const accounts = live.connected ? `${live.connected} account${live.connected === 1 ? "" : "s"} connected` : "No accounts connected";
   const memory = memoryOf?.(profile);
   return `<section class="panel brand-card reveal" style="--i:1">
-<div class="brand-row">${brandAvatar(profile, "xxl")}<div class="who"><h2>${esc(brandName(profile))}</h2><span class="note">${accounts}</span></div>${trustControl(profile)}</div>
-<p class="note">Review means every post needs your approval. Auto-post lets a connected assistant publish for that brand with its normal draft permission. Assistants cannot change this setting.</p>
+<div class="brand-row">${brandAvatar(profile, "xxl")}<div class="who"><h2>${esc(brandName(profile))}</h2><span class="note">${accounts}</span></div>${trustControl(profile, connections)}</div>
+<p class="note">Review means every post needs your approval. Auto-post lets a connected assistant publish for that brand with its normal draft permission. Assistants cannot change this setting. YouTube always requires your approval.</p>
 ${lineup({ posts, pendingItems, profileId: profile.id })}
 ${memory ? results(memory.performance, posts || []) : ""}
 ${brandMemory(profile, memory, { open: Object.hasOwn(MEMORY_DONE, memoryDone), done: Object.hasOwn(MEMORY_DONE, memoryDone) ? MEMORY_DONE[memoryDone] : "" })}
@@ -1219,7 +1241,7 @@ function otherBrands(profiles, selected, { connections, posts, pendingItems, mem
       const networks = ["facebook", "instagram", "youtube", "linkedin", "pinterest", "tiktok"].filter((platform) => networkState(brandScope(connections, profile), platform).state === "connected");
       const memory = memoryOf?.(profile);
       return `<article class="panel item brand-card"><div class="brand-row">${brandAvatar(profile, "xl")}<div class="who"><h3>${esc(brandName(profile))}</h3><span class="nets">${networks.map((platform) => brandTile(platform, 20)).join("") || '<span class="note">No accounts connected</span>'}</span></div><a class="btn quiet" href="/?tab=socials&brand=${encodeURIComponent(profile.id)}">Manage</a></div>
-${trustControl(profile)}
+${trustControl(profile, connections)}
 ${lineup({ posts, pendingItems, profileId: profile.id, limit: 2 })}
 ${memory ? results(memory.performance, posts || [], { top: false }) : ""}
 ${brandMemory(profile, memory)}</article>`;
@@ -1891,9 +1913,12 @@ export function approvalPage({
   const profile = (profiles || []).find((row) => row.id === post.profile_id) || { id: post.profile_id };
   const name = brandName(profile);
   const later = isLater(item.scheduled_at);
+  const youtube = item.platform === "youtube";
   const action = item.sample_only
     ? "Approve practice post"
-    : `Approve ${item.changed ? "again " : ""}&amp; ${later ? "schedule" : "publish"}<span class="sr-only"> to ${esc(name)}</span>`;
+    : youtube
+      ? `${later ? "Approve &amp; schedule" : "Approve &amp; publish"}<span class="sr-only"> to ${esc(name)}</span>`
+      : `Approve ${item.changed ? "again " : ""}&amp; ${later ? "schedule" : "publish"}<span class="sr-only"> to ${esc(name)}</span>`;
   const removable = access.manage && ownerSignedIn;
   const editing = item.editable ? { draft, invalid, approve: access.approve } : null;
   const query = returnTo ? `?return=${encodeURIComponent(returnTo)}` : "";
@@ -1920,7 +1945,7 @@ ${!access.approve ? `<p class="settled">You can edit this draft. An Owner or App
 <div class="reject"><button class="no big" name="decision" value="reject">Reject</button>
 ${item.sample_only ? "" : rejectReasons()}</div>
 </div>`}
-<p class="note">${editing ? "Fix the words or the time here, or ask your AI for bigger changes." : "Need changes? Ask your AI to edit the draft."} Any edit asks for a new approval.</p>
+<p class="note">${youtube ? "YouTube always requires your approval. " : ""}${editing ? "Fix the words or the time here, or ask your AI for bigger changes." : youtube ? "Need changes? Edit the draft in your PostPath workspace." : "Need changes? Ask your AI to edit the draft."} Any edit asks for a new approval.</p>
 ${removable ? `<div>${deletePostButton(post, { brand: name, question: DELETE_DRAFT, label: "Delete draft" })}</div>` : ""}
 <div class="lineup-side"><h2>Coming up for ${esc(name)}</h2>${lineup({ posts, pendingItems, profileId: post.profile_id, excludeId: post.id })}</div>
 </section>

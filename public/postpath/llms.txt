@@ -26,9 +26,9 @@
 
 ## What PostPath does
 
-PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, YouTube, and TikTok. A compatible AI client can create a brand, draft, upload media, schedule, and request publication. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
+PostPath is an AI social posting desk and social media MCP server for founders, operators, and AI agents. The public homepage explains the product in plain language: ask AI to write a post, review it in the approval inbox, approve the draft, and line it up for Facebook, Instagram, and TikTok. YouTube is available only inside the PostPath workspace and always requires human approval. A compatible AI client can create a brand, draft Facebook, Instagram, and TikTok posts, upload media, schedule, and request publication. Outside apps cannot access YouTube through PostPath. New brands start in `review` mode. The owner can turn on per-brand Auto-post after an explicit opt-in for supported networks. Auto-post is never available for YouTube. Assistants cannot approve their own posts or raise trust mode. Deep MCP, OAuth, brand-isolation, and operating-limit details live at https://postpath.dev/developers.
 
-Start free with 1 brand. Facebook, Instagram, YouTube, and TikTok are live now. Meta and YouTube access for new workspaces is limited until platform review finishes. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
+Start free with 1 brand. Facebook, Instagram, and TikTok are available to AI apps. YouTube is live in the PostPath workspace. Meta and YouTube access for new workspaces is limited until platform review finishes. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
 Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
@@ -38,7 +38,7 @@ Strict brand isolation: a draft for Brand A can never publish to Brand B.
 - Edit on the Approve screen: change the caption, or pick a new date and time shown in your own time zone, then approve. Every plan.
 - Client approval links: a client approves one post, or asks for a change, from a private link with no PostPath account. Growth and Agency. Agency can hide the PostPath logo on that page.
 - Team invites and roles: Owner, Editor, and Approver. Seats are 1 on Free, 2 on Starter, 10 on Growth, and unlimited on Agency. Every post stays locked to its own brand.
-- Brand Memory: keeps each brand's rules, approval patterns, and post results from Facebook, Instagram, and YouTube, so a connected AI can read what worked.
+- Brand Memory: keeps each brand's rules, approval patterns, and post results from Facebook and Instagram, so a connected AI can read what worked. YouTube results stay in the PostPath workspace.
 - Sign-in: Continue with Google, or a one-time email link. No API keys or developer setup.
 - Proof page: https://postpath.dev/proof shows a live check of the PostPath server and the posts PostPath published for its own account.
 
@@ -60,22 +60,22 @@ Local stdio MCP remains available by running the PostPath package and adding the
 3. After you sign in, add the Streamable HTTP MCP URL in Claude, ChatGPT, Grok, Gemini, Cursor, or another MCP client.
 4. Complete OAuth 2.1 with PKCE.
 5. If the workspace has no brand yet, ask the assistant to call `upsert_profile` to create or rename a brand workspace.
-6. Ask the assistant to run `connect_socials` only after onboarding is opened for that workspace. The owner maps discovered Pages, Instagram accounts, or YouTube channels to brands.
+6. Ask the assistant to run `connect_socials` only after onboarding is opened for that workspace. The owner maps discovered Pages and Instagram accounts to brands. YouTube channels are connected in the PostPath workspace.
 7. Let the assistant draft and attach media with `upload_media`. Open the owner approval link. Review brands wait in the approval inbox for the owner.
 
 ## Core MCP tools
 
 Default compact surface (15 tools): `status`, `command_center_brief`, `upsert_profile`, `list_accounts`, `connect_socials`, `upload_media`, `create_draft`, `update_draft`, `request_approval`, `schedule_post`, `publish_post`, `list_posts`, `get_posting_permissions`, `refresh_metrics`, `get_cadence_status`
 
-Attach media with `upload_media`. Advanced and legacy tools stay behind `POSTPATH_MCP_TOOLS=full`. `refresh_metrics` reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them.
+Attach media with `upload_media`. Advanced and legacy tools stay behind `POSTPATH_MCP_TOOLS=full`. `refresh_metrics` reads views, likes, and comments for published Facebook and Instagram posts, when the network provides them. YouTube is workspace-only.
 
 ## Supported networks
 
-Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
+Facebook, Instagram, and TikTok are available to AI apps. YouTube is live in the PostPath workspace and always requires human approval. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
-Account connection currently covers Meta Pages, linked Instagram Business accounts, YouTube channels, and TikTok.
+Account connection for AI apps currently covers Meta Pages, linked Instagram Business accounts, and TikTok. YouTube channels are connected in the PostPath workspace.
 
-Facebook Pages publish text-only posts, or a post with a public https `media_url`. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish needs a video attached with `upload_media`. The current publisher does not send alt text.
+Facebook Pages publish text-only posts, or a post with a public https `media_url`. Instagram single-item publish uses a Reel container from a public https `media_url`; 2–10 image assets publish as a carousel. YouTube publish happens only after a person approves the video in the PostPath workspace. The current publisher does not send alt text.
 
 Media stays in the PostPath media directory. Accepted types: JPEG, PNG, WebP, GIF, MP4, QuickTime, WebM.
 
@@ -124,7 +124,7 @@ Roadmap:
 ## Honest limits
 
 - This marketing site does not receive social tokens.
-- Public signup and live Stripe billing are open. Facebook, Instagram, YouTube, and TikTok are live now. Meta and YouTube access for new workspaces is limited until platform review finishes. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit.
+- Public signup and live Stripe billing are open. Facebook, Instagram, and TikTok are available to AI apps. YouTube is workspace-only. Meta and YouTube access for new workspaces is limited until platform review finishes. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit.
 - Platform developer approval can still block posting on some networks.
 - This server does not currently expose an OAuth revoke endpoint.
 - PostPath is not listed here as featured by Grok, Cursor, Claude, ChatGPT, Perplexity, Gemini, Smithery, Glama, or the Official MCP Registry.

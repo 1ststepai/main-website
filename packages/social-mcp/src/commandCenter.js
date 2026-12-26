@@ -59,8 +59,8 @@ function safeReason(post) {
 }
 
 function needsApproval(post, brand) {
-  // Auto-post brands send scheduled posts without a sign-off.
-  if (post.status === "scheduled" && brand.trust_mode === "full_auto_post") return false;
+  // Auto-post brands send scheduled posts without a sign-off. YouTube always waits for a person.
+  if (post.platform !== "youtube" && post.status === "scheduled" && brand.trust_mode === "full_auto_post") return false;
   return awaitsApproval(post);
 }
 

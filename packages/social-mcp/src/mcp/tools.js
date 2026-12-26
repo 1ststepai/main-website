@@ -11,6 +11,7 @@ import { countToolError } from "./friction.js";
 import { postpathInstructionsForPinState } from "./instructions.js";
 import { assertToolRole, roleMayUseTool } from "../team.js";
 import { PUBLISH_SCOPES, assertTokenScope } from "./scopes.js";
+import { gateEngineForExternal, stripYoutubeCommandCenter } from "./youtubeGate.js";
 
 const HINTS = {
   read: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -64,7 +65,7 @@ export function mcpToolMode(env = process.env) {
 
 export function createSocialMcpServer({ engine, env = process.env, auth } = {}) {
   if (!engine) loadOAuthEnvFile(paths(), env);
-  const eng = engine || createEngine({ env });
+  const eng = gateEngineForExternal(engine || createEngine({ env }));
   const mode = mcpToolMode(env);
   const linkedin = linkedinConfigured(env);
   const pinterest = pinterestConfigured(env);
@@ -128,7 +129,9 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     },
     HINTS.read,
     async (args) =>
-      eng.commandCenterEntitled() ? { entitled: true, ...buildCommandCenterBrief(eng, { profile_id: args.profile_id, days: args.days }) } : commandCenterUpgrade(eng),
+      eng.commandCenterEntitled()
+        ? { entitled: true, ...stripYoutubeCommandCenter(buildCommandCenterBrief(eng, { profile_id: args.profile_id, days: args.days })) }
+        : commandCenterUpgrade(eng),
     "posts:read",
   );
 
@@ -164,8 +167,8 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "check_account_health",
-    `Check ${inWords(["Meta", "YouTube", linkedin && "LinkedIn", pinterest && "Pinterest", tiktok && "TikTok"])} logins. Expired logins become needs_reconnect.`,
-    { profile_id: z.string().min(2).max(64).optional() },
+    `Check ${inWords(["Meta", linkedin && "LinkedIn", pinterest && "Pinterest", tiktok && "TikTok"])} logins. Expired logins become needs_reconnect. YouTube account health is only available in the PostPath workspace.`,
+    { profile_id: z.string().min(2).max(64).optional(), platform: z.string().min(2).max(40).optional() },
     HINTS.read,
     async (args) => eng.checkAccountHealth(args),
     "accounts:read",
@@ -317,7 +320,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "create_draft",
-    `Create a draft. ${inWords(["Facebook", "Instagram", linkedin && "LinkedIn", pinterest && "Pinterest"])} are always Public.${tiktok ? " TikTok drafts need a video file; the owner chooses Direct Post or Draft Inbox, privacy, and interaction settings on Approve." : ""} Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
+    `Create a draft for Facebook, Instagram${linkedin ? ", LinkedIn" : ""}${pinterest ? ", or Pinterest" : ""}${tiktok ? ", or TikTok" : ""}. YouTube is only available in the PostPath website. ${inWords(["Facebook", "Instagram", linkedin && "LinkedIn", pinterest && "Pinterest"])} are always Public.${tiktok ? " TikTok drafts need a video file; the owner chooses Direct Post or Draft Inbox, privacy, and interaction settings on Approve." : ""} Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
     draftFields,
     HINTS.write,
     async (args) => {
@@ -440,7 +443,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "refresh_metrics",
-    "Read the latest views, likes, and comments for published Facebook, Instagram, and YouTube posts, and return each brand's best posts, averages for Facebook and Instagram, and plain totals for YouTube. Stats also refresh in the background, so call this only when the user asks for current numbers. It never publishes or changes a post. Compare posts within one network, not across networks, and do not work out averages or rates from YouTube numbers.",
+    "Read the latest views, likes, and comments for published Facebook and Instagram posts, and return each brand's best posts and averages. YouTube statistics stay in the PostPath workspace. Stats also refresh in the background, so call this only when the user asks for current numbers. It never publishes or changes a post. Compare posts within one network, not across networks.",
     { profile_id: z.string().min(2).max(64).optional().describe("Refresh one brand, using its id from status. Omit it for every brand.") },
     HINTS.refresh,
     async (args) => eng.refreshMetricsReport(args),

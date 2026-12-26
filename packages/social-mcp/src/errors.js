@@ -17,6 +17,7 @@ export function nextActionFor(error) {
   if (code === "needs_reconnect" || code === "meta_auth_failed" || code === "youtube_auth_failed" || code === "linkedin_auth_failed" || code === "pinterest_auth_failed") {
     return "Open the reconnect_url from list_accounts and ask the owner to sign in again.";
   }
+  if (code === "YOUTUBE_WEB_ONLY") return "Open mcp.postpath.dev, sign in, and finish YouTube work in the PostPath workspace.";
   if (code === "approval_required") return "Send the owner the approval_url and wait. Do not approve it yourself.";
   if (code === "unknown_profile") return "Call upsert_profile to create the brand, or list_accounts to see existing brand ids.";
   if (code === "invalid_profile") return "Retry upsert_profile with an id of 2–64 characters using letters, numbers, _ or -.";

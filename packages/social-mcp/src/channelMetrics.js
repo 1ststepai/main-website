@@ -46,7 +46,7 @@ async function readYouTube({ accountId, secrets, oauth, get, fetchImpl, now, sig
 }
 
 /** Never throws for a network problem. `stopped` holds the networks that already refused something in this run. */
-export async function refreshChannelMetrics({ store, oauth, fetchImpl = fetch, now = () => Date.now(), profileId = null, background = false, stopped = new Set(), signal }) {
+export async function refreshChannelMetrics({ store, oauth, fetchImpl = fetch, now = () => Date.now(), profileId = null, background = false, stopped = new Set(), signal, skipYoutube = false }) {
   const metrics = store.postMetrics;
   const keyOf = ({ profile_id, platform }) => `${profile_id}:${platform}`;
   // One Meta app serves every brand, so a limit hit for one of them ends the extra reads for all of them.
@@ -58,6 +58,7 @@ export async function refreshChannelMetrics({ store, oauth, fetchImpl = fetch, n
   for (const connection of metricConnections(store, profileId)) {
     if (signal?.aborted) return;
     const { profile_id, platform } = connection;
+    if (skipYoutube && platform === "youtube") continue;
     const accountId = accountIdOf(connection);
     if (!PLATFORM_ID.test(accountId) || stopped.has(keyOf(connection))) continue;
     if (connection.status && connection.status !== "connected") continue;
