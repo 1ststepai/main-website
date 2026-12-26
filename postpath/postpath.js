@@ -1,4 +1,5 @@
 import { loadProof, withClientRef } from "./proof.js";
+import { loadLiveStats } from "./live-stats.js";
 
 const menuBtn = document.querySelector(".menu-btn");
 const menu = document.getElementById("site-menu");
@@ -341,3 +342,4 @@ document.querySelectorAll('a[href^="https://mcp.postpath.dev/workspace"]').forEa
   link.setAttribute("href", withClientRef(link.href, analytics().getAttribution()));
 });
 void loadProof();
+void loadLiveStats();
