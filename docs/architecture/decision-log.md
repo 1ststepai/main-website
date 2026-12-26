@@ -1159,6 +1159,13 @@
 - **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, MCP), tests.
 - **Rollback:** Unset the two settings to turn Pinterest off, or revert the PR commits.
 
+## 2026-12-26: PostPath TikTok OAuth and Content Posting API v2
+
+- **Owner / status:** Evan requested it. Locally verified against stubbed TikTok responses; no live TikTok call yet. Open PR, no merge and no deploy.
+- **Decision:** (1) TikTok appears in the desk and MCP only when `POSTPATH_TIKTOK_CLIENT_KEY` and `POSTPATH_TIKTOK_CLIENT_SECRET` are set, with a redirect URI on this server. (2) OAuth uses Login Kit with PKCE (`user.info.basic`, `video.upload`, `video.publish`). A sign-in belongs to the brand it started from (`open_id` brand isolation). (3) Approve loads fresh `creator_info`, requires an explicit privacy level (no silent public default), leaves Comment/Duet/Stitch off unless checked, supports commercial disclosure, and requires TikTok's Music Usage Confirmation for Direct Post. (4) Owners choose Direct Post or Draft Inbox per video. (5) Publish uses `FILE_UPLOAD` (chunked) plus status polling so domain verification is not required; Draft Inbox is marked `handed_off`. (6) A post that may already be processing is marked delivery uncertain and never resent. (7) `postpath.dev` marketing copy is unchanged; `/privacy` gains a TikTok section.
+- **Affected systems:** `packages/social-mcp` (OAuth, connect, publish, approval, desk, calendar filter, MCP), `postpath/privacy/`, tests.
+- **Rollback:** Unset the TikTok settings to turn it off, or revert the PR commits.
+
 ## 2026-12-25: PostPath Command Center engagement dashboard and channel totals
 
 - **Owner / status:** Evan requested it. Locally verified against stubbed Meta and YouTube responses; no live network call yet. Open PR, no merge and no deploy.
