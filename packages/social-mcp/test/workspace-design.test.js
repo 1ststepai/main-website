@@ -236,6 +236,17 @@ test("brand logo form saves https links, survives a rename, and rejects private 
   }
 });
 
+test("desktop account dropdown stays anchored and the theme switcher keeps three equal columns", () => {
+  const css = readFileSync(join(here, "../src/desk/public/assets/workspace.css"), "utf8");
+  assert.match(css, /\.account-anchor \{ position: relative;/);
+  assert.match(css, /\.account-anchor \.pop,\s*\.me \.pop \{\s*width: 288px;\s*min-width: 280px;/);
+  assert.match(css, /\.pop\.right \{ left: auto; right: 0; \}/);
+  assert.match(css, /\.pop \{\s*position: absolute;\s*top: calc\(100% \+ 8px\);/);
+  assert.match(css, /\.pop \.theme-toggle \{\s*display: grid;\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  assert.match(css, /\.top \{ display: flex; align-items: center; flex-wrap: nowrap;/);
+  assert.match(css, /@media \(max-width: 767px\) \{[\s\S]*\.phone-nav \{/);
+});
+
 test("Command Center platform cards keep words intact and use a spacious grid", () => {
   const css = readFileSync(join(here, "../src/desk/public/assets/workspace.css"), "utf8");
   assert.match(css, /\.net-strip \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);

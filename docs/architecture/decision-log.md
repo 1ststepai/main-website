@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath homepage FAQ is compact with a crawlable see-all disclosure
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-faq-collapse-785f`. No merge and no public deploy.
+- **Decision:** The PostPath FAQ shows the first category (4 questions) by default. A native `<details>` control labeled “View all 14 questions” reveals the remaining categories. All 14 questions and answers stay in the rendered HTML, and the existing `FAQPage` JSON-LD stays unchanged.
+- **Why:** The stacked 5-category FAQ was too long to scan. Compact default height still has to keep Google and AI-search indexing of every Q&A.
+- **Affected systems:** `src/partials/postpath-faq.html`, PostPath homepage and developers FAQ, `postpath/postpath.css`, `postpath/postpath.js`.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath failed-post recovery and not-live platform guard
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-failed-post-recovery-1de0`. No merge and no public deploy.
@@ -23,6 +31,14 @@
 - **Why:** Evan asked for a live public chart of automated posts and optional viral milestones, with privacy-safe opt-in and honest zeros.
 - **Affected systems:** `packages/social-mcp` workspace settings, public stats endpoint, `postpath/` homepage and privacy page.
 - **Rollback:** Revert the PR commits. The SQLite setting can remain unused.
+
+## 2026-12-26: PostPath desktop workspace header and anchored account menu
+
+- **Owner / status:** Requested desktop chrome fix after PR #183. Implementation on `cursor/postpath-desktop-nav-9ec7`. No merge and no public deploy.
+- **Decision:** Desktop workspace chrome uses a single-row utility bar and an underline tab row. Plan and credits share one pill that opens Billing. Live Studio joins the desktop tabs. Setup, Guide, Settings, Team, and Billing stay in the account menu, so the extra `...` overflow is gone. The account menu is wrapped in a `position: relative` anchor and no longer uses `display: contents`, so the dropdown opens under the account button. The Light / Dark / System control uses three equal columns inside a 288px card. Phone navigation from PR #183 stays the five-tab bar plus modal More sheet.
+- **Why:** On wide desktops the account menu opened against the viewport edge, System clipped inside the theme switcher, and the header controls wrapped into a second row.
+- **Affected systems:** `packages/social-mcp` workspace pages, CSS, and navigation tests.
+- **Rollback:** Revert the PR commits.
 
 ## 2026-12-26: PostPath public roadmap and homepage visual overhaul
 
