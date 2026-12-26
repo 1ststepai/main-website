@@ -87,7 +87,7 @@ import { composerSuggestionPayload, issueWorkspaceUpload, saveComposerDraft } fr
 import { accountsHubBody } from "../accountsHubPage.js";
 import { readPortfolio } from "../portfolio.js";
 import { isPaidPlan, paymentPastDue, publishingPausedForPayment } from "../pastDue.js";
-import { PROOF_PATH, createPublicProof } from "../publicProof.js";
+import { PROOF_PATH, PROOF_PREVIEW_PREFIX, createPublicProof } from "../publicProof.js";
 import { SIGNUP_REF, clearRefCookie, countGrowth, hasClientRef, refCookieFor } from "../growth.js";
 import { bccIncluded, clientBrandingHidden, clientBrandingOptional, clientLinksIncluded, dueReminderKeys, publicTrialState } from "../trial.js";
 import { createMailer, trialReminderTemplate } from "../mailer.js";
@@ -1428,6 +1428,30 @@ export function createDeskServer({
         }
         res.writeHead(204, { ...SECURITY_HEADERS, ...headers });
         res.end();
+        return;
+      }
+
+      if (url.pathname.startsWith(PROOF_PREVIEW_PREFIX) && ["GET", "OPTIONS"].includes(req.method)) {
+        const headers = publicProof.corsHeaders(req);
+        if (req.method === "OPTIONS") {
+          res.writeHead(204, { ...SECURITY_HEADERS, ...headers });
+          res.end();
+          return;
+        }
+        const image = await publicProof.preview(decodeURIComponent(url.pathname.slice(PROOF_PREVIEW_PREFIX.length)));
+        if (!image) {
+          res.writeHead(404, { ...SECURITY_HEADERS, ...headers, "cache-control": "no-store" });
+          res.end();
+          return;
+        }
+        res.writeHead(200, {
+          "content-type": image.mime,
+          "cache-control": "public, max-age=300",
+          "content-length": image.bytes.length,
+          ...MEDIA_HEADERS,
+          ...headers,
+        });
+        res.end(image.bytes);
         return;
       }
 

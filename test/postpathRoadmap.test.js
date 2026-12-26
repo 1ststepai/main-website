@@ -117,7 +117,7 @@ test("the roadmap page is visual, honest, and uses the shared footer pattern", a
   assert.match(html, /Start free with Room 1/);
   assert.match(html, /Room 1 is live today/);
   assert.match(html, /roadmap-hero-preview/);
-  assert.match(html, /See the live \/proof ledger/);
+  assert.doesNotMatch(html, /See the live \/proof ledger|data-proof-link/);
   assert.match(html, /\$250 one-time/);
   assert.match(html, /© 2026 PostPath/);
   assert.match(html, /Google API Services User Data Policy/);
@@ -164,7 +164,8 @@ test("PostPath primary nav includes Roadmap on marketing pages", async () => {
     assert.match(nav, /data-roadmap-link[^>]*>Roadmap</, file);
   }
   const home = await source("postpath/index.html");
-  assert.match(home, /data-proof-link>Proof<\/a>\s*<a href="\/postpath\/roadmap\/" data-roadmap-link>Roadmap<\/a>\s*<a class="dev-link"/);
+  assert.match(home, /data-pricing-link>Pricing<\/a>\s*<a href="\/postpath\/roadmap\/" data-roadmap-link>Roadmap<\/a>\s*<a class="dev-link"/);
+  assert.doesNotMatch(home, /data-proof-link/);
 });
 
 test("a temp detect file can promote Accounts Hub without editing the public page by hand", async () => {
