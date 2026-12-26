@@ -460,7 +460,7 @@ test("PostPath discovery files describe the hosted MCP server and live signup", 
   assert.equal(card.tools.includes("import_media"), false);
   assert.equal(card.tools.includes("stage_media"), false);
   assert.equal(card.tools.includes("create_draft"), true);
-  assert.equal(card.tools.length, 15);
+  assert.equal(card.tools.length, 18);
   assert.match(llms, /per-brand Auto-post/);
   assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
   assert.match(llms, /https:\/\/postpath\.dev\/terms/);
