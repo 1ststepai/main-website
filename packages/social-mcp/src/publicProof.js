@@ -13,6 +13,7 @@ import { fetchHardenedHttps, sniffMediaMime } from "./mediaAssets.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { createSocialMcpServer } from "./mcp/tools.js";
 import { postedText } from "./postView.js";
+import { currentPort } from "./home.js";
 import { publicBase } from "./publicUrl.js";
 import { scoreDraft } from "./qualityScorer.js";
 
@@ -254,8 +255,9 @@ async function listTools({ engine, env }) {
 
 /** The running server has to answer the requests an AI app makes first: its sign-in metadata, then /mcp without a token. */
 async function checkEndpoint({ env, port, fetchImpl }) {
-  const local = `http://127.0.0.1:${port}`;
-  const base = publicBase(env, port);
+  const bound = currentPort(port);
+  const local = `http://127.0.0.1:${bound}`;
+  const base = publicBase(env, bound);
   const get = (path, init) => fetchImpl(`${local}${path}`, { ...init, redirect: "manual", signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
   const [resource, authorization, mcp] = await Promise.all([
     get("/.well-known/oauth-protected-resource").then((res) => res.json()),
@@ -291,11 +293,10 @@ export function createPublicProof({ engine, env, port, now = Date.now, check = c
   let cached = null;
   let expires = 0;
   let pending = null;
-  const previewBase = publicBase(env, port);
-
   async function refresh() {
-    const mcpStatus = await check({ engine, env, port, now });
-    cached = { dogfoodPosts: dogfoodLedger(engine.store, { previewBase }), mcpStatus };
+    const bound = currentPort(port);
+    const mcpStatus = await check({ engine, env, port: bound, now });
+    cached = { dogfoodPosts: dogfoodLedger(engine.store, { previewBase: publicBase(env, bound) }), mcpStatus };
     expires = now() + (mcpStatus.healthy ? PROOF_TTL_MS : FAILED_TTL_MS);
     return cached;
   }

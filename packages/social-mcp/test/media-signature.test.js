@@ -36,9 +36,9 @@ test("magic-byte validation reads only a 64-byte file prefix", () => {
 
 test("completeUpload validates a streamed file without loading the whole video into the signature check", async () => {
   const home = mkdtempSync(join(tmpdir(), "postpath-upload-sig-"));
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "49331", SOCIAL_MCP_OAUTH_PORT: "49332" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 49331 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   const payload = Buffer.concat([PNG_HEADER, Buffer.alloc(128 * 1024, 3)]);
   try {
     await desk.start({ open: false });

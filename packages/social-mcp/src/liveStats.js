@@ -7,6 +7,7 @@
  * prohibits aggregating YouTube data across channels or users.
  */
 import { OWNER_TENANT_ID } from "./tenants.js";
+import { isTikTokInboxHandoff } from "./tiktokInbox.js";
 
 export const LIVE_STATS_PATH = "/api/public/live-stats";
 export const LIVE_STATS_TTL_MS = 60_000;
@@ -55,7 +56,7 @@ function publishedStamp(post) {
 }
 
 function automatedPost(post) {
-  return Boolean(post) && !post.sample_only && AUTOMATED.has(post.status);
+  return Boolean(post) && !post.sample_only && AUTOMATED.has(post.status) && !isTikTokInboxHandoff(post);
 }
 
 function metricReach(row) {

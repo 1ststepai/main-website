@@ -367,6 +367,61 @@ test("desk calendar tab is SQLite-only, filtered, and tenant-scoped", async () =
   });
 });
 
+test("TikTok inbox handoffs are labeled Sent to TikTok Inbox and excluded from Published totals", () => {
+  const posts = [
+    {
+      id: "live",
+      profile_id: "acme",
+      platform: "tiktok",
+      status: "published",
+      caption: "Went live",
+      published_at: at(-DAY),
+      published_url: "https://www.tiktok.com/@/video/1",
+      sample_only: false,
+    },
+    {
+      id: "inbox",
+      profile_id: "acme",
+      platform: "tiktok",
+      status: "handed_off",
+      caption: "Finish in TikTok",
+      published_at: at(-DAY),
+      published_url: null,
+      tiktok_publish_mode: "inbox",
+      handoff: "tiktok_inbox",
+      sample_only: false,
+    },
+    {
+      id: "legacy-inbox",
+      profile_id: "acme",
+      platform: "tiktok",
+      status: "published",
+      caption: "Legacy inbox row",
+      published_at: at(-DAY),
+      published_url: null,
+      tiktok_publish_mode: "inbox",
+      sample_only: false,
+    },
+  ];
+  const items = collectCalendarPosts({ posts, now: NOW, rangeStart: NOW - 10 * DAY, rangeEnd: NOW + 10 * DAY });
+  assert.equal(items.find((row) => row.id === "live").status, "published");
+  assert.equal(items.find((row) => row.id === "inbox").status, "inbox_handoff");
+  assert.equal(items.find((row) => row.id === "legacy-inbox").status, "inbox_handoff");
+
+  const model = buildCalendarModel({
+    profiles: [{ id: "acme", name: "Acme Coffee" }],
+    posts,
+    params: "view=agenda&month=2026-12",
+    now: NOW,
+  });
+  assert.equal(model.volume.published, 1);
+  const html = calendarBody({ model, profiles: [{ id: "acme", name: "Acme Coffee" }], access: { manage: true } });
+  assert.match(html, /Sent to TikTok Inbox/);
+  assert.match(html, /Finish in TikTok/);
+  assert.doesNotMatch(html, /Finish in TikTok[\s\S]{0,80}Published|Legacy inbox row[\s\S]{0,80}Published/);
+  assert.match(html, /<b>1<\/b><span>Published<\/span>/);
+});
+
 test("calendar stays available to non-owner members who can open the queue", async () => {
   await withTeamDesk(48_402, async (desk) => {
     const owner = await desk.workspace("cal-team-owner@example.com", { brand: "Sam Shop", id: "shop" });

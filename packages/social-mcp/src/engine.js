@@ -263,7 +263,8 @@ export function createEngine({
   }
 
   function deskPort() {
-    return Number(env.SOCIAL_MCP_DESK_PORT || 47830);
+    const port = Number(env.SOCIAL_MCP_DESK_PORT);
+    return Number.isInteger(port) && port > 0 ? port : 47830;
   }
 
   function baseUrl() {
@@ -1727,6 +1728,8 @@ export function createEngine({
     post.published_url = result.published_url || null;
     if (result.privacy_status) post.published_privacy_status = result.privacy_status;
     if (result.warnings?.length) post.publish_warnings = result.warnings;
+    if (result.handoff) post.handoff = result.handoff;
+    else delete post.handoff;
     post.status = result.handoff ? "handed_off" : "published";
     delete post.publish_retry;
     post.error = null;

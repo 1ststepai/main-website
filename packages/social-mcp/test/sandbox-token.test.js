@@ -20,16 +20,16 @@ async function withDesk({ port, env: extra }, fn) {
     POSTPATH_OWNER_PIN: OWNER_PIN,
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: String(port),
-    SOCIAL_MCP_OAUTH_PORT: String(port + 1),
     ...extra,
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
   const runtime = createRuntime({ home, env, engine });
-  const desk = createDeskServer({ engine, env, port, runtime });
+  const desk = createDeskServer({ engine, env, port: 0, runtime });
   try {
-    await desk.start({ open: false });
-    await fn({ base: "http://127.0.0.1:" + port, runtime });
+    const started = await desk.start({ open: false });
+    await fn({ base: "http://127.0.0.1:" + started.port, runtime });
   } finally {
     resetMcpSessions();
     await desk.stop();

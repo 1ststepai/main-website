@@ -7,6 +7,18 @@ export { CONNECT_ORDER, LIVE_PLATFORMS, PLATFORM_LABELS, PLATFORMS };
 export const DEFAULT_OAUTH_PORT = 47831;
 export const DEFAULT_DESK_PORT = 47830;
 
+/** Parse a listen port. `0` is valid and means the OS should pick a free port. */
+export function listenPort(value, fallback) {
+  if (value === undefined || value === null || value === "") return fallback;
+  const port = Number(value);
+  return Number.isInteger(port) && port >= 0 && port <= 65535 ? port : fallback;
+}
+
+/** Read a numeric port, or the current value when a getter is passed. */
+export function currentPort(port) {
+  return typeof port === "function" ? Number(port()) : Number(port);
+}
+
 export function resolveHome(env = process.env) {
   const override = String(env.SOCIAL_MCP_HOME || "").trim();
   if (override) return override;

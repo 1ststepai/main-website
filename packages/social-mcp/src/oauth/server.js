@@ -1,12 +1,11 @@
 import { createServer } from "node:http";
-import { DEFAULT_OAUTH_PORT } from "../home.js";
+import { CONNECT_ORDER, DEFAULT_OAUTH_PORT, listenPort } from "../home.js";
 import { signState, verifyState } from "../crypto.js";
 import { readCookie } from "../cookies.js";
 import { logSafe, mcpError } from "../errors.js";
 import { tryOpenBrowser } from "../browserOpen.js";
 import { SOCIAL_CALLBACK_PATHS, isHostedMode, publicBase, socialRedirectUri } from "../publicUrl.js";
 import { authorizationUrl, createPkcePair, exchangeCode, keptBoard, missingProviders, oauthConfig } from "./providers.js";
-import { CONNECT_ORDER } from "../home.js";
 import { oauthResultPage } from "../pages.js";
 
 function escapeHtml(value) {
@@ -83,13 +82,14 @@ export function createOAuthRuntime({
   store,
   env = process.env,
   fetchImpl = fetch,
-  port = Number(env.SOCIAL_MCP_OAUTH_PORT || DEFAULT_OAUTH_PORT),
+  port: requestedPort = listenPort(env.SOCIAL_MCP_OAUTH_PORT, DEFAULT_OAUTH_PORT),
   onDiscovery,
   tenantId = "owner",
   stateKey,
   bindOAuthIdentity,
 } = {}) {
   const signingKey = stateKey || store.key;
+  let port = listenPort(requestedPort, DEFAULT_OAUTH_PORT);
   let server = null;
   let redirectUri = socialRedirectUri(env, port);
   const pendingStates = new Map();
@@ -311,6 +311,11 @@ export function createOAuthRuntime({
     await new Promise((resolve, reject) => {
       server.once("error", reject);
       server.listen(port, "127.0.0.1", () => {
+        const address = server.address();
+        if (address && typeof address === "object" && Number.isInteger(address.port)) {
+          port = address.port;
+          env.SOCIAL_MCP_OAUTH_PORT = String(port);
+        }
         redirectUri = socialRedirectUri(env, port);
         resolve();
       });

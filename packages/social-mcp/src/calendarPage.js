@@ -11,6 +11,7 @@ import {
   shiftWeek,
 } from "./calendar.js";
 import { icon } from "./icons.js";
+import { TIKTOK_INBOX_LABEL } from "./tiktokInbox.js";
 import { networkName } from "./notifications.js";
 import { WEEKDAYS } from "./postView.js";
 import { copyButton, esc, typePill } from "./pages.js";
@@ -20,6 +21,7 @@ const STATUS = {
   scheduled: ["on", "Scheduled"],
   pending: ["warn", "Needs review"],
   published: ["", "Published"],
+  inbox_handoff: ["info", TIKTOK_INBOX_LABEL],
   held: ["bad", "Failed / held"],
 };
 

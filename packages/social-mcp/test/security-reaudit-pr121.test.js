@@ -24,9 +24,9 @@ function tempHome() {
 
 test("stage_media rejects HTML/SVG and media responses are attachment downloads", async () => {
   const home = tempHome();
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "49101", SOCIAL_MCP_OAUTH_PORT: "49102" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 49101 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
     await assert.rejects(
@@ -42,13 +42,13 @@ test("stage_media rejects HTML/SVG and media responses are attachment downloads"
       /signature|do not match/,
     );
     const staged = await engine.stageMedia({ filename: "dot.png", bytes_base64: PNG.toString("base64"), mime: "image/png" });
-    const res = await fetch(staged.asset.public_url.replace(/https?:\/\/[^/]+/, "http://127.0.0.1:49101"));
+    const res = await fetch(staged.asset.public_url.replace(/https?:\/\/[^/]+/, `http://127.0.0.1:${desk.port}`));
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-disposition") || "", /attachment/i);
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");
     assert.match(res.headers.get("content-security-policy") || "", /default-src 'none'/);
     assert.equal(res.headers.get("referrer-policy"), "no-referrer");
-    const page = await fetch("http://127.0.0.1:49101/");
+    const page = await fetch(`http://127.0.0.1:${desk.port}/`);
     assert.equal(page.headers.get("x-frame-options"), "DENY");
     assert.match(page.headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
     assert.equal(page.headers.get("referrer-policy"), "same-origin");
@@ -65,15 +65,15 @@ test("spoofed X-Real-IP cannot bypass PIN lockout", async () => {
     POSTPATH_OWNER_PIN: "lock-pin",
     POSTPATH_NO_BROWSER: "1",
     POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test",
-    SOCIAL_MCP_DESK_PORT: "49111",
-    SOCIAL_MCP_OAUTH_PORT: "49112",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 49111 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
     await assertSpoofedHeaderCannotBypassPinLockout({
-      deskPort: 49111,
+      deskPort: desk.port,
       headerName: "x-real-ip",
       spoofedValue: (attempt) => `203.0.113.${attempt}`,
       lockedValue: "198.51.100.9",
@@ -170,12 +170,12 @@ test("tenants sharing an IP do not share authenticated API rate-limit buckets", 
   const env = {
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "49121",
-    SOCIAL_MCP_OAUTH_PORT: "49122",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
   const runtime = createRuntime({ home, env, engine });
-  const desk = createDeskServer({ engine, env, port: 49121, runtime });
+  const desk = createDeskServer({ engine, env, port: 0, runtime });
   try {
     await desk.start({ open: false });
     const createdA = runtime.tenants.createTenant({ name: "A", pin: "aaaa-pin", email: "rata@example.com", email_normalized: "rata@example.com" });
@@ -183,7 +183,7 @@ test("tenants sharing an IP do not share authenticated API rate-limit buckets", 
     runtime.tenants.updateTenant(createdA.tenant.id, { plan: "free" });
     runtime.tenants.updateTenant(createdB.tenant.id, { plan: "free" });
     const login = async (id, pin) => {
-      const res = await fetch("http://127.0.0.1:49121/workspace/session", {
+      const res = await fetch(`http://127.0.0.1:${desk.port}/workspace/session`, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ tenant_id: id, pin, next: "/" }),
@@ -195,11 +195,11 @@ test("tenants sharing an IP do not share authenticated API rate-limit buckets", 
     const cookieB = await login(createdB.tenant.id, "bbbb-pin");
     let lastA = 200;
     for (let i = 0; i < 61; i += 1) {
-      const res = await fetch("http://127.0.0.1:49121/api/status", { headers: { cookie: cookieA } });
+      const res = await fetch(`http://127.0.0.1:${desk.port}/api/status`, { headers: { cookie: cookieA } });
       lastA = res.status;
     }
     assert.equal(lastA, 429);
-    const firstB = await fetch("http://127.0.0.1:49121/api/status", { headers: { cookie: cookieB } });
+    const firstB = await fetch(`http://127.0.0.1:${desk.port}/api/status`, { headers: { cookie: cookieB } });
     assert.equal(firstB.status, 200);
   } finally {
     resetMcpSessions();
@@ -267,20 +267,20 @@ test("OAuth callback rejects a missing browser nonce cookie", async () => {
     POSTPATH_NO_BROWSER: "1",
     META_APP_ID: "meta-id",
     META_APP_SECRET: "meta-secret",
-    SOCIAL_MCP_DESK_PORT: "49131",
-    SOCIAL_MCP_OAUTH_PORT: "49132",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 49131 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const started = await engine.connectAccounts("acme", { platforms: ["meta"], open: false });
     const state = new URL(started.authorize_url).searchParams.get("state");
     assert.ok(state);
-    const denied = await fetch(`http://127.0.0.1:49131/oauth/callback?code=abc&state=${encodeURIComponent(state)}`);
+    const denied = await fetch(`http://127.0.0.1:${desk.port}/oauth/callback?code=abc&state=${encodeURIComponent(state)}`);
     assert.equal(denied.status, 403);
-    const start = await fetch(started.authorize_url.replace(/https?:\/\/[^/]+/, "http://127.0.0.1:49131"), { redirect: "manual" });
+    const start = await fetch(started.authorize_url.replace(/https?:\/\/[^/]+/, `http://127.0.0.1:${desk.port}`), { redirect: "manual" });
     assert.equal(start.status, 302);
     assert.match(start.headers.get("set-cookie") || "", /postpath_oauth_nonce=/);
     assert.match(start.headers.get("set-cookie") || "", /HttpOnly/i);

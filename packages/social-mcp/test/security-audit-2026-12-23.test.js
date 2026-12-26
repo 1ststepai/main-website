@@ -37,7 +37,7 @@ function pkce() {
   return { verifier, challenge };
 }
 
-async function withHostedDesk({ port, oauthPort, envExtra = {} }, fn) {
+async function withHostedDesk({ port: _port, oauthPort: _oauthPort, envExtra = {} } = {}, fn) {
   resetRateLimits();
   const home = tempHome();
   const env = {
@@ -45,14 +45,15 @@ async function withHostedDesk({ port, oauthPort, envExtra = {} }, fn) {
     POSTPATH_OWNER_PIN: "owner-pin-audit",
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: String(port),
-    SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
     ...envExtra,
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
   const runtime = createRuntime({ home, env, engine });
-  const desk = createDeskServer({ engine, env, port, runtime });
-  await desk.start({ open: false });
+  const desk = createDeskServer({ engine, env, port: 0, runtime });
+  const started = await desk.start({ open: false });
+  const port = started.port;
   try {
     await fn({
       engine,
@@ -100,7 +101,7 @@ async function startConsent(base, { workspace, resource, clientName }) {
 }
 
 test("P0-1 unsigned Stripe webhook fails closed with 503 or 401", async () => {
-  await withHostedDesk({ port: 48901, oauthPort: 48902 }, async ({ base, runtime }) => {
+  await withHostedDesk({ port: 0, oauthPort: 48902 }, async ({ base, runtime }) => {
     const created = runtime.tenants.createTenant({
       name: "Bill",
       pin: "bill-pin",
@@ -122,7 +123,7 @@ test("P0-1 unsigned Stripe webhook fails closed with 503 or 401", async () => {
   });
 
   await withHostedDesk(
-    { port: 48903, oauthPort: 48904, envExtra: { STRIPE_WEBHOOK_SECRET: "whsec_audit" } },
+    { port: 0, oauthPort: 48904, envExtra: { STRIPE_WEBHOOK_SECRET: "whsec_audit" } },
     async ({ base, runtime }) => {
       const created = runtime.tenants.createTenant({
         name: "Bill2",
@@ -154,7 +155,7 @@ test("P0-1 unsigned Stripe webhook fails closed with 503 or 401", async () => {
 
 test("P0-2 OAuth consent does not mint owner cookie and garbage Bearer cannot bypass the gate", async () => {
   const pin = "owner-pin-audit";
-  await withHostedDesk({ port: 48911, oauthPort: 48912 }, async ({ engine, base, origin, resource }) => {
+  await withHostedDesk({ port: 0, oauthPort: 48912 }, async ({ engine, base, origin, resource }) => {
     const workspace = await ownerWorkspaceCookie(base, pin);
     const { html, consent } = await startConsent(base, { workspace, resource, clientName: "Audit" });
     assert.match(html, /127\.0\.0\.1:9/);
@@ -202,7 +203,7 @@ test("P0-2 owner cookies are tenant-bound and logout clears them", async () => {
   assert.equal(session.tenant_id, "user-a");
   assert.equal(readOwnerSession(token, key).tenant_id === "user-b", false);
 
-  await withHostedDesk({ port: 48913, oauthPort: 48914 }, async ({ base, origin }) => {
+  await withHostedDesk({ port: 0, oauthPort: 48914 }, async ({ base, origin }) => {
     const workspace = await ownerWorkspaceCookie(base, "owner-pin-audit");
     const csrfPage = await fetch(`${base}/owner?next=/owner`, { headers: { cookie: workspace } }).then((res) => res.text());
     const csrf = /name="csrf" value="([^"]+)"/.exec(csrfPage)?.[1];
@@ -225,7 +226,7 @@ test("P0-2 owner cookies are tenant-bound and logout clears them", async () => {
 });
 
 test("P0-3 unauthenticated media is rejected and a signed URL works", async () => {
-  await withHostedDesk({ port: 48921, oauthPort: 48922 }, async ({ engine, runtime, base }) => {
+  await withHostedDesk({ port: 0, oauthPort: 48922 }, async ({ engine, runtime, base }) => {
     const png = Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
       "base64",
@@ -262,15 +263,15 @@ test("P1-1 rotating X-Forwarded-For cannot bypass PIN lockout", async () => {
   const env = {
     POSTPATH_OWNER_PIN: "lock-pin",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "48931",
-    SOCIAL_MCP_OAUTH_PORT: "48932",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 48931 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
     await assertSpoofedHeaderCannotBypassPinLockout({
-      deskPort: 48931,
+      deskPort: desk.port,
       headerName: "x-forwarded-for",
       spoofedValue: (attempt) => `203.0.113.${attempt}`,
       lockedValue: "198.51.100.9",
@@ -327,7 +328,7 @@ test("P1-3 checkout stamps tenant_id and complete/paid upgrades the tenant", asy
 
   await withHostedDesk(
     {
-      port: 48941,
+      port: 0,
       oauthPort: 48942,
       envExtra: { STRIPE_WEBHOOK_SECRET: "whsec_audit", STRIPE_PRICE_AGENCY: "price_agency" },
     },
@@ -390,8 +391,8 @@ test("P1-4 connect_accounts Meta exchange binds OAuth identity", async () => {
     POSTPATH_NO_BROWSER: "1",
     META_APP_ID: "meta-id",
     META_APP_SECRET: "meta-secret",
-    SOCIAL_MCP_DESK_PORT: "48951",
-    SOCIAL_MCP_OAUTH_PORT: "48952",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const fetchImpl = async (url) => {
     const href = String(url);
@@ -463,13 +464,13 @@ test("P1-5 schedule_post preserves an existing owner approval", async () => {
 
 test("P1-6 completeUpload sets public_url and rejects token reuse", async () => {
   const home = tempHome();
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48961", SOCIAL_MCP_OAUTH_PORT: "48962" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     "base64",
   );
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 48961 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
     const upload = await engine.createUploadUrl({ filename: "dot.png", mime: "image/png", size: png.length });
@@ -556,7 +557,7 @@ test("P1-8 import_media refuses redirect and DNS rebinding to private hosts", as
 });
 
 test("P1-9 MCP plan rate limits are enforced", async () => {
-  await withHostedDesk({ port: 48971, oauthPort: 48972 }, async ({ base }) => {
+  await withHostedDesk({ port: 0, oauthPort: 48972 }, async ({ base }) => {
     let last = 200;
     for (let i = 0; i < 21; i += 1) {
       const res = await fetch(`${base}/mcp`, {
@@ -571,7 +572,7 @@ test("P1-9 MCP plan rate limits are enforced", async () => {
 });
 
 test("P1-10 consent decision rejects a tenant mismatch", async () => {
-  await withHostedDesk({ port: 48981, oauthPort: 48982 }, async ({ base, origin, resource, runtime }) => {
+  await withHostedDesk({ port: 0, oauthPort: 48982 }, async ({ base, origin, resource, runtime }) => {
     const ownerCookie = await ownerWorkspaceCookie(base, "owner-pin-audit");
     const other = runtime.tenants.createTenant({
       name: "Other",
@@ -615,7 +616,7 @@ test("P2 stored XSS in account_label is escaped", () => {
 });
 
 test("P2 desk responses send defensive security headers", async () => {
-  await withHostedDesk({ port: 48991, oauthPort: 48992 }, async ({ base }) => {
+  await withHostedDesk({ port: 0, oauthPort: 48992 }, async ({ base }) => {
     const res = await fetch(`${base}/workspace`);
     assert.equal(res.headers.get("x-frame-options"), "DENY");
     assert.equal(res.headers.get("x-content-type-options"), "nosniff");

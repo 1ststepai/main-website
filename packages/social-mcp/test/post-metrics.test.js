@@ -552,7 +552,7 @@ const livePost = (engine, patch) => published(engine, "instagram", { media_url: 
 test("the background refresh follows a publish cycle and never holds one up", async () => {
   const { createDeskServer } = await import("../src/desk/server.js");
   const home = tempHome("postpath-metrics-loop-");
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "49961", SOCIAL_MCP_OAUTH_PORT: "49962" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   let release;
   const held = new Promise((resolve) => {
     release = resolve;
@@ -567,7 +567,7 @@ test("the background refresh follows a publish cycle and never holds one up", as
     return href.includes("/insights") ? insights({ views: 10 }) : reply({ like_count: 3, comments_count: 1 });
   };
   const engine = createEngine({ home, env, fetchImpl });
-  const desk = createDeskServer({ engine, env, port: 49961, fetchImpl });
+  const desk = createDeskServer({ engine, env, port: 0, fetchImpl });
   try {
     await engine.upsertProfile({ id: "harbor", name: "Harbor" });
     connect(engine, "instagram");
@@ -601,7 +601,7 @@ test("Socials and Command Center show real numbers, or say when they will appear
     if (href.includes("graph.facebook.com")) return reply({ id: "page1" });
     throw new Error(`unexpected fetch ${href}`);
   };
-  await withSelfServeDesk({ port: 49965, fetchImpl: googleLoginFetch({ extra }), envExtra: { SOCIAL_MCP_METRICS_INTERVAL_MS: "0" } }, async ({ base, runtime }) => {
+  await withSelfServeDesk({ port: 0, fetchImpl: googleLoginFetch({ extra }), envExtra: { SOCIAL_MCP_METRICS_INTERVAL_MS: "0" } }, async ({ base, runtime }) => {
     const { cookie } = await googleSignIn(base);
     const id = tenantFor(runtime, "ada@example.com");
     runtime.tenants.updateTenant(id, { plan: "agency", max_brands: 15, subscription_status: "active", trial_conversion_status: "converted" });

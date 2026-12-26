@@ -184,7 +184,7 @@ test("the check fails when the server is down or answers wrongly", async (t) => 
   t.mock.method(console, "error", () => {});
   const { checkMcp } = await import("../src/publicProof.js");
   await withTeamDesk(49983, async (desk) => {
-    const base = { engine: desk.runtime.ownerEngine, env: { POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test" }, port: 49983 };
+    const base = { engine: desk.runtime.ownerEngine, env: { POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test" }, port: desk.port };
     assert.equal((await checkMcp(base)).healthy, true);
     const open = await checkMcp({ ...base, fetchImpl: (url, init) => (url.endsWith("/mcp") ? Promise.resolve(new Response("{}", { status: 200 })) : fetch(url, init)) });
     assert.equal(open.healthy, false, "an endpoint that lets strangers in is not healthy");

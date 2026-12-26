@@ -19,24 +19,24 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
   const home = tempHome();
   const env = {
     POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.ai",
-    SOCIAL_MCP_DESK_PORT: "47981",
-    SOCIAL_MCP_OAUTH_PORT: "47982",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
     POSTPATH_NO_BROWSER: "1",
     POSTPATH_OWNER_PIN: "owner-pin-47981",
   };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 47981 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
-    const resource = await fetch("http://127.0.0.1:47981/.well-known/oauth-protected-resource").then((res) => res.json());
+    const resource = await fetch(`http://127.0.0.1:${desk.port}/.well-known/oauth-protected-resource`).then((res) => res.json());
     assert.equal(resource.resource, "https://mcp.postpath.ai/mcp");
     assert.deepEqual(resource.authorization_servers, ["https://mcp.postpath.ai"]);
-    const as = await fetch("http://127.0.0.1:47981/.well-known/oauth-authorization-server").then((res) => res.json());
+    const as = await fetch(`http://127.0.0.1:${desk.port}/.well-known/oauth-authorization-server`).then((res) => res.json());
     assert.equal(as.registration_endpoint, "https://mcp.postpath.ai/oauth/register");
     assert.equal(as.client_id_metadata_document_supported, true);
     assert.equal(socialRedirectUri(env), "https://mcp.postpath.ai/oauth/callback");
     assert.equal(publicBase(env, 47981), "https://mcp.postpath.ai");
-    const denied = await fetch("http://127.0.0.1:47981/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const denied = await fetch(`http://127.0.0.1:${desk.port}/mcp`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     assert.equal(denied.status, 401);
     const body = await denied.json();
     assert.equal(body.pin_required, true);
@@ -61,7 +61,7 @@ test("PIN copy stays honest when pin_required is false", () => {
 
 test("approval links are content-hash bound and assistants cannot self-approve", async () => {
   const home = tempHome();
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "47971" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0" };
   const engine = createEngine({ home, env });
   try {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
@@ -96,7 +96,7 @@ test("connect_socials returns a clickable connect link and connect_accounts neve
     POSTPATH_NO_BROWSER: "1",
     META_APP_ID: "meta-id",
     META_APP_SECRET: "meta-secret",
-    SOCIAL_MCP_OAUTH_PORT: "47962",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
   try {
@@ -117,7 +117,7 @@ test("connect_socials returns a clickable connect link and connect_accounts neve
 
 test("upload url, import, stage_media, and carousel media arrays", async () => {
   const home = tempHome();
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "47951", SOCIAL_MCP_OAUTH_PORT: "47952" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     "base64",
@@ -132,7 +132,7 @@ test("upload url, import, stage_media, and carousel media arrays", async () => {
     }),
     lookupImpl: async () => [{ address: "1.1.1.1", family: 4 }],
   });
-  const desk = createDeskServer({ engine, env, port: 47951 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
     await engine.upsertProfile({ id: "acme", name: "Acme" });

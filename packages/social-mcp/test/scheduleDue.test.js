@@ -1,29 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createEngine } from "../src/engine.js";
 import { createDeskServer } from "../src/desk/server.js";
 import { youtubeFetchMock } from "./helpers/youtubeFetchMock.js";
-
-async function freePorts(count = 2) {
-  const servers = [];
-  try {
-    for (let i = 0; i < count; i += 1) {
-      const server = net.createServer();
-      await new Promise((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(0, "127.0.0.1", resolve);
-      });
-      servers.push(server);
-    }
-    return servers.map((server) => server.address().port);
-  } finally {
-    await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
-  }
-}
 
 async function seedYoutubeDraft(engine, media) {
   await engine.upsertProfile({ id: "acme", name: "Acme Co" });
@@ -121,10 +103,9 @@ test("cancelScheduledPost returns draft with null scheduled_at", async () => {
 
 test("desk due loop calls publishDue and clears on stop", async () => {
   const home = mkdtempSync(join(tmpdir(), "social-mcp-loop-"));
-  const [deskPort, oauthPort] = await freePorts();
   const env = {
-    SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
-    SOCIAL_MCP_DESK_PORT: String(deskPort),
+    SOCIAL_MCP_OAUTH_PORT: "0",
+    SOCIAL_MCP_DESK_PORT: "0",
     SOCIAL_MCP_DUE_INTERVAL_MS: "1000",
   };
   const engine = createEngine({ home, env, now: () => Date.parse("2026-10-27T12:00:00.000Z") });
@@ -134,7 +115,7 @@ test("desk due loop calls publishDue and clears on stop", async () => {
     calls += 1;
     return original(...args);
   };
-  const desk = createDeskServer({ engine, env, port: deskPort });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     const started = await desk.start({ open: false });
     assert.equal(started.due_interval_ms, 1000);
@@ -162,10 +143,9 @@ test("desk due loop calls publishDue and clears on stop", async () => {
 
 test("desk cancel-scheduled API restores draft", async () => {
   const home = mkdtempSync(join(tmpdir(), "social-mcp-desk-cancel-"));
-  const [deskPort, oauthPort] = await freePorts();
   const env = {
-    SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
-    SOCIAL_MCP_DESK_PORT: String(deskPort),
+    SOCIAL_MCP_OAUTH_PORT: "0",
+    SOCIAL_MCP_DESK_PORT: "0",
     SOCIAL_MCP_DUE_INTERVAL_MS: "60000",
   };
   const engine = createEngine({
@@ -173,7 +153,7 @@ test("desk cancel-scheduled API restores draft", async () => {
     env,
     now: () => Date.parse("2026-10-27T12:00:00.000Z"),
   });
-  const desk = createDeskServer({ engine, env, port: deskPort });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const { post } = await engine.createDraft({

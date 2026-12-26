@@ -9,6 +9,7 @@ import { CLIENT_NOTE_MAX, oneLine } from "../clientLinks.js";
 import { clientApprovalPage, clientNotePage } from "../clientPage.js";
 import { logSafe, mcpError } from "../errors.js";
 import { contentType, hasTitle, isLater, pinDetails, postLink, postedText } from "../postView.js";
+import { currentPort } from "../home.js";
 import { isHostedMode, publicBase } from "../publicUrl.js";
 import { assertIpLimit, clientIp } from "../rateLimit.js";
 import { flagOn } from "../complianceFlags.js";
@@ -32,7 +33,7 @@ export function withoutClientToken(pathname) {
 
 /** Stricter than the owner check, which also trusts pages on this computer. */
 function assertSameOrigin(req, env, port) {
-  const expected = [publicBase(env, port), ...(isHostedMode(env) ? [] : [`http://${req.headers.host}`])].map((base) => new URL(base).origin);
+  const expected = [publicBase(env, currentPort(port)), ...(isHostedMode(env) ? [] : [`http://${req.headers.host}`])].map((base) => new URL(base).origin);
   const site = String(req.headers["sec-fetch-site"] || "same-origin");
   let origin = String(req.headers.origin || "");
   if (!origin) {
@@ -72,7 +73,7 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
   function page(token, { link, engine, post, profile, whiteLabel }) {
     const path = `${PREFIX}/${token}`;
     const assets = viewable(engine, post);
-    const ownHost = new URL(publicBase(env, port)).host;
+    const ownHost = new URL(publicBase(env, currentPort(port))).host;
     let external = "";
     try {
       const url = new URL(String(post.media_url || ""));
