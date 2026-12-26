@@ -234,6 +234,14 @@ test("brand logo form saves https links, survives a rename, and rejects private 
   }
 });
 
+test("Command Center platform cards keep words intact and use a spacious grid", () => {
+  const css = readFileSync(join(here, "../src/desk/public/assets/workspace.css"), "utf8");
+  assert.match(css, /\.net-strip \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(css, /@media \(max-width: 980px\) \{[\s\S]*\.net-strip \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+  assert.match(css, /\.net-card dt, \.net-card dd, \.net-card \.none, \.net-card \.note, \.net-card small, \.net-card \.big-figure, \.by-channel span \{ word-break: normal; overflow-wrap: normal; \}/);
+  assert.doesNotMatch(css, /\.net-card dd \{[^}]*overflow-wrap:\s*anywhere/);
+});
+
 test("the workspace and the marketing site ship the same logo", () => {
   const read = (path) => readFileSync(join(here, path));
   for (const name of ["postpath-mark.svg", "postpath-favicon.svg", "postpath-touch-180.png"]) {

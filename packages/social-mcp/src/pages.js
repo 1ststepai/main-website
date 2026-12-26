@@ -1371,6 +1371,16 @@ function creditPillLabel(aiCredits) {
   return `${allowance} credits`;
 }
 
+function creditPlanName(aiCredits) {
+  const plan = String(aiCredits?.plan_tier || "free").toLowerCase();
+  if (plan === "trial") return "Trial";
+  if (plan === "starter" || plan === "pro") return "Starter";
+  if (plan === "growth") return "Growth";
+  // Credit snapshots store Agency as "agency" after planTierId maps scale.
+  if (plan === "agency" || plan === "scale") return "Agency";
+  return "Free";
+}
+
 function creditTopupButton(aiCredits) {
   if (!aiCredits?.topup) return "";
   const disclosure = `<p class="note">250 AI Credits — $15 one-time purchase. Does not renew automatically.</p>`;
@@ -1380,6 +1390,10 @@ function creditTopupButton(aiCredits) {
 
 function aiCreditsPanel(aiCredits, { manage = true } = {}) {
   if (!aiCredits) return "";
+  const remaining = Number(aiCredits.monthly_remaining || 0);
+  const allowance = Number(aiCredits.monthly_allowance || 0);
+  const filled = allowance > 0 ? Math.max(0, Math.min(100, Math.round((remaining / allowance) * 100))) : 0;
+  const freePlan = String(aiCredits.plan_tier || "free").toLowerCase() === "free" && allowance === 0;
   const keys = (aiCredits.byok || [])
     .map(
       (row) => `<li class="ai-key-row"><div class="who"><strong>${esc(row.provider)}</strong><span class="note">${esc(row.masked)}${row.base_url ? ` · ${esc(row.base_url)}` : ""}</span></div>
@@ -1394,10 +1408,20 @@ ${manage ? `<form method="post" action="/api/ai/keys/${encodeURIComponent(row.pr
     ["openrouter", "OpenRouter"],
     ["ollama", "Local Ollama"],
   ];
+  const byokOpen = Boolean(aiCredits.byok_configured || (aiCredits.byok || []).length);
   return `<section class="panel reveal" id="ai-credits">
 <h2>AI &amp; Credits</h2>
-<p class="note">${esc(creditPillLabel(aiCredits) || "Free")}. Hosted copy costs 1 credit and images cost 5. Your own AI key and connected AI apps stay unlimited.</p>
+<div class="ai-balance">
+<p class="ai-plan">${esc(creditPlanName(aiCredits))}</p>
+<p class="ai-remaining"><b>${remaining.toLocaleString("en-US")}</b> / ${allowance.toLocaleString("en-US")} credits left this month</p>
+<div class="ai-meter" role="progressbar" aria-valuemin="0" aria-valuemax="${allowance || 0}" aria-valuenow="${remaining}" aria-label="Monthly AI credits remaining"><span style="width:${filled}%"></span></div>
+<p class="note">1 credit per post · 5 per image · resets monthly</p>
+${aiCredits.bonus_credits ? `<p class="note">${Number(aiCredits.bonus_credits).toLocaleString("en-US")} bonus credits never expire.</p>` : ""}
+${freePlan ? `<a class="btn yes" href="/?tab=billing">Upgrade plan</a>` : ""}
 ${creditTopupButton(aiCredits)}
+</div>
+<details class="ai-advanced"${byokOpen ? " open" : ""}>
+<summary>Advanced: Use your own AI key</summary>
 ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <label>Provider
 <select name="provider">${providers.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select>
@@ -1405,7 +1429,7 @@ ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <label>API key
 <input name="api_key" type="password" autocomplete="off" placeholder="Paste a key. PostPath stores it encrypted." />
 </label>
-<label data-ai-url>Ollama or custom URL
+<label data-ai-url hidden>Ollama or custom URL
 <input name="base_url" type="url" placeholder="http://127.0.0.1:11434" />
 </label>
 <label>Default model (optional)
@@ -1416,6 +1440,7 @@ ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 ` : `<p class="note">Ask the workspace owner to add your own AI key.</p>`}
 <p class="note">Your key is stored encrypted and used to send your requests to your selected provider, whose terms and charges apply. You can remove it anytime.</p>
 <ul class="ai-key-list">${keys || `<li class="note">No personal AI keys saved yet.</li>`}</ul>
+</details>
 </section>`;
 }
 

@@ -134,6 +134,19 @@ const number = (value) => `<b title="${value.toLocaleString("en-US")}">${shortNu
 /** The number, or the plain reason there is none. Never a zero nobody measured. */
 const shownFigure = ({ value, note }) => (value === null ? `<span class="none">${esc(note)}</span>` : `${number(value)}${note ? `<small>${esc(note)}</small>` : ""}`);
 const followerWord = (platform, value) => `${platform === "youtube" ? "subscriber" : "follower"}${value === 1 ? "" : "s"}`;
+const ACCOUNT_COVERAGE = /^\d+ of \d+ accounts$/;
+/** Overview cards stay scannable: a missing count is an em dash, and the reason stays on the title. */
+const missingMark = (note) => `<span class="none" title="${esc(note || "Not available")}">—<span class="sr-only">${esc(note || "Not available")}</span></span>`;
+const cardFigure = ({ value, note }) => (value === null ? missingMark(note) : number(value));
+
+function cardFooter(card) {
+  const coverage = [];
+  for (const row of [card.followers, card.views, card.likes, card.comments]) {
+    if (row?.note && ACCOUNT_COVERAGE.test(row.note) && !coverage.includes(row.note)) coverage.push(row.note);
+  }
+  const parts = [...(card.notes || []), ...coverage].filter(Boolean);
+  return parts.length ? `<p class="note net-card-foot">${parts.map((note) => esc(note)).join(" · ")}</p>` : "";
+}
 
 function networkCard(card) {
   const name = networkName(card.platform);
@@ -141,7 +154,7 @@ function networkCard(card) {
   const notes = card.notes.map((note) => `<p class="note">${esc(note)}</p>`).join("");
   if (card.channels) {
     const rest = card.channels.length - LISTED_CHANNELS;
-    const count = ({ value, note }, word) => (value === null ? esc(note) : `${number(value)} ${word}${value === 1 ? "" : "s"}`);
+    const count = ({ value, note }, word) => (value === null ? missingMark(note) : `${number(value)} ${word}${value === 1 ? "" : "s"}`);
     return `<li class="net-card item">${head}<ul class="by-channel">${card.channels
       .slice(0, LISTED_CHANNELS)
       .map(({ brand, followers, views }) => `<li><strong>${esc(brand)}</strong><span>${count(followers, "subscriber")}${views.value === null ? "" : ` · ${count(views, "view")}`}</span></li>`)
@@ -150,11 +163,10 @@ function networkCard(card) {
   // One reason is enough when it is the reason for everything on the card.
   if (!card.followers || (!card.posts && card.followers.value === null && card.notes.includes(card.followers.note))) return `<li class="net-card item quiet">${head}${notes}</li>`;
   const counts = [["Views", card.views], ["Likes", card.likes], ["Comments", card.comments]];
-  const reason = counts[0][1].note;
-  const blank = counts.every(([, row]) => row.value === null && row.note === reason);
+  const followerNote = card.followers.note && !ACCOUNT_COVERAGE.test(card.followers.note) ? `<small>${esc(card.followers.note)}</small>` : "";
   return `<li class="net-card item">${head}
-<p class="big-figure">${card.followers.value === null ? `<span class="none">${esc(card.followers.note)}</span>` : `${number(card.followers.value)} <span>${followerWord(card.platform, card.followers.value)}</span>${card.followers.note ? `<small>${esc(card.followers.note)}</small>` : ""}`}</p>
-${blank ? (card.notes.includes(reason) || reason === card.followers.note ? "" : `<p class="note">${esc(reason)}</p>`) : `<dl>${counts.map(([label, row]) => `<div><dt>${label}</dt><dd>${shownFigure(row)}</dd></div>`).join("")}</dl>`}${notes}</li>`;
+<p class="big-figure">${card.followers.value === null ? missingMark(card.followers.note) : `${number(card.followers.value)} <span>${followerWord(card.platform, card.followers.value)}</span>${followerNote}`}</p>
+<dl>${counts.map(([label, row]) => `<div><dt>${label}</dt><dd>${cardFigure(row)}</dd></div>`).join("")}</dl>${cardFooter(card)}</li>`;
 }
 
 function networkStrip(portfolio, { filtered }) {
