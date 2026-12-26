@@ -82,7 +82,7 @@ test("workspace phone nav lists primary destinations and keeps secondary links i
     userEmail: "owner@example.com",
   });
   assert.match(html, /class="phone-nav"/);
-  assert.match(html, /phone-nav[\s\S]*Queue[\s\S]*Command Center[\s\S]*Calendar[\s\S]*Socials/);
+  assert.match(html, /phone-nav[\s\S]*Queue[\s\S]*Command Center[\s\S]*Calendar[\s\S]*Accounts/);
   assert.match(html, /class="count">2/);
   assert.match(html, /class="in-more"[^>]*>[\s\S]*Get Started/);
   assert.match(html, /class="in-more"[^>]*>[\s\S]*Connect AI/);

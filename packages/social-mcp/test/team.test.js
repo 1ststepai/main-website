@@ -86,7 +86,7 @@ test("an invited teammate joins once from the email, and opening the link does n
     const home = await (await desk.open("/", cookie)).text();
     assert.match(home, /Pending approvals/);
     assert.match(home, /sam@example\.com/);
-    assert.doesNotMatch(home, /maker@example\.com|\/billing\/|tab=billing|tab=socials|tab=team|Add brand|tab=developer/);
+    assert.doesNotMatch(home, /maker@example\.com|\/billing\/|tab=billing|tab=socials|tab=accounts|tab=team|Add brand|tab=developer/);
   });
 });
 

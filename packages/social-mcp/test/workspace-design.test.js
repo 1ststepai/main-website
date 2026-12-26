@@ -32,7 +32,7 @@ function workspace(tab, extra = {}) {
 }
 
 test("every workspace screen works under the strict CSP", () => {
-  const pages = ["start", "socials", "ai", "queue", "calendar", "billing", "settings", "developer"].map((tab) => workspace(tab));
+  const pages = ["start", "accounts", "socials", "ai", "queue", "calendar", "billing", "settings", "developer"].map((tab) => workspace(tab));
   pages.push(beginnerGuidePage({}));
   for (const html of pages) {
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
@@ -124,7 +124,7 @@ test("posts on hold are called out instead of reading as nothing scheduled", () 
   const posts = [{ id: "p1", profile_id: "acme", platform: "facebook", status: "on_hold", caption: "Hi", scheduled_at: later(5) }];
   for (const tab of ["queue", "socials"]) {
     const html = workspace(tab, { posts });
-    assert.match(html, /1 scheduled post is on hold\. Reconnect the account in Socials to send it\./);
+    assert.match(html, /1 scheduled post is on hold\. Reconnect the account in Accounts to send it\./);
     assert.doesNotMatch(html, /Nothing scheduled yet/);
   }
 });
