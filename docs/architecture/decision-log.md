@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath weekly goals progress on the owner queue
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/weekly-goals-progress-363e`. No merge and no public deploy.
+- **Decision:** After approvals, the owner queue shows a compact This week's goals card. Weekly targets default from platform-tuned Smart Cadence goals (Instagram 7, Facebook 7, YouTube 3, LinkedIn 5, Pinterest 10, X 14, TikTok 5) and honor an optional `weekly` override already stored on brand cadence. The week is Monday 00:00 through Sunday 23:59 in the brand/workspace time zone. Published live posts and approved scheduled posts count; TikTok inbox handoffs do not. The owner snapshot and read-only MCP tool `get_weekly_goals` expose the same report. External MCP callers still cannot see YouTube goals.
+- **Why:** Evan needs to see which weekly posting goals were hit and which platforms are still short immediately after Approve All, and connected agents need the same gap list so they draft only what is missing.
+- **Affected systems:** `packages/social-mcp` weekly goals helper, owner queue, `/api/status` snapshot, MCP tools, and YouTube web-only gating.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath upload inspection, platform compliance, and publish reliability
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/upload-inspect-compliance-a42b`. No merge and no public deploy.

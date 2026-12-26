@@ -194,6 +194,22 @@ export function stripYoutubeFromCadence(report) {
   };
 }
 
+export function stripYoutubeFromWeeklyGoals(report) {
+  if (!report || typeof report !== "object") return report;
+  const goals = filterYoutubeRows(report.goals);
+  const hit = goals.filter((row) => row.status === "hit").length;
+  return {
+    ...report,
+    goals,
+    summary: {
+      platform_goals: goals.length,
+      hit,
+      remaining_posts: goals.reduce((sum, row) => sum + (Number(row.remaining_count) || 0), 0),
+      all_hit: goals.length > 0 && hit === goals.length,
+    },
+  };
+}
+
 export function stripYoutubeFromMetrics(report) {
   if (!report || typeof report !== "object") return report;
   return {

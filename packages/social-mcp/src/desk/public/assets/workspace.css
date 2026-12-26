@@ -2259,6 +2259,25 @@ html[data-theme="light"] .item:hover {
 .cover-studio video, .cover-studio canvas { width: 100%; max-height: 280px; background: #000; border-radius: 12px; }
 .cover-preview-row img, .cover-preview { max-width: 240px; border-radius: 10px; }
 .score-hints ul { margin: 8px 0 0; padding-left: 18px; }
+.weekly-goals { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--inset); }
+.weekly-goals > summary { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; cursor: pointer; list-style: none; }
+.weekly-goals > summary::-webkit-details-marker { display: none; }
+.weekly-goals > summary strong { font-size: 0.86rem; }
+.weekly-goals > summary span { color: var(--muted); font-size: 0.8rem; min-width: 0; }
+.weekly-goals-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.weekly-goal-pill { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 6px; align-items: center; max-width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.weekly-goal-pill.hit { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok-fg); }
+.weekly-goal-pill.need { border-color: var(--warn-border); background: var(--warn-bg); color: var(--warn-fg); }
+.weekly-goal-mark { display: inline-flex; width: 14px; height: 14px; }
+.weekly-goal-mark .icon { width: 14px; height: 14px; }
+.weekly-goal-copy { min-width: 0; overflow-wrap: anywhere; font-size: 0.78rem; font-weight: 650; }
+.weekly-goal-bar { grid-column: 1 / -1; display: block; height: 4px; overflow: hidden; border-radius: 999px; background: rgba(148, 163, 184, 0.18); }
+.weekly-goal-bar > span { display: block; height: 100%; border-radius: inherit; background: currentColor; }
+@media (max-width: 767px) {
+  .weekly-goals { padding: 8px 10px; }
+  .weekly-goals > summary { gap: 2px 8px; }
+  .weekly-goal-pill { flex: 1 1 100%; }
+}
 .cadence-health ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .cadence-banner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 16px; align-items: center; padding: 14px 16px; border: 1px solid var(--warn-border, var(--line)); border-radius: 14px; background: var(--warn-bg, var(--inset)); }
 .cadence-banner p { margin: 4px 0 0; }

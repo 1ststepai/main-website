@@ -84,6 +84,7 @@ import { expiryWarningCopy, tokenExpiryState } from "./tokenExpiry.js";
 import { cleanDraftedBy, cleanFeedbackNote, needsRevision, withRevisionFields } from "./revision.js";
 import { listYouTubePlaylists } from "./youtubeMeta.js";
 import { cadenceStatus as buildCadenceStatus } from "./cadenceTracker.js";
+import { weeklyGoalsFromEngine } from "./weeklyGoals.js";
 import { fillCadenceFromEvergreen, listEvergreenItems, recycleEvergreenItem, saveEvergreenItem } from "./evergreen.js";
 import { importCsvAsReviewDrafts, previewCsvImport, SAMPLE_CSV } from "./csvImport.js";
 import { googleRevokeTokenFromSecrets, revokeGoogleToken } from "./googleRevoke.js";
@@ -1314,7 +1315,14 @@ export function createEngine({
   function updateBrandCadence({ profile_id, cadence, timezone } = {}) {
     const profile = requireWritableProfile(profile_id);
     const patch = {};
-    if (cadence) patch.cadence = { ...(profile.cadence || {}), ...normalizeCadencePatch(cadence) };
+    if (cadence) {
+      const next = { ...(profile.cadence || {}), ...normalizeCadencePatch(cadence) };
+      for (const [platform, row] of Object.entries(next)) {
+        const weekly = cadence?.[platform]?.weekly ?? profile.cadence?.[platform]?.weekly;
+        if (weekly != null && row && typeof row === "object") next[platform] = { ...row, weekly };
+      }
+      patch.cadence = next;
+    }
     if (timezone) patch.timezone = String(timezone).slice(0, 80);
     const saved = store.patchProfile(profile.id, patch);
     refreshBrandCadenceState(saved.id);
@@ -3400,6 +3408,9 @@ export function createEngine({
     listPosts,
     cadenceStatus(input = {}) {
       return buildCadenceStatus({ store, now }, input);
+    },
+    weeklyGoals(input = {}) {
+      return weeklyGoalsFromEngine({ store, now }, input);
     },
     getBrandCadence,
     updateBrandCadence,
