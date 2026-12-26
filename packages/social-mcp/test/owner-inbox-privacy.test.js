@@ -108,7 +108,7 @@ test("approving a coerced Instagram draft does not hit the private publish trap"
   }
 });
 
-test("unified pending inbox approve-all skips items whose hash changed", async () => {
+test("unified pending inbox approve-all uses the latest version of a changed draft", async () => {
   await withLocalDesk(async ({ engine, base }) => {
     await engine.upsertProfile({ id: "skillsprout", name: "SkillSprout" });
     const first = await engine.createDraft({
@@ -152,17 +152,21 @@ test("unified pending inbox approve-all skips items whose hash changed", async (
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body,
+      redirect: "manual",
     });
-    assert.equal(approveAll.status, 409);
-    const html = await approveAll.text();
-    assert.match(html, /changed and were not approved/);
+    assert.equal(approveAll.status, 303);
+    assert.match(approveAll.headers.get("location"), /^\/owner\?approved=3/);
+    const html = await fetch(`${base}${approveAll.headers.get("location")}`).then((res) => res.text());
+    assert.match(html, /3 approved/);
 
     const firstPost = engine.store.getPost(first.post.id);
     const secondPost = engine.store.getPost(second.post.id);
     const savedAction = engine.store.getAccountAction(action.action.id);
     assert.equal(firstPost.approval?.status, "approved");
     assert.equal(firstPost.approval.content_hash, draftContentHash(firstPost));
-    assert.equal(secondPost.approval, null);
+    assert.equal(secondPost.approval?.status, "approved");
+    assert.equal(secondPost.caption, "Two edited");
+    assert.equal(secondPost.approval.content_hash, draftContentHash(secondPost));
     assert.equal(savedAction.status, "approved");
   });
 });
