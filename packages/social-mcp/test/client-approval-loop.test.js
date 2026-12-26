@@ -57,7 +57,9 @@ test("the PostPath card appears only after a client approves, and never on the p
     await desk.post(`${changes.path}/shown`);
     assert.equal(total(desk, CTA_SHOWN), 0);
 
-    const now = await clientLink(desk, owner, await newDraft(owner));
+    const nowDraft = await newDraft(owner);
+    owner.engine.store.savePost({ ...owner.engine.store.getPost(nowDraft.id), cadence_override: true });
+    const now = await clientLink(desk, owner, nowDraft);
     await approve(desk, now);
     await desk.waitFor(() => desk.sent.length === 1);
     assert.doesNotMatch(decodeURIComponent(desk.sent[0]), /postpath|utm_/i);

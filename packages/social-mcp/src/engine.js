@@ -62,6 +62,19 @@ import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { applyCoverFields } from "./videoCover.js";
 import { DEFAULT_TIMEZONE, QUALITY_PLATFORMS, autoPolishDraft, isVideoPost, nextBestSlotIso, passesAutoPostGate, postFormat, qualityHoldReason, scoreDraft, scoreTiming } from "./qualityScorer.js";
 import { findDuplicateWarning, spaceScheduledAt } from "./scheduleGuard.js";
+import {
+  brandCadenceRules,
+  cadenceBlockReason,
+  cadenceSiblings,
+  conflictFingerprint,
+  DEFAULT_ESCALATION_MINUTES,
+  detectBrandQueueConflicts,
+  nextOpenCadenceSlot,
+  normalizeCadencePatch,
+  planBrandRespace,
+  publicCadenceSettings,
+  workspaceQueueConflicts,
+} from "./brandCadence.js";
 import { assertWorkspaceDuplicate, brandReuseNotes, draftFixHints } from "./duplicateCheck.js";
 import { resolveMusicMeta } from "./musicMeta.js";
 import { cleanDraftedBy, cleanFeedbackNote, needsRevision, withRevisionFields } from "./revision.js";
@@ -301,6 +314,7 @@ export function createEngine({
       onboarding: deskOnboarding(),
       command_center: commandCenterStatus(),
       ...workspaceActivitySummary({ store, listPendingApprovals, now }),
+      cadence_conflicts: escalatedCadenceAlerts(),
     };
   }
 
@@ -983,7 +997,7 @@ export function createEngine({
     });
   }
 
-  async function schedulePost({ post_id, scheduled_at, confirm_private = false, allow_duplicate = false }) {
+  async function schedulePost({ post_id, scheduled_at, confirm_private = false, allow_duplicate = false, allow_cadence_override = false }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     if (post.sample_only) throw mcpError("sample_only", "This is a Practice post. It stays on this desk and cannot be scheduled or published.", 409);
@@ -1006,7 +1020,7 @@ export function createEngine({
     const previousStatus = post.status;
     const previousBound = post.schedule_bound;
     const previousApproval = post.approval;
-    const spaced = applyScheduleGuard(post, new Date(when).toISOString());
+    const spaced = applyScheduleGuard(post, new Date(when).toISOString(), { allowOverride: Boolean(allow_cadence_override) });
     const nextScheduled = spaced.scheduled_at;
     const reschedule = Boolean(previous) && previous !== nextScheduled;
     post.scheduled_at = nextScheduled;
@@ -1043,6 +1057,7 @@ export function createEngine({
       post_id: post.id,
       detail: post.scheduled_at,
     });
+    refreshBrandCadenceState(post.profile_id);
     return {
       post,
       ...(privateYoutubeWarning ? { privacy_warning: privateYoutubeWarning } : {}),
@@ -1097,7 +1112,7 @@ export function createEngine({
     }
   }
 
-  function applyScheduleGuard(post, requestedAt) {
+  function applyScheduleGuard(post, requestedAt, { allowOverride = false } = {}) {
     if (!requestedAt) {
       post.schedule_adjusted = null;
       return { scheduled_at: null, schedule_adjusted: null };
@@ -1111,10 +1126,190 @@ export function createEngine({
       scheduledAt: requestedAt,
       excludeId: post.id,
       now: now(),
+      allowOverride,
     });
     post.scheduled_at = spaced.scheduled_at;
     post.schedule_adjusted = spaced.schedule_adjusted;
+    post.cadence_override = Boolean(allowOverride);
     return spaced;
+  }
+
+  function brandConflictReport(profile) {
+    return detectBrandQueueConflicts({ posts: store.listPosts(), profile, now: now() });
+  }
+
+  function refreshBrandCadenceState(profileId) {
+    const profile = store.getProfile(profileId);
+    if (!profile) return null;
+    const report = brandConflictReport(profile);
+    const fingerprint = conflictFingerprint(report);
+    const previous = profile.cadence_conflict || null;
+    if (!report.conflict) {
+      if (previous) store.patchProfile(profile.id, { cadence_conflict: null });
+      return { ...report, conflict_detected_at: null };
+    }
+    const same = previous?.fingerprint === fingerprint;
+    const detectedAt = same && previous?.detected_at ? previous.detected_at : new Date(now()).toISOString();
+    const next = {
+      detected_at: detectedAt,
+      fingerprint,
+      escalated_at: same ? previous?.escalated_at || null : null,
+    };
+    store.patchProfile(profile.id, { cadence_conflict: next });
+    return { ...report, conflict_detected_at: detectedAt, escalated_at: next.escalated_at };
+  }
+
+  function refreshAllCadenceStates() {
+    return store.listProfiles().map((profile) => refreshBrandCadenceState(profile.id));
+  }
+
+  function cadenceEscalationMinutes() {
+    return store.workspaceSettings?.cadenceEscalationMinutes?.() || DEFAULT_ESCALATION_MINUTES;
+  }
+
+  function escalatedCadenceAlerts() {
+    const minutes = cadenceEscalationMinutes();
+    const alerts = [];
+    for (const profile of store.listProfiles()) {
+      const report = refreshBrandCadenceState(profile.id);
+      if (!report?.conflict) continue;
+      const detectedAt = report.conflict_detected_at;
+      const started = Date.parse(detectedAt || "");
+      if (!Number.isFinite(started) || now() - started < minutes * 60 * 1000) continue;
+      for (const conflict of report.conflicts) {
+        alerts.push({
+          kind: "queue_cadence_conflict",
+          brand: conflict.brand,
+          profile_id: conflict.profile_id,
+          platform: conflict.platform,
+          post_ids: conflict.post_ids,
+          reasons: conflict.reasons,
+          conflict_detected_at: detectedAt,
+          next_tool: { name: "respace_queue", arguments: { profile_id: conflict.profile_id } },
+          message: `${conflict.brand} has a ${conflict.platform} queue that breaks cadence. Call respace_queue to space those posts.`,
+        });
+      }
+    }
+    return alerts;
+  }
+
+  async function emitCadenceWebhook(payload) {
+    const url = store.workspaceSettings?.cadenceWebhookUrl?.() || "";
+    if (!url) return { sent: false };
+    try {
+      assertPublicHttpsUrl(url);
+      const response = await fetchImpl(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      return { sent: response.ok, status: response.status };
+    } catch (error) {
+      console.error("[postpath] cadence webhook failed", error?.message);
+      return { sent: false, error: error?.message || "webhook_failed" };
+    }
+  }
+
+  async function tickCadenceEscalation() {
+    const minutes = cadenceEscalationMinutes();
+    const emitted = [];
+    for (const profile of store.listProfiles()) {
+      const report = refreshBrandCadenceState(profile.id);
+      if (!report?.conflict) continue;
+      const current = store.getProfile(profile.id);
+      const state = current?.cadence_conflict;
+      if (!state?.detected_at || state.escalated_at) continue;
+      if (now() - Date.parse(state.detected_at) < minutes * 60 * 1000) continue;
+      const payload = {
+        event: "queue_cadence_conflict",
+        tenant_id: tenantId,
+        profile_id: profile.id,
+        brand: profile.name || profile.id,
+        conflict_detected_at: state.detected_at,
+        conflicts: report.conflicts,
+        next_tool: { name: "respace_queue", arguments: { profile_id: profile.id } },
+      };
+      await emitCadenceWebhook(payload);
+      store.patchProfile(profile.id, { cadence_conflict: { ...state, escalated_at: new Date(now()).toISOString() } });
+      emitted.push(payload);
+    }
+    return { emitted };
+  }
+
+  function getBrandCadence({ profile_id } = {}) {
+    if (profile_id) requireProfile(profile_id);
+    const profiles = profile_id ? [store.getProfile(profile_id)] : store.listProfiles();
+    return {
+      brands: profiles.filter(Boolean).map((profile) => ({
+        profile_id: profile.id,
+        brand: profile.name || profile.id,
+        timezone: profile.timezone || null,
+        cadence: publicCadenceSettings(profile),
+        queue: brandConflictReport(profile),
+      })),
+    };
+  }
+
+  function updateBrandCadence({ profile_id, cadence, timezone } = {}) {
+    const profile = requireWritableProfile(profile_id);
+    const patch = {};
+    if (cadence) patch.cadence = { ...(profile.cadence || {}), ...normalizeCadencePatch(cadence) };
+    if (timezone) patch.timezone = String(timezone).slice(0, 80);
+    const saved = store.patchProfile(profile.id, patch);
+    refreshBrandCadenceState(saved.id);
+    return getBrandCadence({ profile_id: saved.id });
+  }
+
+  function respaceQueue({ profile_id } = {}) {
+    const profile = requireWritableProfile(profile_id);
+    const planned = planBrandRespace({ posts: store.listPosts(), profile, now: now() });
+    let moved = 0;
+    for (const row of planned) {
+      if (!row.changed) continue;
+      const post = store.getPost(row.post_id);
+      if (!post || post.status !== "scheduled") continue;
+      post.scheduled_at = row.to;
+      post.schedule_adjusted = {
+        original_scheduled_at: row.from,
+        adjusted_scheduled_at: row.to,
+        min_gap_hours: brandCadenceRules(profile, post.platform).min_gap_hours,
+        reason: "Re-spaced to follow this brand's posting cadence.",
+      };
+      post.updated_at = new Date(now()).toISOString();
+      store.savePost(post);
+      moved += 1;
+    }
+    const report = refreshBrandCadenceState(profile.id);
+    return {
+      profile_id: profile.id,
+      brand: profile.name || profile.id,
+      respaced: moved,
+      planned,
+      queue: report,
+      message: moved ? `Re-spaced ${moved} queued post${moved === 1 ? "" : "s"} for ${profile.name || profile.id}.` : "The queue already follows this brand's cadence.",
+    };
+  }
+
+  function slotQueuedPost(post, { allowOverride = false } = {}) {
+    if (allowOverride || post.cadence_override) return post;
+    const requested = post.scheduled_at || new Date(now()).toISOString();
+    applyScheduleGuard(post, requested, { allowOverride: false });
+    return post;
+  }
+
+  function publishCadenceBlock(post) {
+    if (post.cadence_override) return "";
+    const profile = store.getProfile(post.profile_id) || { id: post.profile_id };
+    const rules = brandCadenceRules(profile, post.platform);
+    const others = cadenceSiblings(store.listPosts(), { profileId: post.profile_id, platform: post.platform, excludeId: post.id }).filter(
+      (row) => row.status === "published" || row.status === "handed_off" || row.status === "publishing",
+    );
+    return cadenceBlockReason({
+      at: now(),
+      others,
+      rules,
+      timeZone: profile.timezone,
+    });
   }
 
   function applyDuplicateWarning(post) {
@@ -1403,9 +1598,11 @@ export function createEngine({
       if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
       post.scheduled_at = new Date(when).toISOString();
       post.status = "scheduled";
+      applyScheduleGuard(post, post.scheduled_at, { allowOverride: Boolean(post.cadence_override) });
     }
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
+    refreshBrandCadenceState(post.profile_id);
     store.appendAudit({
       id: store.newId("aud"),
       at: post.updated_at,
@@ -1735,7 +1932,14 @@ export function createEngine({
     });
   }
 
-  async function publishPost({ post_id, force = false, allow_duplicate = false }) {
+  async function publishPost({ post_id, force = false, allow_duplicate = false, allow_cadence_override = false }) {
+    if (allow_cadence_override) {
+      const post = store.getPost(post_id);
+      if (post) {
+        post.cadence_override = true;
+        store.savePost(post);
+      }
+    }
     return sendPost({ post_id, force, allow_duplicate });
   }
 
@@ -1783,8 +1987,6 @@ export function createEngine({
     if (post.approval?.status === "rejected") {
       throw mcpError("approval_rejected", "This post was rejected and cannot be published.", 409);
     }
-    // A second try at the same post is not a second post.
-    if (!scheduled || !currentRetry(post)) countPublish();
 
     const publishView = {
       ...post,
@@ -1800,6 +2002,28 @@ export function createEngine({
     }
 
     if (post.platform === "youtube") assertYoutubeHumanApproval(post);
+    const cadenceBlock = publishCadenceBlock(post);
+    if (cadenceBlock) {
+      if (scheduled) {
+        const next = nextOpenCadenceSlot({
+          posts: store.listPosts(),
+          profile: store.getProfile(post.profile_id) || { id: post.profile_id },
+          platform: post.platform,
+          from: now(),
+          excludeId: post.id,
+          now: now(),
+        });
+        post.scheduled_at = next;
+        post.status = "scheduled";
+        post.updated_at = new Date(now()).toISOString();
+        store.savePost(post);
+        refreshBrandCadenceState(post.profile_id);
+        throw mcpError("cadence_hold", cadenceBlock, 409);
+      }
+      throw mcpError("cadence_conflict", `${cadenceBlock} Pass allow_cadence_override to publish anyway.`, 409);
+    }
+    // A second try at the same post is not a second post.
+    if (!scheduled || !currentRetry(post)) countPublish();
     await assertHealthyForPublish(post, scheduled, allow_duplicate);
     const current = store.getPost(post_id);
     if (!current || current.status !== post.status || current.approval?.status !== post.approval?.status || draftContentHash(current) !== draftContentHash(post)) {
@@ -2040,7 +2264,7 @@ export function createEngine({
         assertPublishEntitlements(post);
         results.push(await sendPost({ post_id: post.id, force: true, scheduled: true }));
       } catch (error) {
-        if (error.code === "publish_in_progress" || error.code === "post_changed") continue;
+        if (error.code === "publish_in_progress" || error.code === "post_changed" || error.code === "cadence_hold") continue;
         if (error.retry_at) {
           results.push({ post_id: post.id, retry_at: error.retry_at });
           continue;
@@ -2944,10 +3168,12 @@ export function createEngine({
       post.scheduled_at = new Date(now()).toISOString();
       post.schedule_bound = false;
     }
+    slotQueuedPost(post);
     post.error = null;
     post.hold_reason = null;
     post.updated_at = new Date(now()).toISOString();
     store.savePost(post);
+    refreshBrandCadenceState(post.profile_id);
     return { post, queued: true };
   }
 
@@ -3027,6 +3253,26 @@ export function createEngine({
     listPosts,
     cadenceStatus(input = {}) {
       return buildCadenceStatus({ store, now }, input);
+    },
+    getBrandCadence,
+    updateBrandCadence,
+    respaceQueue,
+    tickCadenceEscalation,
+    queueCadenceConflicts() {
+      refreshAllCadenceStates();
+      return workspaceQueueConflicts({ profiles: store.listProfiles(), posts: store.listPosts(), now: now() });
+    },
+    saveCadenceWorkspaceSettings({ webhook_url, escalation_minutes } = {}) {
+      if (webhook_url !== undefined) {
+        const url = String(webhook_url || "").trim();
+        if (url) assertPublicHttpsUrl(url);
+        store.workspaceSettings.setCadenceWebhookUrl(url);
+      }
+      if (escalation_minutes !== undefined) store.workspaceSettings.setCadenceEscalationMinutes(escalation_minutes);
+      return {
+        webhook_url: store.workspaceSettings.cadenceWebhookUrl(),
+        escalation_minutes: store.workspaceSettings.cadenceEscalationMinutes(),
+      };
     },
     saveEvergreen(input = {}) {
       return saveEvergreenItem(self, input);

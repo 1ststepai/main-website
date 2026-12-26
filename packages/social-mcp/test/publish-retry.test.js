@@ -34,6 +34,7 @@ async function withPage(answer, fn, options = {}) {
   const due = async (caption, fields = {}) => {
     const { post } = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption, allow_duplicate: true, ...fields });
     await engine.ownerDecide({ post_id: post.id, decision: "approve", scheduled_at: new Date(clock.now).toISOString() });
+    engine.store.savePost({ ...engine.store.getPost(post.id), cadence_override: true, scheduled_at: new Date(clock.now).toISOString(), status: "scheduled" });
     return post.id;
   };
   const sends = () => calls.filter((call) => call.startsWith("POST")).length;

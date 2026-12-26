@@ -382,6 +382,7 @@ export function calendarBody({
   platforms = CALENDAR_PLATFORMS,
   actions = {},
   cadenceHtml = "",
+  respaceHtml = "",
 }) {
   const { state, brands, days, items, postsByDay, nudges, bestTimes, volume } = model;
   const profileMap = new Map(profiles.map((profile) => [profile.id, profile]));
@@ -417,6 +418,7 @@ ${agenda}
 ${access.edit === false ? "" : `<a class="btn yes desk-only" href="/workspace/compose${state.brandId ? `?brand=${encodeURIComponent(state.brandId)}` : ""}">${icon("plus")}New Post</a>`}
 ${filters({ state, brands, platforms })}</header>
 ${showGrid ? "" : agendaView}
+${respaceHtml}
 ${cadenceHtml}
 ${volumeStrip({ volume, state, colors })}
 <div class="cal-nav reveal" style="--i:1">

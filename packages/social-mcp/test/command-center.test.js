@@ -57,6 +57,7 @@ async function addPost(engine, profile_id, { platform = "facebook", caption = `H
   const { post } = await engine.createDraft({ profile_id, platform, caption, ...(patch.scheduled_at && Date.parse(patch.scheduled_at) > NOW ? { scheduled_at: patch.scheduled_at } : {}) });
   const saved = engine.store.savePost({ ...engine.store.getPost(post.id), ...patch });
   if (approved) await engine.ownerDecide({ post_id: saved.id, decision: "approve", ...(saved.scheduled_at ? { scheduled_at: saved.scheduled_at } : {}) });
+  if (patch.scheduled_at) engine.store.savePost({ ...engine.store.getPost(saved.id), scheduled_at: patch.scheduled_at, status: patch.status || engine.store.getPost(saved.id).status });
   return engine.store.getPost(saved.id);
 }
 
