@@ -84,9 +84,13 @@ test("workspace phone nav lists primary destinations and keeps secondary links i
   assert.match(html, /class="phone-nav"/);
   assert.match(html, /phone-nav[\s\S]*Command[\s\S]*Calendar[\s\S]*Approvals[\s\S]*Accounts[\s\S]*More/);
   assert.match(html, /class="count">2/);
+  assert.match(html, /<dialog class="phone-sheet" id="phone-more"/);
   assert.match(html, /id="phone-more"[\s\S]*Get Started/);
   assert.match(html, /id="phone-more"[\s\S]*Connect AI/);
   assert.match(html, /id="phone-more"[\s\S]*Guide/);
+  assert.doesNotMatch(html, /phone-menu/);
+  assert.match(html, /viewport-fit=cover/);
+  assert.doesNotMatch(html, /by 1stStep\.ai/);
   assert.match(html, /Nothing goes live until you tap Approve/);
   assert.doesNotMatch(html, /click Approve/);
 });

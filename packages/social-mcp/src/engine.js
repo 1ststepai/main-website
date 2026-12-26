@@ -211,10 +211,19 @@ export function createEngine({
 } = {}) {
   const store = createStore({ home, env, now, getBillingPolicy, tenantId });
   const mediaRoot = store.homePaths.mediaDir;
+  let billingPolicy = getBillingPolicy;
+  let trialState = getTrialState;
+  let commandCenterPolicy = getCommandCenterPolicy;
   function currentAiPlan() {
-    if (typeof getBillingPolicy === "function") return getBillingPolicy()?.plan || "free";
-    if (typeof getTrialState === "function") return getTrialState()?.plan || "free";
+    if (typeof billingPolicy === "function") return billingPolicy()?.plan || "free";
+    if (typeof trialState === "function") return trialState()?.plan || "free";
     return env.POSTPATH_TIER || env.POSTPATH_PLAN || "free";
+  }
+  function bindBilling(hooks = {}) {
+    if (typeof hooks.getBillingPolicy === "function") billingPolicy = hooks.getBillingPolicy;
+    if (typeof hooks.getTrialState === "function") trialState = hooks.getTrialState;
+    if (typeof hooks.getCommandCenterPolicy === "function") commandCenterPolicy = hooks.getCommandCenterPolicy;
+    store.bindBillingPolicy(billingPolicy);
   }
   const inFlight = publishGuard || new Set();
   const sending = new Set();
@@ -282,7 +291,7 @@ export function createEngine({
       mcp_url: `${baseUrl()}/mcp`,
       pin_required: pinRequired(env),
       platforms: livePlatforms(env),
-      trial: typeof getTrialState === "function" ? getTrialState() : null,
+      trial: typeof trialState === "function" ? trialState() : null,
       notices: store.listNotices(),
       onboarding: deskOnboarding(),
       command_center: commandCenterStatus(),
@@ -291,7 +300,7 @@ export function createEngine({
   }
 
   function commandCenterEntitled() {
-    return canUseCommandCenter(typeof getCommandCenterPolicy === "function" ? getCommandCenterPolicy() : null, tenantId);
+    return canUseCommandCenter(typeof commandCenterPolicy === "function" ? commandCenterPolicy() : null, tenantId);
   }
 
   function commandCenterStatus() {
@@ -384,7 +393,7 @@ export function createEngine({
   }
 
   async function upsertProfile(input) {
-    if (typeof getBillingPolicy === "function") store.applyReadOnlyOverflow();
+    if (typeof billingPolicy === "function") store.applyReadOnlyOverflow();
     const profiles = store.listProfiles();
     const existing = store.getProfile(normalizeProfileId(input?.id));
     if (!existing) {
@@ -1620,7 +1629,7 @@ export function createEngine({
   function countPublish() {
     const day = new Date(now()).toISOString().slice(0, 10);
     const used = store.readCounter(tenantId, "publishes", day);
-    const plan = typeof getBillingPolicy === "function" ? getBillingPolicy()?.plan : "scale";
+    const plan = typeof billingPolicy === "function" ? billingPolicy()?.plan : "scale";
     const cap = { free: 5, trial: 75, pro: 75, agency: 375, scale: 1250 }[plan] || 5;
     if (used >= cap) throw mcpError("rate_limited", "Daily publish limit reached for this workspace.", 429);
     store.incrementCounter(tenantId, "publishes", day);
@@ -1778,7 +1787,7 @@ export function createEngine({
   }
 
   function publishingPaused() {
-    return typeof getBillingPolicy === "function" && publishingPausedForPayment(getBillingPolicy(), now());
+    return typeof billingPolicy === "function" && publishingPausedForPayment(billingPolicy(), now());
   }
 
   /** On hold, not failed: nothing is wrong with the post, and it should not go out late without the owner. */
@@ -2792,6 +2801,7 @@ export function createEngine({
       });
     },
     commandCenterEntitled,
+    bindBilling,
     publishingPaused,
     /** True while something in this process depends on the engine staying in memory. */
     busy: () => sending.size > 0 || metricsWaiting > 0 || oauth.busy() || Boolean(self.liveStudio?.busy()),

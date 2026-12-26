@@ -1,5 +1,14 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath workspace chrome is standalone PostPath with a native mobile More sheet
+
+- **Owner / status:** Council mobile UI/UX spec requested for implementation. Local implementation on `cursor/postpath-mobile-ui-redesign-1b38`. No merge and no public deploy.
+- **Decision:** The signed-in PostPath workspace header, sign-in, compose/review, client pages, and footer use standalone **PostPath** with no `by 1stStep.ai` byline. Phone navigation keeps five bottom tabs and opens More as a modal `<dialog>` outside the tab bar. Email, MCP product-title, and launcher strings stay `PostPath by 1stStep.ai`.
+- **Why:** The workspace should read as the same standalone PostPath product as the marketing lockup, and the old More sheet inherited tab-bar link styles because it lived inside `<nav class="phone-nav">`.
+- **Affected systems:** `packages/social-mcp` workspace pages, CSS, and phone navigation.
+- **Supersedes:** Desk lockup byline from “PostPath marketing lockup is standalone PostPath,” which left desk naming unchanged.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath legal hardening for AI credits, checkout, and copyright
 
 - **Owner / status:** Model Council Legal Audit requested. Implementation on `cursor/postpath-legal-hardening-4c3f`. No merge and no public deploy.

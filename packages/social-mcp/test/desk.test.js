@@ -80,7 +80,7 @@ test("desk status and profile APIs stay on localhost", async () => {
     assert.equal(created.profile.id, "acme");
     const html = await fetch(url).then((res) => res.text());
     assert.match(html, /PostPath/);
-    assert.match(html, /1stStep\.ai/);
+    assert.doesNotMatch(html, /by 1stStep\.ai/);
     assert.match(html, /Connect your socials|Create Brand|Connect Facebook/);
   } finally {
     await desk.stop();
