@@ -2197,30 +2197,95 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 }
 .sandbox-publish b { color: #6EE7B7; font-size: 0.74rem; }
 .founding {
+  position: relative;
+  overflow: hidden;
   margin-top: 1.4rem;
-  padding: 1.05rem;
-  border: 1px solid var(--glass-border);
-  border-radius: 18px;
-  background: rgba(16, 24, 43, 0.72);
+  padding: 1.25rem 1.15rem 1.15rem;
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg, rgba(16, 24, 43, 0.96), rgba(8, 12, 24, 0.98)) padding-box,
+    linear-gradient(135deg, rgba(96, 165, 250, 0.7), rgba(99, 102, 241, 0.35), rgba(248, 250, 252, 0.1)) border-box;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38), 0 0 70px rgba(59, 130, 246, 0.12);
 }
+.founding::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 140px;
+  background: radial-gradient(ellipse at 50% -20%, rgba(59, 130, 246, 0.28), transparent 70%);
+  pointer-events: none;
+}
+.founding > * { position: relative; z-index: 1; }
 .founding-facts {
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.5rem;
-  margin: 1rem 0 0.8rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.05rem 0 1.05rem;
   padding: 0;
 }
 .founding-facts li {
-  padding: 0.75rem 0.85rem;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: #10182B;
-  font-size: 0.86rem;
-  line-height: 1.4;
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+  min-height: 100%;
+  padding: 1rem 0.95rem 1.05rem;
+  border-radius: 16px;
+  border: 1px solid rgba(147, 197, 253, 0.16);
+  background:
+    linear-gradient(180deg, rgba(59, 130, 246, 0.12), transparent 42%),
+    #10182B;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   color: #E2E8F0;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
-.founding-note { margin: 0 0 1rem; color: #94A3B8; font-size: 0.86rem; }
+.founding-facts li:hover {
+  transform: translateY(-2px);
+  border-color: rgba(129, 140, 248, 0.45);
+  box-shadow: 0 16px 28px -20px rgba(99, 102, 241, 0.55);
+}
+.founding-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #93C5FD;
+}
+.founding-icon svg { width: 18px; height: 18px; }
+.founding-facts strong {
+  color: #F8FAFC;
+  font-family: var(--display);
+  font-size: 0.98rem;
+  letter-spacing: -0.02em;
+}
+.founding-facts li > span:last-child {
+  color: #CBD5E1;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+.founding-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+}
+.founding-spots {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid rgba(147, 197, 253, 0.28);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.7);
+  color: #BFDBFE;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+.founding-note { margin: 0.85rem 0 0; color: #94A3B8; font-size: 0.8rem; line-height: 1.5; max-width: 46rem; }
 .availability-note { margin: 0.55rem 0 0; color: #94A3B8; font-size: 0.86rem; line-height: 1.45; max-width: 42rem; }
 .pricing-main .availability-note { margin-top: 0.75rem; }
 .ai-guide {
@@ -2324,6 +2389,7 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
 
 @media (prefers-reduced-motion: reduce) {
   .caret { animation: none; }
+  .founding-facts li, .founding-facts li:hover { transform: none; transition: none; }
 }
 
 .mcp-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.7rem; margin: 0; color: var(--muted); font-size: 0.92rem; }
@@ -2362,7 +2428,7 @@ th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var
   font-size: 1.02rem;
   font-weight: 600;
 }
-.founding-contact { margin: 0.7rem 0 0; color: var(--muted); }
+.founding-contact { margin: 0.55rem 0 0; color: var(--muted); font-size: 0.9rem; }
 .proof-preview { margin-top: 1.4rem; }
 .proof-preview h2 { margin: 0; font-family: var(--display); font-size: 1.25rem; }
 .proof-preview p { color: #CBD5E1; }
