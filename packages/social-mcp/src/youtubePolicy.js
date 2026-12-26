@@ -50,7 +50,8 @@ export function youtubeHumanApprovalRecorded(post) {
   if (!approval || approval.status !== "approved") return false;
   if (approval.content_hash !== draftContentHash(post)) return false;
   if (approval.source !== "web_ui") return false;
-  if (!approval.approver || !approval.approved_at || !approval.profile_id || !approval.action) return false;
+  if (approval.by === "client" || approval.approver === "client") return false;
+  if (!approval.approver || approval.approver === "unknown" || !approval.approved_at || !approval.profile_id || !approval.action) return false;
   if (!approval.channel && !approval.destination?.channel_id) return false;
   return true;
 }
@@ -131,7 +132,40 @@ export function stripYoutubeFromStatus(status) {
       cadence_gaps: filterYoutubeRows(next.alerts.cadence_gaps),
     };
   }
+  if (Array.isArray(next.notices)) next.notices = filterYoutubeRows(next.notices);
+  if (next.onboarding && typeof next.onboarding === "object") next.onboarding = stripYoutubeFromOnboarding(next.onboarding);
   return next;
+}
+
+export function stripYoutubeFromOnboarding(onboarding) {
+  if (!onboarding || typeof onboarding !== "object") return onboarding;
+  const brands = (onboarding.brands || []).map((brand) => ({
+    ...brand,
+    accounts: filterYoutubeRows(brand.accounts),
+  }));
+  const connected = brands.some((brand) => (brand.accounts || []).length > 0);
+  return {
+    ...onboarding,
+    brands,
+    connect_ai: onboarding.connect_ai
+      ? {
+          ...onboarding.connect_ai,
+          readiness: {
+            ...(onboarding.connect_ai.readiness || {}),
+            connected,
+            can_create_drafts: connected,
+          },
+        }
+      : onboarding.connect_ai,
+    checklist: onboarding.checklist
+      ? {
+          ...onboarding.checklist,
+          socials_connected: connected,
+          ai_ready: connected,
+          show: !connected || onboarding.checklist.first_post_approved === false,
+        }
+      : onboarding.checklist,
+  };
 }
 
 function filterActivity(block) {

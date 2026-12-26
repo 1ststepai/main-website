@@ -446,7 +446,7 @@ test("PostPath discovery files describe the hosted MCP server and live signup", 
   assert.equal(card.tools.includes("import_media"), false);
   assert.equal(card.tools.includes("stage_media"), false);
   assert.equal(card.tools.includes("create_draft"), true);
-  assert.equal(card.tools.length, 15);
+  assert.equal(card.tools.length, 18);
   assert.match(llms, /per-brand Auto-post/);
   assert.match(llms, /https:\/\/postpath\.dev\/privacy/);
   assert.match(llms, /https:\/\/postpath\.dev\/terms/);
@@ -860,7 +860,7 @@ test("the homepage shows each shipped feature with its limits, then the free sig
   assert.match(features, /shown in your own time zone/);
   assert.match(features, /On Growth and Agency\. Agency can hide the PostPath logo/);
   assert.match(features, /Free has 1 seat, Starter has 2, Growth has 10, and Agency has no limit/);
-  assert.match(features, /real numbers from its Facebook, Instagram, and YouTube posts/);
+  assert.match(features, /real numbers from its Facebook and Instagram posts/);
   assert.match(features, /Sign in with Google/);
   assert.match(features, /data-proof-link/);
   assert.match(features, /href="https:\/\/mcp\.postpath\.dev\/workspace" data-cta="Start free with 1 brand"/);

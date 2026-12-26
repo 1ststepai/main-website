@@ -49,7 +49,15 @@ async function mcp(engine, mode) {
   const client = new Client({ name: "test", version: "1" });
   const [near, far] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(far), client.connect(near)]);
-  const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  const call = async (name, args = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    const text = result.content?.map((row) => row.text).join("\n") || "";
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { ok: false, isError: Boolean(result.isError), message: text };
+    }
+  };
   return { client, call, close: () => client.close() };
 }
 
@@ -74,9 +82,7 @@ for (const mode of ["", "full"]) {
       try {
         const blocked = [
           ["create_draft", { profile_id: "acme", platform: "youtube", title: "Nope", media_path: media }],
-          ["create_draft", { profile_id: "acme", platform: "facebook", caption: "Mixed", made_for_kids: true }],
           ["update_draft", { post_id: yt.post.id, title: "Changed" }],
-          ["update_draft", { post_id: fb.post.id, youtube_category_id: "27" }],
           ["request_approval", { post_id: yt.post.id }],
           ["schedule_post", { post_id: yt.post.id, scheduled_at: "2026-12-27T12:00:00.000Z" }],
           ["publish_post", { post_id: yt.post.id }],
@@ -89,14 +95,34 @@ for (const mode of ["", "full"]) {
         }
         for (const [name, args] of blocked) {
           const result = await assistant.call(name, args);
-          assert.equal(result.ok, false, name);
-          assert.equal(result.code, YOUTUBE_WEB_ONLY, name);
-          assert.equal(result.message, YOUTUBE_WEB_ONLY_MESSAGE, name);
+          assert.equal(result.ok === true, false, name);
+          if (result.code) {
+            assert.equal(result.code, YOUTUBE_WEB_ONLY, name);
+            assert.equal(result.message, YOUTUBE_WEB_ONLY_MESSAGE, name);
+          } else {
+            assert.match(String(result.message || ""), /youtube|invalid|Invalid/i, name);
+          }
         }
+
+        const copy = await assistant.call("generate_post_copy", { profile_id: "acme", platform: "youtube", topic: "espresso" });
+        assert.equal(copy.code, YOUTUBE_WEB_ONLY);
+
+        const { tools } = await assistant.client.listTools();
+        const catalog = JSON.stringify(tools.map((tool) => tool.inputSchema));
+        assert.equal(catalog.includes("\"youtube\""), false);
+        assert.equal(catalog.includes("made_for_kids"), false);
+        assert.equal(catalog.includes("youtube_category_id"), false);
+        assert.equal(catalog.includes("youtube_playlist_id"), false);
+        const mixed = await assistant.call("create_draft", { profile_id: "acme", platform: "facebook", caption: "Mixed fields stay unused", made_for_kids: true });
+        assert.equal(mixed.post?.platform || mixed.platform, "facebook");
+        assert.equal(engine.store.getPost(mixed.post?.id || mixed.id)?.made_for_kids, false);
 
         const status = await assistant.call("status");
         assert.equal(status.connections.some((row) => row.platform === "youtube"), false);
         assert.equal((status.platforms || []).includes("youtube"), false);
+        assert.equal((status.onboarding?.brands || []).some((brand) => (brand.accounts || []).some((row) => row.platform === "youtube")), false);
+        assert.equal((status.notices || []).some((row) => row.platform === "youtube"), false);
+        assert.equal((status.alerts?.disconnected_accounts || []).some((row) => row.platform === "youtube"), false);
 
         const accounts = await assistant.call("list_accounts");
         assert.equal(accounts.connections.some((row) => row.platform === "youtube"), false);
@@ -114,6 +140,17 @@ for (const mode of ["", "full"]) {
           assert.equal((health.connections || []).some((row) => row.platform === "youtube"), false);
           const cadence = await assistant.call("get_cadence_status");
           assert.equal((cadence.channels || []).some((row) => row.platform === "youtube"), false);
+          const connected = await assistant.call("connect_accounts", { profile_id: "acme", platforms: ["facebook"] });
+          assert.equal((connected.connections || []).some((row) => row.platform === "youtube"), false);
+        }
+
+        const brief = await assistant.call("command_center_brief", { days: 7 });
+        if (brief.entitled) {
+          assert.equal((brief.attention || []).some((row) => row.platform === "youtube"), false);
+          assert.equal((brief.upcoming || []).some((row) => row.platform === "youtube"), false);
+          assert.equal((brief.brands || []).some((brand) => (brand.channels || []).some((row) => row.platform === "youtube")), false);
+          assert.equal(brief.attention_total, (brief.attention || []).length);
+          assert.equal(status.command_center?.attention_count, brief.attention_total);
         }
 
         const permissions = await assistant.call("get_posting_permissions", { profile_id: "acme" });
@@ -212,6 +249,94 @@ test("startup migration returns unapproved queued YouTube posts to Review", asyn
       assert.equal(moved.status, "draft");
       assert.equal(moved.approval, null);
       assert.equal(restarted.store.getProfile("acme").trust_mode, "full_auto_post");
+    } finally {
+      await restarted.oauth.stop();
+    }
+  });
+});
+
+const TINY_MP4 = Buffer.from([
+  0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d, 0x6d, 0x70, 0x34, 0x31,
+]);
+
+test("approved YouTube uploads keep approval after signed media URLs refresh", async () => {
+  await withEngine(async (engine, { calls }) => {
+    const { asset } = await engine.stageMedia({ filename: "clip.mp4", mime: "video/mp4", bytes_base64: TINY_MP4.toString("base64") });
+    const draft = await engine.createDraft({
+      profile_id: "acme",
+      platform: "youtube",
+      title: "Workspace upload for the shop",
+      description: "Espresso systems for shops",
+      media: [asset.id],
+      privacy_status: "private",
+    });
+    const approved = await engine.ownerDecide({ post_id: draft.post.id, decision: "approve" });
+    const before = approved.post.approval.content_hash;
+    const post = engine.store.getPost(draft.post.id);
+    post.media_url = `${post.media_url}&refreshed=1`;
+    engine.store.savePost(post);
+    assert.equal(engine.store.getPost(draft.post.id).approval.content_hash, before);
+    const published = await engine.publishPost({ post_id: draft.post.id });
+    assert.equal(published.post.status, "published");
+    assert.ok(calls.some((call) => call.url.includes("uploadType=resumable")));
+  });
+});
+
+test("YouTube stays out of bulk approval, client links, and unknown older approvals", async () => {
+  await withEngine(async (engine, { media, home }) => {
+    const yt = await youtubeDraft(engine, media);
+    const fb = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Open late" });
+    const bulk = await engine.ownerApproveAll({
+      items: [
+        { kind: "post", id: yt.post.id, content_hash: engine.approvalFields(yt.post).content_hash },
+        { kind: "post", id: fb.post.id, content_hash: engine.approvalFields(fb.post).content_hash },
+      ],
+    });
+    assert.equal(bulk.approved.some((row) => row.id === yt.post.id), false);
+    assert.equal(bulk.skipped.some((row) => row.id === yt.post.id), true);
+    assert.equal(engine.store.getPost(yt.post.id).approval, null);
+    assert.equal(engine.store.getPost(fb.post.id).approval.status, "approved");
+
+    await assert.rejects(
+      () => engine.ownerDecide({ post_id: yt.post.id, decision: "approve", by: { role: "client" } }),
+      { code: "youtube_session_required" },
+    );
+
+    const failed = engine.store.getPost(yt.post.id);
+    await engine.ownerDecide({ post_id: yt.post.id, decision: "approve" });
+    failed.status = "failed";
+    failed.scheduled_at = "2026-12-26T11:00:00.000Z";
+    failed.approval = engine.store.getPost(yt.post.id).approval;
+    engine.store.savePost(failed);
+    await engine.rescheduleFailedPosts({ provider: "youtube" });
+    assert.equal(engine.store.getPost(yt.post.id).approval, null);
+
+    const legacy = await youtubeDraft(engine, media, { title: "Older client approval" });
+    const stored = engine.store.getPost(legacy.post.id);
+    stored.status = "scheduled";
+    stored.scheduled_at = "2026-12-27T12:00:00.000Z";
+    stored.approval = {
+      status: "approved",
+      content_hash: engine.approvalFields(stored).content_hash,
+      at: "2026-12-26T12:00:00.000Z",
+      by: "client",
+      source: "web_ui",
+      approver: "client",
+      profile_id: "acme",
+      channel: "UCacme",
+      action: "schedule",
+      approved_at: "2026-12-26T12:00:00.000Z",
+    };
+    engine.store.savePost(stored);
+    const restarted = createEngine({
+      home,
+      env: { POSTPATH_NO_BROWSER: "1" },
+      now: () => Date.parse("2026-12-26T12:00:00.000Z"),
+    });
+    try {
+      const moved = restarted.store.getPost(legacy.post.id);
+      assert.equal(moved.status, "draft");
+      assert.equal(moved.approval, null);
     } finally {
       await restarted.oauth.stop();
     }

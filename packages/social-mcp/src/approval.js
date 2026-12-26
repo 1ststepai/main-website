@@ -3,8 +3,26 @@ import { mcpError } from "./errors.js";
 
 const APPROVAL_TTL_MS = 30 * 60 * 1000;
 
+function ownSignedAssetId(url) {
+  const match = /\/media\/assets\/([^/?#]+)/.exec(String(url || ""));
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+function youtubeHashableMediaUrl(post, media) {
+  const url = post?.media_url || "";
+  // Signed workspace URLs expire and are reminted at publish time. Hash the stable asset or file instead.
+  if (media.length || ownSignedAssetId(url) || post?.media_path) return "";
+  return url;
+}
+
+function youtubeHashableThumbnailUrl(post) {
+  if (post?.thumbnail_asset_id || ownSignedAssetId(post?.thumbnail_url)) return "";
+  return post?.thumbnail_url || "";
+}
+
 export function draftContentHash(post) {
   const media = Array.isArray(post?.media) ? post.media.map(String) : [];
+  const youtube = post?.platform === "youtube";
   const payload = {
     profile_id: post?.profile_id || "",
     platform: post?.platform || "",
@@ -16,7 +34,7 @@ export function draftContentHash(post) {
     ...(post?.made_with_ai ? { made_with_ai: true } : {}),
     ...(post?.made_for_kids ? { made_for_kids: true } : {}),
     media_path: post?.media_path || "",
-    media_url: post?.media_url || "",
+    media_url: youtube ? youtubeHashableMediaUrl(post, media) : post?.media_url || "",
     media,
     scheduled_at: post?.schedule_bound ? post?.scheduled_at || "" : "",
     destination: post?.destination || null,
@@ -33,7 +51,13 @@ export function draftContentHash(post) {
     ...(post?.tiktok_your_brand ? { tiktok_your_brand: true } : {}),
     ...(post?.tiktok_branded_content ? { tiktok_branded_content: true } : {}),
     ...(post?.thumbnail_asset_id ? { thumbnail_asset_id: post.thumbnail_asset_id } : {}),
-    ...(post?.thumbnail_url ? { thumbnail_url: post.thumbnail_url } : {}),
+    ...(youtube
+      ? youtubeHashableThumbnailUrl(post)
+        ? { thumbnail_url: youtubeHashableThumbnailUrl(post) }
+        : {}
+      : post?.thumbnail_url
+        ? { thumbnail_url: post.thumbnail_url }
+        : {}),
     ...(post?.cover_timestamp_ms != null && post?.cover_timestamp_ms !== "" ? { cover_timestamp_ms: post.cover_timestamp_ms } : {}),
     ...(post?.thumbnail_overlay_text ? { thumbnail_overlay_text: post.thumbnail_overlay_text } : {}),
     ...(post?.youtube_category_id ? { youtube_category_id: post.youtube_category_id } : {}),
@@ -89,6 +113,7 @@ export function approvalIsValid(post) {
   if (post.platform === "youtube") {
     const approval = post.approval;
     if (approval.source !== "web_ui") return false;
+    if (approval.by === "client" || approval.approver === "client" || approval.approver === "unknown") return false;
     if (!approval.approver || !approval.approved_at || !approval.profile_id || !approval.action) return false;
     if (!approval.channel && !approval.destination?.channel_id) return false;
   }

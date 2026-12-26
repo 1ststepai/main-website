@@ -1,6 +1,6 @@
 {
   "name": "dev.postpath/postpath",
-  "title": "PostPath by 1stStep.ai",
+  "title": "PostPath",
   "description": "MCP-first social publishing. An AI assistant drafts, the owner approves, and official APIs publish.",
   "version": "0.1.0",
   "websiteUrl": "https://postpath.dev/",
@@ -50,7 +50,10 @@
     "list_posts",
     "get_posting_permissions",
     "refresh_metrics",
-    "get_cadence_status"
+    "get_cadence_status",
+    "get_ai_credits",
+    "generate_post_copy",
+    "generate_post_image"
   ],
   "roadmap": [
     "Unified comment and DM inbox",

@@ -1,3 +1,4 @@
+import { buildCommandCenterBrief } from "../commandCenter.js";
 import { mcpError } from "../errors.js";
 import {
   hasYoutubeProfileFields,
@@ -28,7 +29,16 @@ function rejectIfYoutubePost(engine, postId) {
 export function gateEngineForExternal(engine) {
   const gated = Object.create(engine);
 
-  gated.publicStatus = () => stripYoutubeFromStatus(engine.publicStatus());
+  gated.publicStatus = () => {
+    const status = stripYoutubeFromStatus(engine.publicStatus());
+    if (status.command_center?.entitled) {
+      status.command_center = {
+        ...status.command_center,
+        attention_count: buildCommandCenterBrief(engine, { skip_youtube: true }).attention_total,
+      };
+    }
+    return status;
+  };
 
   gated.upsertProfile = async (input = {}) => {
     if (hasYoutubeProfileFields(input)) rejectYoutubeWebOnly();
@@ -54,7 +64,8 @@ export function gateEngineForExternal(engine) {
       ? options.platforms.filter((platform) => !isYoutube(platform) && String(platform).toLowerCase() !== "google")
       : ["meta", "tiktok", "linkedin", "pinterest", "instagram", "facebook"];
     if (!platforms.length) rejectYoutubeWebOnly();
-    return engine.connectAccounts(profileId, { ...options, platforms });
+    const result = await engine.connectAccounts(profileId, { ...options, platforms });
+    return result?.connections ? { ...result, connections: (result.connections || []).filter((row) => !isYoutube(row.platform)) } : result;
   };
 
   gated.createDraft = async (input = {}) => {
@@ -126,7 +137,12 @@ export function gateEngineForExternal(engine) {
 
   gated.cadenceStatus = (input = {}) => stripYoutubeFromCadence(engine.cadenceStatus(input));
 
-  gated.commandCenterBrief = (input = {}) => engine.commandCenterBrief?.(input);
+  gated.commandCenterBrief = (input = {}) => buildCommandCenterBrief(engine, { ...input, skip_youtube: true });
+
+  gated.generatePostCopy = async (input = {}) => {
+    if (isYoutube(input.platform)) rejectYoutubeWebOnly();
+    return engine.generatePostCopy(input);
+  };
 
   gated.assertApprovedForAssistant = (post) => {
     if (isYoutube(post?.platform)) rejectYoutubeWebOnly();

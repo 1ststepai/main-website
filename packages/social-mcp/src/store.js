@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { METRIC_NETWORKS, accountIdOf, createPostMetrics, createPostMetricsTables } from "./analytics.js";
+import { createAiCreditTables } from "./aiCredits.js";
 import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
@@ -641,6 +642,7 @@ function openSqlite(homePaths) {
   )`);
   createBrandMemoryTables(sqlite);
   createPostMetricsTables(sqlite);
+  createAiCreditTables(sqlite);
   return sqlite;
 }
 

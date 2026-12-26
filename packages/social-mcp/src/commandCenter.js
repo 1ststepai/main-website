@@ -80,6 +80,7 @@ function toRow(post, brand) {
     sent: ["published", "handed_off"].includes(post.status) ? time(post.published_at || post.updated_at) : null,
     created: time(post.created_at) || 0,
     updated: time(post.updated_at) || 0,
+    quality: Number.isFinite(post.quality_score?.total) ? post.quality_score.total : null,
   };
 }
 
@@ -339,21 +340,23 @@ function rankAttention(contexts) {
   ];
 }
 
-function brandSummary({ brand, posts, actions, connectionOf, performance, now, offered }) {
+function brandSummary({ brand, posts, actions, connectionOf, performance, now, offered, skip_youtube = false }) {
   const mix = groupBy(
     posts.filter((row) => row.sent !== null || row.needs_approval || row.status === "scheduled"),
     (row) => row.type.label,
   );
-  const next = posts
-    .filter((row) => row.status === "scheduled" && !row.needs_approval && row.scheduled !== null && row.scheduled >= now)
-    .reduce((soonest, row) => (soonest === null || row.scheduled < soonest ? row.scheduled : soonest), null);
+  const upcoming = (row) => row.scheduled !== null && row.scheduled >= now && (row.needs_approval || row.status === "scheduled" || row.status === "draft");
+  const next = posts.filter(upcoming).reduce((soonest, row) => (soonest === null || row.scheduled < soonest ? row.scheduled : soonest), null);
+  const scored = posts.map((row) => row.quality).filter((value) => Number.isFinite(value));
+  const week = now + 7 * DAY;
+  const draft_pending_count = posts.filter((row) => row.needs_approval && row.status !== "failed").length;
   return {
     profile_id: brand.id,
     name: brand.name,
     voice: brand.voice,
     trust: brand.trust_mode === "review" ? "Review" : "Auto-post",
     read_only: brand.read_only,
-    channels: NETWORKS.filter((platform) => offered[platform] !== false || connectionOf(platform)).map((platform) => ({
+    channels: NETWORKS.filter((platform) => (!skip_youtube || platform !== "youtube") && (offered[platform] !== false || connectionOf(platform))).map((platform) => ({
       platform,
       status: connectionOf(platform)?.status || "not_connected",
       account: connectionOf(platform)?.account || null,
@@ -361,7 +364,13 @@ function brandSummary({ brand, posts, actions, connectionOf, performance, now, o
     content_mix: [...mix.values()]
       .map((rows) => ({ type: rows[0].type.id, label: rows[0].type.label, count: rows.length }))
       .sort((a, b) => b.count - a.count),
-    pending_count: posts.filter((row) => row.needs_approval && row.status !== "failed").length + actions.length,
+    draft_pending_count,
+    account_change_count: actions.length,
+    pending_count: draft_pending_count + actions.length,
+    queued_count: posts.filter((row) => ["draft", "scheduled", "on_hold"].includes(row.status) || row.needs_approval).length,
+    scheduled_week_count: posts.filter((row) => upcoming(row) && row.scheduled <= week).length,
+    avg_quality_score: scored.length ? Math.round(scored.reduce((total, value) => total + value, 0) / scored.length) : null,
+    quality_scores: scored,
     next_scheduled_at: iso(next),
     silent: isSilent(brand, posts, now),
     performance,
@@ -388,7 +397,7 @@ function upcomingRows({ brand, posts, now }, until, base) {
 const bounded = (value, fallback, max) => Math.min(max, Math.max(1, Math.floor(Number(value)) || fallback));
 
 /** The limits are the MCP bounds. The desk page passes its own, and reads its numbers from the portfolio instead. */
-export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_attention = MAX_ATTENTION, max_upcoming = MAX_UPCOMING, with_performance = true } = {}) {
+export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_attention = MAX_ATTENTION, max_upcoming = MAX_UPCOMING, with_performance = true, skip_youtube = false } = {}) {
   const now = engine.now();
   const base = engine.baseUrl();
   const span = bounded(days, 7, MAX_DAYS);
@@ -396,19 +405,22 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
   const only = resolveBrand(snapshot.brands, profile_id);
   const contexts = (only ? [only] : [...snapshot.brands.values()]).map((brand) => ({
     brand,
-    posts: snapshot.posts.get(brand.id) || [],
-    actions: snapshot.actions.get(brand.id) || [],
-    connectionOf: (platform) => snapshot.connections.get(`${brand.id}:${platform}`) || null,
+    posts: (snapshot.posts.get(brand.id) || []).filter((row) => !skip_youtube || row.platform !== "youtube"),
+    actions: (snapshot.actions.get(brand.id) || []).filter((row) => !skip_youtube || row.platform !== "youtube"),
+    connectionOf: (platform) => (skip_youtube && platform === "youtube" ? null : snapshot.connections.get(`${brand.id}:${platform}`) || null),
+    skip_youtube,
     // Read outside the snapshot: a stats refresh is not a workspace write, so it would not clear that cache.
     performance: with_performance ? performanceBrief(engine.store.postMetrics.summary(brand.id)) : null,
     base,
     now,
-    offered: { linkedin: engine.linkedinConfigured(), pinterest: engine.pinterestConfigured(), tiktok: engine.tiktokConfigured() },
+    offered: { linkedin: engine.linkedinConfigured(), pinterest: engine.pinterestConfigured(), tiktok: engine.tiktokConfigured(), youtube: skip_youtube ? false : undefined },
   }));
   const attention = rankAttention(contexts);
   const upcoming = contexts
     .flatMap((context) => upcomingRows(context, now + span * DAY, base))
     .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  const brands = contexts.map(brandSummary);
+  const scored = brands.flatMap((brand) => brand.quality_scores);
   return {
     generated_at: iso(now),
     days: span,
@@ -417,7 +429,10 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
     command_center_url: `${base}${COMMAND_CENTER_PATH}`,
     attention_total: attention.length,
     attention: attention.slice(0, max_attention),
-    brands: contexts.map(brandSummary),
+    brands: brands.map(({ quality_scores, ...brand }) => brand),
+    waiting_approval: brands.reduce((total, brand) => total + brand.pending_count, 0),
+    scheduled_this_week: brands.reduce((total, brand) => total + brand.scheduled_week_count, 0),
+    avg_quality_score: scored.length ? Math.round(scored.reduce((total, value) => total + value, 0) / scored.length) : null,
     upcoming_total: upcoming.length,
     upcoming: upcoming.slice(0, max_upcoming),
   };

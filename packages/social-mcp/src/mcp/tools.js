@@ -4,7 +4,7 @@ import { buildCommandCenterBrief, commandCenterUpgrade } from "../commandCenter.
 import { createEngine } from "../engine.js";
 import { formatToolError, formatToolResult, mcpError } from "../errors.js";
 import { paths } from "../home.js";
-import { linkedinConfigured, livePlatforms, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
+import { linkedinConfigured, mcpLivePlatforms, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
 import { DRAFT_FIELD_LIMITS, captionLimit, descriptionLimit } from "../publish/validate.js";
 import { loadOAuthEnvFile } from "../envFile.js";
 import { countToolError } from "./friction.js";
@@ -38,6 +38,9 @@ export const DEFAULT_MCP_TOOLS = [
   "get_posting_permissions",
   "refresh_metrics",
   "get_cadence_status",
+  "get_ai_credits",
+  "generate_post_copy",
+  "generate_post_image",
 ];
 
 function tool(handler, { auth, name, scope, onError, roots } = {}) {
@@ -130,7 +133,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     HINTS.read,
     async (args) =>
       eng.commandCenterEntitled()
-        ? { entitled: true, ...stripYoutubeCommandCenter(buildCommandCenterBrief(eng, { profile_id: args.profile_id, days: args.days })) }
+        ? { entitled: true, ...stripYoutubeCommandCenter(buildCommandCenterBrief(eng, { profile_id: args.profile_id, days: args.days, skip_youtube: true })) }
         : commandCenterUpgrade(eng),
     "posts:read",
   );
@@ -179,7 +182,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "Return a clickable connect_url. The owner signs in once and maps every discovered account.",
     {
       profile_id: z.string().min(2).max(64).optional(),
-      network: z.enum(["meta", "youtube", ...(linkedin ? ["linkedin"] : []), ...(pinterest ? ["pinterest"] : []), ...(tiktok ? ["tiktok"] : [])]).optional(),
+      network: z.enum(["meta", ...(linkedin ? ["linkedin"] : []), ...(pinterest ? ["pinterest"] : []), ...(tiktok ? ["tiktok"] : [])]).optional(),
     },
     HINTS.connect,
     async (args) => eng.connectSocials(args),
@@ -192,7 +195,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     {
       profile_id: z.string().min(2).max(64),
       platforms: z
-        .array(z.enum(["youtube", "meta", "tiktok", "instagram", "facebook", "linkedin", "x", "threads", "pinterest", "google_business", "reddit", "snapchat"]))
+        .array(z.enum(["meta", "tiktok", "instagram", "facebook", "linkedin", "x", "threads", "pinterest", "google_business", "reddit", "snapchat"]))
         .optional(),
     },
     HINTS.connect,
@@ -289,14 +292,13 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   const draftFields = {
     profile_id: z.string().min(2).max(64),
-    platform: z.enum(livePlatforms(env)),
+    platform: z.enum(mcpLivePlatforms(env)),
     title: z.string().max(100).optional(),
     description: z.string().max(5000).optional(),
     caption: z.string().max(captionMax).optional(),
     tags: z.array(z.string().max(40)).max(30).optional(),
     privacy_status: z.enum(["private", "unlisted", "public"]).optional(),
     made_with_ai: z.boolean().optional().describe("Optional. Marks the draft as made with AI so supported networks can disclose it."),
-    made_for_kids: z.boolean().optional().describe("YouTube only. Defaults to false (not made for kids)."),
     media_path: z.string().optional(),
     media_url: z.string().url().optional(),
     media_content_type: z.string().optional(),
@@ -311,8 +313,6 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     cover_timestamp_ms: z.number().int().min(0).optional().describe("Optional frame timestamp in milliseconds for a frame-based cover."),
     thumbnail_overlay_text: z.string().max(80).optional().describe("Optional short overlay text used on a generated cover. Keep it to 0–5 words."),
     video_duration_ms: z.number().int().min(0).optional(),
-    youtube_category_id: z.string().max(4).optional().describe("YouTube only: official category id such as 27 for Education."),
-    youtube_playlist_id: z.string().max(80).optional().describe("YouTube only: playlist id to add the published video to."),
     idempotency_key: z.string().min(4).max(120).optional(),
     ...linkField,
     ...pinFields,
@@ -341,7 +341,6 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       tags: z.array(z.string().max(40)).max(30).optional(),
       privacy_status: z.enum(["private", "unlisted", "public"]).optional(),
       made_with_ai: z.boolean().optional(),
-      made_for_kids: z.boolean().optional(),
       media_path: z.string().optional(),
       media_url: z.string().url().optional(),
       media_content_type: z.string().optional(),
@@ -352,8 +351,6 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       cover_timestamp_ms: z.number().int().min(0).optional(),
       thumbnail_overlay_text: z.string().max(80).optional(),
       video_duration_ms: z.number().int().min(0).optional(),
-      youtube_category_id: z.string().max(4).optional(),
-      youtube_playlist_id: z.string().max(80).optional(),
       ...linkField,
       ...pinFields,
     },
@@ -430,6 +427,44 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     HINTS.read,
     async (args) => eng.listPosts(args),
     "posts:read",
+  );
+
+  add(
+    "get_ai_credits",
+    "Show this workspace's hosted AI credits, reset date, recent usage, and which BYOK providers are configured. Keys are never returned. Free workspaces can still generate with BYOK or by drafting in the connected AI.",
+    {},
+    HINTS.read,
+    async () => eng.getAiCredits(),
+    "posts:read",
+  );
+
+  add(
+    "generate_post_copy",
+    "Draft a platform-tuned caption, title, and hashtags from Brand Memory. Uses the workspace BYOK key when one is saved (0 credits). Otherwise spends 1 hosted credit. Does not create or approve a post.",
+    {
+      profile_id: z.string().min(2).max(64).optional().describe("Brand id from status. Omit when the workspace has one brand."),
+      platform: z.string().min(2).max(32).optional(),
+      topic: z.string().min(1).max(400).optional(),
+      goal: z.string().min(1).max(200).optional(),
+      provider: z.enum(["openai", "anthropic", "xai", "google", "openrouter", "ollama"]).optional(),
+    },
+    HINTS.write,
+    async (args) => eng.generatePostCopy(args),
+    "drafts:write",
+  );
+
+  add(
+    "generate_post_image",
+    "Generate an image from Brand Memory and a prompt, then save it as a PostPath media asset that can attach to a draft. Uses BYOK when configured (0 credits). Otherwise spends 5 hosted credits. Does not publish.",
+    {
+      profile_id: z.string().min(2).max(64).optional(),
+      prompt: z.string().min(3).max(800),
+      aspect_ratio: z.enum(["1:1", "16:9", "9:16", "4:5"]).optional(),
+      provider: z.enum(["openai", "xai", "google", "openrouter"]).optional(),
+    },
+    HINTS.write,
+    async (args) => eng.generatePostImage(args),
+    "drafts:write",
   );
 
   add(

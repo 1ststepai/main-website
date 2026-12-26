@@ -295,7 +295,7 @@ test("without Pinterest credentials nothing offers it and starting it fails clea
     await withClient(engine, { POSTPATH_NO_BROWSER: "1" }, async (client) => {
       const { tools } = await client.listTools();
       const create = tools.find((row) => row.name === "create_draft").inputSchema.properties;
-      assert.deepEqual([create.platform.enum, create.board_id, create.link, create.alt_text], [["facebook", "instagram", "youtube"], undefined, undefined, undefined]);
+      assert.deepEqual([create.platform.enum, create.board_id, create.link, create.alt_text], [["facebook", "instagram"], undefined, undefined, undefined]);
       assert.doesNotMatch(JSON.stringify(tools) + client.getInstructions(), /Pinterest/);
     });
   }, { envExtra: {} });
@@ -561,9 +561,9 @@ test("assistants can draft Pins and list one brand's boards, but not approve or 
     await withClient(engine, APP, async (client, call) => {
       const { tools } = await client.listTools();
       const shape = (name) => tools.find((row) => row.name === name).inputSchema.properties;
-      assert.deepEqual(shape("create_draft").platform.enum, ["facebook", "instagram", "youtube", "pinterest"]);
+      assert.deepEqual(shape("create_draft").platform.enum, ["facebook", "instagram", "pinterest"]);
       for (const name of ["create_draft", "update_draft"]) for (const field of ["board_id", "title", "link", "alt_text"]) assert.ok(shape(name)[field], `${name}.${field}`);
-      assert.deepEqual(shape("connect_socials").network.enum, ["meta", "youtube", "pinterest"]);
+      assert.deepEqual(shape("connect_socials").network.enum, ["meta", "pinterest"]);
       assert.match(client.getInstructions(), /Pinterest publishes image Pins/);
       assert.ok(!tools.some((row) => /board/.test(row.name)));
 

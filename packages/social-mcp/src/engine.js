@@ -6,6 +6,7 @@ import { decryptJson, encryptJson } from "./crypto.js";
 import { REFRESH_HOURS, metricStatuses, refreshPostMetrics } from "./analytics.js";
 import { REJECT_REASONS } from "./brandMemory.js";
 import { refreshChannelMetrics } from "./channelMetrics.js";
+import { createAiStudio } from "./aiCredits.js";
 import { createStore, normalizeProfileId, postAssetIds } from "./store.js";
 import { createOAuthRuntime } from "./oauth/server.js";
 import {
@@ -207,6 +208,11 @@ export function createEngine({
 } = {}) {
   const store = createStore({ home, env, now, getBillingPolicy });
   const mediaRoot = store.homePaths.mediaDir;
+  function currentAiPlan() {
+    if (typeof getBillingPolicy === "function") return getBillingPolicy()?.plan || "free";
+    if (typeof getTrialState === "function") return getTrialState()?.plan || "free";
+    return env.POSTPATH_TIER || env.POSTPATH_PLAN || "free";
+  }
   const inFlight = publishGuard || new Set();
   const sending = new Set();
   const oauth = createOAuthRuntime({
@@ -1192,6 +1198,9 @@ export function createEngine({
       store.savePost(post);
       return { post, ...approvalFields(post), practice: true, publishes: false };
     }
+    if (decision === "approve" && post.platform === "youtube" && client) {
+      throw mcpError("youtube_session_required", "YouTube approval needs a signed-in PostPath workspace session.", 403);
+    }
     if (decision === "approve" && lacksTitle(post)) throw mcpError("title_required", YOUTUBE_TITLE_COPY, 400);
     const connection = store.getConnection(post.profile_id, post.platform);
     if (decision === "approve" && post.platform === "pinterest") pinBoard(post, connection);
@@ -1243,7 +1252,7 @@ export function createEngine({
       ...(post.platform === "youtube"
         ? {
             source: "web_ui",
-            approver: by?.email || by?.member_id || by?.role || (client ? "client" : "owner"),
+            approver: by?.email || by?.member_id || (by?.role && by.role !== "client" ? by.role : "owner"),
             profile_id: post.profile_id,
             channel: connection?.channel_id || connection?.account_label || post.destination?.channel_id || "youtube",
             action: scheduled_at || post.scheduled_at ? "schedule" : "publish",
@@ -1400,6 +1409,9 @@ export function createEngine({
           if (!post) throw mcpError("not_found", "Post not found.", 404);
           if (draftContentHash(post) !== hash) {
             throw mcpError("approval_void", "This draft changed after the inbox was loaded.", 409);
+          }
+          if (post.platform === "youtube") {
+            throw mcpError("youtube_individual_approval", "YouTube videos must be approved individually.", 409);
           }
           await ownerDecide({ post_id: id, decision: "approve", scheduled_at: post.scheduled_at, by });
           approved.push({ kind, id, content_hash: hash });
@@ -1778,36 +1790,11 @@ export function createEngine({
     throw mcpError("approval_required", `${YOUTUBE_APPROVAL_COPY} This video needs a current human approval from the PostPath workspace.`, 403);
   }
 
-  function upgradeYoutubeApproval(post) {
-    if (post.platform !== "youtube" || post.approval?.status !== "approved") return false;
-    if (post.approval.content_hash !== draftContentHash(post)) return false;
-    if (youtubeApprovalIsValid(post)) return false;
-    const connection = store.getConnection(post.profile_id, "youtube");
-    const profile = store.getProfile(post.profile_id);
-    post.approval = {
-      ...post.approval,
-      source: "web_ui",
-      approver: post.approval.approver || post.approval.by || "owner",
-      profile_id: post.profile_id,
-      channel: post.approval.channel || connection?.channel_id || connection?.account_label || post.destination?.channel_id || "youtube",
-      action: post.scheduled_at ? "schedule" : "publish",
-      approved_at: post.approval.approved_at || post.approval.at || new Date(now()).toISOString(),
-      scheduled_at: post.approval.scheduled_at || post.scheduled_at || null,
-      timezone: post.approval.timezone || profile?.timezone || "UTC",
-      destination: post.approval.destination || destinationOf(post, connection),
-    };
-    return true;
-  }
-
   /** YouTube stays Review-only. Queued videos without a human web approval go back to the Approval Queue. */
   function enforceYoutubeReviewPolicy() {
     for (const post of store.listPosts()) {
       if (post.platform !== "youtube") continue;
       if (["published", "publishing", "handed_off", "delivery_uncertain"].includes(post.status)) continue;
-      if (upgradeYoutubeApproval(post)) {
-        store.savePost(post);
-        continue;
-      }
       if (youtubeApprovalIsValid(post)) continue;
       if (!["scheduled", "on_hold", "failed"].includes(post.status) && post.approval?.status !== "approved") continue;
       post.status = "draft";
@@ -2124,6 +2111,17 @@ export function createEngine({
     store.saveAsset(asset);
     return publicAsset(asset);
   }
+
+  const ai = createAiStudio({
+    store,
+    env,
+    fetchImpl,
+    now,
+    tenantId,
+    getPlan: currentAiPlan,
+    saveGeneratedAsset: (input) => saveImportedAsset(input),
+    lookupImpl,
+  });
 
   async function stageMedia({ filename, bytes_base64, mime }) {
     const bytes = Buffer.from(String(bytes_base64 || ""), "base64");
@@ -2665,7 +2663,7 @@ export function createEngine({
       post.status = "scheduled";
       post.hold_reason = null;
       post.error = null;
-      if (!unchanged) post.approval = null;
+      if (!unchanged || post.platform === "youtube") post.approval = null;
       post.updated_at = new Date(now()).toISOString();
       store.savePost(post);
       rescheduled.push(post);
@@ -2855,6 +2853,14 @@ export function createEngine({
     },
     approvalFields,
     statuses: POST_STATUSES,
+    ai,
+    getAiCredits: () => ai.snapshot(),
+    saveAiKey: (input) => ai.saveKey(input),
+    clawbackAiBonusCredits: (input) => ai.clawbackBonusCredits(input),
+    deleteAiKey: (provider) => ai.deleteKey(provider),
+    generatePostCopy: (input) => ai.generateCopy(input),
+    generatePostImage: (input) => ai.generateImage(input),
+    grantAiBonusCredits: (input) => ai.grantBonusCredits(input),
   };
   return self;
 }

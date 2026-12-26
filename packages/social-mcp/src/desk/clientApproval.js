@@ -58,6 +58,7 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
     const post = engine.store.getPost(link.post_id);
     const profile = engine.store.getProfile(link.profile_id);
     let state = links.status(link, post);
+    if (state === "open" && post?.platform === "youtube") state = "changed";
     if (state === "open" && (!clientLinksIncluded(tenant.plan) || !profile || profile.read_only)) state = "changed";
     return { state, code: ["approved", "changes"].includes(state) ? 200 : 410, link, engine, post, profile, whiteLabel: clientBrandingHidden(tenant) };
   }
@@ -122,6 +123,7 @@ export function createClientApprovalRoutes({ links, runtime, env, port, fetchImp
       if (decision === link.decision) return done();
       return sendPage(res, 409, clientNotePage("answered", { whiteLabel }));
     }
+    if (post?.platform === "youtube") return sendPage(res, 403, clientNotePage("blocked", { whiteLabel }));
     if (state !== "open") return sendPage(res, found.code, notePage(token, found));
     if (!decision || !links.formKeyMatches(link, isLater(post.scheduled_at), body.form)) return sendPage(res, 403, clientNotePage("blocked", { whiteLabel }));
     if (decision === "approve" && !flagOn(body.authorized)) return sendPage(res, 403, clientNotePage("blocked", { whiteLabel }));

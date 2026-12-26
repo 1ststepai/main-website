@@ -184,11 +184,15 @@ test("assistants can only draft for Facebook, Instagram, and YouTube", async () 
     const { client, call } = await connectAssistant(engine);
     const { tools } = await client.listTools();
     const schema = tools.find((row) => row.name === "create_draft").inputSchema;
-    assert.deepEqual([...schema.properties.platform.enum].sort(), ["facebook", "instagram", "youtube"]);
-    for (const platform of ["tiktok", "linkedin", "x", "whatsapp", "snapchat", "threads", "pinterest"]) {
+    assert.deepEqual([...schema.properties.platform.enum].sort(), ["facebook", "instagram"]);
+    assert.equal(schema.properties.made_for_kids, undefined);
+    assert.equal(schema.properties.youtube_category_id, undefined);
+    for (const platform of ["youtube", "tiktok", "linkedin", "x", "whatsapp", "snapchat", "threads", "pinterest"]) {
       const { result } = await call("create_draft", { profile_id: "acme", platform, caption: "hi" });
       assert.equal(result.isError, true, platform);
-      await assert.rejects(engine.createDraft({ profile_id: "acme", platform, caption: "hi" }), { code: "invalid_platform" });
+      if (platform !== "youtube") {
+        await assert.rejects(engine.createDraft({ profile_id: "acme", platform, caption: "hi" }), { code: "invalid_platform" });
+      }
     }
     assert.equal(engine.store.listPosts({}).length, 0);
     for (const platform of ["facebook", "instagram", "youtube"]) {
@@ -267,7 +271,7 @@ test("tool results and errors never tell an assistant where files are stored", a
     await ask("get_post_status", { post_id: created.post.id });
     await ask("stage_media", { filename: "a.png", bytes_base64: Buffer.from("89504e470d0a1a0a0000000d49484452", "hex").toString("base64"), mime: "image/png" });
     assert.match(await ask("create_draft", { profile_id: "acme", platform: "facebook", media_path: "/etc/passwd" }), /invalid_media/);
-    assert.match(await ask("create_draft", { profile_id: "acme", platform: "youtube", title: "Tour", media_path: file("one.mp4") }), /YOUTUBE_WEB_ONLY/);
+    assert.match(await ask("create_draft", { profile_id: "acme", platform: "youtube", title: "Tour", media_path: file("one.mp4") }), /youtube|YOUTUBE_WEB_ONLY|Invalid|invalid/i);
 
     engine.getPostStatus = async () => {
       throw new Error(`ENOENT: no such file, open '${join(home, "media", "one.mp4")}'`);
