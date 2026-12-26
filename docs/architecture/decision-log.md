@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath marketing copy names TikTok Drafts as live and keeps LinkedIn and Pinterest coming soon
+
+- **Owner / status:** Requested by Evan. Local copy update on `cursor/postpath-pricing-faq-limits-2e77`. No merge and no public deploy.
+- **Decision:** `postpath.dev` lists Facebook, Instagram, YouTube, and TikTok as live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn stays coming soon: personal profiles are ready, and Company Pages are in review. Pinterest stays coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet. This replaces the older line that TikTok, X, Threads, and Pinterest were not available yet, and the March 2027 LinkedIn Company Pages date on the marketing pages.
+- **Why:** Visitors were seeing outdated platform status. Pinterest is not advertised as live while Trial Access is pending.
+- **Affected systems:** `postpath/`, `public/postpath/`, `src/partials/postpath-faq.html`, tests. No `packages/social-mcp` change.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-25: PostPath desk Light / Dark / System theme with semantic tokens
 
 - **Owner / status:** Requested by Evan. Locally verified on `cursor/postpath-desk-light-dark-theme-4f0d`. No merge and no public deploy.
