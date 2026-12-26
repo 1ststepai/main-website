@@ -8,6 +8,14 @@
 - **Affected systems:** `postpath/` marketing pages, shared footers, `postpath.js`, `vercel.json` host redirects, PostPath sitemap checks.
 - **Rollback:** Revert the PR commits.
 
+## 2026-12-26: PostPath live connection verification
+
+- **Owner / status:** Requested for Evan's review. Local implementation on `cursor/live-connection-verify-f3e0`. No merge and no public deploy.
+- **Decision:** PostPath pings each connected Facebook, Instagram, YouTube, LinkedIn, Pinterest, and TikTok account with a read-only live request. Auth, revoked, expired, permission, checkpoint, and suspension failures flip the row to `needs_reconnect`, store a plain-English `last_verify_error`, and fire the existing reconnect notice. A 5xx, 429, timeout, or network blip records `last_verify_warning` and leaves status unchanged. The Accounts page shows `Live · checked 4m ago` or `Not checked yet`, plus a Verify all connections button. `/owner/accounts/verify-all` and `/api/accounts/verify` run the same check. A 6-hour background interval uses `unref()` and is cleared on shutdown. YouTube verification stays workspace-internal and hidden from external MCP.
+- **Why:** Stored tokens can die from a password change, revoked grant, or Meta checkpoint before a scheduled post fails. Owners need a live freshness check that does not false-alarm on temporary platform outages.
+- **Affected systems:** `packages/social-mcp` account health probes, connection records, Accounts Hub, owner Accounts routes, owner API, desk shutdown, and YouTube MCP gating.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath weekly goals progress on the owner queue
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/weekly-goals-progress-363e`. No merge and no public deploy.

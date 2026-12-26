@@ -54,6 +54,12 @@ export function gateEngineForExternal(engine) {
     return { ...result, connections: (result.connections || []).filter((row) => !isYoutube(row.platform)) };
   };
 
+  gated.verifyLiveConnections = async (input = {}) => {
+    if (isYoutube(input.platform)) rejectYoutubeWebOnly();
+    const result = await engine.verifyLiveConnections({ ...input, skip_youtube: true });
+    return { ...result, connections: (result.connections || []).filter((row) => !isYoutube(row.platform)) };
+  };
+
   gated.connectSocials = async (input = {}) => {
     if (isYoutube(input.network) || String(input.network || "").toLowerCase() === "google") rejectYoutubeWebOnly();
     return engine.connectSocials(input);

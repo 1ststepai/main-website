@@ -115,18 +115,22 @@ export async function probeTikTokToken({ secrets, oauth, fetchImpl = fetch, now,
     ok: false,
     status: "needs_reconnect",
     reason: "The TikTok login expired or was removed. Reconnect TikTok.",
+    last_verify_error: "The TikTok login expired or was removed. Reconnect TikTok.",
     provider_code: 401,
   };
   try {
     const fresh = await tiktokAccess({ secrets, oauth, fetchImpl, now, onSecrets });
-    const response = await fetchImpl(USER_INFO, { headers: { authorization: `Bearer ${fresh.access_token}` } });
-    const payload = await readJson(response);
-    if (response.status === 401 || String(payload?.error?.code || "") === "access_token_invalid") return signedOut;
-    if (response.ok && tikTokOk(payload)) return { ok: true, status: "connected", reason: null };
+    const { probeTikTokLive } = await import("../accountHealth.js");
+    const probe = await probeTikTokLive({ token: fresh.access_token, fetchImpl });
+    if (!probe.ok && !probe.transient && String(probe.provider_code) === "access_token_invalid") return signedOut;
+    return probe;
   } catch (error) {
     if (error.code === "tiktok_auth_failed") return signedOut;
+    if (error?.statusCode === 429 || error?.statusCode >= 500) {
+      return { ok: false, status: "connected", reason: "TikTok could not be checked just now. PostPath will try again.", last_verify_warning: "TikTok could not be checked just now. PostPath will try again.", transient: true };
+    }
   }
-  return { ok: false, status: "connected", reason: "TikTok health check failed.", transient: true };
+  return { ok: false, status: "connected", reason: "TikTok health check failed.", last_verify_warning: "TikTok health check failed.", transient: true };
 }
 
 export async function fetchTikTokUser(accessToken, fetchImpl = fetch) {
