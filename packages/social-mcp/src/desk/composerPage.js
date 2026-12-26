@@ -148,7 +148,7 @@ export function composerBody({
 <a href="/workspace/compose${brandId ? `?brand=${encodeURIComponent(brandId)}` : ""}"${draft.tab === "csv" ? "" : ' aria-current="page"'}>Write a post</a>
 <a href="/workspace/compose?tab=csv${brandId ? `&brand=${encodeURIComponent(brandId)}` : ""}"${draft.tab === "csv" ? ' aria-current="page"' : ""}>Bulk CSV Import</a>
 </nav>
-${draft.tab === "csv" ? csvImportPanel({ vault }) : ""}
+${draft.tab === "csv" ? csvImportPanel() : ""}
 ${draft.tab === "csv" ? "" : `${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${spaced ? `<p class="ok" role="status">This time was moved from ${esc(spaced.original_scheduled_at)} to ${esc(spaced.adjusted_scheduled_at)} so it stays at least ${esc(String(spaced.min_gap_hours))} hours from another post on this brand and platform.</p>` : ""}
 ${duplicate ? `<p class="note" role="status">${esc(duplicate.reason)}</p>` : ""}

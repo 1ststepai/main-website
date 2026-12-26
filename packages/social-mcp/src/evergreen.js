@@ -167,8 +167,54 @@ export async function recycleEvergreenItem(engine, input = {}) {
     return fillCadenceFromEvergreen(engine, input);
   }
   const item = engine.store.evergreen.get(input.evergreen_id || input.id);
-  if (!item || !item.active) throw mcpError("not_found", "Evergreen item not found.", 404);
+  if (!item?.active) throw mcpError("not_found", "Evergreen item not found.", 404);
   return recycleItem(engine, item, { scheduledAt: input.scheduled_at });
+}
+
+async function fillChannel(engine, { profile, platform, connection, now, filled, skipped }) {
+  const connected = Boolean(connection && (!connection.status || connection.status === "connected"));
+  if (!connected) {
+    skipped.push({ profile_id: profile.id, platform, reason: "unconnected" });
+    return;
+  }
+  const posts = engine.store.listPosts();
+  const cadence = cadenceForChannel({
+    profile,
+    platform,
+    posts,
+    connection,
+    now,
+    overrides: profile.cadence || {},
+  });
+  if (cadence.status === "on_track") {
+    skipped.push({ profile_id: profile.id, platform, reason: "on_track" });
+    return;
+  }
+  if (upcomingOccupied(posts, profile.id, platform, now)) {
+    skipped.push({ profile_id: profile.id, platform, reason: "already_scheduled" });
+    return;
+  }
+  const vault = engine.store.evergreen.list({ profileId: profile.id, platform });
+  const item = pickStalest(vault, now);
+  if (!item) {
+    skipped.push({ profile_id: profile.id, platform, reason: vault.length ? "cooldown" : "empty_vault" });
+    return;
+  }
+  try {
+    const recycled = await recycleItem(engine, item, { scheduledAt: cadence.recommended_next_post_at });
+    filled.push({
+      profile_id: profile.id,
+      platform,
+      evergreen_id: item.id,
+      post_id: recycled.post.id,
+      scheduled_at: recycled.post.scheduled_at,
+      auto_posted: recycled.auto_posted,
+      review: recycled.review,
+      quality_score: recycled.quality_score?.total ?? null,
+    });
+  } catch (error) {
+    skipped.push({ profile_id: profile.id, platform, reason: error.code || "recycle_failed", message: error.message });
+  }
 }
 
 export async function fillCadenceFromEvergreen(engine, { brand_id = "", profile_id = "", now = engine.now() } = {}) {
@@ -184,51 +230,13 @@ export async function fillCadenceFromEvergreen(engine, { brand_id = "", profile_
     const connections = engine.store.listConnections(profile.id);
     const platforms = [...new Set(connections.map((row) => row.platform))];
     for (const platform of platforms) {
-      const connection = connections.find((row) => row.platform === platform);
-      const connected = Boolean(connection && (!connection.status || connection.status === "connected"));
-      if (!connected) {
-        skipped.push({ profile_id: profile.id, platform, reason: "unconnected" });
-        continue;
-      }
-      const posts = engine.store.listPosts();
-      const cadence = cadenceForChannel({
+      await fillChannel(engine, {
         profile,
         platform,
-        posts,
-        connection,
+        connection: connections.find((row) => row.platform === platform),
         now,
-        overrides: profile.cadence || {},
-      });
-      if (cadence.status === "on_track") {
-        skipped.push({ profile_id: profile.id, platform, reason: "on_track" });
-        continue;
-      }
-      if (upcomingOccupied(posts, profile.id, platform, now)) {
-        skipped.push({ profile_id: profile.id, platform, reason: "already_scheduled" });
-        continue;
-      }
-      const vault = engine.store.evergreen.list({ profileId: profile.id, platform });
-      const item = pickStalest(vault, now);
-      if (!item) {
-        skipped.push({ profile_id: profile.id, platform, reason: vault.length ? "cooldown" : "empty_vault" });
-        continue;
-      }
-      let recycled;
-      try {
-        recycled = await recycleItem(engine, item, { scheduledAt: cadence.recommended_next_post_at });
-      } catch (error) {
-        skipped.push({ profile_id: profile.id, platform, reason: error.code || "recycle_failed", message: error.message });
-        continue;
-      }
-      filled.push({
-        profile_id: profile.id,
-        platform,
-        evergreen_id: item.id,
-        post_id: recycled.post.id,
-        scheduled_at: recycled.post.scheduled_at,
-        auto_posted: recycled.auto_posted,
-        review: recycled.review,
-        quality_score: recycled.quality_score?.total ?? null,
+        filled,
+        skipped,
       });
     }
   }

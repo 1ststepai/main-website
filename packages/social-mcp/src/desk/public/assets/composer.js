@@ -8,7 +8,7 @@
         const response = await fetch("/workspace/compose/fill-evergreen", {
           method: "POST",
           headers: { "content-type": "application/json", accept: "application/json" },
-          body: JSON.stringify({ evergreen_id: button.getAttribute("data-recycle-evergreen") }),
+          body: JSON.stringify({ evergreen_id: button.dataset.recycleEvergreen }),
         });
         if (response.ok) location.href = "/owner?saved=1";
       } finally {
@@ -793,8 +793,8 @@ function bindCsvImport(root) {
 
 function escapeHtml(value) {
   return String(value || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }

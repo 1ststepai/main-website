@@ -42,6 +42,12 @@ function parseJson(value, fallback) {
   }
 }
 
+function existingEvergreen(input, { get, findByPost }) {
+  if (input.id) return get(input.id);
+  if (input.post_id) return findByPost(input.post_id);
+  return null;
+}
+
 function rowToItem(row) {
   if (!row) return null;
   return {
@@ -110,7 +116,7 @@ export function createEvergreenStore({ sqlite, tenantId = "owner", now = () => D
   }
 
   function save(input) {
-    const existing = input.id ? get(input.id) : input.post_id ? findByPost(input.post_id) : null;
+    const existing = existingEvergreen(input, { get, findByPost });
     const at = stamp();
     const hooks = Array.isArray(input.evergreen_hooks)
       ? input.evergreen_hooks.map((hook) => String(hook || "").trim()).filter(Boolean).slice(0, 3)

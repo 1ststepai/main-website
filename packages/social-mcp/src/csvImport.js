@@ -13,8 +13,18 @@ Acme Coffee,facebook,"Saturday espresso flight is ready for the neighborhood reg
 Acme Coffee,instagram,"New seasonal latte, poured slow. Save this for your next visit. #coffee #latte #local","",,"coffee,latte",https://example.com/latte.jpg,,true
 `;
 
-export function parseCsv(text) {
-  const source = String(text || "").replace(/^\uFEFF/, "");
+function pushCsvRow(rows, row) {
+  if (row.some((value) => String(value).trim())) rows.push(row);
+}
+
+function consumeQuoted(source, index, cell) {
+  const ch = source[index];
+  if (ch !== '"') return { cell: cell + ch, index, quoted: true };
+  if (source[index + 1] === '"') return { cell: `${cell}"`, index: index + 1, quoted: true };
+  return { cell, index, quoted: false };
+}
+
+function csvRows(source) {
   const rows = [];
   let row = [];
   let cell = "";
@@ -22,16 +32,10 @@ export function parseCsv(text) {
   for (let i = 0; i < source.length; i += 1) {
     const ch = source[i];
     if (quoted) {
-      if (ch === '"') {
-        if (source[i + 1] === '"') {
-          cell += '"';
-          i += 1;
-        } else {
-          quoted = false;
-        }
-      } else {
-        cell += ch;
-      }
+      const next = consumeQuoted(source, i, cell);
+      cell = next.cell;
+      i = next.index;
+      quoted = next.quoted;
       continue;
     }
     if (ch === '"') {
@@ -46,15 +50,20 @@ export function parseCsv(text) {
     if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && source[i + 1] === "\n") i += 1;
       row.push(cell);
-      cell = "";
-      if (row.some((value) => String(value).trim())) rows.push(row);
+      pushCsvRow(rows, row);
       row = [];
+      cell = "";
       continue;
     }
     cell += ch;
   }
   row.push(cell);
-  if (row.some((value) => String(value).trim())) rows.push(row);
+  pushCsvRow(rows, row);
+  return rows;
+}
+
+export function parseCsv(text) {
+  const rows = csvRows(String(text || "").replace(/^\uFEFF/, ""));
   if (!rows.length) return { headers: [], records: [] };
   const headers = rows[0].map((header) => String(header || "").trim().toLowerCase().replace(/\s+/g, "_"));
   const records = rows.slice(1).map((values, index) => {
@@ -104,7 +113,6 @@ export function previewCsvImport(engine, csvText, { env = process.env, now = Dat
   if (!headers.includes("brand") && !headers.includes("profile_id")) missing.unshift("brand");
   const profiles = engine.store.listProfiles();
   const platforms = livePlatforms(env);
-  const planned = [];
   const occupied = engine.store.listPosts().map((post) => ({ ...post }));
   const rows = records.map((record) => {
     const warnings = [];
@@ -192,7 +200,6 @@ export function previewCsvImport(engine, csvText, { env = process.env, now = Dat
       errors,
       valid,
     };
-    if (valid) planned.push(preview);
     return preview;
   });
   return {
