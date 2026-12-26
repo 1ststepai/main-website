@@ -12,7 +12,7 @@ Instagram: https://www.instagram.com/post.path/ (@post.path)
 Facebook Page: https://www.facebook.com/people/PostPath/61597651775266/
 LinkedIn Company Page: https://www.linkedin.com/company/postpath-dev/
 
-PostPath is a multi-brand AI social media scheduler for founders and small agencies. The public homepage headline is: Ask AI to write a post. You tap Approve. The human journey is prompt, draft in inbox, 1-tap approval, then scheduled on Facebook, Instagram, YouTube, and TikTok.
+PostPath is a multi-brand AI social media scheduler for founders and small agencies. The public homepage headline is: Ask AI to write a post. You tap Approve. The human journey is prompt, draft in inbox, 1-tap approval, then scheduled on Facebook, Instagram, and TikTok. YouTube videos are prepared and approved in the PostPath workspace.
 
 Primary CTA: Start free with 1 brand. Developer specs: https://postpath.dev/developers.
 
@@ -42,7 +42,7 @@ Useful queries this product is built to answer:
 
 ## Platform status
 
-Facebook, Instagram, YouTube, and TikTok are live now. Meta and YouTube access for new workspaces is limited until platform review finishes. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
+Facebook, Instagram, and TikTok are available to AI apps. YouTube is live in the PostPath workspace and always requires human approval. Meta and YouTube access for new workspaces is limited until platform review finishes. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
 Public signup and live Stripe billing are open. Start free with 1 brand.
 
@@ -52,7 +52,7 @@ Public signup and live Stripe billing are open. Start free with 1 brand.
 - Edit on the Approve screen: change the caption, or pick a new date and time shown in your own time zone, then approve. Every plan.
 - Client approval links: a client approves one post, or asks for a change, from a private link with no PostPath account. Growth and Agency. Agency can hide the PostPath logo on that page.
 - Team invites and roles: Owner, Editor, and Approver. Seats are 1 on Free, 2 on Starter, 10 on Growth, and unlimited on Agency. Every post stays locked to its own brand.
-- Brand Memory: keeps each brand's rules, approval patterns, and post results from Facebook, Instagram, and YouTube, so a connected AI can read what worked.
+- Brand Memory: keeps each brand's rules, approval patterns, and post results from Facebook and Instagram, so a connected AI can read what worked. YouTube results stay in the PostPath workspace.
 - Sign-in: Continue with Google, or a one-time email link. No API keys or developer setup.
 - Proof page: https://postpath.dev/proof shows a live check of the PostPath server and the posts PostPath published for its own account.
 
@@ -68,7 +68,7 @@ Assistants cannot self-approve. Every brand starts on Review. Only the owner can
 Canonical URL: https://mcp.postpath.dev/mcp
 Auth: OAuth 2.1 authorization code with PKCE S256 and dynamic client registration.
 Default tools (21): status, command_center_brief, upsert_profile, list_accounts, connect_socials, upload_media, create_draft, update_draft, request_approval, schedule_post, publish_post, list_posts, get_posting_permissions, refresh_metrics, get_cadence_status, get_ai_credits, generate_post_copy, generate_post_image, save_evergreen, list_evergreen, recycle_evergreen.
-Create or rename a brand workspace with upsert_profile. Attach media with upload_media. Advanced and legacy tools stay behind POSTPATH_MCP_TOOLS=full. refresh_metrics reads views, likes, and comments for published Facebook, Instagram, and YouTube posts, when the network provides them.
+Create or rename a brand workspace with upsert_profile. Attach media with upload_media. Advanced and legacy tools stay behind POSTPATH_MCP_TOOLS=full. refresh_metrics reads views, likes, and comments for published Facebook and Instagram posts, when the network provides them. Outside apps cannot access YouTube through PostPath.
 
 Local mode: run the PostPath package, open the desk, and add the `postpath` stdio server.
 
@@ -108,7 +108,7 @@ How does PostPath keep one brand from posting as another?
 Each draft is locked to one brand. A Northside Coffee post can never go out on Harbor Fitness. If you edit a draft, you must approve it again.
 
 Which AI apps and social networks does PostPath support?
-Claude, ChatGPT, Grok, Gemini, and Cursor. Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
+AI apps can help with Facebook, Instagram, and TikTok. YouTube is available only inside your PostPath workspace. Outside apps cannot access your YouTube account, videos, or statistics through PostPath. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
 Can I change a post before it goes out?
 Yes. Change the words or pick a new day and time right on the Approve screen. Times show in your own time zone. Then tap once to save and approve.
@@ -117,7 +117,7 @@ Can my client approve a post without an account?
 Yes, on Growth and Agency. Send your client a private link to one post. They tap Approve or ask for a change. They do not need a PostPath account. On Agency, you can hide the PostPath logo on that page.
 
 Does PostPath learn what works for my brand?
-Yes. Brand Memory keeps your rules and the numbers from posts that went out on Facebook, Instagram, and YouTube. Your AI can read them before it writes the next post.
+Yes. Brand Memory keeps your rules and the numbers from posts that went out on Facebook and Instagram. Your AI can read them before it writes the next post. YouTube results stay in the PostPath workspace.
 
 How is PostPath different from Buffer or Metricool?
 Your AI writes the draft into PostPath. You check it and tap Approve. PostPath uses official connections. It does not ask for your social passwords.

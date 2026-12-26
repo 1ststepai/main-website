@@ -70,6 +70,7 @@ test("schedule then advance clock then publish_due", async () => {
       now: () => clock,
     });
     const { post } = await seedYoutubeDraft(engine, media);
+    await engine.ownerDecide({ post_id: post.id, decision: "approve" });
     await engine.schedulePost({
       post_id: post.id,
       scheduled_at: "2026-10-27T12:05:00.000Z",
@@ -79,7 +80,6 @@ test("schedule then advance clock then publish_due", async () => {
     assert.equal(early.count, 0);
 
     clock = Date.parse("2026-10-27T12:06:00.000Z");
-    await engine.ownerDecide({ post_id: post.id, decision: "approve" });
     const published = await engine.publishDue({ profile_id: "acme" });
     assert.equal(published.count, 1);
     assert.equal(published.results[0].post.status, "published");

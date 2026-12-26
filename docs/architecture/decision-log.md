@@ -8,6 +8,14 @@
 - **Affected systems:** `packages/social-mcp` vault, scheduler, composer, MCP tools, `postpath/roadmap.json`.
 - **Rollback:** Revert the PR commits.
 
+## 2026-12-26: YouTube stays in the PostPath workspace and always needs human approval
+
+- **Owner / status:** Requested to satisfy Google third-party data safety policies III.I.15, III.I.2, III.C.3, and III.E.3.d. Local implementation on `cursor/youtube-oauth-policy-8323`. No merge and no public deploy.
+- **Decision:** MCP, full MCP, and other assistant surfaces enforce a shared `YOUTUBE_WEB_ONLY` policy from trusted routing, never from a caller flag. Assistants cannot read or write YouTube. The signed-in workspace at `mcp.postpath.dev` keeps connect, draft, score, cover, approve, schedule, publish, and analytics. YouTube always resolves to Review. A 90+ score or Auto-post never counts as consent. Each YouTube approval stores a web UI record, and the scheduler re-checks it before upload.
+- **Why:** Outside apps must not access YouTube account data or publishing controls, and every YouTube upload needs a person's approval.
+- **Affected systems:** `packages/social-mcp`, PostPath marketing, docs, guide, and privacy pages.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath Command Center brand cards and overview strip
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/command-center-cards-ee67`. No merge and no public deploy.

@@ -114,5 +114,5 @@ test("PostPath links its official Instagram, Facebook Page, and LinkedIn Company
 test("PostPath homepage keeps the 2026 copyright and Google OAuth footer disclosure", async () => {
   const html = await source("postpath/index.html");
   assert.match(html, /© 2026 PostPath/);
-  assert.match(html, /PostPath is a multi-brand social media scheduling and publishing platform that connects to user-authorized YouTube channels solely to list channels, upload user-approved videos, and read view, like, and comment counts for those videos\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
+  assert.match(html, /PostPath lets you connect your YouTube channel, prepare and approve videos, schedule approved uploads, and see views, likes, and comment counts\. These features are available only in your PostPath workspace\. Outside apps cannot access YouTube through PostPath\. PostPath strictly prohibits non-consensual intimate imagery \(NCII\), including AI-generated NCII, and complies with the Google API Services User Data Policy\./);
 });
