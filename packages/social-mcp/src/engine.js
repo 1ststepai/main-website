@@ -8,6 +8,7 @@ import { REJECT_REASONS } from "./brandMemory.js";
 import { refreshChannelMetrics } from "./channelMetrics.js";
 import { createAiStudio } from "./aiCredits.js";
 import { createStore, normalizeProfileId, postAssetIds } from "./store.js";
+import { createLiveStudio } from "./liveStudio.js";
 import { createOAuthRuntime } from "./oauth/server.js";
 import {
   defaultBoard,
@@ -1135,6 +1136,17 @@ export function createEngine({
       error.details = fields;
       throw error;
     }
+    if (post.human_approval_required) {
+      if (approvalIsValid(post)) return;
+      const fields = approvalFields(post);
+      const error = mcpError(
+        "approval_required",
+        `This draft needs owner approval. Open ${fields.approval_url}. ${fields.owner_hint}`,
+        403,
+      );
+      error.details = fields;
+      throw error;
+    }
     if (trust.mode === "full_auto_post") {
       const score = post.quality_score || refreshQuality(post, { publishNow: !post.scheduled_at });
       if (QUALITY_PLATFORMS.includes(post.platform) && !passesAutoPostGate(score)) {
@@ -1821,7 +1833,7 @@ export function createEngine({
     const profile = store.getProfile(post.profile_id);
     if (post.platform === "youtube") {
       assertYoutubeHumanApproval(post);
-    } else if (profileTrust(profile).mode !== "full_auto_post") {
+    } else if (post.human_approval_required || profileTrust(profile).mode !== "full_auto_post") {
       if (!approvalIsValid(post)) {
         throw mcpError("approval_required", "This scheduled post needs a current owner approval.", 403);
       }
@@ -2782,7 +2794,7 @@ export function createEngine({
     commandCenterEntitled,
     publishingPaused,
     /** True while something in this process depends on the engine staying in memory. */
-    busy: () => sending.size > 0 || metricsWaiting > 0 || oauth.busy(),
+    busy: () => sending.size > 0 || metricsWaiting > 0 || oauth.busy() || Boolean(self.liveStudio?.busy()),
     publicStatus,
     upsertProfile,
     listAccounts,
@@ -2885,5 +2897,6 @@ export function createEngine({
     generatePostImage: (input) => ai.generateImage(input),
     grantAiBonusCredits: (input) => ai.grantBonusCredits(input),
   };
+  self.liveStudio = createLiveStudio({ store, engine: self, env, fetchImpl, now, tenantId });
   return self;
 }
