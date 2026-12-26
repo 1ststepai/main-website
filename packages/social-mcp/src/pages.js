@@ -13,6 +13,7 @@ import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 import { CLIENT_LINK_DAYS, CLIENT_NAME_MAX, DEFAULT_CLIENT_LINK_DAYS } from "./clientLinks.js";
 import { SIGNUP_CLOSED_COPY } from "./userAuth.js";
 import { ROLE_COPY, TEAM_ROLES, plainWorkspaceName, roleLabel } from "./team.js";
+import { normalizeTheme, themeColorFor } from "./theme.js";
 
 /** What the page may offer. The server decides this again for every request, so a hidden button is never the only guard. */
 const OWNER_ACCESS = Object.freeze({ role: "owner", roleLabel: "Owner", manage: true, approve: true, connectAi: true, commandCenter: true, member: false, email: "", workspaces: [] });
@@ -67,9 +68,17 @@ export function brandLockup(href = "https://postpath.dev/", { className = "", ma
   return `<a class="brand${className ? ` ${className}` : ""}" href="${esc(href)}">${mark}<span class="brand-copy"><span class="wordmark">Post<span>Path</span></span><em>by 1stStep.ai</em></span></a>`;
 }
 
-export function htmlShell(title, body, { wide = false, home = "/", branded = true } = {}) {
+export function themeToggle({ current = "dark", id = "theme" } = {}) {
+  const value = normalizeTheme(current);
+  const option = (theme, label, glyph) =>
+    `<button type="button" class="theme-opt" data-theme-set="${theme}" aria-pressed="${value === theme ? "true" : "false"}">${icon(glyph)}<span>${label}</span></button>`;
+  return `<div class="theme-toggle" role="group" aria-label="Color theme" data-theme-control="${esc(id)}">${option("light", "Light", "sun")}${option("dark", "Dark", "moon")}${option("system", "System", "system")}</div>`;
+}
+
+export function htmlShell(title, body, { wide = false, home = "/", branded = true, theme = "dark" } = {}) {
+  const value = normalizeTheme(theme);
   const main = wide ? body : `<main class="card reveal">${branded ? brandLockup(home) : ""}${body}</main>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#060913"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script></body></html>`;
+  return `<!doctype html><html lang="en" data-theme="${value}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="${themeColorFor(value)}"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script></body></html>`;
 }
 
 /** The OAuth callback runs under a sandboxed CSP that blocks every external file, so it carries its own styles. */
@@ -391,12 +400,15 @@ function workspaceSwitch(workspaces) {
     .join("")}<hr>`;
 }
 
-function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER_ACCESS }) {
+function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER_ACCESS, theme = "dark" }) {
   return `<details class="menu me">
 <summary aria-label="Account${userEmail ? `: ${esc(userEmail)}` : ""}"><span class="mono lg avatar">${initial(userEmail || "P")}</span><span class="name">${esc(userEmail ? userEmail.split("@")[0] : "Account")}</span>${icon("chevron")}</summary>
 <div class="pop right">
 ${userEmail ? `<div class="who">Signed in as <span class="account" title="Signed in as">${esc(userEmail)}</span></div><hr>` : ""}
 ${workspaceSwitch(access.workspaces)}
+<div class="who theme-label">Theme</div>
+${themeToggle({ current: theme, id: "account-theme" })}
+<hr>
 ${access.manage ? `${showSettings ? `<a href="/?tab=settings">${icon("settings")}Settings</a>` : ""}
 ${showTeam ? `<a href="/?tab=team">${icon("team")}Team</a>` : ""}
 <a href="/?tab=billing">${icon("billing")}Billing</a>` : ""}
@@ -1177,12 +1189,17 @@ function googlePanel(google) {
   return `<section class="panel reveal google-link" id="google-sign-in" style="--i:5"><h2>Google sign-in</h2><div class="row">${status}</div></section>`;
 }
 
-function settingsPanel(notifications, saved, { team = false } = {}) {
+function appearancePanel(theme = "dark") {
+  return `<section class="panel reveal" id="appearance" style="--i:0"><h2>Appearance</h2><p class="note">Choose Light, Dark, or match your device. Saved in this browser.</p>${themeToggle({ current: theme, id: "settings-theme" })}</section>`;
+}
+
+function settingsPanel(notifications, saved, { team = false, theme = "dark" } = {}) {
   const head = (text) => `<header class="page-head reveal"><div><h1>Email alerts</h1><p>${text}</p></div>${team ? settingsNav("settings") : ""}</header>`;
+  const appearance = appearancePanel(theme);
   if (!notifications) {
-    return head("Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.");
+    return `${appearance}${head("Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.")}`;
   }
-  return `${head(`We send these to <strong>${esc(notifications.email)}</strong>, whichever AI app wrote the post.`)}
+  return `${appearance}${head(`We send these to <strong>${esc(notifications.email)}</strong>, whichever AI app wrote the post.`)}
 <p class="lead-note">${esc(EMAIL_ALERTS_COPY)}</p>
 ${saved ? `<p class="ok" role="status">${icon("check")}Saved.</p>` : ""}
 <form method="post" action="/workspace/notifications">
@@ -1331,8 +1348,10 @@ export function workspacePage({
   linkedin = false,
   pinterest = false,
   boardsOf,
+  theme = "dark",
 } = {}) {
   const wanted = TAB_ALIASES[tab] || (tab === "team" && !team ? "settings" : tab);
+  const appearance = normalizeTheme(theme);
   const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" ? wanted : "start";
   const acrossBrands = (currentTab === "command-center" && Boolean(commandCenter?.entitled)) || currentTab === "calendar";
   const picked = selectedBrand(profiles, selectedBrandId);
@@ -1388,7 +1407,7 @@ ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</s
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed });
   } else if (currentTab === "settings") {
-    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team) })}${googlePanel(google)}`;
+    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team), theme: appearance })}${googlePanel(google)}`;
   } else if (currentTab === "team") {
     body = teamPanel(team, { done: teamDone, draft: teamDraft, atTopPlan: planLabel(trial) === "Agency" });
   } else if (currentTab === "developer") {
@@ -1411,7 +1430,7 @@ ${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinter
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
-<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access })}</div>
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance })}</div>
 ${workspaceNav(currentTab, { access, showSettings, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
 <main class="wrap" id="main"><div class="stack">
 ${paymentDue && manage ? paymentBanner(paymentDue) : ""}
@@ -1421,7 +1440,7 @@ ${body}
 </div>
 <footer class="quiet-foot"><span>PostPath by 1stStep.ai</span></footer></main>
 ${manage ? addBrandDialog({ profiles, trial, subscribed, brandLimitHit }) : ""}`,
-    { wide: true },
+    { wide: true, theme: appearance },
   );
 }
 
@@ -1465,7 +1484,7 @@ export function workspaceSignInPage({
   const signup = allowPublicSignup ? "New here? Signing in creates your free workspace. No card needed." : SIGNUP_CLOSED_COPY;
   return htmlShell(
     "Sign in to PostPath",
-    `<main class="auth"><div class="hero-card reveal"><div class="hero-in">
+    `<main class="auth"><div class="theme-bar">${themeToggle({ current: "dark", id: "signin-theme" })}</div><div class="hero-card reveal"><div class="hero-in">
 <section class="auth-form">
 ${brandLockup("https://postpath.dev/", { className: "auth-brand" })}
 <h1>Sign in to PostPath</h1>

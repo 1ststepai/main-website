@@ -2,7 +2,7 @@
 import { CLIENT_NOTE_MAX } from "./clientLinks.js";
 import { icon } from "./icons.js";
 import { networkName } from "./notifications.js";
-import { brandLockup, esc, htmlShell, postPreview, rejectReasons, whenTag } from "./pages.js";
+import { brandLockup, esc, htmlShell, postPreview, rejectReasons, themeToggle, whenTag } from "./pages.js";
 import { isLater } from "./postView.js";
 
 const HOME = "https://postpath.dev/";
@@ -31,7 +31,7 @@ export function clientNotePage(kind, { whiteLabel = false, cardPath = "" } = {})
   const [heading, body, tone] = NOTES[kind] || NOTES.error;
   return htmlShell(
     whiteLabel ? heading : `${heading} · PostPath`,
-    `<div class="${tone === "success" ? "mark-ok" : "mark-stop"}">${icon(tone === "success" ? "check" : "alert")}</div><h1>${esc(heading)}</h1>
+    `<div class="theme-bar">${themeToggle({ current: "dark", id: "client-note-theme" })}</div><div class="${tone === "success" ? "mark-ok" : "mark-stop"}">${icon(tone === "success" ? "check" : "alert")}</div><h1>${esc(heading)}</h1>
 <p>${esc(body)}</p>${cardPath ? approvedCard(cardPath) : ""}`,
     { home: HOME, branded: !whiteLabel },
   );
@@ -43,8 +43,9 @@ export function clientApprovalPage({ path, formKey, clientName, brandName, item,
   const hidden = `<input type="hidden" name="form" value="${esc(formKey)}" />`;
   return htmlShell(
     `Review a post for ${brandName}${whiteLabel ? "" : " · PostPath"}`,
-    `${whiteLabel ? "" : `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup(HOME)}</div></div></header>
+    `${whiteLabel ? "" : `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup(HOME)}<span class="spacer"></span>${themeToggle({ current: "dark", id: "client-theme" })}</div></div></header>
 `}<main class="wrap narrow"><div class="stack">
+${whiteLabel ? `<div class="theme-bar">${themeToggle({ current: "dark", id: "client-theme" })}</div>` : ""}
 <header class="page-head reveal"><div><h1>${clientName ? `${esc(clientName)}, please` : "Please"} review this post</h1><p>This is a draft for <strong>${esc(brandName)}</strong> on ${esc(network)}. It will not go out unless it is approved.</p></div></header>
 <div class="review">
 <article class="queue-card item reveal" style="--i:1">${postPreview(item, { name: brandName, logo_path: `${path}/logo` })}${mediaHidden ? `<div class="frame plain">${icon("image")}<span>This post has an image or video that cannot be shown here. Ask the team to send it to you before you approve.</span></div>` : ""}</article>
