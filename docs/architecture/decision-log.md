@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: Stale approval links refresh to the latest draft instead of dead-ending
+
+- **Owner / status:** Requested for Evan's review. Local implementation on `cursor/stale-draft-approval-0a24`. No merge and no public deploy.
+- **Decision:** A signed, unexpired approval token still identifies the draft after an in-place caption or media update. GET `/approve/:token` shows the latest draft and never approves. A signed-in Owner or Approver who taps Approve on a Queue card that already shows the latest `content_hash` can approve that version. A stale card refreshes in place with **Updated to latest — tap Approve**. Approve all approves waiting non-YouTube drafts at their latest version, shows a full-screen overlay with the official PostPath mark while the batch runs, then `303`s back to `/owner` with a green banner for the approved count and how many posts landed in open cadence windows. Message pages keep a tappable Back to Queue button on mobile. Repeat Approve, Approve All, and `/approve/:token` submits for a post that is already approved, scheduled, publishing, or published are idempotent no-ops that redirect back to `/owner` without publishing or re-slotting again. Save still refuses to overwrite a newer version. Token signatures, expiry, RBAC, YouTube individual approval, and Smart Cadence stay in force.
+- **Why:** AI or teammate edits were changing `content_hash` and leaving people on a blocking "draft changed" error from an old link or an Approval Queue tab that loaded before the update.
+- **Affected systems:** `packages/social-mcp` approval pages, queue cards, approve-all, and approval-link renewal.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath upload inspection, platform compliance, and publish reliability
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/upload-inspect-compliance-a42b`. No merge and no public deploy.
