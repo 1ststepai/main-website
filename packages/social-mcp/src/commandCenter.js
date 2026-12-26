@@ -345,11 +345,11 @@ function brandSummary({ brand, posts, actions, connectionOf, performance, now, o
     posts.filter((row) => row.sent !== null || row.needs_approval || row.status === "scheduled"),
     (row) => row.type.label,
   );
-  const next = posts
-    .filter((row) => row.status === "scheduled" && !row.needs_approval && row.scheduled !== null && row.scheduled >= now)
-    .reduce((soonest, row) => (soonest === null || row.scheduled < soonest ? row.scheduled : soonest), null);
+  const upcoming = (row) => row.scheduled !== null && row.scheduled >= now && (row.needs_approval || row.status === "scheduled" || row.status === "draft");
+  const next = posts.filter(upcoming).reduce((soonest, row) => (soonest === null || row.scheduled < soonest ? row.scheduled : soonest), null);
   const scored = posts.map((row) => row.quality).filter((value) => Number.isFinite(value));
   const week = now + 7 * DAY;
+  const draft_pending_count = posts.filter((row) => row.needs_approval && row.status !== "failed").length;
   return {
     profile_id: brand.id,
     name: brand.name,
@@ -364,10 +364,13 @@ function brandSummary({ brand, posts, actions, connectionOf, performance, now, o
     content_mix: [...mix.values()]
       .map((rows) => ({ type: rows[0].type.id, label: rows[0].type.label, count: rows.length }))
       .sort((a, b) => b.count - a.count),
-    pending_count: posts.filter((row) => row.needs_approval && row.status !== "failed").length + actions.length,
+    draft_pending_count,
+    account_change_count: actions.length,
+    pending_count: draft_pending_count + actions.length,
     queued_count: posts.filter((row) => ["draft", "scheduled", "on_hold"].includes(row.status) || row.needs_approval).length,
-    scheduled_week_count: posts.filter((row) => row.status === "scheduled" && !row.needs_approval && row.scheduled !== null && row.scheduled >= now && row.scheduled <= week).length,
+    scheduled_week_count: posts.filter((row) => upcoming(row) && row.scheduled <= week).length,
     avg_quality_score: scored.length ? Math.round(scored.reduce((total, value) => total + value, 0) / scored.length) : null,
+    quality_scores: scored,
     next_scheduled_at: iso(next),
     silent: isSilent(brand, posts, now),
     performance,
@@ -416,7 +419,7 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
     .flatMap((context) => upcomingRows(context, now + span * DAY, base))
     .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
   const brands = contexts.map(brandSummary);
-  const scored = brands.map((brand) => brand.avg_quality_score).filter((value) => Number.isFinite(value));
+  const scored = brands.flatMap((brand) => brand.quality_scores);
   return {
     generated_at: iso(now),
     days: span,
@@ -425,7 +428,7 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
     command_center_url: `${base}${COMMAND_CENTER_PATH}`,
     attention_total: attention.length,
     attention: attention.slice(0, max_attention),
-    brands,
+    brands: brands.map(({ quality_scores, ...brand }) => brand),
     waiting_approval: brands.reduce((total, brand) => total + brand.pending_count, 0),
     scheduled_this_week: brands.reduce((total, brand) => total + brand.scheduled_week_count, 0),
     avg_quality_score: scored.length ? Math.round(scored.reduce((total, value) => total + value, 0) / scored.length) : null,

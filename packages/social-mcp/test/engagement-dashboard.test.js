@@ -373,7 +373,7 @@ test("the address keeps every choice, and a brand's page links back with it", as
     const all = look(engine, { range: "90d" }).html;
     assert.match(all, /Total Brands/);
     assert.match(all, /Waiting Approval/);
-    assert.match(all, /href="\/\?tab=command-center&amp;brand=harbor&amp;range=90d"|href="\/\?tab=calendar&amp;brand=harbor"/);
+    assert.match(all, /href="\/\?tab=command-center&amp;brand=harbor&amp;range=90d"[^>]*>Harbor/);
     const one = look(engine, { range: "90d", brandId: "harbor" }).html;
     assert.match(one, /href="\/\?tab=command-center&amp;range=90d"[^>]*>[\s\S]{0,400}All brands/);
     assert.match(one, /By network/);

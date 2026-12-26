@@ -177,74 +177,92 @@ function connectedIcons(brand) {
     .join("")}</ul>`;
 }
 
-function brandStatus(brand, items) {
-  if (!items.length && !brand.silent) return { tone: "on", label: "On track" };
-  if (items.length && items.every((row) => row.kind === "approval_needed")) return { tone: "info", label: "Waiting on approval" };
-  return { tone: "warn", label: "Needs attention" };
-}
-
 function publishedCount(portfolio, brandId) {
   return (portfolio.brands.get(brandId) || []).reduce((total, row) => total + row.posts, 0);
 }
 
-function shortWhen(value) {
+function nextPostTime(value) {
   if (!value) return "None";
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return "None";
-  return at.toLocaleString("en-US", { timeZone: "UTC", weekday: "short", hour: "numeric", minute: "2-digit" }).replace(",", "");
+  const part = (options) => at.toLocaleString("en-US", { timeZone: "UTC", ...options });
+  const year = at.getUTCFullYear() === new Date().getUTCFullYear() ? {} : { year: "numeric" };
+  return `<time datetime="${at.toISOString()}" data-local-time data-next-post>${part({ month: "short", day: "numeric", ...year })}, ${part({ hour: "numeric", minute: "2-digit" })} UTC</time>`;
 }
 
-function metricTile(value, label) {
-  return `<div class="brand-metric"><b>${esc(String(value))}</b><span>${esc(label)}</span></div>`;
+function metricTile(value, label, { html = false } = {}) {
+  return `<div class="brand-metric"><b>${html ? value : esc(String(value))}</b><span>${esc(label)}</span></div>`;
 }
 
-function brandNextStep(brand, items, { manage, filtered, state }) {
-  const first = items[0];
-  if (brand.pending_count) {
-    const n = brand.pending_count;
+function brandFocus(brand, items) {
+  if (items.some((row) => row.kind === "reconnect_needed") || brand.channels.some((row) => row.status === "needs_reconnect")) return "reconnect";
+  if (items.some((row) => row.kind === "failed_post" || row.kind === "delivery_uncertain")) return "failed";
+  if ((brand.draft_pending_count || 0) + (brand.account_change_count || 0) > 0) return "approval";
+  if (brand.next_scheduled_at) return "on_track";
+  if (brand.silent) return "quiet";
+  return "on_track";
+}
+
+function brandStatus(brand, items) {
+  const focus = brandFocus(brand, items);
+  if (focus === "reconnect" || focus === "failed") return { tone: "warn", label: "Needs attention" };
+  if (focus === "approval") return { tone: "info", label: "Waiting on approval" };
+  if (focus === "quiet") return { tone: "", label: "No posts lately" };
+  return { tone: "on", label: "On track" };
+}
+
+function brandNextStep(brand, items, { manage, approve, filtered, state }) {
+  const focus = brandFocus(brand, items);
+  const first = (kind) => items.find((row) => (Array.isArray(kind) ? kind.includes(row.kind) : row.kind === kind));
+  if (focus === "reconnect") {
+    const row = first("reconnect_needed");
     return {
-      summary: n === 1 ? "1 draft is waiting for your approval." : `${n} drafts are waiting for your approval.`,
-      href: manage ? "/owner" : "",
-      label: n === 1 ? "Review 1 draft" : `Review ${n} drafts`,
-    };
-  }
-  if (first?.kind === "reconnect_needed") {
-    return {
-      summary: first.detail || "An account needs you to sign in again.",
-      href: manage ? localHref(first.action.url, commandCenterHref(state)) : "",
+      summary: row?.detail || "An account needs you to sign in again.",
+      href: manage && row?.action?.url ? localHref(row.action.url, commandCenterHref(state)) : "",
       label: "Reconnect account",
     };
   }
-  if (first?.kind === "failed_post" || first?.kind === "delivery_uncertain") {
+  if (focus === "failed") {
+    const row = first(["failed_post", "delivery_uncertain"]);
+    const reviewable = row?.action?.url && /^\/(?:owner|approve)(?:\/|$)/.test(new URL(row.action.url, "https://postpath.local").pathname);
     return {
-      summary: first.title,
-      href: manage && first.action?.url ? localHref(first.action.url, commandCenterHref(state)) : "",
-      label: first.action?.label || "Review post",
+      summary: row?.title || "A post did not publish.",
+      href: (manage || (approve && reviewable)) && row?.action?.url ? localHref(row.action.url, commandCenterHref(state)) : "",
+      label: "View failed post",
     };
   }
-  if (brand.silent || first?.kind === "silent_brand") {
+  if (focus === "approval") {
+    const drafts = brand.draft_pending_count || 0;
+    const changes = brand.account_change_count || 0;
+    if (drafts) {
+      return {
+        summary: drafts === 1 ? "1 draft is waiting for your approval." : `${drafts} drafts are waiting for your approval.`,
+        href: approve || manage ? `/owner?brand=${encodeURIComponent(brand.profile_id)}` : "",
+        label: drafts === 1 ? "Review 1 draft" : `Review ${drafts} drafts`,
+      };
+    }
+    return {
+      summary: changes === 1 ? "1 account change is waiting for review." : `${changes} account changes are waiting for review.`,
+      href: manage ? `/owner?brand=${encodeURIComponent(brand.profile_id)}` : "",
+      label: changes === 1 ? "Review account change" : "Review account changes",
+    };
+  }
+  if (focus === "quiet") {
     return {
       summary: "Nothing is scheduled for the next 7 days.",
       href: `/?tab=calendar&brand=${encodeURIComponent(brand.profile_id)}`,
       label: "Open Calendar",
     };
   }
-  if (first?.kind === "schedule_collision") {
-    return {
-      summary: first.title,
-      href: `/?tab=calendar&brand=${encodeURIComponent(brand.profile_id)}`,
-      label: "Open Calendar",
-    };
-  }
   if (!filtered) {
     return {
-      summary: brand.next_scheduled_at ? `Next post goes out ${shortWhen(brand.next_scheduled_at)}.` : "This brand is on track.",
+      summary: brand.next_scheduled_at ? "This brand is on track." : "This brand is on track.",
       href: commandCenterHref({ ...state, brandId: brand.profile_id, all: false }),
       label: "Open brand",
     };
   }
   return {
-    summary: brand.next_scheduled_at ? `Next post goes out ${shortWhen(brand.next_scheduled_at)}.` : "This brand is on track.",
+    summary: "This brand is on track.",
     href: `/?tab=calendar&brand=${encodeURIComponent(brand.profile_id)}`,
     label: "Open Calendar",
   };
@@ -292,14 +310,15 @@ function brandDetails(brand, { portfolio, manage }) {
 }
 
 function brandCard(brand, context, items) {
-  const { profiles, colors, portfolio, manage, filtered, state } = context;
+  const { profiles, colors, portfolio, manage, approve, filtered, state } = context;
   const status = brandStatus(brand, items);
-  const next = brandNextStep(brand, items, { manage, filtered, state });
+  const next = brandNextStep(brand, items, { manage, approve, filtered, state });
   const published = publishedCount(portfolio, brand.profile_id);
   const score = brand.avg_quality_score;
+  const brandHref = commandCenterHref({ ...state, brandId: brand.profile_id, all: false });
   return `<article class="brand-card item bc-${colors.get(brand.profile_id)}">
-<header class="brand-card-top">${brandAvatar(profiles.get(brand.profile_id), "xl")}<div class="brand-card-id"><h3>${esc(brand.name)}</h3>${connectedIcons(brand)}</div><span class="pill ${status.tone}">${esc(status.label)}</span></header>
-<div class="brand-metrics">${metricTile(brand.queued_count ?? brand.pending_count, "Queued")}${metricTile(score === null || score === undefined ? "—" : score, "Avg Score")}${metricTile(published, `Published (${portfolio.days}d)`)}${metricTile(shortWhen(brand.next_scheduled_at), "Next Post")}</div>
+<header class="brand-card-top">${brandAvatar(profiles.get(brand.profile_id), "xl")}<div class="brand-card-id"><h3><a href="${esc(brandHref)}">${esc(brand.name)}</a></h3>${connectedIcons(brand)}</div><span class="pill ${status.tone}">${esc(status.label)}</span></header>
+<div class="brand-metrics">${metricTile(brand.queued_count ?? brand.pending_count, "Queued")}${metricTile(score === null || score === undefined ? "—" : score, "Avg Score")}${metricTile(published, `Published (${portfolio.days}d)`)}${metricTile(nextPostTime(brand.next_scheduled_at), "Next Post", { html: true })}</div>
 <footer class="brand-card-foot"><p>${esc(next.summary)}</p>${next.href ? `<a class="btn yes" href="${esc(next.href)}">${esc(next.label)}<span class="sr-only"> for ${esc(brand.name)}</span></a>` : `<span class="note">Ask the workspace owner</span>`}</footer>
 </article>`;
 }
@@ -392,13 +411,13 @@ function pageHead({ brief, brands, portfolio, state, filtered, returnTo, manage 
 <div class="cc-tools">${segment("Posts published in", range)}${manage && measurable ? `<form method="post" action="/owner/metrics/refresh"><input type="hidden" name="return" value="${esc(returnTo)}" /><button class="btn no" type="submit" data-busy-label="Refreshing">${icon("refresh")}<span data-label>Refresh</span></button></form>` : ""}</div></header>`;
 }
 
-export function commandCenterBody({ brief, portfolio, brands, state, reviewed = "", refreshed = "", access: { manage } = { manage: true } }) {
+export function commandCenterBody({ brief, portfolio, brands, state, reviewed = "", refreshed = "", access: { manage, approve = manage } = { manage: true, approve: true } }) {
   const profiles = new Map(brands.map((brand) => [brand.id, brand]));
   const colors = new Map(brands.map((brand, index) => [brand.id, index % COLORS]));
   const brandNames = new Map(brands.map((brand) => [brand.id, brand.name]));
   const filtered = Boolean(brief.profile_id);
   const returnTo = commandCenterHref(state);
-  const context = { profiles, colors, brandNames, returnTo, state, portfolio, filtered, manage };
+  const context = { profiles, colors, brandNames, returnTo, state, portfolio, filtered, manage, approve };
   const [tone, ownerMessage, memberMessage] = REVIEWED[reviewed] || (manage && REFRESHED[refreshed]) || [];
   const message = manage ? ownerMessage : memberMessage || ownerMessage;
   return `${pageHead({ brief, brands, ...context })}
