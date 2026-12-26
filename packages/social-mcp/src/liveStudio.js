@@ -250,17 +250,25 @@ export function buildFfmpegTeeCommand({
   return args;
 }
 
+export function safeFfmpegBin(bin = "ffmpeg") {
+  const value = String(bin || "ffmpeg").trim();
+  if (value === "ffmpeg") return "ffmpeg";
+  if (/^\/[A-Za-z0-9._/-]+\/ffmpeg$/.test(value) && !value.includes("..")) return value;
+  return "ffmpeg";
+}
+
 export function detectFfmpeg(bin = "ffmpeg", spawnSyncImpl = spawnSync) {
+  const safeBin = safeFfmpegBin(bin);
   try {
-    const result = spawnSyncImpl(bin, ["-version"], { encoding: "utf8", timeout: 4000 });
+    const result = spawnSyncImpl(safeBin, ["-version"], { encoding: "utf8", timeout: 4000 });
     if (result?.status === 0) {
       const line = String(result.stdout || result.stderr || "").split("\n")[0] || "ffmpeg";
-      return { available: true, bin, version: line.slice(0, 120) };
+      return { available: true, bin: safeBin, version: line.slice(0, 120) };
     }
   } catch {
     // Missing binary is a normal test and laptop state.
   }
-  return { available: false, bin, version: "", message: FFMPEG_MISSING_MESSAGE };
+  return { available: false, bin: safeBin, version: "", message: FFMPEG_MISSING_MESSAGE };
 }
 
 export function brandAccentColor(profile, memory) {
@@ -343,6 +351,7 @@ export function createLiveStudio({
   spawnSyncImpl = spawnSync,
   ffmpegBin = env.POSTPATH_FFMPEG_BIN || "ffmpeg",
 } = {}) {
+  ffmpegBin = safeFfmpegBin(ffmpegBin);
   if (!store?.sqlite) throw mcpError("live_store_missing", "Live Studio needs the PostPath SQLite store.", 500);
   createLiveStudioTables(store.sqlite);
   const sqlite = store.sqlite;
@@ -757,7 +766,7 @@ export function createLiveStudio({
     proc.stderr?.on?.("data", (chunk) => {
       const text = String(chunk || "");
       if (/error|failed|connection refused|timed out/i.test(text)) {
-        session.lastError = `${label}: ${text.replace(/rtmps?:\/\/\S+/gi, "rtmp://[destination]").slice(0, 240)}`;
+        session.lastError = `${label}: ${text.replace(/rtmps?:\/\/\S+/gi, "rtmps://[destination]").slice(0, 240)}`;
       }
     });
     proc.on?.("exit", (code) => {

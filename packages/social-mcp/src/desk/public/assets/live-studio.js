@@ -37,7 +37,7 @@ function $(id) { return document.getElementById(id); }
 async function api(path, options = {}) {
   const response = await fetch(path, {
     credentials: "same-origin",
-    headers: { accept: "application/json", ...(options.body && !(options.body instanceof Blob) && !(options.body instanceof FormData) ? { "content-type": "application/json" } : {}), ...(options.headers || {}) },
+    headers: { accept: "application/json", ...(options.body && !(options.body instanceof Blob) && !(options.body instanceof FormData) ? { "content-type": "application/json" } : {}), ...options.headers },
     ...options,
     body: options.body && !(options.body instanceof Blob) && !(options.body instanceof FormData) && typeof options.body !== "string" ? JSON.stringify(options.body) : options.body,
   });
@@ -229,7 +229,16 @@ async function loadBrand() {
 }
 
 function renderPresets() {
-  presetSelect.innerHTML = `<option value="">Custom layout</option>` + state.presets.map((row) => `<option value="${row.id}">${escapeHtml(row.name)}</option>`).join("");
+  const custom = document.createElement("option");
+  custom.value = "";
+  custom.textContent = "Custom layout";
+  presetSelect.replaceChildren(custom);
+  for (const row of state.presets) {
+    const option = document.createElement("option");
+    option.value = String(row.id || "");
+    option.textContent = String(row.name || "");
+    presetSelect.append(option);
+  }
   if (state.presets[0]) presetSelect.value = state.presets[0].id;
 }
 
@@ -256,15 +265,31 @@ function applyPreset(preset) {
 }
 
 function renderDestinations() {
-  $("dest-list").innerHTML = state.destinations.map((row) => `<li>
-    <label class="check"><input type="checkbox" data-dest="${row.id}" ${row.enabled ? "checked" : ""}> ${escapeHtml(row.label)} · ${escapeHtml(row.platform)}</label>
-    <div>${escapeHtml(row.rtmp_url)} · ${escapeHtml(row.stream_key_masked)}</div>
-    <button type="button" data-del="${row.id}">Remove</button>
-  </li>`).join("") || "<li>No destinations yet. Add an RTMP key to multistream.</li>";
-}
-
-function escapeHtml(value) {
-  return String(value || "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const list = $("dest-list");
+  if (!state.destinations.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No destinations yet. Add an RTMP key to multistream.";
+    list.replaceChildren(empty);
+    return;
+  }
+  list.replaceChildren(...state.destinations.map((row) => {
+    const item = document.createElement("li");
+    const label = document.createElement("label");
+    label.className = "check";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.dataset.dest = String(row.id || "");
+    box.checked = Boolean(row.enabled);
+    label.append(box, document.createTextNode(` ${row.label || ""} · ${row.platform || ""}`));
+    const meta = document.createElement("div");
+    meta.textContent = `${row.rtmp_url || ""} · ${row.stream_key_masked || ""}`;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.dataset.del = String(row.id || "");
+    remove.textContent = "Remove";
+    item.append(label, meta, remove);
+    return item;
+  }));
 }
 
 async function ensureMic() {
@@ -345,8 +370,8 @@ async function goLive() {
     if (state.socket?.readyState === 1) state.socket.send(await event.data.arrayBuffer());
   };
   state.recorder.start(500);
-  pollHealth();
-  pollChat();
+  void pollHealth();
+  void pollChat();
 }
 
 async function endLive() {
@@ -385,33 +410,47 @@ async function pollHealth() {
     const data = await api(`/api/live/broadcasts/${state.broadcast.id}/health`);
     $("live-kbps").textContent = `${data.estimated_kbps || 0} kbps`;
     $("health-error").textContent = data.last_error || "";
-    $("health-dests").innerHTML = (data.destinations || []).map((row) => `<li>${escapeHtml(row.label)} <span class="pill ${row.status}">${escapeHtml(row.status)}</span></li>`).join("");
+    $("health-dests").replaceChildren(...(data.destinations || []).map((row) => {
+      const item = document.createElement("li");
+      const pill = document.createElement("span");
+      pill.className = `pill ${["connected", "reconnecting", "error"].includes(row.status) ? row.status : ""}`.trim();
+      pill.textContent = String(row.status || "");
+      item.append(document.createTextNode(`${row.label || ""} `), pill);
+      return item;
+    }));
   } catch {
     // Keep the studio usable if a health poll fails.
   }
-  setTimeout(pollHealth, 1500);
+  setTimeout(() => { void pollHealth(); }, 1500);
 }
 
 async function pollChat() {
   if (!state.broadcast) return;
   try {
     const data = await api(`/api/live/broadcasts/${state.broadcast.id}/chat`);
-    $("chat-feed").innerHTML = (data.comments || []).map((row) => `<li data-id="${escapeHtml(row.id)}">
-      <strong>${escapeHtml(row.author)}</strong> · ${escapeHtml(row.platform)}<div>${escapeHtml(row.text)}</div>
-      <button type="button" data-show="${escapeHtml(row.id)}">Show on Stream</button>
-    </li>`).join("");
-    $("chat-feed").querySelectorAll("[data-show]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const comment = (data.comments || []).find((row) => row.id === btn.dataset.show);
-        const same = state.overlays.comment?.id === comment?.id;
-        state.overlays.comment = same ? null : comment;
-        btn.closest("li").classList.toggle("on", !same);
+    $("chat-feed").replaceChildren(...(data.comments || []).map((row) => {
+      const item = document.createElement("li");
+      item.dataset.id = String(row.id || "");
+      const author = document.createElement("strong");
+      author.textContent = String(row.author || "");
+      const body = document.createElement("div");
+      body.textContent = String(row.text || "");
+      const show = document.createElement("button");
+      show.type = "button";
+      show.dataset.show = String(row.id || "");
+      show.textContent = "Show on Stream";
+      show.addEventListener("click", () => {
+        const same = state.overlays.comment?.id === row.id;
+        state.overlays.comment = same ? null : row;
+        item.classList.toggle("on", !same);
       });
-    });
+      item.append(author, document.createTextNode(` · ${row.platform || ""}`), body, show);
+      return item;
+    }));
   } catch {
     // Chat is optional when no live tokens are present.
   }
-  if (state.live) setTimeout(pollChat, 2500);
+  if (state.live) setTimeout(() => { void pollChat(); }, 2500);
 }
 
 function tick() {
@@ -446,7 +485,7 @@ $("btn-mic").addEventListener("click", async () => {
 });
 $("btn-go-live").addEventListener("click", () => goLive().catch((error) => { $("health-error").textContent = error.message; }));
 $("btn-end").addEventListener("click", () => endLive().catch((error) => { $("health-error").textContent = error.message; }));
-brandSelect.addEventListener("change", () => loadBrand().catch((error) => { $("health-error").textContent = error.message; }));
+brandSelect.addEventListener("change", () => { void loadBrand().catch((error) => { $("health-error").textContent = error.message; }); });
 presetSelect.addEventListener("change", () => applyPreset(state.presets.find((row) => row.id === presetSelect.value)));
 $("btn-save-preset").addEventListener("click", async () => {
   const name = prompt("Preset name", `${state.brandName} show`) || "";
@@ -499,8 +538,8 @@ $("sim-chat").addEventListener("submit", async (event) => {
   const form = new FormData(event.target);
   await api(`/api/live/broadcasts/${state.broadcast.id}/chat`, { method: "POST", body: { author: form.get("author"), text: form.get("text") } });
   event.target.reset();
-  pollChat();
+  void pollChat();
 });
 
 paint();
-loadBrand().catch((error) => { $("health-error").textContent = error.message; });
+void loadBrand().catch((error) => { $("health-error").textContent = error.message; });
