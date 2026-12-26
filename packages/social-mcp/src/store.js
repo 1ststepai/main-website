@@ -164,7 +164,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     };
   }
 
-  function upsertProfile({ id, name, voice }) {
+  function upsertProfile({ id, name, voice, timezone }) {
     reload();
     const profileId = normalizeProfileId(id);
     if (profileId.length < 2 || !/^[a-z0-9]/.test(profileId)) {
@@ -182,6 +182,9 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
       trust_mode: existing?.trust_mode || "review",
       read_only: existing?.read_only || false,
       ...(existing?.logo_url ? { logo_url: existing.logo_url } : {}),
+      ...(timezone || existing?.timezone ? { timezone: String(timezone || existing.timezone).slice(0, 80) } : {}),
+      ...(existing?.cadence ? { cadence: existing.cadence } : {}),
+      ...(existing?.cadence_conflict ? { cadence_conflict: existing.cadence_conflict } : {}),
       created_at: existing?.created_at || stamp,
       updated_at: stamp,
     };
@@ -559,6 +562,16 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     return profile;
   }
 
+  function patchProfile(profileId, patch = {}) {
+    reload();
+    assertProfileWritable(profileId);
+    const profile = db.profiles[String(profileId || "")];
+    if (!profile) throw mcpError("unknown_profile", "Unknown profile.", 404);
+    Object.assign(profile, patch, { updated_at: new Date(now()).toISOString() });
+    persist();
+    return profile;
+  }
+
   return {
     key,
     homePaths,
@@ -571,6 +584,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     upsertProfile,
     setBrandLogo,
     setTrustMode,
+    patchProfile,
     listConnections,
     getConnection,
     saveConnection,

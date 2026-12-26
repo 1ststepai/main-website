@@ -967,6 +967,7 @@ export function createDeskServer({
               } catch (error) {
                 console.error("[postpath] evergreen fill failed for", tenant.id, error.message);
               }
+              await tenantEngine.tickCadenceEscalation();
               await tenantEngine.publishDue();
               await sendDueTrialReminders(tenant);
               await sendPostNotifications({
@@ -989,6 +990,7 @@ export function createDeskServer({
         } catch (error) {
           console.error("[postpath] evergreen fill failed", error.message);
         }
+        await rootEngine.tickCadenceEscalation();
         await rootEngine.publishDue();
       }
     } catch (error) {
@@ -1137,6 +1139,13 @@ export function createDeskServer({
       },
     });
     const snap = snapshot(engine);
+    const cadenceQueue = engine.queueCadenceConflicts();
+    const conflictBrands = (model.state.brandId ? cadenceQueue.brands.filter((row) => row.profile_id === model.state.brandId) : cadenceQueue.brands);
+    const respaceHtml = extra.access?.manage && conflictBrands.length
+      ? `<section class="cadence-banner" data-cadence-respace>${conflictBrands
+          .map((row) => `<form method="post" action="/workspace/queue/respace"><input type="hidden" name="profile_id" value="${esc(row.profile_id)}" /><input type="hidden" name="return" value="/?tab=calendar${model.state.brandId ? `&brand=${encodeURIComponent(model.state.brandId)}` : ""}" /><button class="btn no" type="submit">Re-space Queue<span class="sr-only"> for ${esc(row.brand)}</span></button></form>`)
+          .join("")}</section>`
+      : "";
     return workspacePage({
       tab: "calendar",
       profiles,
@@ -1145,6 +1154,8 @@ export function createDeskServer({
       posts,
       trial: snap.trial,
       selectedBrandId: model.state.brandId,
+      cadenceQueue,
+      respaced: url.searchParams.get("respaced") || "",
       calendar: {
         body: calendarBody({
           model,
@@ -1152,6 +1163,7 @@ export function createDeskServer({
           access: extra.access,
           platforms: CALENDAR_PLATFORMS.filter((platform) => platform !== "tiktok" || engine.tiktokConfigured()),
           cadenceHtml: cadenceStripHtml(cadenceStatus(engine, { brand_id: model.state.brandId, now: engine.now() }), { esc }),
+          respaceHtml,
           actions: Object.fromEntries(
             posts
               .filter((post) => model.items.some((row) => row.id === post.id))
@@ -1367,6 +1379,10 @@ export function createDeskServer({
       aiCredits: engine.getAiCredits(),
       env,
       sharePublicViralStats: Boolean(engine.store.workspaceSettings?.sharePublicViralStats?.()),
+      cadenceQueue: engine.queueCadenceConflicts(),
+      cadenceWebhookUrl: engine.store.workspaceSettings?.cadenceWebhookUrl?.() || "",
+      cadenceEscalationMinutes: engine.store.workspaceSettings?.cadenceEscalationMinutes?.() || 60,
+      respaced: url.searchParams.get("respaced") || "",
       ...extra,
     });
   }
@@ -2188,6 +2204,44 @@ export function createDeskServer({
         ownerUrl.pathname = "/";
         ownerUrl.search = `?tab=socials&brand=${encodeURIComponent(body.profile_id || "")}`;
         sendText(res, 200, workspaceView(engine, ownerUrl, { access: viewer(req), ownerSignedIn: true }), "text/html; charset=utf-8");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/brand/cadence") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
+        const cadence = Object.fromEntries(
+          ["instagram", "facebook", "linkedin", "youtube", "tiktok", "pinterest", "x"].map((platform) => [
+            platform,
+            { max_per_day: body[`${platform}_max`], min_gap_hours: body[`${platform}_gap`] },
+          ]),
+        );
+        scoped.updateBrandCadence({ profile_id: body.profile_id, cadence });
+        res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(body.profile_id || "")}&saved=1#brand-cadence`, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/queue/respace") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
+        const result = scoped.respaceQueue({ profile_id: body.profile_id });
+        const back = String(body.return || "/owner");
+        const join = back.includes("?") ? "&" : "?";
+        res.writeHead(303, { location: `${back}${join}respaced=${encodeURIComponent(String(result.respaced))}`, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/cadence-settings") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
+        scoped.saveCadenceWorkspaceSettings({ webhook_url: body.webhook_url, escalation_minutes: body.escalation_minutes });
+        res.writeHead(303, { location: "/?tab=settings&saved=1", ...SECURITY_HEADERS });
+        res.end();
         return;
       }
 

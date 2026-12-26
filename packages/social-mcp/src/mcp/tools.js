@@ -48,6 +48,9 @@ export const DEFAULT_MCP_TOOLS = [
   "list_live_destinations",
   "get_live_broadcast_status",
   "create_live_broadcast_clips",
+  "get_brand_cadence",
+  "update_brand_cadence",
+  "respace_queue",
 ];
 
 function tool(handler, { auth, name, scope, onError, roots } = {}) {
@@ -411,7 +414,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   add(
     "schedule_post",
     "Schedule a draft. Review mode still needs owner approval.",
-    { post_id: z.string().min(8), scheduled_at: z.string(), confirm_private: z.boolean().optional(), allow_duplicate: z.boolean().optional() },
+    { post_id: z.string().min(8), scheduled_at: z.string(), confirm_private: z.boolean().optional(), allow_duplicate: z.boolean().optional(), allow_cadence_override: z.boolean().optional().describe("Keep the requested time even if it breaks this brand's daily cap or minimum gap.") },
     HINTS.write,
     async (args) => {
       const post = eng.store.getPost(args.post_id);
@@ -434,7 +437,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   add(
     "publish_post",
     "Publish now. Review drafts still need owner approval. Assistants cannot self-approve.",
-    { post_id: z.string().min(8), force: z.boolean().optional(), allow_duplicate: z.boolean().optional() },
+    { post_id: z.string().min(8), force: z.boolean().optional(), allow_duplicate: z.boolean().optional(), allow_cadence_override: z.boolean().optional().describe("Publish even if this would break the brand's cadence.") },
     HINTS.publish,
     async (args) => {
       const post = eng.store.getPost(args.post_id);
@@ -511,6 +514,46 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     HINTS.read,
     async (args) => eng.cadenceStatus({ brand_id: args.brand_id || "" }),
     "posts:read",
+  );
+
+  add(
+    "get_brand_cadence",
+    "Show each brand's daily post caps and minimum hours between posts. Defaults are already set. Optional profile_id limits the report to one brand.",
+    { profile_id: z.string().min(2).max(64).optional().describe("Brand id from status. Omit to see every brand.") },
+    HINTS.read,
+    async (args) => eng.getBrandCadence({ profile_id: args.profile_id || "" }),
+    "posts:read",
+  );
+
+  add(
+    "update_brand_cadence",
+    "Change one brand's posting cadence. Pass only the platforms you want to edit, each with max_per_day and min_gap_hours.",
+    {
+      profile_id: z.string().min(2).max(64),
+      timezone: z.string().min(2).max(80).optional(),
+      cadence: z
+        .record(
+          z.string(),
+          z.object({
+            max_per_day: z.number().int().min(1).max(24).optional(),
+            min_gap_hours: z.number().int().min(1).max(72).optional(),
+            weekdays_preferred: z.boolean().optional(),
+          }),
+        )
+        .optional(),
+    },
+    HINTS.write,
+    async (args) => eng.updateBrandCadence(args),
+    "drafts:write",
+  );
+
+  add(
+    "respace_queue",
+    "Re-space one brand's scheduled queue so each platform follows its daily cap and minimum gap. Use this when status reports a queue_cadence_conflict.",
+    { profile_id: z.string().min(2).max(64).describe("Brand id from status.") },
+    HINTS.write,
+    async (args) => eng.respaceQueue(args),
+    "drafts:write",
   );
 
   add(

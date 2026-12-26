@@ -130,6 +130,7 @@ test("Save & Approve edits, approves, and sends in one step", async () => {
     assert.equal(brandEvents(engine)[0].edited_before_approve, 1);
 
     const typed = await draft(engine, { caption: "Second beens" });
+    engine.store.savePost({ ...saved(typed), cadence_override: true });
     await post(link(typed), { decision: "approve", text: "Second beans", when: "now" });
     await waitFor(() => saved(typed).status === "published");
     assert.equal(sent[1], "Second beans", "words typed on the page are never dropped by a plain Approve");
@@ -161,7 +162,7 @@ test("a time picked on the page is saved in UTC, approved with the post, and kep
     assert.ok(approvalIsValid(saved(row)));
 
     const noScript = await draft(engine, { caption: "No script here" });
-    const wall = soon(96);
+    const wall = soon(110);
     await post(link(noScript), { decision: "save_approve", text: noScript.caption, when: "later", local_time: wall.slice(0, 16), utc_at: "" });
     assert.equal(saved(noScript).scheduled_at, wall, "without JavaScript the field is UTC, as labelled");
     assert.equal(saved(noScript).status, "scheduled");
@@ -171,6 +172,7 @@ test("a time picked on the page is saved in UTC, approved with the post, and kep
 test("switching a scheduled draft to publish immediately sends it as soon as it is approved", async () => {
   await withReview(49409, async ({ engine, post, link, sent, saved, waitFor }) => {
     const row = await draft(engine, { scheduled_at: soon(72) });
+    engine.store.savePost({ ...saved(row), cadence_override: true });
     await post(link(row), { decision: "save_approve", text: row.caption, when: "now" });
     await waitFor(() => saved(row).status !== "scheduled" && saved(row).status !== "publishing");
     assert.equal(saved(row).status, "published", saved(row).error?.message);
@@ -178,6 +180,7 @@ test("switching a scheduled draft to publish immediately sends it as soon as it 
 
     const cleared = await draft(engine, { caption: "Time cleared by the assistant", scheduled_at: soon(72) });
     await engine.updateDraft({ post_id: cleared.id, scheduled_at: null });
+    engine.store.savePost({ ...saved(cleared), cadence_override: true });
     await post(link(cleared), { decision: "approve" });
     await waitFor(() => saved(cleared).status !== "scheduled" && saved(cleared).status !== "publishing");
     assert.equal(saved(cleared).status, "published", saved(cleared).error?.message);

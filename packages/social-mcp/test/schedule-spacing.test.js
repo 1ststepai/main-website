@@ -20,15 +20,15 @@ async function withEngine(fn) {
   }
 }
 
-test("two Facebook posts requested for the same hour space at least 4 hours apart", async () => {
+test("two Facebook posts requested for the same hour space at least 6 hours apart", async () => {
   await withEngine(async (engine) => {
     const when = "2026-12-24T17:00:00.000Z";
     const first = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Morning espresso is ready for the first wave of regulars today.", scheduled_at: when });
     const second = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption: "Afternoon pastry case is stocked for the second wave of regulars today.", scheduled_at: when });
     const gap = Math.abs(Date.parse(second.post.scheduled_at) - Date.parse(first.post.scheduled_at)) / 36e5;
-    assert.ok(gap >= 4, `gap was ${gap}`);
+    assert.ok(gap >= 6, `gap was ${gap}`);
     if (second.schedule_adjusted) {
-      assert.equal(second.schedule_adjusted.min_gap_hours, 4);
+      assert.equal(second.schedule_adjusted.min_gap_hours, 6);
       assert.equal(second.schedule_adjusted.original_scheduled_at, new Date(when).toISOString());
     }
   });
@@ -36,7 +36,7 @@ test("two Facebook posts requested for the same hour space at least 4 hours apar
 
 test("LinkedIn, YouTube, and Pinterest enforce their own minimum gaps", () => {
   assert.equal(minGapHours("linkedin"), 18);
-  assert.equal(minGapHours("youtube"), 12);
+  assert.equal(minGapHours("youtube"), 18);
   assert.equal(minGapHours("pinterest"), 2);
   const posts = [
     { id: "a", profile_id: "acme", platform: "linkedin", status: "scheduled", scheduled_at: "2026-12-24T15:00:00.000Z" },
@@ -59,7 +59,7 @@ test("LinkedIn, YouTube, and Pinterest enforce their own minimum gaps", () => {
     scheduledAt: "2026-12-24T20:00:00.000Z",
     now: NOW,
   });
-  assert.ok(Math.abs(Date.parse(youtube.scheduled_at) - Date.parse("2026-12-24T19:00:00.000Z")) >= 12 * 36e5);
+  assert.ok(Math.abs(Date.parse(youtube.scheduled_at) - Date.parse("2026-12-24T19:00:00.000Z")) >= 18 * 36e5);
 
   const pin = spaceScheduledAt({
     posts: [{ id: "p", profile_id: "acme", platform: "pinterest", status: "scheduled", scheduled_at: "2026-12-24T15:00:00.000Z" }],
