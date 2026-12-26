@@ -25,6 +25,9 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.doesNotMatch(html, /Approve once\. Queue every brand/);
   assert.match(html, /Start free with 1 brand/);
   assert.match(html, /AI social posting desk/);
+  assert.match(html, /1stStep\.ai puts you on the PostPath/);
+  assert.match(html, /1stStep\.ai gets you in the door\. PostPath takes it from there/);
+  assert.match(html, /1stStep\.ai gets you set up and puts you on the PostPath/);
   assert.match(html, /AI social media scheduler/);
   assert.match(html, /For developers/);
   assert.match(html, /data-dev-link/);
@@ -574,6 +577,8 @@ test("PostPath header nav CTA says Log in while page CTAs still start free", asy
     const nav = html.match(/<div class="nav-actions">[\s\S]*?<\/div>/)?.[0] || "";
     assert.match(nav, new RegExp(`href="https://mcp\\.postpath\\.dev/workspace" data-cta="Log in" data-placement="${placement}">Log in</a>`), file);
     assert.doesNotMatch(nav, /Start free with 1 brand/, file);
+    const links = html.match(/<nav class="links" aria-label="Primary">[\s\S]*?<\/nav>/)?.[0] || "";
+    assert.match(links, /data-roadmap-link[^>]*>Roadmap</, file);
   }
   const home = await source("postpath/index.html");
   assert.match(home, /data-cta="Start free with 1 brand" data-placement="hero"/);

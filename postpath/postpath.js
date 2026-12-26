@@ -37,7 +37,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("resize", () => {
-  if (window.matchMedia("(min-width: 721px)").matches) closeMenu();
+  if (window.matchMedia("(min-width: 861px)").matches) closeMenu();
 });
 
 document.querySelectorAll("[data-docs-link]").forEach((link) => {
