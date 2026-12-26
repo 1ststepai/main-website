@@ -325,6 +325,18 @@ sandbox?.querySelectorAll("[data-sandbox-jump]").forEach((button) => {
 
 if (sandbox) setSandboxStep("prompt");
 
+const story = document.getElementById("story");
+if (story && !reduceMotion && "IntersectionObserver" in window) {
+  const storyObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      story.classList.add("is-in");
+      storyObserver.disconnect();
+    });
+  }, { threshold: 0.35 });
+  storyObserver.observe(story);
+}
+
 document.querySelectorAll('a[href^="https://mcp.postpath.dev/workspace"]').forEach((link) => {
   link.setAttribute("href", withClientRef(link.href, analytics().getAttribution()));
 });

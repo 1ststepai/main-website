@@ -3,7 +3,6 @@
 > Multi-brand AI social media scheduler. An AI assistant drafts. The owner uses 1-tap approval. Official APIs are the delivery path. Start free with 1 brand.
 
 - Product site: https://postpath.dev/
-- Also: https://postpath.1ststep.ai/ and https://www.1ststep.ai/postpath/
 - For developers: https://postpath.dev/developers
 - Docs: https://postpath.dev/docs
 - Proof: https://postpath.dev/proof (live server check, and the posts PostPath published for its own account)
@@ -17,7 +16,7 @@
 - MCP server card: https://postpath.dev/.well-known/mcp/server-card.json
 - Registry manifest: https://postpath.dev/server.json
 - Brand Command Center add-on: https://mcp.postpath.dev/?tab=command-center
-- Publisher: 1stStep.ai, https://www.1ststep.ai/
+- Publisher: PostPath, https://postpath.dev/
 - Contact: evan@1ststep.ai
 - Instagram: https://www.instagram.com/post.path/ (@post.path)
 - Facebook Page: https://www.facebook.com/people/PostPath/61597651775266/
@@ -34,7 +33,7 @@ Strict brand isolation: a draft for Brand A can never publish to Brand B.
 
 ## What is included
 
-- Room 1, live today: Unified Accounts Hub, compact content calendar, and a web composer with drag-and-drop media upload and live-ranked tags. Public roadmap: https://postpath.dev/roadmap
+- Room 1, live today: Unified Accounts Hub, compact content calendar, Command Center, AI credits or your own key, and a web composer with drag-and-drop media upload and live-ranked tags. Evergreen Vault, CSV import, and Live Studio are shipping next. Public roadmap: https://postpath.dev/roadmap
 - Edit on the Approve screen: change the caption, or pick a new date and time shown in your own time zone, then approve. Every plan.
 - Client approval links: a client approves one post, or asks for a change, from a private link with no PostPath account. Growth and Agency. Agency can hide the PostPath logo on that page.
 - Team invites and roles: Owner, Editor, and Approver. Seats are 1 on Free, 2 on Starter, 10 on Growth, and unlimited on Agency. Every post stays locked to its own brand.

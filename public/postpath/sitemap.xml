@@ -56,7 +56,7 @@
   </url>
   <url>
     <loc>https://postpath.dev/terms</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>
   </url>
@@ -80,7 +80,7 @@
   </url>
   <url>
     <loc>https://postpath.dev/server.json</loc>
-    <lastmod>2026-12-19</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
