@@ -408,6 +408,11 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     return db.assets[String(assetId || "")] || null;
   }
 
+  function listAssets() {
+    reload();
+    return Object.values(db.assets || {});
+  }
+
   /** Drops uploads that only deleted posts used. Returns the files for the caller to remove. */
   function dropUnusedAssets(assetIds) {
     reload();
@@ -600,6 +605,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     deleteProfile,
     saveAsset,
     getAsset,
+    listAssets,
     dropUnusedAssets,
     saveDiscovery,
     getDiscovery,

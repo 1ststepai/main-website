@@ -77,6 +77,10 @@ import {
 } from "./brandCadence.js";
 import { assertWorkspaceDuplicate, brandReuseNotes, draftFixHints } from "./duplicateCheck.js";
 import { resolveMusicMeta } from "./musicMeta.js";
+import { applyInspection, inspectMediaFile, uploadWarnings } from "./mediaInspect.js";
+import { autoFormatDraft, inspectPlatformCompliance } from "./platformCompliance.js";
+import { findLiveMetaPost } from "./deliveryReconcile.js";
+import { expiryWarningCopy, tokenExpiryState } from "./tokenExpiry.js";
 import { cleanDraftedBy, cleanFeedbackNote, needsRevision, withRevisionFields } from "./revision.js";
 import { listYouTubePlaylists } from "./youtubeMeta.js";
 import { cadenceStatus as buildCadenceStatus } from "./cadenceTracker.js";
@@ -324,7 +328,7 @@ export function createEngine({
     return {
       tenant_id: tenantId,
       profiles: store.listProfiles(),
-      connections: store.listConnections(),
+      connections: store.listConnections().map((row) => decorateConnection(row)),
       oauth_redirect_uri: oauth.redirectUri || socialRedirectUri(env),
       public_base_url: baseUrl(),
       mcp_url: `${baseUrl()}/mcp`,
@@ -388,12 +392,20 @@ export function createEngine({
 
   function decorateConnection(connection) {
     if (!connection) return connection;
-    const needs = connection.status && connection.status !== "connected";
+    const expiry = tokenExpiryState(store.readSecrets(connection.profile_id, connection.platform), { now: now() });
+    const expired = expiry.token_expired;
+    const needs = (connection.status && connection.status !== "connected") || expired;
+    const label = PLATFORM_LABELS[connection.platform] || connection.platform;
     return {
       ...connection,
-      status_label: connectionStatusLabel(connection, needs),
-      reconnect_url: needs ? ensureReconnectDiscovery(connection.platform, connection.profile_id) : null,
+      status: expired && (!connection.status || connection.status === "connected") ? "needs_reconnect" : connection.status,
+      status_label: connectionStatusLabel({ ...connection, status: needs ? "needs_reconnect" : connection.status }, needs),
+      reconnect_url: needs || expiry.token_expiring ? ensureReconnectDiscovery(connection.platform, connection.profile_id) : null,
       reconnect_action: needs ? reconnectActionCopy(connection.platform) : null,
+      token_expires_at: expiry.token_expires_at,
+      token_expiring: expiry.token_expiring,
+      token_expired: expiry.token_expired,
+      expiry_warning: expiryWarningCopy(label, expiry),
     };
   }
 
@@ -746,12 +758,16 @@ export function createEngine({
     });
     const coerced = privacyWasCoerced(platform, input.privacy_status);
     const hints = post.sample_only ? [] : store.brandMemory.draftHints(post);
-    const fixes = post.sample_only ? [] : fixHintsFor(post);
+    const compliance = post.sample_only ? { compliance_issues: [], fix_hints: [] } : complianceFor(post);
+    const mediaNotes = post.sample_only ? [] : mediaWarningsFor(post);
+    const fixes = post.sample_only ? [] : [...new Set([...fixHintsFor(post), ...compliance.fix_hints, ...mediaNotes])];
     return {
       post,
       ...approvalFields(post),
       ...(hints.length ? { brand_hints: hints } : {}),
       ...(fixes.length ? { fix_hints: fixes } : {}),
+      ...(compliance.compliance_issues.length ? { compliance_issues: compliance.compliance_issues } : {}),
+      ...(mediaNotes.length ? { media_warnings: mediaNotes } : {}),
       ...(lacksTitle(post) && !post.sample_only ? { title_note: "YouTube videos need a title. Add one with update_draft before the owner reviews this." } : {}),
       ...(post.scheduled_at ? { schedule_note: `Proposed for ${post.scheduled_at}. Nothing is scheduled until the owner approves it.` } : {}),
       ...(spaced.schedule_adjusted ? { schedule_adjusted: spaced.schedule_adjusted } : {}),
@@ -786,11 +802,52 @@ export function createEngine({
       post.media_path = assets[0].media_path;
       post.media_content_type = assets[0].mime;
       if (assets[0].public_url) post.media_url = refreshAssetPublicUrl(assets[0]) || assets[0].public_url;
+      if (assets[0].audio_fingerprint && !post.audio_fingerprint) post.audio_fingerprint = assets[0].audio_fingerprint;
+      if (assets[0].duration_sec && !post.video_duration_ms) post.video_duration_ms = Math.round(Number(assets[0].duration_sec) * 1000);
     } else {
       post.media_path = null;
       post.media_url = null;
       post.media_content_type = null;
     }
+  }
+
+  function assetsForPost(post) {
+    return (post?.media || []).map((id) => store.getAsset(id)).filter(Boolean);
+  }
+
+  function inspectSavedAsset(asset, { profileId } = {}) {
+    if (!asset?.media_path) return asset;
+    applyInspection(asset, inspectMediaFile(asset.media_path, asset.mime));
+    if (profileId) asset.profile_id = profileId;
+    asset.warnings = uploadWarnings({
+      asset,
+      assets: store.listAssets(),
+      posts: store.listPosts(),
+      profileId: profileId || asset.profile_id || "",
+      now: now(),
+    });
+    store.saveAsset(asset);
+    return asset;
+  }
+
+  function complianceFor(post) {
+    return inspectPlatformCompliance(post, { assets: assetsForPost(post) });
+  }
+
+  function mediaWarningsFor(post) {
+    const notes = [];
+    for (const asset of assetsForPost(post)) {
+      notes.push(
+        ...uploadWarnings({
+          asset,
+          assets: store.listAssets(),
+          posts: store.listPosts(),
+          profileId: post.profile_id,
+          now: now(),
+        }),
+      );
+    }
+    return [...new Set(notes)];
   }
 
   async function updateDraft(input) {
@@ -841,13 +898,17 @@ export function createEngine({
     Object.assign(post, resolveMusicMeta({ ...post, ...input }, { store, mediaPath: post.media_path }));
     store.savePost(post);
     const hints = post.sample_only ? [] : store.brandMemory.draftHints(post);
-    const fixes = post.sample_only ? [] : fixHintsFor(post);
+    const compliance = post.sample_only ? { compliance_issues: [], fix_hints: [] } : complianceFor(post);
+    const mediaNotes = post.sample_only ? [] : mediaWarningsFor(post);
+    const fixes = post.sample_only ? [] : [...new Set([...fixHintsFor(post), ...compliance.fix_hints, ...mediaNotes])];
     return {
       post,
       ...approvalFields(post),
       quality_score: post.quality_score,
       ...(hints.length ? { brand_hints: hints } : {}),
       ...(fixes.length ? { fix_hints: fixes } : {}),
+      ...(compliance.compliance_issues.length ? { compliance_issues: compliance.compliance_issues } : {}),
+      ...(mediaNotes.length ? { media_warnings: mediaNotes } : {}),
       ...(post.platform === "youtube" ? { youtube_score: post.quality_score, thumbnail_score: post.thumbnail_score } : post.thumbnail_score ? { thumbnail_score: post.thumbnail_score } : {}),
       ...(post.quality_floor ? { quality_floor: post.quality_floor } : {}),
       ...(spaced.schedule_adjusted ? { schedule_adjusted: spaced.schedule_adjusted } : {}),
@@ -1380,14 +1441,41 @@ export function createEngine({
       memory: profile.id ? store.brandMemory.view(profile) : {},
       now: now(),
     });
-    const hints = [...(profile.id ? store.brandMemory.draftHints(post) : []), ...draftFixHints({
-      posts: profileId ? store.listPosts({ profileId }) : [],
-      post,
-      now: now(),
-      store,
-      quality,
-    })];
-    return { quality_score: quality, fix_hints: hints, brand_hints: hints, brand_brief: profile.id ? brandBrief(profile) : null };
+    const compliance = inspectPlatformCompliance(post, { assets: assetsForPost(post) });
+    const mediaNotes = mediaWarningsFor(post);
+    const hints = [...new Set([
+      ...(profile.id ? store.brandMemory.draftHints(post) : []),
+      ...draftFixHints({
+        posts: profileId ? store.listPosts({ profileId }) : [],
+        post,
+        now: now(),
+        store,
+        quality,
+      }),
+      ...compliance.fix_hints,
+      ...mediaNotes,
+    ])];
+    return {
+      quality_score: quality,
+      fix_hints: hints,
+      brand_hints: hints,
+      compliance_issues: compliance.compliance_issues,
+      ...(mediaNotes.length ? { media_warnings: mediaNotes } : {}),
+      brand_brief: profile.id ? brandBrief(profile) : null,
+    };
+  }
+
+  async function autoFormatSavedDraft({ post_id } = {}) {
+    const post = store.getPost(post_id);
+    if (!post) throw mcpError("not_found", "Post not found.", 404);
+    const formatted = autoFormatDraft(post);
+    return updateDraft({
+      post_id,
+      caption: formatted.caption,
+      title: formatted.title,
+      description: formatted.description,
+      cover_timestamp_ms: formatted.cover_timestamp_ms,
+    });
   }
 
   function refreshQuality(post, { publishNow = false } = {}) {
@@ -2268,6 +2356,7 @@ export function createEngine({
 
   async function publishDue({ profile_id, limit = 5, skip_youtube = false } = {}) {
     recoverStalePublishing();
+    await reconcileUncertainPosts();
     const isDue = (post) =>
       post?.status === "scheduled" &&
       post.scheduled_at &&
@@ -2524,7 +2613,7 @@ export function createEngine({
       created_at: new Date(now()).toISOString(),
     };
     asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
-    store.saveAsset(asset);
+    inspectSavedAsset(asset);
     return publicAsset(asset);
   }
 
@@ -2548,7 +2637,7 @@ export function createEngine({
     return { asset: saveImportedAsset({ filename: filename || "upload.bin", mime: cleanMime, bytes, source: "stage_media" }) };
   }
 
-  async function createUploadUrl({ filename, mime, size }) {
+  async function createUploadUrl({ filename, mime, size, profile_id } = {}) {
     const cleanMime = assertMime(mime);
     const bytes = Number(size);
     if (!Number.isFinite(bytes) || bytes < 1 || bytes > UPLOAD_MAX_BYTES) {
@@ -2563,6 +2652,7 @@ export function createEngine({
       size: bytes,
       media_path: null,
       pending: true,
+      ...(profile_id && store.getProfile(profile_id) ? { profile_id } : {}),
       created_at: new Date(now()).toISOString(),
     });
     return {
@@ -2601,7 +2691,7 @@ export function createEngine({
       pending: false,
     };
     asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
-    store.saveAsset(asset);
+    inspectSavedAsset(asset, { profileId: pending.profile_id });
     return publicAsset(asset);
   }
 
@@ -2629,7 +2719,7 @@ export function createEngine({
           created_at: new Date(now()).toISOString(),
         };
         asset.public_url = signedMediaUrl(baseUrl(), { assetId: asset.id, tenantId, key: store.key });
-        store.saveAsset(asset);
+        inspectSavedAsset(asset);
         return { asset: publicAsset(asset) };
       } catch (error) {
         unlinkQuietly(tempPath);
@@ -2641,7 +2731,7 @@ export function createEngine({
   async function uploadMedia(input = {}) {
     if (input.source) return importMedia({ source: input.source });
     if (input.filename && input.mime && input.size) {
-      return createUploadUrl({ filename: input.filename, mime: input.mime, size: input.size });
+      return createUploadUrl({ filename: input.filename, mime: input.mime, size: input.size, profile_id: input.profile_id });
     }
     throw mcpError(
       "invalid_media",
@@ -3097,8 +3187,8 @@ export function createEngine({
 
   async function movePostToDraft({ post_id }) {
     const post = requireOwnedPost(post_id);
-    if (!["failed", "scheduled", "on_hold"].includes(post.status)) {
-      throw mcpError("invalid_status", "Only a failed, scheduled, or held post can move back to Drafts.", 409);
+    if (!["failed", "scheduled", "on_hold", "delivery_uncertain"].includes(post.status)) {
+      throw mcpError("invalid_status", "Only a failed, scheduled, held, or unconfirmed post can move back to Drafts.", 409);
     }
     post.status = "draft";
     post.scheduled_at = null;
@@ -3118,7 +3208,16 @@ export function createEngine({
 
   async function retryFailedPost({ post_id }) {
     const post = requireOwnedPost(post_id);
-    if (post.status !== "failed") throw mcpError("invalid_status", "Only a failed post can be retried.", 409);
+    if (post.status === "delivery_uncertain") {
+      const checked = await reconcileUncertainPost(post);
+      if (checked.resolved) return { post: checked.post, already_live: true };
+      post.status = "failed";
+      post.error = { code: "delivery_uncertain", message: checked.message || deliveryUncertainCopy(post.platform) };
+      post.updated_at = new Date(now()).toISOString();
+      store.savePost(post);
+    } else if (post.status !== "failed") {
+      throw mcpError("invalid_status", "Only a failed post can be retried.", 409);
+    }
     assertPlatformCanQueue(post.platform, env, "publish");
     if (post.platform === "youtube") assertYoutubeHumanApproval(post);
     return publishPost({ post_id: post.id, force: true });
@@ -3223,17 +3322,64 @@ export function createEngine({
     return !onboarding.mapping_saved_at || Boolean(onboarding.publishing_enabled?.[profileId]);
   }
 
+  async function reconcileUncertainPost(post) {
+    if (!post || post.status !== "delivery_uncertain") return { post, resolved: false };
+    if (!["instagram", "facebook"].includes(post.platform)) {
+      return {
+        post,
+        resolved: false,
+        message: deliveryUncertainCopy(post.platform),
+        action: `Check on ${post.platform}`,
+      };
+    }
+    const connection = store.getConnection(post.profile_id, post.platform);
+    const secrets = store.readSecrets(post.profile_id, post.platform);
+    let live = null;
+    try {
+      live = await findLiveMetaPost({ post, connection, secrets, fetchImpl });
+    } catch {
+      live = null;
+    }
+    if (live?.platform_post_id) {
+      post.platform_post_id = live.platform_post_id;
+      post.published_url = live.published_url || post.published_url;
+      post.status = "published";
+      post.error = null;
+      post.published_at = post.published_at || new Date(now()).toISOString();
+      post.updated_at = new Date(now()).toISOString();
+      store.savePost(post);
+      return { post, resolved: true, published_url: post.published_url, platform_post_id: post.platform_post_id };
+    }
+    return {
+      post,
+      resolved: false,
+      message: `We still cannot find this post on ${post.platform === "instagram" ? "Instagram" : "Facebook"}. Open the account and look for it. If it is not there, you can retry.`,
+      action: `Check on ${post.platform}`,
+      retry_ok: true,
+    };
+  }
+
+  async function reconcileUncertainPosts() {
+    const rows = store.listPosts({ status: "delivery_uncertain" }).filter((post) => ["instagram", "facebook"].includes(post.platform));
+    const results = [];
+    for (const post of rows) results.push(await reconcileUncertainPost(post));
+    return results;
+  }
+
   async function checkDelivery({ post_id }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     if (post.status !== "delivery_uncertain") return { post, checked: false };
+    const result = await reconcileUncertainPost(post);
     return {
-      post,
+      post: result.post,
       checked: true,
-      message: deliveryUncertainCopy(post.platform),
-      action: `Check on ${post.platform}`,
-      published_url: post.published_url,
-      platform_post_id: post.platform_post_id,
+      resolved: Boolean(result.resolved),
+      message: result.resolved ? "This post is live." : result.message || deliveryUncertainCopy(post.platform),
+      action: result.resolved ? "Open the live post" : result.action || `Check on ${post.platform}`,
+      published_url: result.post.published_url,
+      platform_post_id: result.post.platform_post_id,
+      retry_ok: Boolean(result.retry_ok),
     };
   }
 
@@ -3277,6 +3423,7 @@ export function createEngine({
     createDraft,
     updateDraft,
     scoreDraftPost,
+    autoFormatSavedDraft,
     ownerEditDraft,
     schedulePost,
     cancelScheduledPost,

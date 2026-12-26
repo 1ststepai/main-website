@@ -93,6 +93,15 @@ function nextAction({ brands, rows, configured }) {
       label: `Reconnect ${PLATFORM_LABELS[broken.platform]}`,
     };
   }
+  const soon = rows.find((row) => row.token_expiring);
+  if (soon) {
+    return {
+      kind: "reconnect",
+      text: soon.expiry_warning || `Reconnect ${PLATFORM_LABELS[soon.platform]} for ${soon.brand_name} before the login expires.`,
+      href: soon.reconnect_href,
+      label: `Reconnect ${PLATFORM_LABELS[soon.platform]}`,
+    };
+  }
   const missing = rows.find((row) => row.status === "not_connected" && row.available);
   if (missing) {
     return {
@@ -163,12 +172,14 @@ export function buildAccountsHub({
         handle: handleOf(label),
         initial: initialOf(label, brand.name),
         updated_at: stampOf(connection),
-        status_reason: status === "needs_reconnect" ? connection?.status_reason || "" : "",
+        status_reason: status === "needs_reconnect" ? connection?.status_reason || connection?.expiry_warning || "" : connection?.expiry_warning || "",
+        token_expiring: Boolean(connection?.token_expiring),
+        expiry_warning: connection?.expiry_warning || "",
         available,
         connect_href: `/connect/start?provider=${encodeURIComponent(provider)}&brand=${encodeURIComponent(brand.id)}`,
         reconnect_href: `/reconnect/${encodeURIComponent(provider)}?brand=${encodeURIComponent(brand.id)}`,
         can_connect: status === "not_connected" && available,
-        can_reconnect: status === "needs_reconnect" && available,
+        can_reconnect: (status === "needs_reconnect" || Boolean(connection?.token_expiring)) && available,
         can_disconnect: status !== "not_connected",
       });
     }
@@ -177,7 +188,7 @@ export function buildAccountsHub({
   const scoped = allRows.filter((row) => {
     if (state.brandId && row.profile_id !== state.brandId) return false;
     if (state.platform !== "all" && row.platform !== state.platform) return false;
-    if (state.attention && row.status !== "needs_reconnect") return false;
+    if (state.attention && row.status !== "needs_reconnect" && !row.token_expiring) return false;
     return true;
   });
 

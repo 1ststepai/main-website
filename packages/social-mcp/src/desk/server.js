@@ -964,6 +964,7 @@ export function createDeskServer({
   const quietSeconds = Number(env.POSTPATH_NOTIFY_QUIET_SECONDS ?? 60);
   let dueTimer = null;
   let dueInFlight = false;
+  let acceptingPublish = true;
   const metricsIntervalMs = resolveMetricsIntervalMs(env);
   const reminderRetryAt = new Map();
   const metricsStop = new AbortController();
@@ -977,7 +978,7 @@ export function createDeskServer({
   }
 
   async function runPublishDue() {
-    if (dueInFlight) return;
+    if (!acceptingPublish || dueInFlight) return;
     dueInFlight = true;
     try {
       clientLinks?.purge();
@@ -1920,7 +1921,7 @@ export function createDeskServer({
         const voice = String(body.voice || "").trim();
         const id = uniqueBrandId(scoped, name);
         try {
-          await scoped.upsertProfile({ id, name, voice });
+          await scoped.upsertProfile({ id, name, voice, timezone: String(body.timezone || "").trim() || undefined });
         } catch (error) {
           if (error.code === "brand_limit" && wantsHtmlPage(req)) {
             sendText(
@@ -2242,7 +2243,7 @@ export function createDeskServer({
             { max_per_day: body[`${platform}_max`], min_gap_hours: body[`${platform}_gap`] },
           ]),
         );
-        scoped.updateBrandCadence({ profile_id: body.profile_id, cadence });
+        scoped.updateBrandCadence({ profile_id: body.profile_id, cadence, timezone: String(body.timezone || "").trim() || undefined });
         res.writeHead(303, { location: `/?tab=socials&brand=${encodeURIComponent(body.profile_id || "")}&saved=1#brand-cadence`, ...SECURITY_HEADERS });
         res.end();
         return;
@@ -2663,9 +2664,25 @@ export function createDeskServer({
         return;
       }
 
-      if (req.method === "POST" && url.pathname === "/api/check-delivery") {
-        const body = await readJson(req);
+      if (req.method === "POST" && (url.pathname === "/api/check-delivery" || url.pathname === "/owner/posts/check-delivery")) {
+        const body = url.pathname === "/api/check-delivery" ? await readJson(req) : await readForm(req);
         const result = await engine.checkDelivery({ post_id: body.post_id });
+        if (url.pathname === "/owner/posts/check-delivery" && wantsHtmlPage(req)) {
+          const live = result.resolved && result.published_url ? result.published_url : "/owner";
+          sendText(
+            res,
+            200,
+            messagePage({
+              title: result.resolved ? "Post is live" : "Could not confirm yet",
+              heading: result.resolved ? "This post is live" : "Could not confirm yet",
+              body: result.message,
+              actionHref: live,
+              actionLabel: result.resolved ? "View post" : "Back to Queue",
+            }),
+            "text/html; charset=utf-8",
+          );
+          return;
+        }
         sendJson(res, 200, { ok: true, ...result });
         return;
       }
@@ -3128,6 +3145,14 @@ export function createDeskServer({
         }
       }
 
+      if (req.method === "POST" && url.pathname === "/workspace/compose/auto-format") {
+        assertOwnerBrowserRequest(req, { env, port });
+        if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
+        const body = await readForm(req);
+        sendJson(res, 200, { ok: true, ...(await engine.autoFormatSavedDraft({ post_id: body.post_id })) });
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/workspace/compose/score") {
         assertOwnerBrowserRequest(req, { env, port });
         if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
@@ -3362,8 +3387,18 @@ export function createDeskServer({
     return { url, port, due_interval_ms: dueIntervalMs };
   }
 
-  async function stop() {
+  async function drainPublishing() {
+    acceptingPublish = false;
     stopDueLoop();
+    const drainMs = Math.max(0, Number(env.POSTPATH_SHUTDOWN_DRAIN_MS) || 25_000);
+    const deadline = Date.now() + drainMs;
+    while (dueInFlight && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+  }
+
+  async function stop({ closeStore = false } = {}) {
+    await drainPublishing();
     metricsStop.abort();
     rootEngine.liveStudio?.shutdown();
     shutdownAllLiveRelays();
@@ -3372,6 +3407,13 @@ export function createDeskServer({
     await new Promise((resolve) => server.close(() => resolve()));
     clientLinks?.close();
     await deskRuntime.stop();
+    if (closeStore) {
+      try {
+        rootEngine.store.close();
+      } catch {
+        // Store may already be closed after a previous shutdown.
+      }
+    }
   }
 
   return {

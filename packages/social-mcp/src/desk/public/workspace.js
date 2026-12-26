@@ -583,6 +583,27 @@ document.querySelectorAll("[data-zone]").forEach((el) => {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (zone) el.textContent = `Times are in your time zone (${zone.replaceAll("_", " ")})`;
 });
+(() => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!zone) return;
+  document.querySelectorAll("[data-timezone-select]").forEach((select) => {
+    const current = select.dataset.timezoneCurrent || select.value || zone;
+    if (![...select.options].some((option) => option.value === zone)) {
+      const option = document.createElement("option");
+      option.value = zone;
+      option.textContent = zone.replaceAll("_", " ");
+      select.prepend(option);
+    }
+    select.value = current || zone;
+    if (!select.value) select.value = zone;
+  });
+  document.querySelectorAll("[data-timezone-note]").forEach((el) => {
+    el.textContent = `Scheduled times use ${zone.replaceAll("_", " ")}.`;
+  });
+  document.querySelectorAll("[data-timezone-active]").forEach((el) => {
+    el.textContent = (el.textContent && el.textContent !== "this device" ? el.textContent : zone).replaceAll("_", " ");
+  });
+})();
 
 /** Calendar filters keep every choice in the address. Changing a select reloads with the new query. */
 document.querySelectorAll("select[data-auto-submit]").forEach((select) => {

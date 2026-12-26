@@ -11,14 +11,14 @@ const TINY_MP4 = Buffer.from([
   0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d, 0x6d, 0x70, 0x34, 0x31,
 ]);
 
-async function withComposer(port, fn) {
+async function withComposer(_port, fn) {
   const fetchImpl = googleLoginFetch({
     extra: async (href) => {
       if (href.includes("api.resend.com")) return { ok: true, json: async () => ({ id: "msg" }) };
       throw new Error(`unexpected fetch ${href}`);
     },
   });
-  await withSelfServeDesk({ port, fetchImpl }, async ({ base, runtime }) => {
+  await withSelfServeDesk({ port: 0, fetchImpl }, async ({ base, runtime }) => {
     const { cookie } = await googleSignIn(base, { next: "/" });
     const engine = runtime.engineFor(runtime.tenants.tenantIdForEmail("ada@example.com"));
     await engine.upsertProfile({ id: "acme", name: "Acme Coffee", voice: "Neighborhood espresso bar" });
@@ -54,7 +54,7 @@ async function upload(base, cookie, post, { filename, mime, bytes }) {
 }
 
 test("signed-out visitors cannot open the composer or mint an upload URL", async () => {
-  await withSelfServeDesk({ port: 49511, fetchImpl: googleLoginFetch() }, async ({ base }) => {
+  await withSelfServeDesk({ port: 0, fetchImpl: googleLoginFetch() }, async ({ base }) => {
     const page = await fetch(`${base}/workspace/compose`, { redirect: "manual" });
     assert.equal(page.status, 200);
     assert.match(await page.text(), /Sign in|Continue with Google|Email me/i);
@@ -68,7 +68,7 @@ test("signed-out visitors cannot open the composer or mint an upload URL", async
 });
 
 test("the composer page has a dropzone, New Post entry, and ranked suggestion groups", async () => {
-  await withComposer(49512, async ({ open }) => {
+  await withComposer(0, async ({ open }) => {
     const home = await open("/");
     const homeHtml = await home.text();
     assert.match(homeHtml, /New Post/);
@@ -89,7 +89,7 @@ test("the composer page has a dropzone, New Post entry, and ranked suggestion gr
 });
 
 test("a text-only Facebook draft can be saved from the web composer", async () => {
-  await withComposer(49513, async ({ engine, post }) => {
+  await withComposer(0, async ({ engine, post }) => {
     const saved = await post("/workspace/compose", {
       profile_id: "acme",
       platform: "facebook",
@@ -105,7 +105,7 @@ test("a text-only Facebook draft can be saved from the web composer", async () =
 });
 
 test("Instagram without media stays on the composer with a clear hint", async () => {
-  await withComposer(49514, async ({ post }) => {
+  await withComposer(0, async ({ post }) => {
     const refused = await post("/workspace/compose", {
       profile_id: "acme",
       platform: "instagram",
@@ -118,7 +118,7 @@ test("Instagram without media stays on the composer with a clear hint", async ()
 });
 
 test("authenticated upload attaches media to a new draft and can replace or remove it later", async () => {
-  await withComposer(49515, async ({ base, cookie, engine, open, post }) => {
+  await withComposer(0, async ({ base, cookie, engine, open, post }) => {
     const image = await upload(base, cookie, post, { filename: "latte.png", mime: "image/png", bytes: PNG });
     const created = await post("/workspace/compose", {
       profile_id: "acme",
@@ -181,7 +181,7 @@ test("authenticated upload attaches media to a new draft and can replace or remo
 });
 
 test("upload URL rejects a bad type, and another workspace cannot read the asset", async () => {
-  await withComposer(49516, async ({ base, cookie, post }) => {
+  await withComposer(0, async ({ base, cookie, post }) => {
     const bad = await post("/workspace/media/upload-url", { filename: "notes.pdf", mime: "application/pdf", size: 12 }, { json: true });
     assert.equal(bad.status, 400);
     assert.match((await bad.json()).message, /not supported/);
@@ -196,7 +196,7 @@ test("upload URL rejects a bad type, and another workspace cannot read the asset
 });
 
 test("live suggestions rank draft keywords and honor dismiss", async () => {
-  await withComposer(49517, async ({ engine, post }) => {
+  await withComposer(0, async ({ engine, post }) => {
     await engine.createDraft({
       profile_id: "acme",
       platform: "instagram",
