@@ -543,11 +543,15 @@ function approveAllBanner(params, manage) {
   const skipped = countParam(params, "skipped");
   const waiting = countParam(params, "waiting");
   const held = countParam(params, "held");
-  const heldCopy = held
-    ? `${held} draft${held === 1 ? "" : "s"} updated after page load — review ${held === 1 ? "it" : "them"} below`
-    : "";
+  const draftWord = held === 1 ? "draft" : "drafts";
+  const reviewWord = held === 1 ? "it" : "them";
+  const heldCopy = held ? `${held} ${draftWord} updated after page load — review ${reviewWord} below` : "";
+  let approvedCopy = "Nothing was approved.";
+  if (approved && held) approvedCopy = `${approved} approved · ${heldCopy}`;
+  else if (approved) approvedCopy = `${approved} approved.`;
+  else if (held) approvedCopy = heldCopy;
   return [
-    approved && held ? `${approved} approved · ${heldCopy}` : approved ? `${approved} approved.` : held ? heldCopy : "Nothing was approved.",
+    approvedCopy,
     scheduled ? `${scheduled} post${scheduled === 1 ? "" : "s"} scheduled into open cadence windows.` : "",
     youtube ? "YouTube videos need individual approval." : "",
     skipped ? `${skipped} item${skipped === 1 ? "" : "s"} ${skipped === 1 ? "was" : "were"} not approved.` : "",

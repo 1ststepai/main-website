@@ -504,7 +504,7 @@ ${group(account.map((id) => sheetRow(id, { tab, brandId, badge: id === "billing"
 
 /** Kept outside `.shell` so `position: fixed` is not trapped by the shell backdrop-filter. */
 function phoneNav(tab, opts = {}) {
-  const { access = OWNER_ACCESS, pendingCount = 0, brandId = "", commandCenter = false, liveStudio = false } = opts;
+  const { access = OWNER_ACCESS, pendingCount = 0, brandId = "", commandCenter = false } = opts;
   const phone = phoneNavTabs(access, { commandCenter });
   return `<nav class="phone-nav" aria-label="Primary">
 ${phone.map((id) => navLink(id, { tab, brandId, pendingCount, label: PHONE_LABELS[id] || TABS[id][1] })).join("\n")}
