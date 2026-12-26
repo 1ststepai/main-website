@@ -377,7 +377,10 @@ function outcomeCopy(outcome, post, { manage = true } = {}) {
     payment_due: "Approved, but publishing is paused because your last payment did not go through. Update your payment in Billing, then press Publish now in your Queue.",
   };
   const heading = outcome.state === "scheduled" ? "Approved and scheduled" : outcome.state === "sending" ? "Approved — sending now" : "Approved";
-  return { title: heading, heading, body: bodies[outcome.state], tone: ["not_connected", "payment_due"].includes(outcome.state) ? "problem" : "success" };
+  let rollover = "";
+  if (outcome.rolled_over === "next_week") rollover = " Rolled into next week because this week's goal is already hit.";
+  else if (outcome.rolled_over === "next_day") rollover = " Rolled into the next open day because today's goal is already hit.";
+  return { title: heading, heading, body: `${bodies[outcome.state] || ""}${rollover}`.trim(), tone: ["not_connected", "payment_due"].includes(outcome.state) ? "problem" : "success" };
 }
 
 /** Path for logging and error rendering. Never throws, even on a malformed request target. */
@@ -535,6 +538,15 @@ function countParam(params, name) {
 }
 
 /** Flash copy for the queue after Approve all. Query values are counts, never draft text. */
+function rolloverBannerNote(params) {
+  const rolledWeek = countParam(params, "rolled_week");
+  const rolledDay = countParam(params, "rolled_day");
+  return [
+    rolledWeek ? `${rolledWeek} rolled into next week (weekly goal already hit)` : "",
+    rolledDay ? `${rolledDay} rolled into the next day (daily goal already hit)` : "",
+  ].filter(Boolean).join(" · ");
+}
+
 function approveAllBanner(params, manage) {
   if (!params.has("approved")) return "";
   const approved = Math.max(0, Number(params.get("approved") || 0) || 0);
@@ -542,8 +554,10 @@ function approveAllBanner(params, manage) {
   const youtube = countParam(params, "youtube");
   const skipped = countParam(params, "skipped");
   const waiting = countParam(params, "waiting");
+  const rollover = rolloverBannerNote(params);
+  const lead = approved ? `${approved} approved` : "Nothing was approved";
   return [
-    approved ? `${approved} approved.` : "Nothing was approved.",
+    rollover ? `${lead} · ${rollover}` : `${lead}.`,
     scheduled ? `${scheduled} post${scheduled === 1 ? "" : "s"} scheduled into open cadence windows.` : "",
     youtube ? "YouTube videos need individual approval." : "",
     skipped ? `${skipped} item${skipped === 1 ? "" : "s"} ${skipped === 1 ? "was" : "were"} not approved.` : "",
@@ -551,6 +565,24 @@ function approveAllBanner(params, manage) {
     params.get("payment") === "1" ? (manage ? "Publishing is paused until you update your payment in Billing." : "Publishing is paused for this workspace. Ask its owner.") : "",
     waiting ? `${waiting} need${waiting === 1 ? "s" : ""} a connected account first. ${manage ? "Connect it, then press Publish now in your Queue." : "Ask the workspace owner to connect it."}` : "",
   ].filter(Boolean).join(" ");
+}
+
+function rolloverCounts(posts) {
+  let rolledWeek = 0;
+  let rolledDay = 0;
+  for (const post of posts || []) {
+    const kind = post?.schedule_adjusted?.rolled_over || post?.rolled_over;
+    if (kind === "next_week") rolledWeek += 1;
+    else if (kind === "next_day") rolledDay += 1;
+  }
+  return { rolledWeek, rolledDay };
+}
+
+function withRolloverQuery(query, posts) {
+  const { rolledWeek, rolledDay } = rolloverCounts(posts);
+  if (rolledWeek) query.set("rolled_week", String(rolledWeek));
+  if (rolledDay) query.set("rolled_day", String(rolledDay));
+  return query;
 }
 
 /** The path always carries a link for the version on screen, so approving works after any earlier edit. */
@@ -1183,10 +1215,16 @@ export function createDeskServer({
     if (!connection || (connection.status && connection.status !== "connected")) return { state: "not_connected" };
     const later = Date.parse(post.scheduled_at || "") > Date.now();
     if (!later && engine.publishingPaused()) return { state: "payment_due" };
-    const { queued, post: saved } = await engine.queueApprovedPost({ post_id: post.id });
+    const queuedResult = await engine.queueApprovedPost({ post_id: post.id });
+    const { queued, post: saved } = queuedResult;
     if (!queued) return { state: "unchanged" };
     queueAndKick();
-    return { state: Date.parse(saved.scheduled_at) > Date.now() ? "scheduled" : "sending", post: saved };
+    return {
+      state: Date.parse(saved.scheduled_at) > Date.now() ? "scheduled" : "sending",
+      post: saved,
+      rolled_over: queuedResult.rolled_over || saved.schedule_adjusted?.rolled_over || null,
+      rollover_reason: queuedResult.rollover_reason || saved.schedule_adjusted?.rollover_reason || null,
+    };
   }
 
   function workspaceTab(engine, url, extra) {
@@ -2421,6 +2459,10 @@ export function createDeskServer({
         if (outcomes.some((outcome) => outcome.state === "sending")) query.set("sending", "1");
         if (outcomes.some((outcome) => outcome.state === "payment_due")) query.set("payment", "1");
         if (waiting) query.set("waiting", String(waiting));
+        withRolloverQuery(
+          query,
+          outcomes.map((outcome) => outcome.post).filter(Boolean),
+        );
         seeOther(res, `/owner?${query}`);
         return;
       }
@@ -2658,11 +2700,21 @@ export function createDeskServer({
           returnToCommandCenter(res, returnTo, outcome.state);
           return;
         }
+        if (decision === "approve" && body.from === "queue" && outcome.rolled_over) {
+          const query = new URLSearchParams({ approved: "1" });
+          withRolloverQuery(query, [outcome.post || engine.store.getPost(post.id)]);
+          seeOther(res, `/owner?${query}`);
+          return;
+        }
         const copy =
           decision === "approve"
             ? outcomeCopy(outcome, post, access)
             : { title: "Rejected", heading: "Rejected", body: "This draft was rejected. Nothing was published." };
-        sendText(res, 200, messagePage({ ...copy, actionHref: "/owner", actionLabel: "Back to Queue" }), "text/html; charset=utf-8");
+        const backHref =
+          decision === "approve" && outcome.rolled_over
+            ? `/owner?${withRolloverQuery(new URLSearchParams({ approved: "1" }), [outcome.post || engine.store.getPost(post.id)])}`
+            : "/owner";
+        sendText(res, 200, messagePage({ ...copy, actionHref: backHref, actionLabel: "Back to Queue" }), "text/html; charset=utf-8");
         return;
       }
 

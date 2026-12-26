@@ -3,6 +3,7 @@
  * Defaults work out of the box. Brand settings can tighten or loosen them.
  */
 import { DEFAULT_TIMEZONE } from "./qualityScorer.js";
+import { weeklyCoveredCount, weeklyTargetFor, weekWindow } from "./weeklyGoals.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
@@ -148,7 +149,34 @@ export function cadenceBlockReason({ at, others, rules, timeZone, allowWeekend =
   return "";
 }
 
-export function nextOpenCadenceSlot({
+function weekFill({ posts, profile, platform, at, timeZone, excludeId }) {
+  const target = weeklyTargetFor(platform, profile);
+  const count = weeklyCoveredCount({
+    posts,
+    profileId: profile.id,
+    platform,
+    at,
+    timeZone,
+    excludeId,
+  });
+  return { target, count, full: count >= target };
+}
+
+function rolloverCopy({ kind, rules, count, target }) {
+  if (kind === "next_week") {
+    return `This week's ${rules.label} goal (${count}/${target}) is already hit — scheduled for next Monday`;
+  }
+  if (kind === "next_day") {
+    return `Today's ${rules.label} daily goal (${rules.max_per_day}/${rules.max_per_day}) is already hit — scheduled for the next open day`;
+  }
+  return null;
+}
+
+/**
+ * Next open cadence slot, rolling past a full day or a full Mon–Sun week.
+ * Returns ISO time plus structured rollover metadata.
+ */
+export function findOpenCadenceSlot({
   posts = [],
   profile = {},
   platform,
@@ -160,17 +188,54 @@ export function nextOpenCadenceSlot({
   const rules = brandCadenceRules(profile, platform);
   const timeZone = brandTimeZone(profile);
   const others = cadenceSiblings(posts, { profileId: profile.id, platform, excludeId });
-  let cursor = Math.max(from, now);
-  if (slotIsOpen({ at: cursor, others, rules, timeZone, allowWeekend })) {
-    return new Date(cursor).toISOString();
-  }
-  for (let step = 0; step < 24 * 28; step += 1) {
-    cursor += 15 * MINUTE_MS;
-    if (slotIsOpen({ at: cursor, others, rules, timeZone, allowWeekend })) {
-      return new Date(cursor).toISOString();
+  const start = Math.max(from, now);
+  const startDay = zonedDayKey(start, timeZone);
+  let cursor = start;
+  let weeklyRolled = false;
+  let weeklyCount = 0;
+  let weeklyTarget = weeklyTargetFor(platform, profile);
+
+  const openHere = (at) => {
+    if (!slotIsOpen({ at, others, rules, timeZone, allowWeekend })) return false;
+    return !weekFill({ posts, profile, platform, at, timeZone, excludeId }).full;
+  };
+
+  const finish = (at) => {
+    const scheduled_at = new Date(at).toISOString();
+    let rolled_over = null;
+    if (weeklyRolled) rolled_over = "next_week";
+    else if (zonedDayKey(at, timeZone) !== startDay) rolled_over = "next_day";
+    return {
+      scheduled_at,
+      rolled_over,
+      rollover_reason: rolloverCopy({ kind: rolled_over, rules, count: weeklyCount, target: weeklyTarget }),
+    };
+  };
+
+  for (let hop = 0; hop < 16; hop += 1) {
+    const fill = weekFill({ posts, profile, platform, at: cursor, timeZone, excludeId });
+    weeklyTarget = fill.target;
+    if (fill.full) {
+      weeklyRolled = true;
+      weeklyCount = fill.count;
+      cursor = weekWindow(cursor, timeZone).end;
+      continue;
     }
+    const weekEnd = weekWindow(cursor, timeZone).end;
+    if (openHere(cursor)) return finish(cursor);
+    for (let step = 0; step < 24 * 7 * 4; step += 1) {
+      cursor += 15 * MINUTE_MS;
+      if (cursor >= weekEnd) break;
+      if (openHere(cursor)) return finish(cursor);
+    }
+    cursor = weekEnd;
   }
-  return new Date(Math.max(from, now) + gapMs(rules)).toISOString();
+  const fallback = Math.max(from, now) + gapMs(rules);
+  return finish(fallback);
+}
+
+export function nextOpenCadenceSlot(input = {}) {
+  return findOpenCadenceSlot(input).scheduled_at;
 }
 
 function queuePosts(posts, profileId) {
@@ -269,7 +334,7 @@ export function planBrandRespace({ posts = [], profile = {}, now = Date.now() } 
   const planned = [];
   const working = [...occupied];
   for (const post of queued) {
-    const next = nextOpenCadenceSlot({
+    const slot = findOpenCadenceSlot({
       posts: working,
       profile,
       platform: post.platform,
@@ -281,10 +346,12 @@ export function planBrandRespace({ posts = [], profile = {}, now = Date.now() } 
       post_id: post.id,
       platform: post.platform,
       from: post.scheduled_at,
-      to: next,
-      changed: post.scheduled_at !== next,
+      to: slot.scheduled_at,
+      changed: post.scheduled_at !== slot.scheduled_at,
+      rolled_over: slot.rolled_over,
+      rollover_reason: slot.rollover_reason,
     });
-    working.push({ ...post, scheduled_at: next, status: "scheduled" });
+    working.push({ ...post, scheduled_at: slot.scheduled_at, status: "scheduled" });
   }
   return planned;
 }

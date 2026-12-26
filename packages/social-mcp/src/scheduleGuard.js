@@ -8,9 +8,10 @@ import {
   brandCadenceRules,
   cadenceBlockReason,
   cadenceSiblings,
-  nextOpenCadenceSlot,
+  findOpenCadenceSlot,
   slotIsOpen,
 } from "./brandCadence.js";
+import { weeklyCoveredCount, weeklyTargetFor } from "./weeklyGoals.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -53,20 +54,30 @@ export function spaceScheduledAt({
   now = Date.now(),
   allowOverride = false,
 } = {}) {
-  if (!scheduledAt) return { scheduled_at: null, schedule_adjusted: null };
+  if (!scheduledAt) return { scheduled_at: null, schedule_adjusted: null, rolled_over: null, rollover_reason: null };
   const requested = Date.parse(scheduledAt);
-  if (!Number.isFinite(requested)) return { scheduled_at: scheduledAt, schedule_adjusted: null };
+  if (!Number.isFinite(requested)) return { scheduled_at: scheduledAt, schedule_adjusted: null, rolled_over: null, rollover_reason: null };
   if (allowOverride) {
-    return { scheduled_at: new Date(requested).toISOString(), schedule_adjusted: null };
+    return { scheduled_at: new Date(requested).toISOString(), schedule_adjusted: null, rolled_over: null, rollover_reason: null };
   }
   const rules = brandCadenceRules(profile, platform);
   const hours = rules.min_gap_hours;
   const others = siblingSlots(posts, { profileId: profile.id, platform, excludeId });
   const timeZone = profile.timezone || DEFAULT_TIMEZONE;
-  if (slotIsOpen({ at: requested, others, rules, timeZone })) {
-    return { scheduled_at: new Date(requested).toISOString(), schedule_adjusted: null };
+  const weeklyTarget = weeklyTargetFor(platform, profile);
+  const weeklyCount = weeklyCoveredCount({
+    posts,
+    profileId: profile.id,
+    platform,
+    at: requested,
+    timeZone,
+    excludeId,
+  });
+  const weekFull = weeklyCount >= weeklyTarget;
+  if (slotIsOpen({ at: requested, others, rules, timeZone }) && !weekFull) {
+    return { scheduled_at: new Date(requested).toISOString(), schedule_adjusted: null, rolled_over: null, rollover_reason: null };
   }
-  const adjusted = nextOpenCadenceSlot({
+  const slot = findOpenCadenceSlot({
     posts,
     profile,
     platform,
@@ -74,14 +85,23 @@ export function spaceScheduledAt({
     excludeId,
     now,
   });
-  const reason = cadenceBlockReason({ at: requested, others, rules, timeZone }) || `Moved later so this ${platform} post follows this brand's cadence.`;
+  const adjusted = slot.scheduled_at;
+  const reason =
+    slot.rollover_reason ||
+    cadenceBlockReason({ at: requested, others, rules, timeZone }) ||
+    `Moved later so this ${platform} post follows this brand's cadence.`;
   return {
     scheduled_at: adjusted,
+    rolled_over: slot.rolled_over,
+    rollover_reason: slot.rollover_reason,
     schedule_adjusted: {
       original_scheduled_at: new Date(requested).toISOString(),
       adjusted_scheduled_at: adjusted,
       min_gap_hours: hours,
       max_per_day: rules.max_per_day,
+      weekly_target: weeklyTarget,
+      rolled_over: slot.rolled_over,
+      rollover_reason: slot.rollover_reason,
       reason,
     },
   };

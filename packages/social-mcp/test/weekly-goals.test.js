@@ -14,6 +14,7 @@ import {
   WEEKLY_GOAL_DEFAULTS,
   computeWeeklyGoals,
   weekWindow,
+  WEEKLY_GOAL_RULE,
   weeklyGoalsCardHtml,
   weeklyGoalsFromEngine,
   weeklyTargetFor,
@@ -188,6 +189,7 @@ test("compact queue HTML shows weekly goals without jargon", () => {
   });
   const html = weeklyGoalsCardHtml(report, { esc });
   assert.match(html, /This week's goals/);
+  assert.match(html, new RegExp(WEEKLY_GOAL_RULE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.match(html, /This week: 1 of 2 platform goals hit · 6 posts left to fill the week/);
   assert.match(html, /Instagram: 7\/7 · Goal hit/);
   assert.match(html, /Facebook: 1\/7 · 6 more needed/);
@@ -222,6 +224,7 @@ test("compact queue HTML shows weekly goals without jargon", () => {
   });
   assert.match(page, /data-weekly-goals/);
   assert.match(page, /This week's goals/);
+  assert.match(page, /once a platform hits its daily or weekly goal/);
   const goalsAt = page.indexOf("data-weekly-goals");
   const approveAt = page.indexOf("Approve all");
   assert.equal(goalsAt > 0 && approveAt > goalsAt, true);
@@ -244,6 +247,7 @@ test("owner snapshot and queue page expose weekly goals", async () => {
     assert.equal(status.weekly_goals.goals[0].remaining_count, 6);
     const html = await fetch(`${url}owner`).then((res) => res.text());
     assert.match(html, /This week's goals/);
+    assert.match(html, /once a platform hits its daily or weekly goal/);
     assert.match(html, /Facebook: 1\/7 · 6 more needed/);
   } finally {
     await desk.stop();

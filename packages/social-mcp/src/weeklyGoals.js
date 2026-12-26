@@ -131,10 +131,37 @@ function isPublishedThisWeek(post, window) {
 
 function isScheduledThisWeek(post, window) {
   if (!post || post.sample_only) return false;
-  if (post.status !== "scheduled") return false;
+  if (isTikTokInboxHandoff(post) || post.status === "handed_off") return false;
+  if (!["scheduled", "publishing", "approved"].includes(post.status)) return false;
   const at = Date.parse(post.scheduled_at || "");
   return inWindow(at, window);
 }
+
+/** Live published + approved/scheduled posts that fill a brand+platform weekly goal. */
+export function countsTowardWeeklyGoal(post, window) {
+  return isPublishedThisWeek(post, window) || isScheduledThisWeek(post, window);
+}
+
+export function weeklyCoveredCount({
+  posts = [],
+  profileId,
+  platform,
+  at = Date.now(),
+  timeZone = DEFAULT_TIMEZONE,
+  excludeId = "",
+} = {}) {
+  const window = weekWindow(at, timeZone);
+  return (posts || []).filter(
+    (post) =>
+      post.profile_id === profileId &&
+      post.platform === platform &&
+      post.id !== excludeId &&
+      countsTowardWeeklyGoal(post, window),
+  ).length;
+}
+
+export const WEEKLY_GOAL_RULE =
+  "Rule: once a platform hits its daily or weekly goal, extra approved posts automatically roll into the next open day or next week.";
 
 function goalStatus(remaining, covered) {
   if (remaining === 0) return "hit";
@@ -272,6 +299,7 @@ export function weeklyGoalsCardHtml(report, { esc, brandId = "" } = {}) {
     .join("");
   return `<details class="weekly-goals reveal" data-weekly-goals open>
 <summary><strong>This week's goals</strong><span>${esc(summary)}</span></summary>
+<p class="weekly-goals-rule">${esc(WEEKLY_GOAL_RULE)}</p>
 <ul class="weekly-goals-pills">${pills}</ul>
 </details>`;
 }

@@ -1191,6 +1191,7 @@ export function createEngine({
       post,
       ...(privateYoutubeWarning ? { privacy_warning: privateYoutubeWarning } : {}),
       ...(spaced.schedule_adjusted ? { schedule_adjusted: spaced.schedule_adjusted } : {}),
+      ...(spaced.rolled_over ? { rolled_over: spaced.rolled_over, rollover_reason: spaced.rollover_reason } : {}),
       ...(duplicateWarning ? { duplicate_warning: duplicateWarning } : {}),
     };
   }
@@ -1247,6 +1248,8 @@ export function createEngine({
       return { scheduled_at: null, schedule_adjusted: null };
     }
     const profile = store.getProfile(post.profile_id) || { id: post.profile_id };
+    const previousAdjusted = post.schedule_adjusted;
+    const previousAt = post.scheduled_at;
     const spaced = spaceScheduledAt({
       posts: store.listPosts(),
       profile,
@@ -1259,6 +1262,17 @@ export function createEngine({
     });
     post.scheduled_at = spaced.scheduled_at;
     post.schedule_adjusted = spaced.schedule_adjusted;
+    if (
+      !spaced.schedule_adjusted &&
+      previousAdjusted?.rolled_over &&
+      previousAt &&
+      spaced.scheduled_at === previousAt
+    ) {
+      post.schedule_adjusted = previousAdjusted;
+      spaced.schedule_adjusted = previousAdjusted;
+      spaced.rolled_over = previousAdjusted.rolled_over;
+      spaced.rollover_reason = previousAdjusted.rollover_reason;
+    }
     post.cadence_override = Boolean(allowOverride);
     return spaced;
   }
@@ -1409,7 +1423,9 @@ export function createEngine({
         original_scheduled_at: row.from,
         adjusted_scheduled_at: row.to,
         min_gap_hours: brandCadenceRules(profile, post.platform).min_gap_hours,
-        reason: "Re-spaced to follow this brand's posting cadence.",
+        rolled_over: row.rolled_over || null,
+        rollover_reason: row.rollover_reason || null,
+        reason: row.rollover_reason || "Re-spaced to follow this brand's posting cadence.",
       };
       post.updated_at = new Date(now()).toISOString();
       store.savePost(post);
@@ -3370,7 +3386,12 @@ export function createEngine({
       post.updated_at = post.publish_queued_at;
       store.savePost(post);
       refreshBrandCadenceState(post.profile_id);
-      return { post, queued: true };
+      return {
+        post,
+        queued: true,
+        rolled_over: post.schedule_adjusted?.rolled_over || null,
+        rollover_reason: post.schedule_adjusted?.rollover_reason || null,
+      };
     });
   }
 
