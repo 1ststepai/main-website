@@ -168,19 +168,19 @@ test("hosted workspace create requires email and sandbox requires a token", asyn
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_ALLOW_PUBLIC_SIGNUP: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "48701",
-    SOCIAL_MCP_OAUTH_PORT: "48702",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
   const runtime = createRuntime({ home, env, engine });
-  const desk = createDeskServer({ engine, env, port: 48701, runtime });
+  const desk = createDeskServer({ engine, env, port: 0, runtime });
   try {
     await desk.start({ open: false });
-    const missingEmail = await createPinWorkspace("http://127.0.0.1:48701", { name: "No Email", pin: "abcd-pin" }, { ownerPin: "owner-pin-audit" });
+    const missingEmail = await createPinWorkspace(`http://127.0.0.1:${desk.port}`, { name: "No Email", pin: "abcd-pin" }, { ownerPin: "owner-pin-audit" });
     assert.equal(missingEmail.status, 400);
-    const sandbox = await fetch("http://127.0.0.1:48701/sandbox", { method: "POST" });
+    const sandbox = await fetch(`http://127.0.0.1:${desk.port}/sandbox`, { method: "POST" });
     assert.equal(sandbox.status, 503);
-    const creds = await fetch("http://127.0.0.1:48701/api/oauth-config", {
+    const creds = await fetch(`http://127.0.0.1:${desk.port}/api/oauth-config`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ META_APP_ID: "stolen" }),

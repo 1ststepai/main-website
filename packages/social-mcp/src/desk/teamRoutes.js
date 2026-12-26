@@ -4,6 +4,7 @@ import { mcpError } from "../errors.js";
 import { revokeMemberGrants } from "../mcp/auth.js";
 import { assertOwnerBrowserRequest } from "../ownerAuth.js";
 import { messagePage, teamInvitePage } from "../pages.js";
+import { currentPort } from "../home.js";
 import { publicBase } from "../publicUrl.js";
 import { assertIpLimit, assertWorkspaceLimit } from "../rateLimit.js";
 import { inviteEmail, roleCan } from "../team.js";
@@ -32,7 +33,7 @@ export function createTeamRoutes({ runtime, env, port, mailer, attachIdentitySes
     assertIpLimit(req, "team-invite", 30, HOUR_MS, env);
     assertWorkspaceLimit(session.id, "team-invite", 50, 24 * HOUR_MS);
     const issued = team.invite({ tenantId: session.id, email: body.email, role: body.role, invitedBy: session.member_id || "owner" });
-    const url = `${publicBase(env, port)}/team/join?token=${encodeURIComponent(issued.token)}`;
+    const url = `${publicBase(env, currentPort(port))}/team/join?token=${encodeURIComponent(issued.token)}`;
     const template = inviteEmail({ url, workspace: issued.workspace, role: issued.role, invitedBy: session.identity });
     let sent = false;
     try {
@@ -85,7 +86,7 @@ export function createTeamRoutes({ runtime, env, port, mailer, attachIdentitySes
     const session = runtime.tenantFromRequest(req);
     if (!session) throw mcpError("owner_auth_required", "Sign in to your PostPath workspace first.", 401);
     if (!roleCan(session.role, "manage")) throw mcpError("role_forbidden", "Only the workspace owner can manage the team.", 403);
-    assertOwnerBrowserRequest(req, { env, port });
+    assertOwnerBrowserRequest(req, { env, port: currentPort(port) });
     const body = await readForm(req);
     try {
       const done = await action(req, session, body);
@@ -132,7 +133,7 @@ export function createTeamRoutes({ runtime, env, port, mailer, attachIdentitySes
       return true;
     }
     if (url.pathname === "/team/join" && req.method === "POST") {
-      assertOwnerBrowserRequest(req, { env, port });
+      assertOwnerBrowserRequest(req, { env, port: currentPort(port) });
       assertIpLimit(req, "team-accept", 20, 15 * 60 * 1000, env);
       const body = await readForm(req);
       try {
@@ -147,7 +148,7 @@ export function createTeamRoutes({ runtime, env, port, mailer, attachIdentitySes
       return true;
     }
     if (url.pathname === "/workspace/switch" && req.method === "POST") {
-      assertOwnerBrowserRequest(req, { env, port });
+      assertOwnerBrowserRequest(req, { env, port: currentPort(port) });
       const session = runtime.tenantFromRequest(req);
       if (!session?.identity) throw mcpError("owner_auth_required", "Sign in with Google or an email link to switch workspaces.", 401);
       const body = await readForm(req);

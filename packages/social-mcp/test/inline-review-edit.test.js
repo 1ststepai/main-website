@@ -325,7 +325,7 @@ test("a YouTube edit changes the title and description that are published", asyn
     const row = engine.store.getPost(post.id);
     assert.deepEqual([row.title, row.description, row.caption], ["New title", "New words", "New words"], "a matching copy follows the edit");
 
-    const apart = await draft(engine, { platform: "youtube", title: "T", description: "Published", caption: "Notes", media_url: "https://cdn.example.com/a.mp4" });
+    const apart = await draft(engine, { platform: "youtube", title: "T", description: "Published", caption: "Notes", media_url: "https://cdn.example.com/b.mp4" });
     await engine.ownerEditDraft({ post_id: apart.id, text: "x".repeat(5000) });
     assert.equal(engine.store.getPost(apart.id).description.length, 5000);
     assert.equal(engine.store.getPost(apart.id).caption, "Notes");

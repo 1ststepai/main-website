@@ -54,12 +54,12 @@ test("workspace, sign-in, and client pages expose an accessible theme toggle und
 
 test("desk HTML responses honor the theme cookie", async () => {
   const home = mkdtempSync(join(tmpdir(), "postpath-theme-"));
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48491", SOCIAL_MCP_OAUTH_PORT: "48492" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 48491 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
-    const res = await fetch("http://127.0.0.1:48491/workspace", { headers: { cookie: "postpath_theme=light" } });
+    const res = await fetch(`http://127.0.0.1:${desk.port}/workspace`, { headers: { cookie: "postpath_theme=light" } });
     const html = await res.text();
     assert.equal(res.status, 200);
     assert.match(html, /data-theme="light"/);

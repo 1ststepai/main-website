@@ -39,20 +39,20 @@ async function withHostedDesk({ port, oauthPort, pin }, fn) {
   const home = tempHome();
   const env = {
     POSTPATH_PUBLIC_BASE_URL: "https://postpath-mcp.1ststep.ai",
-    SOCIAL_MCP_DESK_PORT: String(port),
-    SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
     POSTPATH_NO_BROWSER: "1",
     POSTPATH_OWNER_PIN: pin || "hosted-owner-pin",
   };
   const engine = createEngine({ home, env, fetchImpl: xTweetFetchMock() });
-  const desk = createDeskServer({ engine, env, port });
-  await desk.start({ open: false });
+  const desk = createDeskServer({ engine, env, port: 0 });
+  const started = await desk.start({ open: false });
   try {
     await fn({
       engine,
       env,
       pin,
-      base: `http://127.0.0.1:${port}`,
+      base: `http://127.0.0.1:${started.port}`,
       origin: "https://postpath-mcp.1ststep.ai",
       resource: "https://postpath-mcp.1ststep.ai/mcp",
     });

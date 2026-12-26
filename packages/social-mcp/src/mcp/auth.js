@@ -293,6 +293,7 @@ export function authenticateBearer(store, presented, resource) {
     resource: grant.resource,
     tenantId: grant.tenant_id || "owner",
     memberId: grant.member_id || "",
+    client_name: grant.client_name || auth.clients?.[grant.client_id]?.client_name || "",
   };
 }
 

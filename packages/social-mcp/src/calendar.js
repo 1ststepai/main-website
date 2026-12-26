@@ -3,6 +3,7 @@
  * Best-time windows come from stored analytics / Brand Memory — never fabricated, never YouTube-derived.
  */
 import { awaitsApproval } from "./approval.js";
+import { isTikTokInboxHandoff } from "./tiktokInbox.js";
 import { MIN_DECISIONS } from "./brandMemory.js";
 import { postThumbnailPath } from "./postThumbnail.js";
 import { WEEKDAYS, contentType, hasTitle } from "./postView.js";
@@ -148,7 +149,7 @@ function fullTextOf(post) {
 }
 
 function postInstant(post, now) {
-  if (post.status === "published" || post.status === "handed_off") {
+  if (post.status === "published" || post.status === "handed_off" || isTikTokInboxHandoff(post)) {
     const sent = Date.parse(post.published_at || post.updated_at || "");
     return Number.isFinite(sent) ? sent : null;
   }
@@ -161,6 +162,7 @@ function postInstant(post, now) {
 
 function calendarStatus(post) {
   if (awaitsApproval(post)) return "pending";
+  if (isTikTokInboxHandoff(post)) return "inbox_handoff";
   if (post.status === "published" || post.status === "handed_off") return "published";
   if (post.status === "failed" || post.status === "on_hold" || post.status === "delivery_uncertain") return "held";
   if (post.status === "scheduled" || post.status === "publishing") return "scheduled";
@@ -211,7 +213,7 @@ function isPublishedUrl(post) {
 }
 
 function postHref(post) {
-  if (awaitsApproval(post) || post.status === "draft") return `/owner/review/${encodeURIComponent(post.id)}`;
+  if (awaitsApproval(post) || post.status === "draft" || post.status === "scheduled") return `/owner/review/${encodeURIComponent(post.id)}`;
   if (isPublishedUrl(post)) return post.published_url;
   return `/owner#post-${encodeURIComponent(post.id)}`;
 }
@@ -302,7 +304,7 @@ export function openSlotNudges({
 function daysWithPosts(postsByDay) {
   const occupied = new Set();
   for (const [day, rows] of postsByDay) {
-    if (rows.some((row) => row.status === "scheduled" || row.status === "pending" || row.status === "published")) occupied.add(day);
+    if (rows.some((row) => row.status === "scheduled" || row.status === "pending" || row.status === "published" || row.status === "inbox_handoff")) occupied.add(day);
   }
   return occupied;
 }
@@ -317,7 +319,7 @@ function lastActivityByBrand(postsByDay, brands, today) {
 
 function rememberActivity(lastByBrand, row, today) {
   if (!lastByBrand.has(row.profile_id)) return;
-  if (!["scheduled", "published", "pending"].includes(row.status)) return;
+  if (!["scheduled", "published", "pending", "inbox_handoff"].includes(row.status)) return;
   if (row.day > today) return;
   const prev = lastByBrand.get(row.profile_id);
   if (!prev || row.day > prev) lastByBrand.set(row.profile_id, row.day);

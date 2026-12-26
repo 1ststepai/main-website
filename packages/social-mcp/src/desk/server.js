@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_DESK_PORT } from "../home.js";
+import { DEFAULT_DESK_PORT, listenPort } from "../home.js";
 import { loadOAuthEnvFile, publicOAuthConfig, saveOAuthEnvFile, parseEnvFile } from "../envFile.js";
 import { installCursorMcp, readCursorMcpStatus } from "../cursorConfig.js";
 import { openDesktopApp } from "../openApp.js";
@@ -662,10 +662,11 @@ function resolveMetricsIntervalMs(env) {
 export function createDeskServer({
   engine: rootEngine,
   env = process.env,
-  port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT),
+  port: requestedPort = listenPort(env.SOCIAL_MCP_DESK_PORT, DEFAULT_DESK_PORT),
   runtime,
   fetchImpl = fetch,
 } = {}) {
+  let port = listenPort(requestedPort, DEFAULT_DESK_PORT);
   const deskRuntime = runtime || createRuntime({ home: rootEngine.store.homePaths.root, env, engine: rootEngine, fetchImpl });
   deskRuntimeRef = deskRuntime;
   envRef = env;
@@ -674,14 +675,14 @@ export function createDeskServer({
   const magicLinks = createMagicLinkStore({ home: homePaths.root, key: rootEngine.store.key });
   const foundingSpots = createFoundingSpots({ tenants: deskRuntime.tenants });
   const clientLinks = deskRuntime.enabled ? createClientLinkStore({ home: homePaths.root, key: rootEngine.store.key }) : null;
-  const publicProof = createPublicProof({ engine: rootEngine, env, port });
+  const publicProof = createPublicProof({ engine: rootEngine, env, port: () => port });
   const liveStats = createLiveStats({ runtime: deskRuntime });
   const clientRoutes = clientLinks
     ? createClientApprovalRoutes({
         links: clientLinks,
         runtime: deskRuntime,
         env,
-        port,
+        port: () => port,
         fetchImpl,
         postAssets,
         sendApproved,
@@ -692,7 +693,7 @@ export function createDeskServer({
       })
     : null;
   const teamRoutes = deskRuntime.enabled
-    ? createTeamRoutes({ runtime: deskRuntime, env, port, mailer, attachIdentitySession, readForm, sendText, securityHeaders: SECURITY_HEADERS, teamPage })
+    ? createTeamRoutes({ runtime: deskRuntime, env, port: () => port, mailer, attachIdentitySession, readForm, sendText, securityHeaders: SECURITY_HEADERS, teamPage })
     : null;
 
   /** Every Google or email sign-in, team join, and workspace switch ends here, so none of them can open a workspace whose old PIN still works. */
@@ -1333,6 +1334,7 @@ export function createDeskServer({
                 tab: extra.draft?.tab || url.searchParams.get("tab") || "",
               },
               error: extra.error || "",
+              duplicate: extra.duplicate || null,
               aiCredits: engine.getAiCredits(),
             })
           : "",
@@ -2239,6 +2241,19 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/owner/posts/send-back") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        if (!viewer(req).approve) throw mcpError("role_forbidden", "Your role can edit drafts, not approve or reject them. Ask an Owner or Approver.", 403);
+        const post = engine.store.getPost(String(body.post_id || ""));
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        await engine.ownerDecide({ post_id: post.id, decision: "reject", reason: body.reason, note: body.note, by: actedBy(req) });
+        seeOther(res, commandCenterReturn(body.return) || "/owner?done=sent-back");
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/owner/post/delete") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
@@ -2431,7 +2446,7 @@ export function createDeskServer({
               }
             : null;
         try {
-          await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason, by: actedBy(req), tiktok });
+          await engine.ownerDecide({ post_id: post.id, decision, scheduled_at: current.scheduled_at, reason: body.reason, note: body.note, by: actedBy(req), tiktok });
         } catch (error) {
           if (!String(error.code || "").startsWith("tiktok_")) throw error;
           await sendBack(error.statusCode || 400, error.message, signedIn);
@@ -3006,12 +3021,13 @@ export function createDeskServer({
           if (!wantsHtmlPage(req)) throw error;
           sendText(
             res,
-            error.status || 400,
+            error.statusCode || error.status || 400,
             workspaceView(engine, new URL(`/workspace/compose${body.post_id ? `?post=${encodeURIComponent(body.post_id)}` : ""}`, publicBase(env, port)), {
               access: viewer(req),
               ...ownerPageState(req, engine, env),
               error: error.message,
               draft: body,
+              duplicate: error.code === "duplicate_post" ? { message: error.message, fix_hints: error.fix_hints || [], post_id: error.conflicting_post_id } : null,
             }),
             "text/html; charset=utf-8",
           );
@@ -3037,14 +3053,7 @@ export function createDeskServer({
         const { scoreDraft } = await import("../qualityScorer.js");
         sendJson(res, 200, {
           ok: true,
-          quality_score: scoreDraft(post, {
-            brand: profile || {},
-            memory: profile ? engine.store.brandMemory.view(profile) : {},
-            thumbnailBytes,
-            mediaBytes,
-            now: engine.now(),
-            publishNow: body.when === "now",
-          }),
+          ...(await engine.scoreDraftPost({ ...post, profile_id: profile?.id })),
         });
         return;
       }
@@ -3211,7 +3220,14 @@ export function createDeskServer({
       sendJson(
         res,
         status,
-        { ok: false, code, message, next_action: status === 500 ? undefined : error.next_action || publicErrorPayload(error).action?.label },
+        {
+          ok: false,
+          code,
+          message,
+          next_action: status === 500 ? undefined : error.next_action || publicErrorPayload(error).action?.label,
+          ...(error.conflicting_post_id ? { conflicting_post_id: error.conflicting_post_id, conflicting_status: error.conflicting_status, match: error.match, match_reason: error.match_reason } : {}),
+          ...(error.fix_hints?.length ? { fix_hints: error.fix_hints } : {}),
+        },
         error.retryAfter ? { "retry-after": String(error.retryAfter) } : {},
       );
     }
@@ -3222,6 +3238,11 @@ export function createDeskServer({
       server.once("error", reject);
       server.listen(port, bindHost(env), resolve);
     });
+    const address = server.address();
+    if (address && typeof address === "object" && Number.isInteger(address.port)) {
+      port = address.port;
+      env.SOCIAL_MCP_DESK_PORT = String(port);
+    }
     // Warm OAuth listener so connect chain is ready.
     await rootEngine.oauth.ensureListening();
     return `${publicBase(env, port)}/`;
@@ -3260,5 +3281,16 @@ export function createDeskServer({
     await deskRuntime.stop();
   }
 
-  return { start, stop, snapshot, port, startDueLoop, stopDueLoop, runPublishDue, runtime: deskRuntime };
+  return {
+    start,
+    stop,
+    snapshot,
+    get port() {
+      return port;
+    },
+    startDueLoop,
+    stopDueLoop,
+    runPublishDue,
+    runtime: deskRuntime,
+  };
 }

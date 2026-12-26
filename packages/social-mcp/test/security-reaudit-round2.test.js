@@ -31,18 +31,18 @@ async function withHostedDesk({ port, oauthPort, envExtra = {}, fetchImpl, looku
     POSTPATH_OWNER_PIN: "owner-pin-round2",
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: String(port),
-    SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
     META_APP_ID: "meta-id",
     META_APP_SECRET: "meta-secret",
     ...envExtra,
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env, fetchImpl, lookupImpl });
   const runtime = createRuntime({ home, env, engine, fetchImpl });
-  const desk = createDeskServer({ engine, env, port, runtime });
-  await desk.start({ open: false });
+  const desk = createDeskServer({ engine, env, port: 0, runtime });
+  const started = await desk.start({ open: false });
   try {
-    await fn({ engine, runtime, env, home, base: `http://127.0.0.1:${port}` });
+    await fn({ engine, runtime, env, home, base: `http://127.0.0.1:${started.port}` });
   } finally {
     resetMcpSessions();
     resetRateLimits();
@@ -169,7 +169,7 @@ test("media imports honor a concurrency cap and rejected uploads are unlinked", 
         };
       },
     },
-    async ({ engine, home }) => {
+    async ({ engine, home, base }) => {
       const jobs = Array.from({ length: MEDIA_IMPORT_CONCURRENCY }, () =>
         engine.importMedia({ source: "https://cdn.example.com/dot.png" }),
       );
@@ -182,7 +182,7 @@ test("media imports honor a concurrency cap and rejected uploads are unlinked", 
 
       await engine.upsertProfile({ id: "acme", name: "Acme" });
       const upload = await engine.createUploadUrl({ filename: "bad.png", mime: "image/png", size: 12 });
-      const rejected = await fetch(upload.upload_url.replace(/https?:\/\/[^/]+/, "http://127.0.0.1:49231"), {
+      const rejected = await fetch(upload.upload_url.replace(/https?:\/\/[^/]+/, base), {
         method: "PUT",
         headers: { "content-type": "image/png" },
         body: Buffer.from("<html>nope</html>"),

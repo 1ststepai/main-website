@@ -55,7 +55,7 @@ test("the public ledger reads only the owner workspace's postpath brand", async 
 
     assert.equal(mcpStatus.healthy, true, "the real server passed its own check");
     assert.deepEqual(mcpStatus.hosts, HOSTS);
-    assert.equal(mcpStatus.toolsCount, 24);
+    assert.equal(mcpStatus.toolsCount, 25);
     assert.ok(Math.abs(Date.now() - Date.parse(mcpStatus.lastCheckedAt)) < 60_000);
 
     const stranger = await desk.open("/public/proof", "", { origin: "https://evil.example" });
@@ -184,7 +184,7 @@ test("the check fails when the server is down or answers wrongly", async (t) => 
   t.mock.method(console, "error", () => {});
   const { checkMcp } = await import("../src/publicProof.js");
   await withTeamDesk(49983, async (desk) => {
-    const base = { engine: desk.runtime.ownerEngine, env: { POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test" }, port: 49983 };
+    const base = { engine: desk.runtime.ownerEngine, env: { POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.test" }, port: desk.port };
     assert.equal((await checkMcp(base)).healthy, true);
     const open = await checkMcp({ ...base, fetchImpl: (url, init) => (url.endsWith("/mcp") ? Promise.resolve(new Response("{}", { status: 200 })) : fetch(url, init)) });
     assert.equal(open.healthy, false, "an endpoint that lets strangers in is not healthy");

@@ -153,7 +153,7 @@ test("approving publishes, emails the owner once per event, and honours the sett
     const draftOne = () =>
       engine.createDraft({ profile_id: "acme", platform: "instagram", caption: "Fresh beans today", media_url: "https://cdn.example.com/a.jpg" });
     const desk = await import("../src/desk/server.js");
-    const loop = desk.createDeskServer({ engine: runtime.engineFor("owner"), env, port: 49821, runtime, fetchImpl });
+    const loop = desk.createDeskServer({ engine: runtime.engineFor("owner"), env, port: 0, runtime, fetchImpl });
 
     const first = await draftOne();
     await loop.runPublishDue();

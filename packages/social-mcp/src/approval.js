@@ -40,6 +40,8 @@ export function draftContentHash(post) {
     destination: post?.destination || null,
     // Only when present, so approvals given before these fields existed stay valid.
     ...(post?.link_url ? { link_url: post.link_url } : {}),
+    ...(post?.music_track ? { music_track: post.music_track } : {}),
+    ...(post?.audio_fingerprint ? { audio_fingerprint: post.audio_fingerprint } : {}),
     ...(post?.board_id ? { board_id: post.board_id } : {}),
     ...(post?.alt_text ? { alt_text: post.alt_text } : {}),
     ...(post?.tiktok_publish_mode ? { tiktok_publish_mode: post.tiktok_publish_mode } : {}),

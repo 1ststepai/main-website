@@ -241,6 +241,7 @@ export async function importCsvAsReviewDrafts(engine, csvText, { env = process.e
         media_url: row.media_url || undefined,
         scheduled_at: row.scheduled_at || undefined,
         allow_duplicate: true,
+        drafted_by: { source: "csv", client: "CSV import" },
         idempotency_key: `csv:${row.profile_id}:${row.platform}:${row.row}:${row.caption.slice(0, 40)}`,
       });
     } catch (error) {

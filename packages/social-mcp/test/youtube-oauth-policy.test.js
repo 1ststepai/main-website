@@ -69,6 +69,7 @@ async function youtubeDraft(engine, media, extra = {}) {
     description: "Espresso systems for shops",
     media_path: media,
     privacy_status: "private",
+    allow_duplicate: true,
     ...extra,
   });
 }

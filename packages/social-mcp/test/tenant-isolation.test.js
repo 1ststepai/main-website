@@ -22,22 +22,22 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_ALLOW_PUBLIC_SIGNUP: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "48601",
-    SOCIAL_MCP_OAUTH_PORT: "48602",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const owner = createEngine({ home, env });
   const runtime = createRuntime({ home, env, engine: owner });
-  const desk = createDeskServer({ engine: owner, env, port: 48601, runtime });
+  const desk = createDeskServer({ engine: owner, env, port: 0, runtime });
   try {
     await owner.upsertProfile({ id: "owner-brand", name: "Owner Brand" });
     await owner.createDraft({ profile_id: "owner-brand", platform: "facebook", caption: "Owner queue item" });
 
     await desk.start({ open: false });
-    const createdA = await createPinWorkspace("http://127.0.0.1:48601", { name: "User A", pin: "aaaa-pin", email: "a@example.com" }, { ownerPin: "owner-pin-tenant" }).then((res) => res.text());
+    const createdA = await createPinWorkspace(`http://127.0.0.1:${desk.port}`, { name: "User A", pin: "aaaa-pin", email: "a@example.com" }, { ownerPin: "owner-pin-tenant" }).then((res) => res.text());
     const tenantA = /Workspace id: <code>([^<]+)<\/code>/.exec(createdA)?.[1];
     assert.ok(tenantA);
 
-    const createdB = await createPinWorkspace("http://127.0.0.1:48601", { name: "User B", pin: "bbbb-pin", email: "b@example.com" }, { ownerPin: "owner-pin-tenant" }).then((res) => res.text());
+    const createdB = await createPinWorkspace(`http://127.0.0.1:${desk.port}`, { name: "User B", pin: "bbbb-pin", email: "b@example.com" }, { ownerPin: "owner-pin-tenant" }).then((res) => res.text());
     const tenantB = /Workspace id: <code>([^<]+)<\/code>/.exec(createdB)?.[1];
     assert.ok(tenantB);
     assert.notEqual(tenantA, tenantB);
@@ -66,7 +66,7 @@ test("tenant isolation: user A cannot read or write user B brands or queue", asy
 
     await assert.rejects(() => engineB.createDraft({ profile_id: "brand-a", platform: "facebook", caption: "steal" }), /Unknown profile/);
 
-    const sandboxHtml = await fetch("http://127.0.0.1:48601/sandbox", {
+    const sandboxHtml = await fetch(`http://127.0.0.1:${desk.port}/sandbox`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ sandbox_token: "sandbox-token-tenant" }),

@@ -22,7 +22,7 @@ function pkce() {
   return { verifier, challenge };
 }
 
-async function withHostedDesk({ port, oauthPort }, fn) {
+async function withHostedDesk({ port: _port, oauthPort: _oauthPort } = {}, fn) {
   resetRateLimits();
   const home = tempHome();
   const env = {
@@ -30,13 +30,14 @@ async function withHostedDesk({ port, oauthPort }, fn) {
     POSTPATH_OWNER_PIN: "owner-pin-referrer",
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: String(port),
-    SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
   const runtime = createRuntime({ home, env, engine });
-  const desk = createDeskServer({ engine, env, port, runtime });
-  await desk.start({ open: false });
+  const desk = createDeskServer({ engine, env, port: 0, runtime });
+  const started = await desk.start({ open: false });
+  const port = started.port;
   try {
     await fn({
       engine,

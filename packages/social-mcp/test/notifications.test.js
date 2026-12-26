@@ -246,3 +246,46 @@ test("MCP status surfaces live activity and problems without filesystem paths", 
     assert.equal("media_dir" in status, false);
   });
 });
+
+test("TikTok inbox handoffs are not counted as published in recap or status summary", async () => {
+  await withEngine(async (engine) => {
+    engine.store.savePost({
+      id: "post_live_1",
+      profile_id: "acme",
+      platform: "instagram",
+      caption: "Already live",
+      status: "published",
+      published_at: new Date().toISOString(),
+      published_url: "https://www.instagram.com/p/live/",
+      updated_at: new Date().toISOString(),
+    });
+    engine.store.savePost({
+      id: "post_tiktok_inbox",
+      profile_id: "acme",
+      platform: "tiktok",
+      caption: "Finish in the TikTok app",
+      status: "handed_off",
+      published_at: new Date().toISOString(),
+      published_url: null,
+      tiktok_publish_mode: "inbox",
+      handoff: "tiktok_inbox",
+      updated_at: new Date().toISOString(),
+    });
+    engine.store.savePost({
+      id: "post_tiktok_legacy",
+      profile_id: "acme",
+      platform: "tiktok",
+      caption: "Legacy inbox row",
+      status: "published",
+      published_at: new Date().toISOString(),
+      published_url: null,
+      tiktok_publish_mode: "inbox",
+      updated_at: new Date().toISOString(),
+    });
+
+    const summary = workspaceActivitySummary(engine);
+    assert.equal(summary.recent_activity.published_last_24h.count, 1);
+    assert.equal(summary.recent_activity.published_last_24h.items[0].id, "post_live_1");
+    assert.equal(engine.publicStatus().recent_activity.published_last_24h.count, 1);
+  });
+});

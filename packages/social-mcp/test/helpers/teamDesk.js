@@ -14,7 +14,7 @@ export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk
 export const soon = (hours) => new Date(Math.floor((Date.now() + hours * HOUR) / 60_000) * 60_000).toISOString();
 
 /** One hosted desk several people can use, with a record of what was posted and what was emailed. */
-export async function withTeamDesk(port, fn, { envExtra = {}, network = null, google = null, metrics = null } = {}) {
+export async function withTeamDesk(_port, fn, { envExtra = {}, network = null, google = null, metrics = null } = {}) {
   const sent = [];
   const mail = [];
   const state = { mailStatus: 200 };
@@ -36,7 +36,7 @@ export async function withTeamDesk(port, fn, { envExtra = {}, network = null, go
   };
   const fetchImpl = (url, opts) =>
     google && String(url).includes("oauth2.googleapis.com/token") ? google(url, opts) : googleLoginFetch({ ...person, extra })(url, opts);
-  await withSelfServeDesk({ port, fetchImpl, envExtra: { SOCIAL_MCP_DUE_INTERVAL_MS: String(HOUR), ...envExtra } }, async ({ base, runtime, home, desk }) => {
+  await withSelfServeDesk({ port: 0, fetchImpl, envExtra: { SOCIAL_MCP_DUE_INTERVAL_MS: String(HOUR), ...envExtra } }, async ({ base, runtime, home, desk, port: boundPort }) => {
     const { tenants } = runtime;
     /** Who Google says is signing in from now on. */
     const become = (email) => {
@@ -62,7 +62,8 @@ export async function withTeamDesk(port, fn, { envExtra = {}, network = null, go
       const engine = runtime.engineFor(tenantId);
       await engine.upsertProfile({ id, name: brand });
       engine.store.saveConnection({ profile_id: id, platform: "facebook", account_label: `${brand} Page`, page_id: "page1" }, { page_access_token: "token" });
-      const draft = async (fields = {}) => (await engine.createDraft({ profile_id: id, platform: "facebook", caption: "Fresh beans today", ...fields })).post;
+      let draftCount = 0;
+      const draft = async (fields = {}) => (await engine.createDraft({ profile_id: id, platform: "facebook", caption: `Fresh beans today ${++draftCount}`, ...fields })).post;
       const reviewPath = (row) => new URL(engine.approvalFields(engine.store.getPost(row.id)).approval_url).pathname;
       return { cookie, tenantId, engine, draft, reviewPath, saved: (row) => engine.store.getPost(row.id) };
     };
@@ -84,6 +85,6 @@ export async function withTeamDesk(port, fn, { envExtra = {}, network = null, go
       for (let tries = 0; tries < 300 && !check(); tries += 1) await new Promise((done) => setTimeout(done, 10));
       assert.ok(check(), "timed out");
     };
-    await fn({ base, home, desk, runtime, tenants, state, sent, mail, become, signIn, open, post, workspace, inviteToken, join, waitFor });
+    await fn({ base, home, desk, runtime, tenants, state, sent, mail, become, signIn, open, post, workspace, inviteToken, join, waitFor, port: boundPort });
   });
 }

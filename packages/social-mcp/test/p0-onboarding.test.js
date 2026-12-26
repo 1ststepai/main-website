@@ -32,14 +32,14 @@ test("P0.1 hosted HTTPS callback is used and loopback/HTTP setup fails closed", 
   const home = tempHome();
   const localEnv = {
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "48101",
-    SOCIAL_MCP_OAUTH_PORT: "48102",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env: localEnv });
-  const desk = createDeskServer({ engine, env: localEnv, port: 48101 });
+  const desk = createDeskServer({ engine, env: localEnv, port: 0 });
   try {
     await desk.start({ open: false });
-    const html = await fetch("http://127.0.0.1:48101/").then((res) => res.text());
+    const html = await fetch(`http://127.0.0.1:${desk.port}/`).then((res) => res.text());
     assert.match(html, /Connect your socials|Create Brand|Connect Facebook/);
     assert.doesNotMatch(html, /127\.0\.0\.1/);
     assert.doesNotMatch(html, /localhost/);
@@ -261,10 +261,10 @@ test("P0.6 mapping creates safe-mode banner, practice cards, and guided prompt",
 test("P0.7 connect your AI tiles and readiness checklist", async () => {
   const home = tempHome();
   const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
-  const desk = createDeskServer({ engine, env: { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48111" }, port: 48111 });
+  const desk = createDeskServer({ engine, env: { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0" }, port: 0 });
   try {
     await desk.start({ open: false });
-    const html = await fetch("http://127.0.0.1:48111/").then((res) => res.text());
+    const html = await fetch(`http://127.0.0.1:${desk.port}/`).then((res) => res.text());
     assert.match(html, /Connect your AI/);
     assert.match(html, /Claude/);
     assert.match(html, /ChatGPT/);
@@ -388,7 +388,7 @@ test("MCP ergonomics: compact tools, upload_media, reconnect_url, idempotency, n
     const { server } = createSocialMcpServer({ engine });
     const names = Object.keys(server._registeredTools || {});
     assert.deepEqual(names.sort(), [...DEFAULT_MCP_TOOLS].sort());
-    assert.equal(names.length, 24);
+    assert.equal(names.length, 25);
     assert.equal(names.includes("upsert_profile"), true);
     assert.equal(names.includes("stage_media"), false);
     assert.equal(names.includes("create_upload_url"), false);
@@ -420,9 +420,8 @@ test("MCP ergonomics: compact tools, upload_media, reconnect_url, idempotency, n
     assert.deepEqual(autos.brands.sort(), ["acme", "beta"]);
 
     const first = await engine.createDraft({ profile_id: "acme", platform: "instagram", caption: "Retry me", privacy_status: "private" });
-    const second = await engine.createDraft({ profile_id: "acme", platform: "instagram", caption: "Retry me" });
+    await assert.rejects(() => engine.createDraft({ profile_id: "acme", platform: "instagram", caption: "Retry me" }), { code: "duplicate_post" });
     assert.equal(first.post.privacy_status, "public");
-    assert.equal(second.post.id, first.post.id);
 
     const formatted = formatToolError(Object.assign(new Error("Post not found."), { code: "not_found" }));
     const payload = JSON.parse(formatted.content[0].text);

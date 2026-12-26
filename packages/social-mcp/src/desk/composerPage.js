@@ -73,6 +73,7 @@ export function composerBody({
   error = "",
   draft = {},
   aiCredits = null,
+  duplicate = null,
 } = {}) {
   if (draft.scheduled_at && !draft.when) draft = { ...draft, when: "later", local_time: String(draft.scheduled_at).slice(0, 16) };
   const choices = composerChoices(env);
@@ -151,7 +152,7 @@ export function composerBody({
   }
 
   const spaced = post?.schedule_adjusted;
-  const duplicate = post?.duplicate_warning;
+  const duplicateNotice = duplicate || post?.duplicate_warning;
   const floor = post?.quality_floor;
   return `<header class="page-head reveal"><div><p class="compose-back"><a class="btn quiet" href="/owner">${icon("back")}Back to Approvals</a></p><h1>${editing ? "Edit post" : "New Post"}</h1><p>Write the caption, add hashtags or mentions, and attach images or video. Nothing goes live until you approve it.</p></div></header>
 <nav class="compose-tabs" aria-label="Composer modes">
@@ -161,7 +162,7 @@ export function composerBody({
 ${draft.tab === "csv" ? csvImportPanel() : ""}
 ${draft.tab === "csv" ? "" : `${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${spaced ? `<p class="ok" role="status">This time was moved from ${esc(spaced.original_scheduled_at)} to ${esc(spaced.adjusted_scheduled_at)} so it stays at least ${esc(String(spaced.min_gap_hours))} hours from another post on this brand and platform.</p>` : ""}
-${duplicate ? `<p class="note" role="status">${esc(duplicate.reason)}</p>` : ""}
+${duplicateNotice ? `<div class="note" role="status"><p>${esc(duplicateNotice.message || duplicateNotice.reason)}</p>${(duplicateNotice.fix_hints || []).map((hint) => `<p>${esc(hint)}</p>`).join("")}<p>Change the caption or media, or queue it anyway if you meant to repeat it.</p></div>` : ""}
 ${floor ? `<p class="note" role="status">This draft is still under 85 after automatic polish. ${(floor.remaining || []).map((line) => esc(line)).join(" ")}</p>` : ""}
 <form class="composer panel" method="post" action="/workspace/compose" data-composer enctype="application/x-www-form-urlencoded">
 ${editing ? `<input type="hidden" name="post_id" value="${esc(post.id)}" />` : ""}
@@ -292,6 +293,7 @@ ${suggestionGroup("mention", "Ranked @Mentions", suggestions.mentions)}
 <div class="composer-actions compose-save">
 <a class="btn quiet" href="/owner">Cancel</a>
 <button class="btn yes" type="submit" data-busy-label="Saving"${selectedChoice && !selectedChoice.live && !editing ? " disabled" : ""}><span data-label>${editing ? "Save changes" : "Save draft"}</span></button>
+${duplicateNotice ? `<button class="btn no" type="submit" name="allow_duplicate" value="1">Queue anyway</button>` : ""}
 <a class="btn no" href="/owner">Review</a>
 </div>
 </form>

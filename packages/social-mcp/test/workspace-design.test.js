@@ -44,16 +44,16 @@ test("every workspace screen works under the strict CSP", () => {
 test("pages only load files from paths the production proxy lets through", async () => {
   // The proxy in front of mcp.postpath.dev answers 404 for any path it does not know, so new files belong in /assets/.
   const home = mkdtempSync(join(tmpdir(), "postpath-files-"));
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48381", SOCIAL_MCP_OAUTH_PORT: "48382" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 48381 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
     const files = new Set([...`${workspace("start")}${beginnerGuidePage({})}`.matchAll(/(?:href|src)="(\/[^"]+\.(?:css|js|svg|png|ico|woff2)[^"]*)"/g)].map((match) => match[1]));
     assert.ok([...files].some((file) => file.startsWith("/assets/workspace.css")));
     for (const file of files) {
       assert.match(file, /^\/(?:assets\/|workspace\.js)/);
-      assert.equal((await fetch(`http://127.0.0.1:48381${file}`)).status, 200, file);
+      assert.equal((await fetch(`http://127.0.0.1:${desk.port}${file}`)).status, 200, file);
     }
   } finally {
     await desk.stop?.();
@@ -202,15 +202,16 @@ test("brand logo is fetched once, kept on disk, and must be a public raster imag
 
 test("brand logo form saves https links, survives a rename, and rejects private links", async () => {
   const home = mkdtempSync(join(tmpdir(), "postpath-brandlogo-"));
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48371", SOCIAL_MCP_OAUTH_PORT: "48372" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const fetchImpl = async () => ({ ok: true, status: 200, headers: new Headers(), arrayBuffer: async () => PNG });
   const engine = createEngine({ home, env, fetchImpl });
-  const desk = createDeskServer({ engine, env, port: 48371, fetchImpl });
-  const base = "http://127.0.0.1:48371";
+  const desk = createDeskServer({ engine, env, port: 0, fetchImpl });
+  let base = "";
   const save = (logo_url) =>
     fetch(`${base}/workspace/brand/logo`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ profile_id: "acme", logo_url }) });
   try {
     await desk.start({ open: false });
+    base = `http://127.0.0.1:${desk.port}`;
     await engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
 
     assert.equal((await save("http://93.184.216.34/logo.png")).status, 400);

@@ -21,12 +21,12 @@ const MAPPED = [
 const NEW_PAGE = { id: "p-post", name: "PostPath", instagram_id: "ig-post", instagram_username: "postpath.dev" };
 
 /** A workspace with four brands mapped on both networks, and a connect link made for PostPath, which has nothing connected. */
-async function withConnectLink(port, run, { mapped = MAPPED, pages = [...mapped, NEW_PAGE] } = {}) {
+async function withConnectLink(_port, run, { mapped = MAPPED, pages = [...mapped, NEW_PAGE] } = {}) {
   const home = mkdtempSync(join(tmpdir(), "postpath-connect-map-"));
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: String(port), SOCIAL_MCP_OAUTH_PORT: String(port + 1) };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port });
-  const base = `http://127.0.0.1:${port}`;
+  const desk = createDeskServer({ engine, env, port: 0 });
+  let base = "http://127.0.0.1:0";
   try {
     for (const [id, name] of Object.entries(BRANDS)) await engine.upsertProfile({ id, name });
     for (const page of mapped) {
@@ -44,7 +44,8 @@ async function withConnectLink(port, run, { mapped = MAPPED, pages = [...mapped,
       accounts: discoveredAccountRows({ network: "meta", pages: found, profiles: engine.store.listProfiles(), fallbackProfileId: "postpath" }),
       secrets_enc: encryptJson({ user_token: "u", pages: found }, "discovery", engine.store.key),
     });
-    await desk.start({ open: false });
+    const started = await desk.start({ open: false });
+    base = `http://127.0.0.1:${started.port}`;
     await run({
       engine,
       open: () => fetch(`${base}/connect/${id}`).then((res) => res.text()),

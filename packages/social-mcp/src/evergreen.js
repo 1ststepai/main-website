@@ -163,6 +163,7 @@ async function recycleItem(engine, item, { scheduledAt, allowSchedule = true } =
     media_content_type: item.media_content_type || undefined,
     scheduled_at: spaced.scheduled_at,
     allow_duplicate: true,
+    drafted_by: { source: "evergreen", client: "Evergreen" },
     idempotency_key: `recycle:${item.id}:${item.recycle_count + 1}:${now}`,
   });
   const post = engine.store.getPost(created.post.id);
