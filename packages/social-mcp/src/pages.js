@@ -445,7 +445,7 @@ ${items.map((id) => moreLink(id, { tab, brandId })).join("\n")}
 </div></details>`;
 }
 
-function phoneMoreSheet(tab, { access = OWNER_ACCESS, showSettings = false, showTeam = false, brandId = "", profiles = [], selected = null, manage = true, theme = "dark", userEmail = "" } = {}) {
+function phoneMoreSheet(tab, { access = OWNER_ACCESS, showSettings = false, showTeam = false, brandId = "", profiles = [], selected = null, manage = true, theme = "dark", userEmail = "", aiCredits = null } = {}) {
   const items = access.manage
     ? ["start", "socials", "ai", "billing", showSettings && "settings", showTeam && "team", "guide"].filter(Boolean)
     : [access.connectAi && "ai", "guide"].filter(Boolean);
@@ -457,6 +457,7 @@ function phoneMoreSheet(tab, { access = OWNER_ACCESS, showSettings = false, show
 ${manage && profiles.length ? `<div class="sheet-brand">${brandSwitcher({ profiles, selected, tab, allBrands: tab === "command-center" || tab === "calendar" || tab === "accounts", manage })}</div>` : ""}
 <nav class="sheet-nav" aria-label="More destinations">
 ${items.map((id) => moreLink(id, { tab, brandId })).join("\n")}
+${aiCredits ? `<a href="/?tab=settings#ai-credits">${esc(creditPillLabel(aiCredits))}</a>` : ""}
 </nav>
 <hr>
 ${userEmail ? `<div class="who">Signed in as <span class="account">${esc(userEmail)}</span></div>` : ""}
@@ -1255,7 +1256,61 @@ function planAction(tier, { plan, subscribed, recommended }) {
   return `<a class="btn ${recommended === tier.id ? "yes" : "no"}" href="/billing/checkout?tier=${tier.id}">${verb} ${tier.plan}</a>`;
 }
 
-function billingPanel(trial, { subscribed = false } = {}) {
+function creditPillLabel(aiCredits) {
+  if (!aiCredits) return "";
+  if (aiCredits.plan_tier === "free" && !aiCredits.bonus_credits) {
+    return "Free · Your own AI key / Connected AI apps";
+  }
+  const monthly = `${aiCredits.monthly_remaining} / ${aiCredits.monthly_allowance} credits`;
+  return aiCredits.bonus_credits ? `${monthly} + ${aiCredits.bonus_credits} bonus` : monthly;
+}
+
+function creditTopupButton(aiCredits) {
+  if (!aiCredits?.topup) return "";
+  if (!aiCredits.topup.available) return `<span class="note">${esc(aiCredits.topup.label)}</span>`;
+  return `<form method="post" action="/api/ai/credits/topup"><button class="btn no" type="submit">${esc(aiCredits.topup.label)}</button></form>`;
+}
+
+function aiCreditsPanel(aiCredits, { manage = true } = {}) {
+  if (!aiCredits) return "";
+  const keys = (aiCredits.byok || [])
+    .map(
+      (row) => `<li class="ai-key-row"><div class="who"><strong>${esc(row.provider)}</strong><span class="note">${esc(row.masked)}${row.base_url ? ` · ${esc(row.base_url)}` : ""}</span></div>
+${manage ? `<form method="post" action="/api/ai/keys/${encodeURIComponent(row.provider)}/delete"><button class="btn quiet danger" type="submit">Remove</button></form>` : ""}</li>`,
+    )
+    .join("");
+  const providers = [
+    ["openai", "OpenAI"],
+    ["anthropic", "Anthropic"],
+    ["xai", "xAI"],
+    ["google", "Google Gemini"],
+    ["openrouter", "OpenRouter"],
+    ["ollama", "Local Ollama"],
+  ];
+  return `<section class="panel reveal" id="ai-credits">
+<h2>AI &amp; Credits</h2>
+<p class="note">${esc(creditPillLabel(aiCredits) || "Free · Your own AI key / Connected AI apps")}. Hosted copy costs 1 credit and images cost 5. Your own AI key and connected AI apps stay unlimited.</p>
+${creditTopupButton(aiCredits)}
+${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
+<label>Provider
+<select name="provider">${providers.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select>
+</label>
+<label>API key
+<input name="api_key" type="password" autocomplete="off" placeholder="Paste a key. PostPath stores it encrypted." />
+</label>
+<label>Ollama or custom URL
+<input name="base_url" type="url" placeholder="http://127.0.0.1:11434" />
+</label>
+<label>Default model (optional)
+<input name="default_model" type="text" maxlength="80" placeholder="gpt-4o-mini" />
+</label>
+<button class="btn yes" type="submit">Save key</button>
+</form>` : `<p class="note">Ask the workspace owner to add your own AI key.</p>`}
+<ul class="ai-key-list">${keys || `<li class="note">No personal AI keys saved yet.</li>`}</ul>
+</section>`;
+}
+
+function billingPanel(trial, { subscribed = false, aiCredits = null } = {}) {
   const plan = planLabel(trial);
   const recommended = recommendedTier(trial);
   const cards = TIER_CARDS.map((tier, index) => {
@@ -1272,6 +1327,7 @@ ${planAction(tier, { plan, subscribed, recommended })}
 </article>`;
   }).join("");
   return `<header class="page-head reveal"><div><h1>Billing</h1><p>You are on the <strong>${esc(plan)}</strong> plan.${subscribed ? " Change your plan, card, or invoices in the billing portal." : ""}</p></div>${subscribed && !TIER_CARDS.some((tier) => tier.plan === plan) ? `<a class="btn yes" href="/billing/portal">Manage billing</a>` : ""}</header>
+${aiCredits ? `<section class="panel reveal" id="billing-credits"><h2>AI Credits</h2><p>${esc(creditPillLabel(aiCredits))}</p><p class="note">Monthly hosted credits reset on ${esc(String(aiCredits.reset_at || "").slice(0, 10) || "the next billing period")}. Bonus credits never expire.</p>${creditTopupButton(aiCredits)}</section>` : ""}
 <section class="plans" aria-label="Plans">${cards}</section>
 <p class="note">Prices are in US dollars and billed monthly. Brand Command Center is an optional +$29/mo add-on on Starter.</p>`;
 }
@@ -1371,9 +1427,9 @@ function appearancePanel(theme = "dark") {
   return `<section class="panel reveal" id="appearance" style="--i:0"><h2>Appearance</h2><p class="note">Choose Light, Dark, or match your device. Saved in this browser.</p>${themeToggle({ current: theme, id: "settings-theme" })}</section>`;
 }
 
-function settingsPanel(notifications, saved, { team = false, theme = "dark" } = {}) {
+function settingsPanel(notifications, saved, { team = false, theme = "dark", aiCredits = null, manage = true } = {}) {
   const head = (text) => `<header class="page-head reveal"><div><h1>Email alerts</h1><p>${text}</p></div>${team ? settingsNav("settings") : ""}</header>`;
-  const appearance = appearancePanel(theme);
+  const appearance = `${appearancePanel(theme)}${aiCreditsPanel(aiCredits, { manage })}`;
   if (!notifications) {
     return `${appearance}${head("Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.")}`;
   }
@@ -1529,6 +1585,7 @@ export function workspacePage({
   theme = "dark",
   compose = "",
   mcpConsentAt = "",
+  aiCredits = null,
 } = {}) {
   let wanted = resolveWorkspaceTab(tab) || tab;
   if (wanted === "team" && !team) wanted = "settings";
@@ -1592,9 +1649,9 @@ ${clientReplies(clientLinks?.replies, profiles)}
 ${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused), manage: access.manage })}
 ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve posts, turn on Auto-post, or publish without you. To change a brand's Posting setting, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`}`;
   } else if (currentTab === "billing") {
-    body = billingPanel(trial, { subscribed });
+    body = billingPanel(trial, { subscribed, aiCredits });
   } else if (currentTab === "settings") {
-    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team), theme: appearance })}${googlePanel(google)}`;
+    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team), theme: appearance, aiCredits, manage })}${googlePanel(google)}`;
   } else if (currentTab === "team") {
     body = teamPanel(team, { done: teamDone, draft: teamDraft, atTopPlan: planLabel(trial) === "Agency" });
   } else if (currentTab === "developer") {
@@ -1616,9 +1673,9 @@ ${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinter
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
-<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span>${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}"><span class="desk-only">${icon("plus")}+ New Post</span><span class="phone-only">${icon("plus")}Post</span></a>` : ""}<span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${workspaceMoreMenu(currentTab, { access, showSettings, brandId: chosenBrandId })}${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance })}<button type="button" class="phone-menu phone-only" data-phone-more aria-controls="phone-more" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div>
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span>${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}"><span class="desk-only">${icon("plus")}+ New Post</span><span class="phone-only">${icon("plus")}Post</span></a>` : ""}<span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${aiCredits ? `<a class="ai-credit-pill" href="/?tab=settings#ai-credits">${esc(creditPillLabel(aiCredits))}</a>` : ""}${workspaceMoreMenu(currentTab, { access, showSettings, brandId: chosenBrandId })}${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance })}<button type="button" class="phone-menu phone-only" data-phone-more aria-controls="phone-more" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div>
 ${workspaceNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
-${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), showSettings, showTeam: Boolean(team), profiles, selected: brand, manage, theme: appearance, userEmail: access.member ? access.email : userEmail })}
+${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), showSettings, showTeam: Boolean(team), profiles, selected: brand, manage, theme: appearance, userEmail: access.member ? access.email : userEmail, aiCredits })}
 <main class="wrap" id="main"><div class="stack">
 ${paymentDue && manage ? paymentBanner(paymentDue) : ""}
 ${upgraded && manage ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}

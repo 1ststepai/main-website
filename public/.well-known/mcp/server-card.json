@@ -50,7 +50,10 @@
     "list_posts",
     "get_posting_permissions",
     "refresh_metrics",
-    "get_cadence_status"
+    "get_cadence_status",
+    "get_ai_credits",
+    "generate_post_copy",
+    "generate_post_image"
   ],
   "roadmap": [
     "Unified comment and DM inbox",

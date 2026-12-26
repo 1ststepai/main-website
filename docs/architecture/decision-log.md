@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath hosted AI credits and BYOK studio
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-ai-credits-byok-47cc`. No merge and no public deploy.
+- **Decision:** Hosted AI credits are hard-capped by plan: Free 0, Starter/trial 100, Growth 500, Agency 1,500. Copy costs 1 credit and images cost 5. BYOK keys and MCP drafting stay unlimited and spend 0 credits. Keys are encrypted with the existing vault helper and returned only as masked last-4. Monthly allowance is spent before non-expiring bonus credits. Failed hosted calls refund. Optional `$15 / 250` packs wire through `POSTPATH_STRIPE_CREDIT_PACK_PRICE_ID` and `checkout.session.completed`.
+- **Why:** Hosted generation must never overrun the monthly cap or lose money, while Free workspaces keep zero-cost Canvas, CSV, MCP, and BYOK paths.
+- **Affected systems:** `packages/social-mcp` SQLite vault, desk REST/UI, MCP tools, Stripe webhook.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath workspace nav, schedule spacing, scorer floor, and proof cards
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-nav-redesign-ba0c`. No merge and no public deploy.
