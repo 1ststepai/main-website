@@ -42,6 +42,14 @@ const MEMBER_ROUTES = [
   ["GET", /^\/workspace\/compose$/, "edit"],
   ["POST", /^\/workspace\/compose$/, "edit"],
   ["POST", /^\/workspace\/compose\/suggest$/, "edit"],
+  ["POST", /^\/workspace\/compose\/score$/, "edit"],
+  ["GET", /^\/workspace\/compose\/playlists$/, "edit"],
+  ["GET", /^\/workspace\/compose\/evergreen$/, "edit"],
+  ["POST", /^\/workspace\/compose\/evergreen$/, "edit"],
+  ["POST", /^\/workspace\/compose\/fill-evergreen$/, "edit"],
+  ["GET", /^\/workspace\/compose\/sample-csv$/, "edit"],
+  ["POST", /^\/api\/compose\/import-csv$/, "edit"],
+  ["POST", /^\/workspace\/compose\/import-csv$/, "edit"],
   ["GET", /^\/api\/ai\/credits$/, "view"],
   ["POST", /^\/api\/ai\/generate-copy$/, "edit"],
   ["POST", /^\/api\/ai\/generate-image$/, "edit"],
@@ -88,6 +96,9 @@ const EDITOR_TOOLS = new Set([
   "get_ai_credits",
   "generate_post_copy",
   "generate_post_image",
+  "save_evergreen",
+  "list_evergreen",
+  "recycle_evergreen",
 ]);
 
 /** An AI acts as the person who connected it, so it cannot do more than they can. */

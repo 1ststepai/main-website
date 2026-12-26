@@ -912,10 +912,17 @@ function editActions({ approve = true, discardHref, name, className = "" }) {
 const ENTER_SAVES = `<button class="sr-only" type="submit" name="decision" value="save" tabindex="-1" aria-hidden="true">Save changes</button>`;
 
 /** Conditions the owner has to know before approving. Each one appears once. */
+function reviewScoreFact(item, score) {
+  if (!score) return "";
+  const video = item.platform === "youtube" || String(item.media_content_type || "").startsWith("video/");
+  const thumb = video && score.thumbnail_score != null ? ` · Thumbnail ${esc(String(score.thumbnail_score))}` : "";
+  const hold = item.hold_reason ? ` · ${esc(item.hold_reason)}` : "";
+  return `<li><span class="score-pill" data-bracket="${esc(score.bracket || "")}">${esc(String(score.total))} / 100</span>${thumb}${hold}</li>`;
+}
+
 function reviewFacts(item, profile) {
   const brand = brandName(profile);
   const network = networkName(item.platform) || item.platform;
-  const score = item.quality_score;
   const facts = [
     item.connected === false && !item.sample_only ? `<li class="warn">${icon("alert")}${esc(network)} is not connected for ${esc(brand)}</li>` : "",
     item.publishing_on === false && !item.sample_only ? `<li class="warn">${icon("alert")}Publishing is currently off for ${esc(brand)}. Approving turns it on.</li>` : "",
@@ -925,7 +932,8 @@ function reviewFacts(item, profile) {
     item.platform === "youtube" && item.title ? `<li>Title: ${esc(item.title)}</li>` : "",
     item.platform === "youtube" && (item.description || item.caption) ? `<li>Description: ${esc(item.description || item.caption)}</li>` : "",
     item.platform === "youtube" && item.account_label ? `<li>Channel: ${esc(item.account_label)}</li>` : "",
-    score ? `<li><span class="score-pill" data-bracket="${esc(score.bracket || "")}">${esc(String(score.total))} / 100</span>${item.platform === "youtube" || String(item.media_content_type || "").startsWith("video/") ? (score.thumbnail_score != null ? ` · Thumbnail ${esc(String(score.thumbnail_score))}` : "") : ""}${item.hold_reason ? ` · ${esc(item.hold_reason)}` : ""}</li>` : "",
+    reviewScoreFact(item, item.quality_score),
+    item.evergreen ? `<li>Saved in the Evergreen Vault</li>` : "",
     item.cover_url ? `<li><img class="cover-preview" src="${esc(item.cover_url)}" alt="Video cover" /></li>` : "",
   ].join("");
   return facts ? `<ul class="facts">${facts}</ul>` : "";
@@ -968,6 +976,14 @@ ${check("branded_content", "Branded Content", false, Boolean(draft?.branded_cont
 <label class="confirm-row music"><input type="checkbox" name="music_confirmation" value="1" /><span>${esc(TIKTOK_MUSIC_CONFIRMATION)}</span></label>
 </div>
 </div>`;
+}
+
+function evergreenReviewToggle(item, post, path) {
+  if (item.sample_only) return "";
+  const on = Boolean(item.evergreen);
+  const next = on ? "0" : "1";
+  const label = on ? "Remove from Evergreen" : "Save as Evergreen";
+  return `<form method="post" action="/workspace/compose/evergreen" class="evergreen-toggle"><input type="hidden" name="post_id" value="${esc(post.id)}" /><input type="hidden" name="return" value="${esc(path)}" /><input type="hidden" name="evergreen" value="${next}" /><button class="btn quiet" type="submit">${label}</button></form>`;
 }
 
 function approvePath(approvalUrl) {
@@ -2007,6 +2023,7 @@ ${access.approve ? approvalRemovedCard(post) : ""}
 <section class="panel decide reveal" style="--i:2">
 ${editing ? timeEditor(item, editing) : scheduleRow(item, access)}
 ${reviewFacts(item, profile)}
+${evergreenReviewToggle(item, post, path)}
 ${access.approve && !item.sample_only ? tiktokPublishControls(tiktok, draft) : ""}
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 ${!access.approve ? `<p class="settled">You can edit this draft. An Owner or Approver decides if it goes live.</p>` : `<div class="fields settled">
