@@ -3,12 +3,13 @@
   "canonical": "https://postpath.dev/roadmap",
   "dataUrl": "https://postpath.dev/roadmap-data.json",
   "hero": {
-    "pill": "Room 1 live",
-    "title": "Room 1 is live. You tap Approve.",
-    "lede": "One desk for every brand. AI drafts. A person approves.",
-    "updatedLabel": "Updated Dec 26, 2026"
+    "title": "Product roadmap",
+    "lede": "See what's available, what we're building, and what's planned.",
+    "updatedLabel": "Updated Dec 26, 2026",
+    "liveToday": "Live today: Facebook · Instagram · YouTube · TikTok Drafts to Inbox"
   },
-  "foundation": "Shared Brand Memory + 1-Tap Human Approvals",
+  "laterIntro": "Social publishing is the first PostPath workspace. Leads, SMS, email, and advertising are planned for later.",
+  "reviewNote": "New workspaces stay limited until platform reviews approve.",
   "rooms": [
     { "id": "room-1", "number": 1, "name": "Social", "phase": "live", "summary": "Draft, approve, and schedule posts." },
     { "id": "room-2", "number": 2, "name": "Leads", "phase": "phase2", "summary": "Incoming leads in one inbox." },
@@ -17,102 +18,18 @@
     { "id": "room-5", "number": 5, "name": "Ads", "phase": "phase2", "summary": "Ad drafts with a person approving spend." }
   ],
   "stages": [
-    { "id": "live", "label": "Live Now", "tone": "live" },
-    { "id": "next", "label": "Shipping Next", "tone": "next" },
-    { "id": "phase2", "label": "Phase 2: Brand OS Expansion", "tone": "phase2" },
-    { "id": "phase3", "label": "Phase 3: More Channels & Extensions", "tone": "phase3" }
+    { "id": "live", "label": "Live", "tone": "live" },
+    { "id": "next", "label": "Next", "tone": "next" },
+    { "id": "phase2", "label": "Later", "tone": "later" },
+    { "id": "phase3", "label": "Later", "tone": "later" }
   ],
   "items": [
-    {
-      "id": "command-center",
-      "stage": "live",
-      "room": 1,
-      "title": "Command Center",
-      "summary": "See which brands need you and what's scheduled next.",
-      "visual": "command-center",
-      "gallery": true,
-      "publicLive": true,
-      "detect": {
-        "all": [
-          { "file": "packages/social-mcp/src/commandCenter.js" },
-          { "file": "packages/social-mcp/src/calendarPage.js" }
-        ]
-      }
-    },
-    {
-      "id": "ai-credits-byok",
-      "stage": "live",
-      "room": 1,
-      "title": "AI credits or your key",
-      "summary": "Choose how you power AI drafts.",
-      "visual": "credits",
-      "gallery": true,
-      "publicLive": true,
-      "detect": { "file": "packages/social-mcp/src/aiCredits.js" }
-    },
-    {
-      "id": "video-covers-youtube-metadata",
-      "stage": "live",
-      "room": 1,
-      "title": "Video covers & thumbnails",
-      "summary": "Pick a cover and finish video details before you approve.",
-      "visual": "covers",
-      "gallery": true,
-      "publicLive": true,
-      "detect": {
-        "all": [
-          { "file": "packages/social-mcp/src/qualityScorer.js" },
-          { "file": "packages/social-mcp/src/videoCover.js" },
-          { "fileContains": { "path": "packages/social-mcp/src/publish/youtube.js", "text": "thumbnails/set" } }
-        ]
-      }
-    },
-    {
-      "id": "accounts-hub",
-      "stage": "live",
-      "room": 1,
-      "title": "Accounts Hub",
-      "summary": "Every connected account for every brand, in one list.",
-      "visual": "accounts",
-      "gallery": true,
-      "publicLive": true,
-      "detect": { "file": "packages/social-mcp/src/accountsHub.js" }
-    },
-    {
-      "id": "web-media-upload",
-      "stage": "live",
-      "room": 1,
-      "title": "Web composer",
-      "summary": "Drop in media, write a caption, send it for review.",
-      "visual": "composer",
-      "gallery": true,
-      "publicLive": true,
-      "detect": { "file": "packages/social-mcp/src/desk/webMediaUpload.js" }
-    },
-    {
-      "id": "tiktok-drafts",
-      "stage": "live",
-      "room": 1,
-      "title": "TikTok Drafts to Inbox",
-      "summary": "Approved videos go to your TikTok inbox for final posting.",
-      "visual": "tiktok-drafts",
-      "gallery": true,
-      "publicLive": true,
-      "detect": {
-        "all": [
-          { "fileContains": { "path": "packages/social-mcp/src/publish/tiktok.js", "text": "INBOX_INIT" } },
-          { "fileContains": { "path": "postpath/index.html", "text": "TikTok Drafts to Inbox is live now" } }
-        ]
-      }
-    },
     {
       "id": "official-publishing",
       "stage": "live",
       "room": 1,
       "title": "Official publishing",
-      "summary": "Facebook, Instagram, YouTube, and TikTok Drafts.",
-      "visual": "publishing",
-      "alsoLive": false,
+      "summary": "Facebook, Instagram, YouTube, and TikTok Drafts to Inbox.",
       "publicLive": true,
       "detect": {
         "all": [
@@ -123,15 +40,68 @@
       }
     },
     {
+      "id": "command-center",
+      "stage": "live",
+      "room": 1,
+      "title": "Command Center",
+      "summary": "See which brands need you and what's scheduled next.",
+      "publicLive": true,
+      "detect": {
+        "all": [
+          { "file": "packages/social-mcp/src/commandCenter.js" },
+          { "file": "packages/social-mcp/src/calendarPage.js" }
+        ]
+      }
+    },
+    {
       "id": "approval-queue",
       "stage": "live",
       "room": 1,
       "title": "1-tap Approve",
       "summary": "Review each draft and approve in one tap.",
-      "visual": "approve",
-      "alsoLive": true,
       "publicLive": true,
       "detect": { "file": "packages/social-mcp/src/approval.js" }
+    },
+    {
+      "id": "web-media-upload",
+      "stage": "live",
+      "room": 1,
+      "title": "Web composer",
+      "summary": "Drop in media, write a caption, send it for review.",
+      "publicLive": true,
+      "detect": { "file": "packages/social-mcp/src/desk/webMediaUpload.js" }
+    },
+    {
+      "id": "accounts-hub",
+      "stage": "live",
+      "room": 1,
+      "title": "Accounts Hub",
+      "summary": "Every connected account for every brand, in one list.",
+      "publicLive": true,
+      "detect": { "file": "packages/social-mcp/src/accountsHub.js" }
+    },
+    {
+      "id": "tiktok-drafts",
+      "stage": "live",
+      "room": 1,
+      "title": "TikTok Drafts to Inbox",
+      "summary": "Approved videos go to your TikTok inbox for final posting.",
+      "publicLive": true,
+      "detect": {
+        "all": [
+          { "fileContains": { "path": "packages/social-mcp/src/publish/tiktok.js", "text": "INBOX_INIT" } },
+          { "fileContains": { "path": "postpath/index.html", "text": "TikTok Drafts to Inbox is live now" } }
+        ]
+      }
+    },
+    {
+      "id": "ai-credits-byok",
+      "stage": "live",
+      "room": 1,
+      "title": "Built-in AI Credits",
+      "summary": "Use hosted AI credits or bring your own key.",
+      "publicLive": true,
+      "detect": { "file": "packages/social-mcp/src/aiCredits.js" }
     },
     {
       "id": "visual-calendar",
@@ -139,8 +109,6 @@
       "room": 1,
       "title": "Content calendar",
       "summary": "See the week across brands.",
-      "visual": "calendar",
-      "alsoLive": true,
       "publicLive": true,
       "detect": { "file": "packages/social-mcp/src/calendarPage.js" }
     },
@@ -149,9 +117,7 @@
       "stage": "live",
       "room": 1,
       "title": "Client approval links",
-      "summary": "Clients approve with no login. Growth and Agency.",
-      "visual": "client-links",
-      "alsoLive": true,
+      "summary": "Clients approve with no login. Available on Growth and Agency plans.",
       "publicLive": true,
       "detect": { "file": "packages/social-mcp/src/clientLinks.js" }
     },
@@ -161,8 +127,6 @@
       "room": 1,
       "title": "Brand Memory",
       "summary": "Each brand keeps its own voice and rules.",
-      "visual": "memory",
-      "alsoLive": true,
       "publicLive": true,
       "detect": { "file": "packages/social-mcp/src/brandMemory.js" }
     },
@@ -172,10 +136,37 @@
       "room": 1,
       "title": "Draft quality check",
       "summary": "Every draft gets a 0–100 score before approval.",
-      "visual": "score",
-      "alsoLive": true,
       "publicLive": true,
       "detect": { "file": "packages/social-mcp/src/qualityScorer.js" }
+    },
+    {
+      "id": "video-covers-youtube-metadata",
+      "stage": "live",
+      "room": 1,
+      "title": "Video covers and thumbnails",
+      "summary": "Pick a cover and finish video details before you approve.",
+      "publicLive": true,
+      "detect": {
+        "all": [
+          { "file": "packages/social-mcp/src/qualityScorer.js" },
+          { "file": "packages/social-mcp/src/videoCover.js" },
+          { "fileContains": { "path": "packages/social-mcp/src/publish/youtube.js", "text": "thumbnails/set" } }
+        ]
+      }
+    },
+    {
+      "id": "send-back-duplicate-guard",
+      "stage": "live",
+      "room": 1,
+      "title": "Send back to AI and Duplicate Guard",
+      "summary": "Send a draft back with a reason, and block near-duplicate posts.",
+      "publicLive": true,
+      "detect": {
+        "all": [
+          { "file": "packages/social-mcp/src/revision.js" },
+          { "file": "packages/social-mcp/src/duplicateCheck.js" }
+        ]
+      }
     },
     {
       "id": "live-activity",
@@ -183,10 +174,26 @@
       "room": 1,
       "title": "Live Activity",
       "summary": "See recent posts published through PostPath.",
-      "visual": "activity",
-      "alsoLive": true,
       "publicLive": true,
       "detect": { "fileContains": { "path": "postpath/index.html", "text": "data-live-activity" } }
+    },
+    {
+      "id": "live-stats",
+      "stage": "live",
+      "room": 1,
+      "title": "Live Stats",
+      "summary": "Public counts of automated posts, with optional viral milestones.",
+      "publicLive": true,
+      "detect": { "file": "postpath/live-stats.js" }
+    },
+    {
+      "id": "help-center",
+      "stage": "live",
+      "room": 1,
+      "title": "Help Center",
+      "summary": "Search plain-English answers for setup, posting, and billing.",
+      "publicLive": true,
+      "detect": { "file": "postpath/help/index.html" }
     },
     {
       "id": "mcp-clients",
@@ -194,8 +201,6 @@
       "room": 1,
       "title": "Works with your AI",
       "summary": "Claude, ChatGPT, Grok, Gemini, Cursor.",
-      "visual": "mcp",
-      "alsoLive": true,
       "publicLive": true,
       "detect": { "file": "packages/social-mcp/src/mcp/tools.js" }
     },
@@ -205,8 +210,6 @@
       "room": 1,
       "title": "Google sign-in and billing",
       "summary": "Sign in with Google. Paid plans use Stripe.",
-      "visual": "foundation",
-      "alsoLive": false,
       "publicLive": true,
       "detect": {
         "all": [
@@ -221,7 +224,6 @@
       "room": 1,
       "title": "Evergreen Vault & CSV import",
       "summary": "Reuse proven posts or import a month of drafts.",
-      "visual": "evergreen",
       "preview": true,
       "publicLive": false,
       "detect": {
@@ -237,7 +239,6 @@
       "room": 1,
       "title": "Live Studio",
       "summary": "Stream and record from your browser.",
-      "visual": "studio",
       "preview": true,
       "publicLive": false,
       "detect": { "file": "packages/social-mcp/src/liveStudio.js" }
@@ -247,8 +248,7 @@
       "stage": "next",
       "room": 1,
       "title": "LinkedIn",
-      "summary": "Personal profiles ready. Company Pages in review.",
-      "visual": "linkedin",
+      "summary": "Personal profile support is ready. Company Pages are still under review. LinkedIn publishing hasn't launched yet.",
       "review": true,
       "publicLive": false,
       "detect": { "file": "packages/social-mcp/src/publish/linkedin.js" }
@@ -258,8 +258,7 @@
       "stage": "next",
       "room": 1,
       "title": "TikTok Direct Post",
-      "summary": "Waiting on TikTok's final audit.",
-      "visual": "tiktok-direct",
+      "summary": "Waiting on TikTok's final audit. Approved videos can already go to your TikTok inbox.",
       "review": true,
       "publicLive": false,
       "detect": { "fileContains": { "path": "packages/social-mcp/src/publish/tiktok.js", "text": "DIRECT_INIT" } }
@@ -269,8 +268,7 @@
       "stage": "next",
       "room": 1,
       "title": "Pinterest",
-      "summary": "Waiting on Pinterest Trial Access approval.",
-      "visual": "pinterest",
+      "summary": "Waiting on Pinterest trial access. Pinterest isn't live yet.",
       "review": true,
       "publicLive": false,
       "detect": { "file": "packages/social-mcp/src/publish/pinterest.js" }
@@ -280,9 +278,9 @@
       "stage": "next",
       "room": 1,
       "title": "Platform reviews",
-      "summary": "New workspaces stay limited until review finishes.",
-      "visual": "reviews",
+      "summary": "New workspaces stay limited until platform reviews approve.",
       "review": true,
+      "hidden": true,
       "publicLive": false
     },
     {
@@ -291,7 +289,6 @@
       "room": 2,
       "title": "Lead Inbox",
       "summary": "Leads and replies in one inbox.",
-      "visual": "later",
       "publicLive": false,
       "detect": { "file": "packages/social-mcp/src/leadInbox.js" }
     },
@@ -301,7 +298,6 @@
       "room": 3,
       "title": "SMS Automation",
       "summary": "Business texts in each brand lane.",
-      "visual": "later",
       "publicLive": false,
       "detect": { "file": "packages/social-mcp/src/sms.js" }
     },
@@ -311,7 +307,6 @@
       "room": 4,
       "title": "Email Marketing",
       "summary": "Campaigns on Brand Memory.",
-      "visual": "later",
       "publicLive": false,
       "detect": { "file": "packages/social-mcp/src/emailMarketing.js" }
     },
@@ -319,9 +314,8 @@
       "id": "programmatic-ads",
       "stage": "phase2",
       "room": 5,
-      "title": "Programmatic Ads",
-      "summary": "Ad drafts a person approves.",
-      "visual": "later",
+      "title": "Ad drafts",
+      "summary": "Ad drafts a person approves. ChatGPT Ads are planned with Ads.",
       "publicLive": false,
       "detect": { "file": "packages/social-mcp/src/ads.js" }
     },
@@ -331,7 +325,7 @@
       "room": 5,
       "title": "ChatGPT Ads",
       "summary": "ChatGPT ads, later.",
-      "visual": "later",
+      "hidden": true,
       "publicLive": false
     },
     {
@@ -340,7 +334,6 @@
       "room": 1,
       "title": "X (Twitter)",
       "summary": "Planned later.",
-      "visual": "later",
       "publicLive": false,
       "detect": { "file": "packages/social-mcp/src/publish/x.js" }
     },
@@ -349,7 +342,6 @@
       "stage": "phase3",
       "title": "Chrome Side Panel",
       "summary": "Clip a page into a draft.",
-      "visual": "later",
       "publicLive": false,
       "detect": { "file": "packages/postpath-chrome/manifest.json" }
     },
@@ -358,32 +350,47 @@
       "stage": "phase3",
       "title": "Tutorial library",
       "summary": "Setup walkthroughs.",
-      "visual": "later",
       "publicLive": false,
       "detect": { "file": "postpath/learn/index.html" }
     }
   ],
   "recentlyShipped": [
     {
-      "id": "command-center",
-      "title": "Command Center",
-      "summary": "See which brands need you and what's scheduled next.",
+      "id": "help-center",
+      "title": "Help Center",
+      "summary": "Searchable answers for connecting accounts, approving drafts, and fixing failed posts.",
+      "date": "2026-12-26",
+      "room": 1,
+      "phase": "Room 1"
+    },
+    {
+      "id": "send-back-duplicate-guard",
+      "title": "Send back to AI & Duplicate Guard",
+      "summary": "Send a draft back with a reason, and stop near-duplicate posts before they queue.",
+      "date": "2026-12-26",
+      "room": 1,
+      "phase": "Room 1"
+    },
+    {
+      "id": "nav-polish",
+      "title": "Desktop/Mobile Nav polish",
+      "summary": "Desktop workspace chrome stays on one row, and phones keep the five-tab bar.",
       "date": "2026-12-26",
       "room": 1,
       "phase": "Room 1"
     },
     {
       "id": "ai-credits-byok",
-      "title": "AI credits or your key",
-      "summary": "Choose how you power AI drafts.",
+      "title": "Built-in AI Credits",
+      "summary": "Use hosted AI credits or bring your own key.",
       "date": "2026-12-26",
       "room": 1,
       "phase": "Room 1"
     },
     {
-      "id": "video-covers-youtube-metadata",
-      "title": "Video covers & thumbnails",
-      "summary": "Pick a cover and finish video details before you approve.",
+      "id": "live-stats",
+      "title": "Live Stats",
+      "summary": "Public counts of automated posts, with optional viral milestones.",
       "date": "2026-12-26",
       "room": 1,
       "phase": "Room 1"
@@ -396,40 +403,13 @@
       "pr": 168,
       "room": 1,
       "phase": "Room 1"
-    },
-    {
-      "id": "web-media-upload",
-      "title": "Web composer",
-      "summary": "Drop in media, write a caption, send it for review.",
-      "date": "2026-12-26",
-      "pr": 172,
-      "room": 1,
-      "phase": "Room 1"
-    },
-    {
-      "id": "tiktok-drafts",
-      "title": "TikTok Drafts to Inbox",
-      "summary": "Approved videos go to your TikTok inbox for final posting.",
-      "date": "2026-12-26",
-      "pr": 167,
-      "room": 1,
-      "phase": "Room 1",
-      "demoUrl": "https://postpath.dev/",
-      "updateUrl": "https://postpath.dev/guide"
-    },
-    {
-      "matchTitle": "PostPath marketing copy names TikTok Drafts as live and keeps LinkedIn and Pinterest coming soon",
-      "title": "TikTok Drafts to Inbox",
-      "summary": "Approved videos go to your TikTok inbox for final posting.",
-      "updateUrl": "https://postpath.dev/guide"
     }
   ],
   "cta": {
-    "primary": "Start free with Room 1",
+    "primary": "Start free",
     "primaryHref": "https://mcp.postpath.dev/workspace",
     "secondary": "Watch demo",
     "secondaryHref": "https://postpath.dev/#demo-video-stage",
-    "founding": "10 Done-For-You Founding Spots are $250 one-time.",
-    "foundingHref": "/#pricing"
+    "heading": "Ready to schedule your first post?"
   }
 }
