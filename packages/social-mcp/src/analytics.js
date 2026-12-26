@@ -522,12 +522,13 @@ export function metricStatuses(store, profileId) {
  * connection or a post, and stops on a network at the first sign that the network wants it to.
  * `stopped` collects those networks, so nothing else in the same run asks them again.
  */
-export async function refreshPostMetrics({ store, oauth, fetchImpl = fetch, now = () => Date.now(), profileId = null, background = false, freshMs = FRESH_MS, signal }) {
+export async function refreshPostMetrics({ store, oauth, fetchImpl = fetch, now = () => Date.now(), profileId = null, background = false, freshMs = FRESH_MS, signal, skipYoutube = false }) {
   const metrics = store.postMetrics;
   metrics.prune();
   const connections = new Map();
   const stopped = new Set();
   for (const connection of metricConnections(store, profileId)) {
+    if (skipYoutube && connection.platform === "youtube") continue;
     const { profile_id, platform } = connection;
     metrics.keepOnlyAccount(profile_id, platform, accountIdOf(connection));
     connections.set(`${profile_id}:${platform}`, connection);
@@ -549,7 +550,7 @@ export async function refreshPostMetrics({ store, oauth, fetchImpl = fetch, now 
     .sort((a, b) => a.last - b.last || Date.parse(b.post.published_at) - Date.parse(a.post.published_at))
     .map(({ post }) => post);
   const meta = due.filter((post) => post.platform !== "youtube").slice(0, MAX_META_POSTS);
-  const videos = due.filter((post) => post.platform === "youtube").slice(0, MAX_VIDEOS);
+  const videos = skipYoutube ? [] : due.filter((post) => post.platform === "youtube").slice(0, MAX_VIDEOS);
   const batches = groupBy([...meta, ...videos], (post) => `${post.profile_id}:${post.platform}`);
 
   let refreshed = 0;

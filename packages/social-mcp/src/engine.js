@@ -28,7 +28,12 @@ import { accountActionHash, approvalIsValid, approvalUrl, awaitsApproval, destin
 import { defaultPrivacyStatus, normalizePrivacyStatus, privacyWasCoerced } from "./privacy.js";
 import { ownerApprovalHint, pinRequired } from "./ownerAuth.js";
 import { publicBase, socialRedirectUri } from "./publicUrl.js";
-import { profileTrust, normalizeTrustMode } from "./trust.js";
+import { profileTrust, platformTrust, normalizeTrustMode } from "./trust.js";
+import {
+  YOUTUBE_APPROVAL_COPY,
+  brandHasOnlyYoutube,
+  youtubeApprovalIsValid,
+} from "./youtubePolicy.js";
 import {
   STAGE_MEDIA_MAX_BYTES,
   UPLOAD_MAX_BYTES,
@@ -422,8 +427,11 @@ export function createEngine({
     return marked;
   }
 
-  async function checkAccountHealth({ profile_id, platform } = {}) {
-    const connections = store.listConnections(profile_id).filter((row) => !platform || row.platform === platform);
+  async function checkAccountHealth({ profile_id, platform, skip_youtube = false } = {}) {
+    const connections = store
+      .listConnections(profile_id)
+      .filter((row) => !platform || row.platform === platform)
+      .filter((row) => !skip_youtube || row.platform !== "youtube");
     const results = [];
     for (const connection of connections) {
       const secrets = store.readSecrets(connection.profile_id, connection.platform);
@@ -943,6 +951,9 @@ export function createEngine({
     if (connection?.status && connection.status !== "connected") {
       throw mcpError("needs_reconnect", `${reconnectActionCopy(post.platform)} before scheduling.`, 409);
     }
+    if (post.platform === "youtube" && !youtubeApprovalIsValid(post)) {
+      throw mcpError("approval_required", `${YOUTUBE_APPROVAL_COPY} Review and approve this video first.`, 403);
+    }
     const when = Date.parse(String(scheduled_at || ""));
     if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
     if (when < now() - 30_000) throw mcpError("invalid_schedule", "scheduled_at must be in the future.");
@@ -1077,7 +1088,7 @@ export function createEngine({
     post.quality_score = score;
     post.thumbnail_score = isVideoPost(post) ? score.thumbnail || { total: score.thumbnail_score } : null;
     if (
-      profileTrust(profile).mode === "full_auto_post" &&
+      platformTrust(profile, post.platform).mode === "full_auto_post" &&
       QUALITY_PLATFORMS.includes(post.platform) &&
       !post.scheduled_at &&
       !post.sample_only
@@ -1100,7 +1111,7 @@ export function createEngine({
         return refreshQuality(post);
       }
     }
-    if (profileTrust(profile).mode === "full_auto_post" && QUALITY_PLATFORMS.includes(post.platform) && !passesAutoPostGate(score)) {
+    if (platformTrust(profile, post.platform).mode === "full_auto_post" && QUALITY_PLATFORMS.includes(post.platform) && !passesAutoPostGate(score)) {
       post.hold_reason = qualityHoldReason(score);
     } else if (String(post.hold_reason || "").startsWith("Quality score")) {
       post.hold_reason = null;
@@ -1110,7 +1121,18 @@ export function createEngine({
 
   function assertApprovedForAssistant(post) {
     const profile = store.getProfile(post.profile_id);
-    const trust = profileTrust(profile);
+    const trust = platformTrust(profile, post.platform);
+    if (post.platform === "youtube") {
+      if (youtubeApprovalIsValid(post)) return;
+      const fields = approvalFields(post);
+      const error = mcpError(
+        "approval_required",
+        `${YOUTUBE_APPROVAL_COPY} Open ${fields.approval_url}. ${fields.owner_hint}`,
+        403,
+      );
+      error.details = fields;
+      throw error;
+    }
     if (trust.mode === "full_auto_post") {
       const score = post.quality_score || refreshQuality(post, { publishNow: !post.scheduled_at });
       if (QUALITY_PLATFORMS.includes(post.platform) && !passesAutoPostGate(score)) {
@@ -1136,7 +1158,7 @@ export function createEngine({
 
   /** Only a person's choice teaches: practice posts and Auto-post brands are left out. Learning never blocks a decision. */
   function teachBrandMemory(post, teach) {
-    if (post.sample_only || profileTrust(store.getProfile(post.profile_id)).mode === "full_auto_post") return;
+    if (post.sample_only || platformTrust(store.getProfile(post.profile_id), post.platform).mode === "full_auto_post") return;
     try {
       teach(store.brandMemory);
     } catch (error) {
@@ -1155,15 +1177,29 @@ export function createEngine({
     // An old approval link must never put a sent post back in line to be sent again.
     if (wasSent(post)) throw mcpError("already_sent", "This post was already sent. Nothing changed.", 409);
     if (post.sample_only && decision === "approve") {
+      const approvedAt = new Date(now()).toISOString();
       post.approval = {
         status: "approved",
         content_hash: draftContentHash(post),
-        at: new Date(now()).toISOString(),
+        at: approvedAt,
         practice: true,
+        ...(post.platform === "youtube"
+          ? {
+              source: "web_ui",
+              approver: "owner",
+              profile_id: post.profile_id,
+              channel: "practice",
+              action: "publish",
+              approved_at: approvedAt,
+            }
+          : {}),
       };
       post.updated_at = post.approval.at;
       store.savePost(post);
       return { post, ...approvalFields(post), practice: true, publishes: false };
+    }
+    if (decision === "approve" && post.platform === "youtube" && client) {
+      throw mcpError("youtube_session_required", "YouTube approval needs a signed-in PostPath workspace session.", 403);
     }
     if (decision === "approve" && lacksTitle(post)) throw mcpError("title_required", YOUTUBE_TITLE_COPY, 400);
     const connection = store.getConnection(post.profile_id, post.platform);
@@ -1205,12 +1241,26 @@ export function createEngine({
       return { post, ...approvalFields(post) };
     }
     if (decision !== "approve") throw mcpError("invalid_decision", "Decision must be approve or reject.");
+    const approvedAt = new Date(now()).toISOString();
+    const profile = store.getProfile(post.profile_id);
     post.approval = {
       status: "approved",
       content_hash: hash,
-      at: new Date(now()).toISOString(),
+      at: approvedAt,
       ...(client ? { by: "client" } : {}),
       destination: destinationOf(post, connection),
+      ...(post.platform === "youtube"
+        ? {
+            source: "web_ui",
+            approver: by?.email || by?.member_id || (by?.role && by.role !== "client" ? by.role : "owner"),
+            profile_id: post.profile_id,
+            channel: connection?.channel_id || connection?.account_label || post.destination?.channel_id || "youtube",
+            action: scheduled_at || post.scheduled_at ? "schedule" : "publish",
+            approved_at: approvedAt,
+            scheduled_at: scheduled_at || post.scheduled_at || null,
+            timezone: profile?.timezone || "UTC",
+          }
+        : {}),
     };
     if (scheduled_at) {
       const when = Date.parse(String(scheduled_at));
@@ -1237,6 +1287,9 @@ export function createEngine({
     const mapped = requested === "auto_post" || requested === "auto-post" ? "full_auto_post" : requested;
     const next = normalizeTrustMode(mapped);
     if (next !== mapped) throw mcpError("invalid_trust_mode", "Choose Review or Auto-post.");
+    if (next !== "review" && brandHasOnlyYoutube(store, profile_id)) {
+      throw mcpError("youtube_review_only", YOUTUBE_APPROVAL_COPY, 409);
+    }
     const profile = store.setTrustMode(profile_id, next);
     return { profile, trust: profileTrust(profile) };
   }
@@ -1357,6 +1410,9 @@ export function createEngine({
           if (draftContentHash(post) !== hash) {
             throw mcpError("approval_void", "This draft changed after the inbox was loaded.", 409);
           }
+          if (post.platform === "youtube") {
+            throw mcpError("youtube_individual_approval", "YouTube videos must be approved individually.", 409);
+          }
           await ownerDecide({ post_id: id, decision: "approve", scheduled_at: post.scheduled_at, by });
           approved.push({ kind, id, content_hash: hash });
         } else if (kind === "account_action") {
@@ -1386,6 +1442,8 @@ export function createEngine({
           name: profile.name,
           trust_mode: trust.mode,
           trust_label: trust.label,
+          youtube_trust_mode: "review",
+          youtube_requires_approval: true,
           assistant_publish_allowed: auto,
           required_mcp_scope: "drafts:write",
           queue_approve_required: false,
@@ -1423,6 +1481,7 @@ export function createEngine({
   async function dispatchPublish(post, connection, secrets, config) {
     const onSecrets = async (next) => store.updateSecrets(post.profile_id, post.platform, next);
     if (post.platform === "youtube") {
+      assertYoutubeHumanApproval(post);
       return publishYouTubeFromFile({
         post,
         mediaRoot,
@@ -1588,6 +1647,7 @@ export function createEngine({
       throw error;
     }
 
+    if (post.platform === "youtube") assertYoutubeHumanApproval(post);
     await assertHealthyForPublish(post, scheduled);
     const current = store.getPost(post_id);
     if (!current || current.status !== post.status || current.approval?.status !== post.approval?.status || draftContentHash(current) !== draftContentHash(post)) {
@@ -1717,12 +1777,49 @@ export function createEngine({
     return { post_id: post.id, error: post.error };
   }
 
+  function assertYoutubeHumanApproval(post) {
+    if (post?.platform !== "youtube") return;
+    if (youtubeApprovalIsValid(post)) {
+      const approvedAt = Date.parse(post.approval.scheduled_at || "");
+      const currentAt = Date.parse(post.scheduled_at || "");
+      if (post.approval.action === "schedule" && Number.isFinite(approvedAt) && Number.isFinite(currentAt) && approvedAt !== currentAt) {
+        throw mcpError("approval_required", "This YouTube schedule changed after approval. Review and approve it again.", 403);
+      }
+      return;
+    }
+    throw mcpError("approval_required", `${YOUTUBE_APPROVAL_COPY} This video needs a current human approval from the PostPath workspace.`, 403);
+  }
+
+  /** YouTube stays Review-only. Queued videos without a human web approval go back to the Approval Queue. */
+  function enforceYoutubeReviewPolicy() {
+    for (const post of store.listPosts()) {
+      if (post.platform !== "youtube") continue;
+      if (["published", "publishing", "handed_off", "delivery_uncertain"].includes(post.status)) continue;
+      if (youtubeApprovalIsValid(post)) continue;
+      if (!["scheduled", "on_hold", "failed"].includes(post.status) && post.approval?.status !== "approved") continue;
+      post.status = "draft";
+      post.approval = null;
+      post.hold_reason = null;
+      post.updated_at = new Date(now()).toISOString();
+      store.savePost(post);
+      store.appendAudit({
+        id: store.newId("aud"),
+        at: post.updated_at,
+        action: "youtube_returned_to_review",
+        profile_id: post.profile_id,
+        post_id: post.id,
+      });
+    }
+  }
+
   function assertPublishEntitlements(post) {
     if (post.approval?.status === "rejected") {
       throw mcpError("approval_rejected", "This post was rejected and cannot be published.", 409);
     }
     const profile = store.getProfile(post.profile_id);
-    if (profileTrust(profile).mode !== "full_auto_post") {
+    if (post.platform === "youtube") {
+      assertYoutubeHumanApproval(post);
+    } else if (profileTrust(profile).mode !== "full_auto_post") {
       if (!approvalIsValid(post)) {
         throw mcpError("approval_required", "This scheduled post needs a current owner approval.", 403);
       }
@@ -1754,10 +1851,14 @@ export function createEngine({
     return recovered;
   }
 
-  async function publishDue({ profile_id, limit = 5 } = {}) {
+  async function publishDue({ profile_id, limit = 5, skip_youtube = false } = {}) {
     recoverStalePublishing();
     const isDue = (post) =>
-      post?.status === "scheduled" && post.scheduled_at && Date.parse(post.scheduled_at) <= now() && !(Date.parse(currentRetry(post)?.next_at) > now());
+      post?.status === "scheduled" &&
+      post.scheduled_at &&
+      Date.parse(post.scheduled_at) <= now() &&
+      !(Date.parse(currentRetry(post)?.next_at) > now()) &&
+      !(skip_youtube && post.platform === "youtube");
     const readDue = () =>
       store
         .listPosts({ profileId: profile_id, status: "scheduled" })
@@ -1780,6 +1881,7 @@ export function createEngine({
       const post = store.getPost(id);
       if (!isDue(post)) continue;
       try {
+        if (post.platform === "youtube") assertYoutubeHumanApproval(post);
         assertPublishEntitlements(post);
         results.push(await sendPost({ post_id: post.id, force: true, scheduled: true }));
       } catch (error) {
@@ -1808,15 +1910,16 @@ export function createEngine({
   let metricsWaiting = 0;
 
   /** One at a time, so a person and the background refresh never read the same post twice. */
-  function refreshMetrics({ profile_id = null, background = false, freshMs, signal } = {}) {
+  function refreshMetrics({ profile_id = null, background = false, freshMs, signal, skip_youtube = false } = {}) {
     if (profile_id) requireProfile(profile_id);
     metricsWaiting += 1;
     const run = metricsRun
       .then(async () => {
-        const run = { store, oauth: oauthConfig(env, oauth.redirectUri).google, fetchImpl, now, profileId: profile_id, background, signal };
+        const run = { store, oauth: oauthConfig(env, oauth.redirectUri).google, fetchImpl, now, profileId: profile_id, background, signal, skipYoutube: skip_youtube };
         const { refreshed, waiting, stopped } = await refreshPostMetrics({ ...run, freshMs });
         await refreshChannelMetrics({ ...run, stopped });
-        return { refreshed, waiting, networks: metricStatuses(store, profile_id) };
+        const networks = metricStatuses(store, profile_id);
+        return { refreshed, waiting, networks: skip_youtube ? networks.filter((row) => row.platform !== "youtube") : networks };
       })
       .finally(() => {
         metricsWaiting -= 1;
@@ -1832,12 +1935,26 @@ export function createEngine({
 
   const ownerRefresh = ({ signal } = {}) => refreshMetrics({ freshMs: OWNER_REFRESH_POST_MS, signal });
 
-  async function refreshMetricsReport({ profile_id } = {}) {
-    const result = await refreshMetrics({ profile_id });
+  async function refreshMetricsReport({ profile_id, skip_youtube = false } = {}) {
+    const result = await refreshMetrics({ profile_id, skip_youtube });
     const profiles = profile_id ? [requireProfile(profile_id)] : store.listProfiles();
     return {
       ...result,
-      brands: profiles.map((profile) => ({ profile_id: profile.id, name: profile.name, performance: store.brandMemory.brief(profile).performance || null })),
+      brands: profiles.map((profile) => {
+        const performance = store.brandMemory.brief(profile).performance || null;
+        if (!skip_youtube || !performance) return { profile_id: profile.id, name: profile.name, performance };
+        const networks = performance.networks && typeof performance.networks === "object" ? { ...performance.networks } : performance.networks;
+        if (networks && !Array.isArray(networks)) delete networks.youtube;
+        return {
+          profile_id: profile.id,
+          name: profile.name,
+          performance: {
+            ...performance,
+            networks: Array.isArray(networks) ? networks.filter((row) => row.platform !== "youtube") : networks,
+            top_winners: Array.isArray(performance.top_winners) ? performance.top_winners.filter((row) => row.platform !== "youtube") : performance.top_winners,
+          },
+        };
+      }),
       note: `Each post is read at most once every ${REFRESH_HOURS} hours, a limited number per call. If waiting is above 0, call this again later.`,
     };
   }
@@ -2546,7 +2663,7 @@ export function createEngine({
       post.status = "scheduled";
       post.hold_reason = null;
       post.error = null;
-      if (!unchanged) post.approval = null;
+      if (!unchanged || post.platform === "youtube") post.approval = null;
       post.updated_at = new Date(now()).toISOString();
       store.savePost(post);
       rescheduled.push(post);
@@ -2636,6 +2753,7 @@ export function createEngine({
   }
 
   recoverStalePublishing();
+  enforceYoutubeReviewPolicy();
 
   const self = {
     store,

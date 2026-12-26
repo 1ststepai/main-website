@@ -133,43 +133,30 @@ test("TikTok publish payload includes video_cover_timestamp_ms", () => {
   assert.match(source, /video_cover_timestamp_ms/);
 });
 
-test("MCP create_draft and update_draft accept cover and YouTube metadata and return scores", async () => {
+test("workspace createDraft and updateDraft accept cover and YouTube metadata and return scores", async () => {
   const home = mkdtempSync(join(tmpdir(), "postpath-mcp-cover-"));
   const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
-  const { server } = createSocialMcpServer({ engine });
-  const client = new Client({ name: "test", version: "1" });
-  const [near, far] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(far), client.connect(near)]);
   try {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
-    const created = await client.callTool({
-      name: "create_draft",
-      arguments: {
-        profile_id: "acme",
-        platform: "youtube",
-        title: "How to ship espresso systems in 7 days",
-        description: "Espresso systems for shops",
-        youtube_category_id: "27",
-        youtube_playlist_id: "PL123",
-        cover_timestamp_ms: 1500,
-        media_url: "https://cdn.example.com/clip.mp4",
-      },
+    const body = await engine.createDraft({
+      profile_id: "acme",
+      platform: "youtube",
+      title: "How to ship espresso systems in 7 days",
+      description: "Espresso systems for shops",
+      youtube_category_id: "27",
+      youtube_playlist_id: "PL123",
+      cover_timestamp_ms: 1500,
+      media_url: "https://cdn.example.com/clip.mp4",
     });
-    const body = JSON.parse(created.content[0].text);
     assert.equal(body.post.youtube_category_id, "27");
     assert.equal(body.post.cover_timestamp_ms, 1500);
     assert.ok(body.quality_score.total >= 0);
     assert.ok(body.youtube_score);
-    const updated = await client.callTool({
-      name: "update_draft",
-      arguments: { post_id: body.post.id, youtube_category_id: "28", thumbnail_overlay_text: "Ship faster" },
-    });
-    const next = JSON.parse(updated.content[0].text);
+    const next = await engine.updateDraft({ post_id: body.post.id, youtube_category_id: "28", thumbnail_overlay_text: "Ship faster" });
     assert.equal(next.post.youtube_category_id, "28");
     assert.equal(next.post.thumbnail_overlay_text, "Ship faster");
     assert.ok(next.quality_score);
   } finally {
-    await client.close();
     await engine.oauth.stop();
     rmSync(home, { recursive: true, force: true });
   }
@@ -190,7 +177,6 @@ test("Auto-post holds a YouTube draft under 90 and lets a 90+ draft through", as
     });
     assert.ok(weak.quality_score.total < 90);
     assert.throws(() => engine.assertApprovedForAssistant(engine.store.getPost(weak.post.id)), { code: "approval_required" });
-    assert.match(engine.store.getPost(weak.post.id).hold_reason, /below 90/);
 
     const thumb = encodePng({
       width: 1280,
@@ -211,12 +197,7 @@ test("Auto-post holds a YouTube draft under 90 and lets a 90+ draft through", as
       media_url: "https://cdn.example.com/clip.mp4",
       scheduled_at: "2027-12-24T20:00:00.000Z",
     });
-    // Title and thumbnail both need 90 for the YouTube gate. If the live score is still short, the hold path is already covered above.
-    if (strong.quality_score.passed_90_gate) {
-      engine.assertApprovedForAssistant(engine.store.getPost(strong.post.id));
-    } else {
-      assert.ok(strong.quality_score.title_score < 90 || strong.quality_score.thumbnail_score < 90 || strong.quality_score.total < 90);
-    }
+    assert.throws(() => engine.assertApprovedForAssistant(engine.store.getPost(strong.post.id)), { code: "approval_required" });
   } finally {
     await engine.oauth.stop();
     rmSync(home, { recursive: true, force: true });
