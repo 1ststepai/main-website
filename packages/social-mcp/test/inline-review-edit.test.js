@@ -261,8 +261,8 @@ test("a draft that changed, or a page left open too long, asks again without los
   });
 });
 
-test("the queue edits in place, and Approve all uses each draft's latest version", async () => {
-  await withReview(49415, async ({ engine, open, post, saved }) => {
+test("the queue edits in place, and Approve all holds a draft edited after the page loaded", async () => {
+  await withReview(0, async ({ engine, open, post, saved }) => {
     const row = await draft(engine);
     const other = await draft(engine, { caption: "Another draft", scheduled_at: soon(48) });
     const queue = await (await open("/owner")).text();
@@ -288,11 +288,12 @@ test("the queue edits in place, and Approve all uses each draft's latest version
       kind_1: "post", id_1: other.id, hash_1: engine.approvalFields(saved(other)).content_hash,
     });
     assert.equal(stale.status, 303);
-    assert.match(stale.headers.get("location"), /^\/owner\?approved=2/);
-    assert.match(await (await open(stale.headers.get("location"))).text(), /2 approved/);
-    assert.equal(saved(row).approval?.status, "approved", "Approve all uses the latest version of an edited draft");
+    assert.match(stale.headers.get("location"), /^\/owner\?approved=1/);
+    assert.match(stale.headers.get("location"), /held=1/);
+    assert.match(await (await open(stale.headers.get("location"))).text(), /1 approved · 1 draft updated after page load — review it below/);
+    assert.equal(saved(row).approval, null, "Approve all holds a draft edited after the page loaded");
     assert.equal(saved(row).caption, "Fresh beans today");
-    assert.equal(saved(other).status, "scheduled");
+    assert.equal(saved(other).approval?.status, "approved");
   });
 });
 

@@ -1,5 +1,14 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath Phase 0 P0 fixes
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-phase0-p0-fixes-d41d`. No merge and no public deploy.
+- **Decision:** Live Studio stays behind `POSTPATH_LIVE_STUDIO_ENABLED` (off unless `"true"` or `"1"`). While off, nav links are hidden and `/live`, `/workspace/live`, and `/api/live/*` return a coming-soon 503. Live Studio FFmpeg/RTMP process and stdio streams always get `error` handlers so a closed destination cannot crash Node. X is permanently removed from Live Studio destinations. Desk shutdown drains in-flight publishes, closes idle HTTP connections immediately, and closes remaining connections after the drain so keep-alive sockets cannot hang systemd. Live Studio's signal handler never calls `process.exit` ahead of `desk.stop()`. Approve All approves only drafts whose `content_hash` still matches the page-load hash; mid-session edits are held and the owner is sent back to `/owner` with a review banner. On viewports `<= 480px`, This week's goals starts collapsed as a one-line summary so Approve All stays reachable. Audio inspection fingerprints the first 60 seconds of mono 8 kHz PCM so 15–60 minute videos are not falsely marked `broken_audio`.
+- **Why:** Phase 0 production needed Live Studio gated, crash-safe, and without X; deploys were hanging or cutting off publishes; Approve All was auto-approving unseen edits; weekly goals were covering Approve All on 375×667; and long videos overflowed ffmpeg's audio buffer.
+- **Affected systems:** `packages/social-mcp` Live Studio, desk shutdown, Approve All, owner queue weekly goals, and upload audio inspection.
+- **Supersedes:** The 2026-12-26 stale-approval decision that Approve All used each draft's latest version. Evan's Phase 0 decision holds unseen mid-session edits instead.
+- **Rollback:** Revert the PR commits. Re-enable Live Studio only by setting `POSTPATH_LIVE_STUDIO_ENABLED=true`.
+
 ## 2026-12-26: PostPath live connection verification
 
 - **Owner / status:** Requested for Evan's review. Local implementation on `cursor/live-connection-verify-f3e0`. No merge and no public deploy.

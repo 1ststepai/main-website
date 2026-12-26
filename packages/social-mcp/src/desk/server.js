@@ -84,7 +84,7 @@ import { accountsReturnPath, buildAccountsHub, verifySummaryBanner } from "../ac
 import { LIVE_VERIFY_INTERVAL_MS } from "../accountHealth.js";
 import { composerBody } from "./composerPage.js";
 import { handleLiveHttp, handleLiveUpgrade, rejectLiveUpgrade } from "./liveRoutes.js";
-import { releaseLiveRelaySignals, retainLiveRelaySignals, shutdownAllLiveRelays } from "../liveStudio.js";
+import { liveStudioEnabled, releaseLiveRelaySignals, retainLiveRelaySignals, shutdownAllLiveRelays } from "../liveStudio.js";
 import { cadenceStatus, cadenceStripHtml } from "../cadenceTracker.js";
 import { weeklyGoalsCardHtml, weeklyGoalsFromEngine } from "../weeklyGoals.js";
 import { composerSuggestionPayload, issueWorkspaceUpload, saveComposerDraft } from "./webMediaUpload.js";
@@ -542,8 +542,16 @@ function approveAllBanner(params, manage) {
   const youtube = countParam(params, "youtube");
   const skipped = countParam(params, "skipped");
   const waiting = countParam(params, "waiting");
+  const held = countParam(params, "held");
+  const draftWord = held === 1 ? "draft" : "drafts";
+  const reviewWord = held === 1 ? "it" : "them";
+  const heldCopy = held ? `${held} ${draftWord} updated after page load — review ${reviewWord} below` : "";
+  let approvedCopy = "Nothing was approved.";
+  if (approved && held) approvedCopy = `${approved} approved · ${heldCopy}`;
+  else if (approved) approvedCopy = `${approved} approved.`;
+  else if (held) approvedCopy = heldCopy;
   return [
-    approved ? `${approved} approved.` : "Nothing was approved.",
+    approvedCopy,
     scheduled ? `${scheduled} post${scheduled === 1 ? "" : "s"} scheduled into open cadence windows.` : "",
     youtube ? "YouTube videos need individual approval." : "",
     skipped ? `${skipped} item${skipped === 1 ? "" : "s"} ${skipped === 1 ? "was" : "were"} not approved.` : "",
@@ -1259,6 +1267,8 @@ export function createDeskServer({
       ...accountView(engine.tenantId),
       team: teamView(engine, extra),
       aiCredits: engine.getAiCredits(),
+      env,
+      liveStudio: liveStudioEnabled(env),
       ...extra,
     });
   }
@@ -1311,6 +1321,8 @@ export function createDeskServer({
       ...accountView(engine.tenantId),
       team: teamView(engine, extra),
       aiCredits: engine.getAiCredits(),
+      env,
+      liveStudio: liveStudioEnabled(env),
       ...extra,
     });
   }
@@ -1349,6 +1361,7 @@ export function createDeskServer({
       },
       aiCredits: engine.getAiCredits(),
       env,
+      liveStudio: liveStudioEnabled(env),
       ...extra,
     });
   }
@@ -1474,6 +1487,7 @@ export function createDeskServer({
       aiCredits: engine.getAiCredits(),
       env,
       sharePublicViralStats: Boolean(engine.store.workspaceSettings?.sharePublicViralStats?.()),
+      liveStudio: liveStudioEnabled(env),
       cadenceQueue: engine.queueCadenceConflicts(),
       weeklyGoalsHtml: weeklyGoalsCardHtml(
         weeklyGoalsFromEngine(engine, { profile_id: String(url.searchParams.get("brand") || extra.selectedBrandId || "") }),
@@ -1543,7 +1557,7 @@ export function createDeskServer({
         rejectLiveUpgrade(socket, 403, "Forbidden");
         return;
       }
-      if (!handleLiveUpgrade({ req, socket, head, engine })) socket.destroy();
+      if (!handleLiveUpgrade({ req, socket, head, engine, env })) socket.destroy();
     } catch {
       rejectLiveUpgrade(socket, 401, "Unauthorized");
     }
@@ -2238,7 +2252,7 @@ export function createDeskServer({
         assertOwnerBrowserRequest(req, { env, port });
       }
 
-      if (await handleLiveHttp({ req, res, url, engine, viewer: viewer(req), sendJson, sendText, readJson })) {
+      if (await handleLiveHttp({ req, res, url, engine, viewer: viewer(req), sendJson, sendText, readJson, env })) {
         return;
       }
 
@@ -2413,11 +2427,13 @@ export function createDeskServer({
         const waiting = outcomes.filter((outcome) => outcome.state === "not_connected").length;
         const scheduled = outcomes.filter((outcome) => outcome.state === "scheduled").length;
         const youtubeSkipped = result.skipped.filter((item) => item.code === "youtube_individual_approval").length;
-        const otherSkipped = result.skipped.length - youtubeSkipped;
+        const held = result.held?.length || result.skipped.filter((item) => item.code === "updated_after_load").length;
+        const otherSkipped = result.skipped.length - youtubeSkipped - held;
         const query = new URLSearchParams({ approved: String(result.approved.length) });
         if (scheduled) query.set("scheduled", String(scheduled));
         if (youtubeSkipped) query.set("youtube", String(youtubeSkipped));
         if (otherSkipped) query.set("skipped", String(otherSkipped));
+        if (held) query.set("held", String(held));
         if (outcomes.some((outcome) => outcome.state === "sending")) query.set("sending", "1");
         if (outcomes.some((outcome) => outcome.state === "payment_due")) query.set("payment", "1");
         if (waiting) query.set("waiting", String(waiting));
@@ -3533,6 +3549,9 @@ export function createDeskServer({
   }
 
   async function stop({ closeStore = false } = {}) {
+    acceptingPublish = false;
+    stopDueLoop();
+    server.closeIdleConnections?.();
     await drainPublishing();
     stopVerifyLoop();
     metricsStop.abort();
@@ -3540,7 +3559,9 @@ export function createDeskServer({
     shutdownAllLiveRelays();
     releaseLiveRelaySignals();
     await Promise.all([metricsRun, verifyRun, ...ownerRefreshes]);
-    await new Promise((resolve) => server.close(() => resolve()));
+    const closed = new Promise((resolve) => server.close(() => resolve()));
+    server.closeAllConnections?.();
+    await closed;
     clientLinks?.close();
     await deskRuntime.stop();
     if (closeStore) {

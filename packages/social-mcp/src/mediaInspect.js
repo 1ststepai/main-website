@@ -9,7 +9,9 @@ import { readFileSync } from "node:fs";
 import { imageSize } from "./imageDecode.js";
 
 const PROBE_MS = 4000;
-const AUDIO_MS = 8000;
+const AUDIO_MS = 15000;
+const AUDIO_WINDOW_SEC = 60;
+const AUDIO_MAX_BUFFER = 4 * 1024 * 1024;
 const SILENCE_RMS = 80;
 
 function gcd(a, b) {
@@ -45,13 +47,13 @@ export function sha256File(path) {
   }
 }
 
-function runTool(bin, args, timeout) {
+function runTool(bin, args, timeout, maxBuffer = 12 * 1024 * 1024) {
   try {
     return execFileSync(bin, args, {
       timeout,
       encoding: bin === "ffmpeg" && args.includes("s16le") ? null : "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-      maxBuffer: 12 * 1024 * 1024,
+      maxBuffer,
     });
   } catch {
     return null;
@@ -82,8 +84,9 @@ function rmsOf(pcm) {
 function audioFingerprint(path) {
   const pcm = runTool(
     "ffmpeg",
-    ["-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"],
+    ["-v", "error", "-t", String(AUDIO_WINDOW_SEC), "-i", path, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"],
     AUDIO_MS,
+    AUDIO_MAX_BUFFER,
   );
   if (!pcm || !pcm.length) return { audio_fingerprint: "", silent_audio: false, broken_audio: true };
   const buf = Buffer.isBuffer(pcm) ? pcm : Buffer.from(pcm);

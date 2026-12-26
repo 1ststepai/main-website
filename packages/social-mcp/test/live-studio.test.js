@@ -277,7 +277,7 @@ test("swing-trade-pros preset seeds once and never overwrites later edits", () =
 
 test("Live Studio page and destination API stay on the signed-in desk", async () => {
   const home = tempHome();
-  const env = { SOCIAL_MCP_DESK_PORT: "0", POSTPATH_NO_BROWSER: "1" };
+  const env = { SOCIAL_MCP_DESK_PORT: "0", POSTPATH_NO_BROWSER: "1", POSTPATH_LIVE_STUDIO_ENABLED: "1" };
   const engine = createEngine({ home, env });
   engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
   const desk = createDeskServer({ engine, env, port: 0 });
@@ -290,6 +290,8 @@ test("Live Studio page and destination API stay on the signed-in desk", async ()
     assert.match(page, /id="mic-meter"/);
     assert.match(page, /Corner Camera/);
     assert.match(page, /Stream Link/);
+    assert.doesNotMatch(page, /<option value="x">X<\/option>/);
+    assert.doesNotMatch(page, />X<\/option>/);
     assert.match(page, /Stream Quality/);
     assert.match(page, /Details/);
     assert.match(page, /Live Chat/);
@@ -403,7 +405,7 @@ test("MCP Live Studio tools never expose or trigger YouTube", async () => {
     assert.equal(youtubeDrafts.every((post) => !post.scheduled_at), true);
     assert.equal(engine.listPendingApprovals().items.some((item) => youtubeDrafts.some((post) => post.id === item.id)), true);
 
-    const { server } = createSocialMcpServer({ engine, env: { POSTPATH_NO_BROWSER: "1" } });
+    const { server } = createSocialMcpServer({ engine, env: { POSTPATH_NO_BROWSER: "1", POSTPATH_LIVE_STUDIO_ENABLED: "1" } });
     const client = new Client({ name: "test", version: "1" });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(a), client.connect(b)]);
@@ -493,7 +495,7 @@ test("a failed live destination marks the broadcast as not sending", () => {
 
 test("unauthenticated Live Studio WebSocket upgrades are rejected when an owner PIN is set", async () => {
   const home = tempHome();
-  const env = { SOCIAL_MCP_DESK_PORT: "0", POSTPATH_NO_BROWSER: "1", POSTPATH_OWNER_PIN: "desk-pin-47973" };
+  const env = { SOCIAL_MCP_DESK_PORT: "0", POSTPATH_NO_BROWSER: "1", POSTPATH_OWNER_PIN: "desk-pin-47973", POSTPATH_LIVE_STUDIO_ENABLED: "1" };
   const engine = createEngine({ home, env });
   const desk = createDeskServer({ engine, env, port: 0 });
   try {

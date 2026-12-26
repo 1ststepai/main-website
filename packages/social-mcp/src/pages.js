@@ -22,6 +22,7 @@ import { ROLE_COPY, TEAM_ROLES, plainWorkspaceName, roleLabel } from "./team.js"
 import { normalizeTheme, themeColorFor } from "./theme.js";
 import { CADENCE_PLATFORMS, publicCadenceSettings } from "./brandCadence.js";
 import { computeWeeklyGoals, weeklyGoalsCardHtml } from "./weeklyGoals.js";
+import { liveStudioEnabled } from "./liveStudio.js";
 
 /** What the page may offer. The server decides this again for every request, so a hidden button is never the only guard. */
 const OWNER_ACCESS = Object.freeze({ role: "owner", roleLabel: "Owner", manage: true, approve: true, connectAi: true, commandCenter: true, member: false, email: "", workspaces: [] });
@@ -392,11 +393,11 @@ function moreRouteIsCurrent(tab) {
 }
 
 /** Everyday destinations on the desktop tab row. Setup, billing, and guide live in the account menu. */
-function primaryNavTabs(access, { commandCenter }) {
+function primaryNavTabs(access, { commandCenter, liveStudio = false }) {
   if (!access.manage) {
-    return [access.commandCenter && commandCenter && "command-center", "calendar", "queue", access.edit && "live", access.connectAi && "ai"].filter(Boolean);
+    return [access.commandCenter && commandCenter && "command-center", "calendar", "queue", liveStudio && access.edit && "live", access.connectAi && "ai"].filter(Boolean);
   }
-  return ["command-center", "calendar", "queue", "accounts", "live", access.connectAi && "ai"].filter(Boolean);
+  return ["command-center", "calendar", "queue", "accounts", liveStudio && "live", access.connectAi && "ai"].filter(Boolean);
 }
 
 function phoneNavTabs(access, { commandCenter }) {
@@ -434,8 +435,8 @@ function moreLink(id, { tab, brandId = "" } = {}) {
   return `<a href="${to}"${current ? ' aria-current="page"' : ""}>${icon(glyph)}${esc(label)}${current ? icon("check") : ""}</a>`;
 }
 
-function workspaceNav(tab, { access = OWNER_ACCESS, pendingCount = 0, brandId = "", commandCenter = false } = {}) {
-  const order = primaryNavTabs(access, { commandCenter });
+function workspaceNav(tab, { access = OWNER_ACCESS, pendingCount = 0, brandId = "", commandCenter = false, liveStudio = false } = {}) {
+  const order = primaryNavTabs(access, { commandCenter, liveStudio });
   return `<nav class="nav" aria-label="Workspace">
 ${order.map((id) => navLink(id, { tab, brandId, pendingCount, label: id === "command-center" ? "Command Center" : TABS[id][1] })).join("\n")}
 </nav>`;
@@ -474,10 +475,10 @@ function phoneMoreButton(tab) {
   return `<button type="button" class="phone-more-btn" data-phone-more aria-controls="phone-more" aria-haspopup="dialog" aria-expanded="false"${current ? ' aria-current="page"' : ""}>${icon("more")}<span class="label">More</span></button>`;
 }
 
-function phoneMoreSheet(tab, { access = OWNER_ACCESS, showSettings = false, showTeam = false, brandId = "", theme = "dark", userEmail = "", aiCredits = null, trial = null } = {}) {
+function phoneMoreSheet(tab, { access = OWNER_ACCESS, showSettings = false, showTeam = false, brandId = "", theme = "dark", userEmail = "", aiCredits = null, trial = null, liveStudio = false } = {}) {
   const setup = access.manage
-    ? ["start", "live", "ai", "guide"].filter(Boolean)
-    : [access.edit && "live", access.connectAi && "ai", "guide"].filter(Boolean);
+    ? ["start", liveStudio && "live", "ai", "guide"].filter(Boolean)
+    : [liveStudio && access.edit && "live", access.connectAi && "ai", "guide"].filter(Boolean);
   const account = access.manage ? ["billing", showSettings && "settings", showTeam && "team"].filter(Boolean) : [];
   const group = (rows) => (rows.length ? `<div class="sheet-group">${rows.join("\n")}</div>` : "");
   return `<dialog class="phone-sheet" id="phone-more" aria-modal="true" aria-labelledby="phone-more-title">
@@ -1889,6 +1890,7 @@ export function workspacePage({
   donePost = "",
   updatedLatestIds = [],
   approvedAll = "",
+  liveStudio = liveStudioEnabled(env),
 } = {}) {
   let wanted = resolveWorkspaceTab(tab) || tab;
   if (wanted === "team" && !team) wanted = "settings";
@@ -1987,8 +1989,8 @@ ${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinter
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
 <header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}<span class="desk-only">${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}</span>${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><div class="top-actions">${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}"><span class="desk-only">${icon("plus")}New Post</span><span class="phone-only">${icon("plus")}Post</span></a>` : ""}${planCreditPill({ trial, aiCredits, manage, access })}${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance, tab: currentTab, brandId: chosenBrandId })}</div></div>
-${workspaceNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
-${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), showSettings, showTeam: Boolean(team), theme: appearance, userEmail: access.member ? access.email : userEmail, aiCredits, trial })}
+${workspaceNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), liveStudio })}</div></header>
+${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), showSettings, showTeam: Boolean(team), theme: appearance, userEmail: access.member ? access.email : userEmail, aiCredits, trial, liveStudio })}
 <main class="wrap" id="main"><div class="stack">
 ${paymentDue && manage ? paymentBanner(paymentDue) : ""}
 ${cadenceConflictBanner(cadenceQueue, { manage })}

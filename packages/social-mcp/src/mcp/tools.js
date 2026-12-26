@@ -5,6 +5,7 @@ import { createEngine } from "../engine.js";
 import { formatToolError, formatToolResult, mcpError } from "../errors.js";
 import { paths } from "../home.js";
 import { linkedinConfigured, mcpLivePlatforms, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
+import { LIVE_STUDIO_COMING_SOON, liveStudioEnabled } from "../liveStudio.js";
 import { DRAFT_FIELD_LIMITS, captionLimit, descriptionLimit } from "../publish/validate.js";
 import { loadOAuthEnvFile } from "../envFile.js";
 import { countToolError } from "./friction.js";
@@ -633,7 +634,10 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "List Live Studio RTMP destinations for a brand, excluding YouTube. YouTube Live is browser-only: a signed-in person must click Go Live. Stream keys are masked to the last four characters and never returned in full.",
     { brand_id: z.string().min(2).max(64).optional().describe("Brand id from status. Omit to list every non-YouTube destination in the workspace.") },
     HINTS.read,
-    async (args) => ({ destinations: eng.liveStudio.listDestinationsForMcp({ brand_id: args.brand_id || undefined }) }),
+    async (args) => {
+      if (!liveStudioEnabled(env)) throw mcpError("live_studio_disabled", LIVE_STUDIO_COMING_SOON, 503);
+      return { destinations: eng.liveStudio.listDestinationsForMcp({ brand_id: args.brand_id || undefined }) };
+    },
     "posts:read",
   );
 
@@ -643,6 +647,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     { broadcast_id: z.string().min(8).describe("Broadcast id from Live Studio.") },
     HINTS.read,
     async (args) => {
+      if (!liveStudioEnabled(env)) throw mcpError("live_studio_disabled", LIVE_STUDIO_COMING_SOON, 503);
       const broadcast = eng.liveStudio.getBroadcastForMcp(args.broadcast_id);
       if (!broadcast) throw mcpError("not_found", "That broadcast was not found.", 404);
       return { broadcast, health: eng.liveStudio.healthOfForMcp(args.broadcast_id) };
@@ -655,7 +660,10 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "Create Review drafts from an ended Live Studio broadcast for non-YouTube destinations. This tool never creates, schedules, or publishes a YouTube clip. Drafts wait in Approvals and never publish on their own.",
     { broadcast_id: z.string().min(8) },
     HINTS.write,
-    async (args) => eng.liveStudio.queueClipsForMcp(args.broadcast_id),
+    async (args) => {
+      if (!liveStudioEnabled(env)) throw mcpError("live_studio_disabled", LIVE_STUDIO_COMING_SOON, 503);
+      return eng.liveStudio.queueClipsForMcp(args.broadcast_id);
+    },
     "drafts:write",
   );
 

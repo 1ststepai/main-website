@@ -3,6 +3,8 @@ import { dirname, join } from "node:path";
 import { liveStudioPage } from "../liveStudioPage.js";
 import { mcpError } from "../errors.js";
 import { acceptWebsocket, isWebsocketUpgrade } from "../liveWs.js";
+import { LIVE_STUDIO_COMING_SOON, liveStudioEnabled } from "../liveStudio.js";
+import { htmlShell } from "../pages.js";
 import { roleCan } from "../team.js";
 
 export const LIVE_RECORDING_MAX = 500 * 1024 * 1024;
@@ -56,11 +58,33 @@ export function rejectLiveUpgrade(socket, status = 401, message = "Unauthorized"
   socket.destroy();
 }
 
-export async function handleLiveHttp({ req, res, url, engine, viewer, sendJson, sendText, readJson }) {
+function liveStudioPath(path) {
+  return path === "/live" || path === "/workspace/live" || path.startsWith("/api/live/");
+}
+
+function sendLiveStudioComingSoon({ req, res, url, sendJson, sendText }) {
+  const wantsJson = url.pathname.startsWith("/api/live/") || String(req.headers.accept || "").includes("application/json");
+  if (wantsJson) {
+    sendJson(res, 503, { ok: false, error: "live_studio_disabled", message: LIVE_STUDIO_COMING_SOON });
+    return true;
+  }
+  sendText(
+    res,
+    503,
+    htmlShell("Live Studio · PostPath", `<section class="panel"><h1>Live Studio is coming soon</h1><p>Live Studio is being rebuilt and is not available yet. Approvals, scheduling, and publishing stay available.</p><p><a class="btn yes" href="/owner">Back to Approvals</a></p></section>`),
+    "text/html; charset=utf-8",
+  );
+  return true;
+}
+
+export async function handleLiveHttp({ req, res, url, engine, viewer, sendJson, sendText, readJson, env = process.env }) {
+  const path = url.pathname;
+  if (liveStudioPath(path) && !liveStudioEnabled(env)) {
+    return sendLiveStudioComingSoon({ req, res, url, sendJson, sendText });
+  }
   const studio = engine.liveStudio;
   if (!studio) return false;
-  const path = url.pathname;
-  if (path === "/workspace/live" && req.method === "GET") {
+  if ((path === "/workspace/live" || path === "/live") && req.method === "GET") {
     if (!roleCan(viewer.role, "edit") && viewer.role !== "owner") {
       throw mcpError("role_forbidden", "Your role cannot open Live Studio.", 403);
     }
@@ -178,11 +202,15 @@ export async function handleLiveHttp({ req, res, url, engine, viewer, sendJson, 
   throw mcpError("not_found", "That Live Studio route was not found.", 404);
 }
 
-export function handleLiveUpgrade({ req, socket, head, engine }) {
+export function handleLiveUpgrade({ req, socket, head, engine, env = process.env }) {
   if (!isWebsocketUpgrade(req)) return false;
   const url = new URL(req.url || "/", "http://127.0.0.1");
   const match = /^\/api\/live\/broadcasts\/([^/]+)\/(ingest|health)$/.exec(url.pathname);
   if (!match) return false;
+  if (!liveStudioEnabled(env)) {
+    rejectLiveUpgrade(socket, 503, LIVE_STUDIO_COMING_SOON);
+    return true;
+  }
   const studio = engine?.liveStudio;
   if (!studio) {
     socket.destroy();

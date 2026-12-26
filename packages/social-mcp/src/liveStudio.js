@@ -14,7 +14,18 @@ import { platformIsLive } from "./platformReadiness.js";
 import { sniffMediaMime, storedMediaName } from "./mediaAssets.js";
 import { scoreDraft } from "./qualityScorer.js";
 
-export const LIVE_PLATFORMS_RTMP = Object.freeze(["youtube", "facebook", "x", "linkedin", "custom_rtmp"]);
+export const LIVE_PLATFORMS_RTMP = Object.freeze(["youtube", "facebook", "linkedin", "custom_rtmp"]);
+export const LIVE_STUDIO_COMING_SOON = "Live Studio is coming soon.";
+
+/** Live Studio stays off unless POSTPATH_LIVE_STUDIO_ENABLED is explicitly "true" or "1". */
+export function liveStudioEnabled(env = process.env) {
+  const raw = String(env?.POSTPATH_LIVE_STUDIO_ENABLED || "").trim().toLowerCase();
+  return raw === "true" || raw === "1";
+}
+
+export function isRemovedLivePlatform(platform) {
+  return String(platform || "").trim().toLowerCase() === "x";
+}
 export const LIVE_OVERLAY_KINDS = Object.freeze(["lower_third", "ticker", "banner", "slate"]);
 export const LIVE_LAYOUTS = Object.freeze(["screen", "pip", "side", "webcam", "slate"]);
 export const LIVE_PIP_CORNERS = Object.freeze(["br", "bl", "tr", "tl"]);
@@ -31,7 +42,7 @@ export function isYoutubeLivePlatform(platform) {
 }
 
 export function withoutYoutubeLiveRows(rows = []) {
-  return (Array.isArray(rows) ? rows : []).filter((row) => !isYoutubeLivePlatform(row?.platform));
+  return (Array.isArray(rows) ? rows : []).filter((row) => !isYoutubeLivePlatform(row?.platform) && !isRemovedLivePlatform(row?.platform));
 }
 
 export function mcpSafeLiveBroadcast(broadcast) {
@@ -289,9 +300,10 @@ export function shutdownAllLiveRelays() {
   liveRelayRegistry.clear();
 }
 
-function onLiveRelaySignal(signal) {
+function onLiveRelaySignal() {
+  // Kill leftover FFmpeg relays, but never exit here. The desk SIGTERM handler
+  // must finish desk.stop() and the in-flight publish drain first.
   shutdownAllLiveRelays();
-  process.exit(signal === "SIGINT" ? 130 : 143);
 }
 
 export function retainLiveRelaySignals() {
@@ -310,6 +322,22 @@ export function releaseLiveRelaySignals() {
 
 export function liveRelayCount() {
   return liveRelayRegistry.size;
+}
+
+/** Swallow stdin/stdout/stderr/process errors so a closed RTMP destination cannot crash Node. */
+export function guardLiveProcessStreams(proc, onError = () => {}) {
+  if (!proc) return;
+  const swallow = (error) => {
+    try {
+      onError(error);
+    } catch {
+      // The relay session may already be gone.
+    }
+  };
+  proc.on?.("error", swallow);
+  for (const stream of [proc.stdin, proc.stdout, proc.stderr]) {
+    stream?.on?.("error", swallow);
+  }
 }
 
 /** Live Studio always launches the PATH `ffmpeg` binary. Callers cannot choose the executable. */
@@ -510,7 +538,9 @@ export function createLiveStudio({
     const rows = brand
       ? sqlite.prepare("SELECT * FROM live_destinations WHERE workspace_id = ? AND brand_id = ? ORDER BY created_at").all(workspaceId(), brand.id)
       : sqlite.prepare("SELECT * FROM live_destinations WHERE workspace_id = ? ORDER BY created_at").all(workspaceId());
-    return rows.map((row) => publicDestination(row, last4Of(row.encrypted_stream_key)));
+    return rows
+      .filter((row) => !isRemovedLivePlatform(row.platform))
+      .map((row) => publicDestination(row, last4Of(row.encrypted_stream_key)));
   }
 
   function assertCustomDestinationOwner(platform, actorRole) {
@@ -523,8 +553,8 @@ export function createLiveStudio({
     const brand = requireBrand(input.brand_id || input.profile_id);
     store.assertProfileWritable(brand.id);
     const platform = String(input.platform || "").trim();
-    if (!LIVE_PLATFORMS_RTMP.includes(platform)) {
-      throw mcpError("invalid_platform", "Choose YouTube, Facebook, X, LinkedIn, or Custom RTMP.");
+    if (isRemovedLivePlatform(platform) || !LIVE_PLATFORMS_RTMP.includes(platform)) {
+      throw mcpError("invalid_platform", "Choose YouTube, Facebook, LinkedIn, or Custom RTMP.");
     }
     assertCustomDestinationOwner(platform, input.actor_role);
     if (input.id) {
@@ -863,9 +893,21 @@ export function createLiveStudio({
     markAllDestinationsFailed(session, "None of the live destinations accepted the stream.");
   }
 
+  function ignoreStreamError(session, error) {
+    const code = error?.code || "";
+    session.lastError = session.lastError || (code === "EPIPE" || code === "ERR_STREAM_DESTROYED"
+      ? "A live destination closed the stream."
+      : "The live relay hit a stream error.");
+  }
+
+  function guardProcessStreams(session, proc) {
+    guardLiveProcessStreams(proc, (error) => ignoreStreamError(session, error));
+  }
+
   function attachProcess(session, proc, label) {
     session.processes.push(proc);
     registerLiveRelay(proc);
+    guardProcessStreams(session, proc);
     proc.stderr?.on?.("data", (chunk) => {
       noteRelayStderr(session, chunk);
     });
@@ -943,7 +985,7 @@ export function createLiveStudio({
       .prepare("SELECT * FROM live_destinations WHERE workspace_id = ? AND brand_id = ? AND enabled = 1")
       .all(workspaceId(), brand.id);
     const selectedIds = Array.isArray(input.destination_ids) ? new Set(input.destination_ids.map(String)) : null;
-    const chosen = enabled.filter((dest) => !selectedIds || selectedIds.has(dest.id));
+    const chosen = enabled.filter((dest) => !isRemovedLivePlatform(dest.platform) && (!selectedIds || selectedIds.has(dest.id)));
     if (input.rights_confirmed !== true) {
       throw mcpError("live_rights_required", "Confirm you have the rights to broadcast and record this stream before Go Live.", 403);
     }
@@ -1012,6 +1054,7 @@ export function createLiveStudio({
     try {
       session.relay?.stdin?.write?.(buf);
     } catch (error) {
+      ignoreStreamError(session, error);
       session.lastError = "The live relay stopped accepting media.";
       session.status = "error";
     }

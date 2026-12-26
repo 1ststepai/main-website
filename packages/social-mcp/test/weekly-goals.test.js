@@ -189,6 +189,9 @@ test("compact queue HTML shows weekly goals without jargon", () => {
   const html = weeklyGoalsCardHtml(report, { esc });
   assert.match(html, /This week's goals/);
   assert.match(html, /This week: 1 of 2 platform goals hit · 6 posts left to fill the week/);
+  assert.match(html, /This week(?:'|&#39;)s goals: 1\/2 hit · Tap to view/);
+  assert.match(html, /weekly-goals-phone/);
+  assert.doesNotMatch(html, /<details class="weekly-goals weekly-goals-phone[^"]*"[^>]*\sopen/);
   assert.match(html, /Instagram: 7\/7 · Goal hit/);
   assert.match(html, /Facebook: 1\/7 · 6 more needed/);
   assert.doesNotMatch(html, /weekly_target|covered_count|profile_id/);
