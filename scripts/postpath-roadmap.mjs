@@ -369,7 +369,7 @@ export function renderRoadmapPage(data) {
   const lede = data.hero?.lede || "See what's available, what we're building, and what's planned.";
   const updated = data.hero?.updatedLabel || `Updated ${formatLongDate(data.lastUpdated)}`;
   const liveToday = data.hero?.liveToday || "Live today: Facebook · Instagram · YouTube · TikTok Drafts to Inbox";
-  const footer = readFileSync(join(repoRoot, "src/partials/postpath-site-footer.html"), "utf8").trim();
+  const footer = "<!--postpath:site-footer-->";
   const liveRows = livePreview.map((item) => featureRow(item, { badge: false })).join("\n");
   const liveMore = liveRest.map((item) => featureRow(item, { badge: false })).join("\n");
   const previewRows = previewItems.map((item) => featureRow(item)).join("\n");
@@ -428,12 +428,7 @@ export function renderRoadmapPage(data) {
       </a>
       <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
-          <a href="/" data-home-link>Home</a>
-          <a href="/about" data-about-link>About</a>
-          <a href="/guide" data-guide-link>Guide</a>
-          <a href="/pricing" data-pricing-link>Pricing</a>
-          <a href="/roadmap" data-roadmap-link aria-current="page">Roadmap</a>
-          <a class="dev-link" href="/developers" data-dev-link>For developers</a>
+<!--postpath:primary-nav-->
         </nav>
       </div>
       <div class="nav-actions">

@@ -248,10 +248,11 @@ test("PostPath about and pricing pages stay on-brand", async () => {
     assert.match(html, /PostPath/);
     assert.match(html, /Start free with 1 brand/);
     assert.match(html, /<!--postpath:site-footer-->/);
-    assert.match(html, /data-about-link/);
-    assert.match(html, /data-pricing-link/);
+    assert.match(html, /<!--postpath:primary-nav-->/);
     assert.doesNotMatch(html, /1stStep\.ai at a glance|Free Bottleneck Call|GoHighLevel|vidIQ|Postiz/);
   }
+  assert.match(await source("src/partials/postpath-primary-nav.html"), /data-about-link/);
+  assert.match(await source("src/partials/postpath-primary-nav.html"), /data-pricing-link/);
   assert.match(about, /rel="canonical" href="https:\/\/postpath\.dev\/about"/);
   assert.match(about, /approval inbox/);
   assert.match(about, /Auto-post/);
@@ -633,7 +634,11 @@ test("PostPath header nav CTA says Log in while page CTAs still start free", asy
     assert.match(nav, new RegExp(`href="https://mcp\\.postpath\\.dev/workspace" data-cta="Log in" data-placement="${placement}">Log in</a>`), file);
     assert.doesNotMatch(nav, /Start free with 1 brand/, file);
     const links = html.match(/<nav class="links" aria-label="Primary">[\s\S]*?<\/nav>/)?.[0] || "";
-    assert.match(links, /data-roadmap-link[^>]*>Roadmap</, file);
+    if (links.includes("<!--postpath:primary-nav-->")) {
+      assert.match(await source("src/partials/postpath-primary-nav.html"), /data-roadmap-link[^>]*>Roadmap</, file);
+    } else {
+      assert.match(links, /data-roadmap-link[^>]*>Roadmap</, file);
+    }
   }
   const home = await source("postpath/index.html");
   assert.match(home, /data-cta="Start free with 1 brand" data-placement="hero"/);
@@ -669,6 +674,7 @@ test("PostPath privacy and terms pages name the operator and live controls", asy
   assert.match(footer, /href="\/terms"/);
   assert.match(footer, /Pancis Financial Consulting LLC d\/b\/a PostPath/);
   assert.match(await source("vite.config.js"), /postpath-legal-chrome/);
+  assert.match(await source("vite.config.js"), /postpath-primary-nav/);
   assert.match(privacy, /rel="canonical" href="https:\/\/postpath\.dev\/privacy"/);
   assert.match(privacy, /OAuth tokens/);
   assert.match(privacy, /media metadata/);

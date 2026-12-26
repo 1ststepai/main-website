@@ -65,11 +65,19 @@ const postpathSharedChrome = {
       const faq = readFileSync(join(repoRoot, "src/partials/postpath-faq.html"), "utf8").trim();
       const tools = readFileSync(join(repoRoot, "src/partials/postpath-mcp-tools.html"), "utf8").trim();
       const footer = readFileSync(join(repoRoot, "src/partials/postpath-site-footer.html"), "utf8").trim();
+      const nav = readFileSync(join(repoRoot, "src/partials/postpath-primary-nav.html"), "utf8").trim();
       const withChrome = html
         .replace("<!--postpath:faq-->", faq)
         .replace("<!--postpath:mcp-tools-->", tools)
+        .replace("<!--postpath:primary-nav-->", nav)
         .replace("<!--postpath:site-footer-->", footer)
         .replace("<!--postpath:ai-guides-->", postpathAiGuides);
+      if (/postpath\/roadmap/.test(file)) {
+        return withChrome.replace(
+          '<a href="/roadmap" data-roadmap-link>Roadmap</a>',
+          '<a href="/roadmap" data-roadmap-link aria-current="page">Roadmap</a>',
+        );
+      }
       return /postpath\/help/.test(file) ? applyHelpHtml(withChrome, loadHelpKnowledgeBase()) : withChrome;
     },
   },
