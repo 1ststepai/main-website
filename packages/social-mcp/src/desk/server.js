@@ -328,10 +328,12 @@ function alreadySentPage(post, returnTo = "") {
   });
 }
 
-/** Only the Command Center asks to be returned to. Anything else keeps the normal result page. */
+/** Command Center and Calendar may ask to be returned to. Anything else keeps the normal result page. */
 function commandCenterReturn(value) {
   const path = safeOwnerReturnPath(value);
-  return path === COMMAND_CENTER_PATH || path.startsWith(`${COMMAND_CENTER_PATH}&`) ? path : "";
+  if (path === COMMAND_CENTER_PATH || path.startsWith(`${COMMAND_CENTER_PATH}&`)) return path;
+  if (path === "/?tab=calendar" || path.startsWith("/?tab=calendar&")) return path;
+  return "";
 }
 
 function returnToCommandCenter(res, returnTo, state) {
@@ -1106,6 +1108,17 @@ export function createDeskServer({
           profiles,
           access: extra.access,
           platforms: CALENDAR_PLATFORMS.filter((platform) => platform !== "tiktok" || engine.tiktokConfigured()),
+          actions: Object.fromEntries(
+            posts
+              .filter((post) => model.items.some((row) => row.id === post.id))
+              .map((post) => [
+                post.id,
+                {
+                  approve_path: new URL(engine.approvalFields(post).approval_url).pathname,
+                  can_delete: Boolean(extra.access?.manage),
+                },
+              ]),
+          ),
         }),
       },
       commandCenter: { entitled: engine.commandCenterEntitled(), body: "" },

@@ -8,6 +8,7 @@ import {
   buildCalendarModel,
   calendarHref,
   collectCalendarPosts,
+  volumeSummary,
   learnedBestTimes,
   monthGridDays,
   openSlotNudges,
@@ -55,6 +56,10 @@ test("calendarHref keeps view, brand, platform, and period in the address", () =
     calendarHref({ view: "week", brandId: "acme", platform: "instagram", week: "2026-12-21" }),
     "/?tab=calendar&view=week&brand=acme&platform=instagram&week=2026-12-21",
   );
+  assert.equal(
+    calendarHref({ view: "agenda", brandId: "harbor", month: { year: 2026, month: 12 } }),
+    "/?tab=calendar&view=agenda&brand=harbor&month=2026-12",
+  );
 });
 
 test("parseCalendarState filters brand and platform against known values", () => {
@@ -73,6 +78,9 @@ test("parseCalendarState filters brand and platform against known values", () =>
   assert.equal(unknown.platform, "all");
   const tiktok = parseCalendarState(new URLSearchParams("platform=tiktok"), { now: NOW, brandIds: ["acme"] });
   assert.equal(tiktok.platform, "tiktok");
+  const agenda = parseCalendarState(new URLSearchParams("view=agenda&month=2026-12"), { now: NOW, brandIds: ["acme"] });
+  assert.equal(agenda.view, "agenda");
+  assert.deepEqual(agenda.month, { year: 2026, month: 12 });
 });
 
 test("collectCalendarPosts buckets scheduled, pending, published, and held posts without inventing rows", () => {
@@ -224,8 +232,46 @@ test("buildCalendarModel renders an empty month honestly and a dense month witho
   const page = calendarBody({ model, profiles, access: { manage: true } });
   assert.match(page, /cal-grid/);
   assert.match(page, /href="\/\?tab=calendar(?:&amp;|&)view=week/);
+  assert.match(page, /href="\/\?tab=calendar(?:&amp;|&)view=agenda/);
   assert.match(page, /Best window|Best windows use stored/);
+  assert.match(page, /Total scheduled/);
+  assert.match(page, /Needs review/);
+  assert.match(page, /62 posts across 31 days/);
+  assert.match(page, /cal-chip/);
+  assert.match(page, /cal-volume/);
+  assert.match(page, /cal-brand-pill/);
   assert.doesNotMatch(page, /<script>|onclick=/i);
+
+  const overflow = [];
+  for (let hour = 8; hour < 13; hour += 1) {
+    overflow.push(
+      approved({
+        id: `busy-${hour}`,
+        profile_id: "acme",
+        platform: "instagram",
+        status: "scheduled",
+        caption: `Busy hour ${hour}`,
+        scheduled_at: new Date(Date.UTC(2026, 11, 15, hour, 0, 0)).toISOString(),
+        sample_only: false,
+      }),
+    );
+  }
+  const packed = buildCalendarModel({ profiles, posts: overflow, params: "month=2026-12", now: NOW });
+  const packedPage = calendarBody({ model: packed, profiles, access: { manage: true, approve: true } });
+  assert.equal(packed.volume.total, 5);
+  assert.equal(packed.volume.scheduled, 5);
+  assert.equal(packed.volume.covered, 1);
+  assert.match(packedPage, /\+2 more/);
+  assert.match(packedPage, /data-cal-open="busy-8"/);
+  assert.match(packedPage, /id="cal-detail-busy-8"/);
+  assert.match(packedPage, /id="cal-drawer"/);
+  const summary = volumeSummary({
+    items: packed.items,
+    days: packed.days.filter((day) => day.inMonth),
+    brands: packed.brands,
+  });
+  assert.equal(summary.byBrand.find((row) => row.id === "acme").count, 5);
+  assert.equal(summary.empty, 30);
 });
 
 test("desk calendar tab is SQLite-only, filtered, and tenant-scoped", async () => {
@@ -300,6 +346,16 @@ test("desk calendar tab is SQLite-only, filtered, and tenant-scoped", async () =
     const week = await page("/?tab=calendar&view=week");
     assert.match(week, /view=week|Week/);
     assert.match(week, /cal-week|Agenda/);
+
+    const agenda = await page("/?tab=calendar&view=agenda");
+    assert.match(agenda, /view=agenda|Agenda/);
+    assert.match(agenda, /cal-agenda|Owner scheduled post|Waiting on approval/);
+    assert.match(agenda, /Total scheduled|Needs review/);
+
+    const pill = await page("/?tab=calendar&brand=harbor");
+    assert.match(pill, /Waiting on approval/);
+    assert.doesNotMatch(pill, /Owner scheduled post/);
+    assert.match(pill, /cal-brand-pill[^>]*aria-current="true"/);
 
     const rivalPage = await page("/?tab=calendar", rival.cookie);
     assert.match(rivalPage, /Secret rival|Rival Co/);

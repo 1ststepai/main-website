@@ -241,9 +241,21 @@ function localWhen(at) {
   return `${day} · ${time}`;
 }
 
+function compactLocalTime(at) {
+  const hour24 = at.getHours();
+  const minute = at.getMinutes();
+  const suffix = hour24 >= 12 ? "p" : "a";
+  const hour = ((hour24 + 11) % 12) + 1;
+  return minute ? `${hour}:${String(minute).padStart(2, "0")}${suffix}` : `${hour}${suffix}`;
+}
+
 document.querySelectorAll("time[data-local-time]").forEach((el) => {
   const at = new Date(el.dateTime);
   if (!Number.isNaN(at.getTime())) el.textContent = localWhen(at);
+});
+document.querySelectorAll("time[data-compact-time]").forEach((el) => {
+  const at = new Date(el.dateTime || el.dataset.utc);
+  if (!Number.isNaN(at.getTime())) el.textContent = compactLocalTime(at);
 });
 
 /** A date input holds wall-clock time with no zone, so it is filled from the viewer's own clock. */
@@ -383,15 +395,38 @@ chips.forEach((chip) => {
 document.querySelectorAll("[data-agenda]").forEach((list) => {
   list.querySelectorAll(".day").forEach((head) => head.remove());
   let shown = "";
+  const calendar = list.hasAttribute("data-cal-agenda");
+  const counts = new Map();
+  if (calendar) {
+    list.querySelectorAll("li.slot").forEach((slot) => {
+      const stamp = slot.querySelector("[data-utc]")?.dataset.utc;
+      const at = new Date(stamp);
+      if (Number.isNaN(at.getTime())) return;
+      const key = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+  }
   list.querySelectorAll("time[data-utc]").forEach((el) => {
     const at = new Date(el.dataset.utc);
     const day = at.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
-    el.textContent = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    const key = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+    if (el.hasAttribute("data-compact-time")) el.textContent = compactLocalTime(at);
+    else el.textContent = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     if (day === shown) return;
     shown = day;
     const head = document.createElement("li");
     head.className = "day";
-    head.textContent = day;
+    if (calendar) {
+      head.id = `day-${key}`;
+      head.dataset.dayHead = key;
+      const label = document.createElement("span");
+      const count = document.createElement("b");
+      label.textContent = day;
+      count.textContent = String(counts.get(key) || "");
+      head.append(label, count);
+    } else {
+      head.textContent = day;
+    }
     el.closest("li").before(head);
   });
 });
@@ -408,20 +443,92 @@ document.querySelectorAll("select[data-auto-submit]").forEach((select) => {
 /**
  * The server places posts on UTC days. Move each chip into the viewer's local calendar day when the grid has that cell.
  */
+function refreshDayCell(day) {
+  const body = day.querySelector(".cal-day-body");
+  if (!body) return;
+  const chips = [...body.querySelectorAll(".cal-chip")];
+  const limit = Number(body.dataset.chipLimit || 3);
+  const extra = Math.max(0, chips.length - limit);
+  let count = day.querySelector("[data-day-count]");
+  if (chips.length) {
+    if (!count) {
+      count = document.createElement("span");
+      count.className = "cal-count";
+      count.dataset.dayCount = "";
+      day.querySelector(".cal-day-head")?.append(count);
+    }
+    count.textContent = String(chips.length);
+  } else if (count) count.remove();
+  day.dataset.density = chips.length <= 0 ? "0" : chips.length === 1 ? "1" : chips.length <= 3 ? "2" : "3";
+  day.classList.toggle("has-posts", chips.length > 0);
+  let more = body.querySelector(".cal-more");
+  if (extra) {
+    if (!more) {
+      more = document.createElement("a");
+      more.className = "cal-more";
+      more.dataset.calDay = day.dataset.day;
+      more.href = `#day-${day.dataset.day}`;
+      body.append(more);
+    }
+    more.textContent = `+${extra} more`;
+  } else if (more) more.remove();
+}
+
 document.querySelectorAll("[data-cal-grid]").forEach((grid) => {
   const bodies = new Map([...grid.querySelectorAll(".cal-day")].map((day) => [day.dataset.day, day.querySelector(".cal-day-body")]));
   const two = (n) => String(n).padStart(2, "0");
   const localDay = (at) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-  grid.querySelectorAll(".cal-post[data-utc]").forEach((post) => {
+  grid.querySelectorAll(".cal-chip[data-utc]").forEach((post) => {
     const at = new Date(post.dataset.utc);
     if (Number.isNaN(at.getTime())) return;
     const key = localDay(at);
     const body = bodies.get(key);
     if (!body || post.parentElement === body) return;
-    const nudge = body.querySelector(".cal-nudge");
-    if (nudge) nudge.before(post);
+    const more = body.querySelector(".cal-more");
+    if (more) more.before(post);
     else body.append(post);
   });
+  grid.querySelectorAll(".cal-day").forEach(refreshDayCell);
+});
+
+function fillDrawer(source, title) {
+  const dialog = document.getElementById("cal-drawer");
+  const body = dialog?.querySelector("[data-cal-drawer-body]");
+  const heading = document.getElementById("cal-drawer-title");
+  if (!dialog?.showModal || !body || !source) return false;
+  const clone = source.cloneNode(true);
+  clone.hidden = false;
+  clone.removeAttribute("hidden");
+  clone.removeAttribute("id");
+  body.replaceChildren(clone);
+  if (heading) heading.textContent = title;
+  clone.querySelectorAll("time[data-local-time]").forEach((el) => {
+    const at = new Date(el.dateTime);
+    if (!Number.isNaN(at.getTime())) el.textContent = localWhen(at);
+  });
+  clone.querySelectorAll("time[data-compact-time]").forEach((el) => {
+    const at = new Date(el.dateTime || el.dataset.utc);
+    if (!Number.isNaN(at.getTime())) el.textContent = compactLocalTime(at);
+  });
+  openDialog(dialog);
+  return true;
+}
+
+document.querySelector("[data-cal-app]")?.addEventListener("click", (event) => {
+  const dayTrigger = event.target.closest("[data-cal-day]");
+  const chip = event.target.closest("[data-cal-open]");
+  if (dayTrigger && !chip) {
+    const panel = document.getElementById(`cal-day-panel-${dayTrigger.dataset.calDay}`);
+    if (panel && fillDrawer(panel, panel.querySelector(".cal-detail-kicker")?.textContent || "Day")) {
+      event.preventDefault();
+    }
+    return;
+  }
+  if (!chip || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const detail = document.getElementById(`cal-detail-${chip.dataset.calOpen}`);
+  if (!detail) return;
+  event.preventDefault();
+  fillDrawer(detail, "Post");
 });
 
 /** Approve links last 30 minutes. A page left open asks for new ones, so its buttons keep working. */

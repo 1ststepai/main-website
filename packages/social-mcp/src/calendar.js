@@ -4,6 +4,7 @@
  */
 import { awaitsApproval } from "./approval.js";
 import { MIN_DECISIONS } from "./brandMemory.js";
+import { postThumbnailPath } from "./postThumbnail.js";
 import { WEEKDAYS, contentType, hasTitle } from "./postView.js";
 
 export const CALENDAR_PATH = "/?tab=calendar";
@@ -11,6 +12,8 @@ export const CALENDAR_PLATFORMS = Object.freeze(["facebook", "instagram", "youtu
 /** Networks that may show a learned best-time window. YouTube never gets derived scoring. */
 export const BEST_TIME_PLATFORMS = Object.freeze(["facebook", "instagram", "linkedin", "pinterest"]);
 export const OPEN_GAP_DAYS = 3;
+export const MONTH_CHIP_LIMIT = 3;
+export const WEEK_CHIP_LIMIT = 8;
 const RECENT_PUBLISHED_MS = 30 * 24 * 60 * 60 * 1000;
 const EXCERPT_CHARS = 72;
 const MONTH_RE = /^(\d{4})-(\d{2})$/;
@@ -106,7 +109,8 @@ export function weekGridDays(weekStart) {
 }
 
 export function parseCalendarState(params, { now = Date.now(), brandIds = [] } = {}) {
-  const view = params.get("view") === "week" ? "week" : "month";
+  const asked = String(params.get("view") || "");
+  const view = asked === "week" || asked === "agenda" ? asked : "month";
   const brand = String(params.get("brand") || "");
   const brandId = brandIds.includes(brand) ? brand : "";
   const platformRaw = String(params.get("platform") || "all").toLowerCase();
@@ -118,7 +122,13 @@ export function parseCalendarState(params, { now = Date.now(), brandIds = [] } =
 }
 
 export function calendarHref({ view = "month", brandId = "", platform = "all", month, week } = {}) {
-  const parts = [CALENDAR_PATH, view === "week" ? "view=week" : "", brandId && `brand=${encodeURIComponent(brandId)}`, platform !== "all" && `platform=${platform}`];
+  const parts = [
+    CALENDAR_PATH,
+    view === "week" ? "view=week" : "",
+    view === "agenda" ? "view=agenda" : "",
+    brandId && `brand=${encodeURIComponent(brandId)}`,
+    platform !== "all" && `platform=${platform}`,
+  ];
   if (view === "week") parts.push(`week=${week || ""}`);
   else if (month) parts.push(`month=${monthKey(month)}`);
   return parts.filter(Boolean).join("&");
@@ -130,7 +140,11 @@ function clip(text) {
 }
 
 function excerptOf(post) {
-  return clip((hasTitle(post.platform) && post.title) || post.caption || post.title || post.description || "Untitled post");
+  return clip(fullTextOf(post));
+}
+
+function fullTextOf(post) {
+  return String((hasTitle(post.platform) && post.title) || post.caption || post.title || post.description || "Untitled post").replace(/\s+/g, " ").trim();
 }
 
 function postInstant(post, now) {
@@ -178,6 +192,8 @@ export function collectCalendarPosts({ posts = [], brandId = "", platform = "all
         type_id: type.id,
         type_label: type.label,
         excerpt: excerptOf(post),
+        caption: fullTextOf(post),
+        preview: postThumbnailPath(post),
         at,
         day: utcDayKey(at),
         iso: new Date(at).toISOString(),
@@ -345,7 +361,7 @@ function hintsForDay(day, brands, bestTimes, lastByBrand, gapDays, opened) {
   return hints;
 }
 
-/** Visible range bounds for collecting posts (month grid or week). */
+/** Visible range bounds for collecting posts (month grid, week, or agenda month). */
 export function rangeForView(state) {
   if (state.view === "week") {
     const days = weekGridDays(state.week);
@@ -353,6 +369,36 @@ export function rangeForView(state) {
   }
   const days = monthGridDays(state.month);
   return { days, rangeStart: days[0].ms - RECENT_PUBLISHED_MS, rangeEnd: days.at(-1).ms + 86_400_000 - 1 };
+}
+
+/** Days that belong to the active period: the ISO week, or the in-month cells of a month/agenda. */
+export function periodDays(state, days = []) {
+  if (state.view === "week") return days;
+  return days.filter((day) => day.inMonth);
+}
+
+/** Totals for the visible period. Counts only real collected posts — never invented volume. */
+export function volumeSummary({ items = [], days = [], brands = [] } = {}) {
+  const keys = new Set(days.map((day) => day.key));
+  const scoped = items.filter((row) => keys.has(row.day));
+  const covered = new Set(scoped.map((row) => row.day)).size;
+  const empty = days.filter((day) => !scoped.some((row) => row.day === day.key)).length;
+  return {
+    total: scoped.length,
+    scheduled: scoped.filter((row) => row.status === "scheduled").length,
+    pending: scoped.filter((row) => row.status === "pending").length,
+    published: scoped.filter((row) => row.status === "published").length,
+    held: scoped.filter((row) => row.status === "held").length,
+    covered,
+    empty,
+    days: days.length,
+    coverage: `${scoped.length} post${scoped.length === 1 ? "" : "s"} across ${covered} day${covered === 1 ? "" : "s"}`,
+    byBrand: brands.map((brand) => ({
+      id: brand.id,
+      name: brand.name || brand.id,
+      count: scoped.filter((row) => row.profile_id === brand.id).length,
+    })),
+  };
 }
 
 /**
@@ -394,5 +440,6 @@ export function buildCalendarModel({
     brandId: state.brandId,
     now,
   });
-  return { state, brands, days, items, postsByDay, bestTimes, nudges };
+  const volume = volumeSummary({ items, days: periodDays(state, days), brands });
+  return { state, brands, days, items, postsByDay, bestTimes, nudges, volume };
 }

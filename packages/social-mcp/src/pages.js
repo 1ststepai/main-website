@@ -1817,7 +1817,7 @@ export function approvalPage({
   const path = `/approve/${encodeURIComponent(token)}${query}`;
   return htmlShell(
     "Review this post · PostPath",
-    `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup("/")}<span class="spacer"></span><a class="btn quiet" href="${esc(returnTo || "/owner")}">${icon("back")}${returnTo ? "Back to Command Center" : "Back to Queue"}</a></div></div></header>
+    `<header class="shell"><div class="shell-in narrow"><div class="top bare">${brandLockup("/")}<span class="spacer"></span><a class="btn quiet" href="${esc(returnTo || "/owner")}">${icon("back")}${returnTo?.includes("tab=calendar") ? "Back to Calendar" : returnTo ? "Back to Command Center" : "Back to Queue"}</a></div></div></header>
 <main class="wrap narrow"><div class="stack">
 <h1 class="reveal">Review this post</h1>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
