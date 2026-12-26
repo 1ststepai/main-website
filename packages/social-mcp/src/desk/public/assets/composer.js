@@ -351,16 +351,51 @@
     item.draggable = true;
     const local = file ? URL.createObjectURL(file) : asset.url;
     const video = String(asset.mime || "").startsWith("video/");
-    item.innerHTML = `${video ? `<video src="${local}" muted playsinline preload="metadata"></video><span class="media-badge">Video</span>` : `<img src="${local}" alt="" />`}
-<div class="media-meta"><strong></strong><span></span></div>
-<div class="media-tools">
-<button type="button" class="btn quiet" data-move="-1">Up</button>
-<button type="button" class="btn quiet" data-move="1">Down</button>
-<button type="button" class="btn quiet danger" data-remove-media>Remove</button>
-</div>
-<input type="hidden" name="media" value="${asset.id}" />`;
-    item.querySelector("strong").textContent = asset.filename || file?.name || "upload";
-    item.querySelector(".media-meta span").textContent = formatSize(asset.size || file?.size || 0);
+    if (video) {
+      const preview = document.createElement("video");
+      preview.src = local;
+      preview.muted = true;
+      preview.playsInline = true;
+      preview.preload = "metadata";
+      item.append(preview);
+      const badge = document.createElement("span");
+      badge.className = "media-badge";
+      badge.textContent = "Video";
+      item.append(badge);
+    } else {
+      const preview = document.createElement("img");
+      preview.src = local;
+      preview.alt = "";
+      item.append(preview);
+    }
+    const meta = document.createElement("div");
+    meta.className = "media-meta";
+    const name = document.createElement("strong");
+    name.textContent = asset.filename || file?.name || "upload";
+    const size = document.createElement("span");
+    size.textContent = formatSize(asset.size || file?.size || 0);
+    meta.append(name, size);
+    const tools = document.createElement("div");
+    tools.className = "media-tools";
+    for (const [label, move] of [["Up", "-1"], ["Down", "1"]]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn quiet";
+      button.dataset.move = move;
+      button.textContent = label;
+      tools.append(button);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn quiet danger";
+    remove.setAttribute("data-remove-media", "");
+    remove.textContent = "Remove";
+    tools.append(remove);
+    const hidden = document.createElement("input");
+    hidden.type = "hidden";
+    hidden.name = "media";
+    hidden.value = asset.id;
+    item.append(meta, tools, hidden);
     mediaList.append(item);
   }
 
@@ -694,19 +729,13 @@
         aspect_ratio: platform.value === "youtube" ? "16:9" : platform.value === "tiktok" ? "9:16" : "1:1",
       });
       if (data.asset_id) {
-        mediaList.insertAdjacentHTML(
-          "beforeend",
-          `<li class="media-card" data-media-id="${data.asset_id}" draggable="true">
-<img src="${data.preview_url || `/media/assets/${data.asset_id}`}" alt="" />
-<div class="media-meta"><strong>AI image</strong><span>Generated</span></div>
-<div class="media-tools">
-<button type="button" class="btn quiet" data-move="-1">Up</button>
-<button type="button" class="btn quiet" data-move="1">Down</button>
-<button type="button" class="btn quiet danger" data-remove-media>Remove</button>
-</div>
-<input type="hidden" name="media" value="${data.asset_id}" />
-</li>`,
-        );
+        addMediaCard({
+          id: data.asset_id,
+          url: data.preview_url || `/media/assets/${encodeURIComponent(data.asset_id)}`,
+          mime: "image/png",
+          filename: "AI image",
+          size: data.asset?.size || 0,
+        });
       }
     } catch (error) {
       showError(error.message);

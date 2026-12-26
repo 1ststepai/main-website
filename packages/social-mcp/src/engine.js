@@ -2003,6 +2003,7 @@ export function createEngine({
     tenantId,
     getPlan: currentAiPlan,
     saveGeneratedAsset: (input) => saveImportedAsset(input),
+    lookupImpl,
   });
 
   async function stageMedia({ filename, bytes_base64, mime }) {
@@ -2737,6 +2738,7 @@ export function createEngine({
     ai,
     getAiCredits: () => ai.snapshot(),
     saveAiKey: (input) => ai.saveKey(input),
+    clawbackAiBonusCredits: (input) => ai.clawbackBonusCredits(input),
     deleteAiKey: (provider) => ai.deleteKey(provider),
     generatePostCopy: (input) => ai.generateCopy(input),
     generatePostImage: (input) => ai.generateImage(input),

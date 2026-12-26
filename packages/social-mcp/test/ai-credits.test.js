@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { test } from "node:test";
-import { monthlyAllowanceForPlan } from "../src/aiCredits.js";
+import { creditPackSessionPaid, monthlyAllowanceForPlan } from "../src/aiCredits.js";
+import { assertSafeAiBaseUrl, downloadImage } from "../src/aiProviders.js";
 import { createEngine } from "../src/engine.js";
 import { tempHome } from "./helpers/selfServeDesk.js";
 
@@ -20,19 +21,21 @@ function jsonResponse(payload, status = 200) {
   };
 }
 
-async function withEngine(fn, { plan = "free", env = {}, fetchImpl, now } = {}) {
+async function withEngine(fn, { plan = "free", env = {}, fetchImpl, now, lookupImpl } = {}) {
   const home = tempHome("postpath-ai-credits-");
   const clock = { now: now || Date.parse("2026-12-15T12:00:00.000Z") };
+  const billing = { plan };
   const engine = createEngine({
     home,
     env: { POSTPATH_NO_BROWSER: "1", ...env },
     now: () => clock.now,
+    lookupImpl,
     fetchImpl: fetchImpl || (async () => jsonResponse({ choices: [{ message: { content: '{"caption":"Hello","title":"Hi","hashtags":["#postpath"]}' } }] })),
-    getBillingPolicy: () => ({ plan, max_brands: 50 }),
+    getBillingPolicy: () => ({ plan: billing.plan, max_brands: 50 }),
   });
   try {
     await engine.upsertProfile({ id: "acme", name: "Acme Coffee", voice: "Warm and local." });
-    await fn(engine, { home, clock });
+    await fn(engine, { home, clock, billing });
   } finally {
     await engine.oauth.stop();
     rmSync(home, { recursive: true, force: true });
@@ -54,14 +57,14 @@ test("hosted generation cannot overrun the monthly hard cap or go negative", asy
     async (engine) => {
       engine.getAiCredits();
       engine.store.sqlite.prepare("UPDATE ai_credit_balances SET monthly_used = 100 WHERE workspace_id = ?").run(engine.tenantId);
-      await assert.rejects(() => engine.generatePostCopy({ profile_id: "acme", topic: "latte" }), /hosted credits left|Free plan|BYOK/i);
+      await assert.rejects(() => engine.generatePostCopy({ profile_id: "acme", topic: "latte" }), /hosted credits left|Free plan|own AI key/i);
       const snap = engine.getAiCredits();
       assert.equal(snap.monthly_used, 100);
       assert.equal(snap.total_remaining, 0);
       assert.ok(snap.monthly_used <= snap.monthly_allowance);
       assert.ok(snap.bonus_credits >= 0);
     },
-    { plan: "pro", env: { OPENAI_API_KEY: "sk-hosted" } },
+    { plan: "pro", env: { OPENAI_API_KEY: "test-hosted-placeholder" } },
   );
 });
 
@@ -81,7 +84,7 @@ test("hosted credits deduct monthly allowance before bonus credits", async () =>
       assert.equal(snap.monthly_used, 100);
       assert.equal(snap.bonus_credits, 9);
     },
-    { plan: "pro", env: { OPENAI_API_KEY: "sk-hosted" } },
+    { plan: "pro", env: { OPENAI_API_KEY: "test-hosted-placeholder" } },
   );
 });
 
@@ -95,19 +98,19 @@ test("failed hosted provider calls refund the reserved credits", async () => {
     },
     {
       plan: "pro",
-      env: { OPENAI_API_KEY: "sk-hosted" },
+      env: { OPENAI_API_KEY: "test-hosted-placeholder" },
       fetchImpl: async () => jsonResponse({ error: { message: "upstream down" } }, 502),
     },
   );
 });
 
 test("BYOK generation spends 0 credits and never stores or returns the plaintext key", async () => {
-  const secret = "sk-live-secret-key-9876";
+  const secret = "test-provider-placeholder-1234";
   await withEngine(
     async (engine) => {
-      const saved = engine.saveAiKey({ provider: "openai", api_key: secret });
+      const saved = await engine.saveAiKey({ provider: "openai", api_key: secret });
       assert.equal(saved.configured, true);
-      assert.equal(saved.masked, "••••9876");
+      assert.equal(saved.masked, "••••1234");
       assert.equal(JSON.stringify(saved).includes(secret), false);
       const row = engine.store.sqlite.prepare("SELECT encrypted_key FROM workspace_ai_keys WHERE provider = 'openai'").get();
       assert.equal(String(row.encrypted_key).includes(secret), false);
@@ -118,7 +121,7 @@ test("BYOK generation spends 0 credits and never stores or returns the plaintext
       const snap = engine.getAiCredits();
       assert.equal(snap.monthly_used, 0);
       assert.equal(JSON.stringify(snap).includes(secret), false);
-      assert.equal(snap.byok[0].masked, "••••9876");
+      assert.equal(snap.byok[0].masked, "••••1234");
       assert.equal(snap.byok[0].configured, true);
     },
     { plan: "free" },
@@ -168,8 +171,129 @@ test("hosted image generation saves a PostPath media asset", async () => {
     },
     {
       plan: "pro",
-      env: { OPENAI_API_KEY: "sk-hosted" },
+      env: { OPENAI_API_KEY: "test-hosted-placeholder" },
       fetchImpl: async () => jsonResponse({ data: [{ b64_json: PNG.toString("base64") }] }),
     },
   );
+});
+
+test("custom AI URLs and image downloads block private, loopback, and mapped addresses", async () => {
+  await assert.rejects(() => assertSafeAiBaseUrl("https://127.0.0.1/v1", { provider: "openai" }), /private|local|https/i);
+  await assert.rejects(() => assertSafeAiBaseUrl("https://169.254.169.254/latest", { provider: "openai" }), /private|local/i);
+  await assert.rejects(() => assertSafeAiBaseUrl("https://[::ffff:127.0.0.1]/v1", { provider: "openai" }), /private|local/i);
+  await assert.rejects(() => assertSafeAiBaseUrl("http://127.0.0.1:11434", { provider: "ollama" }), /https|local/i);
+  await assert.rejects(
+    () =>
+      assertSafeAiBaseUrl("https://models.example/v1", {
+        provider: "openai",
+        lookupImpl: async () => [{ address: "10.0.0.8", family: 4 }],
+      }),
+    /private|local/i,
+  );
+  assert.equal(await assertSafeAiBaseUrl("http://127.0.0.1:11434", { provider: "ollama", env: { POSTPATH_ALLOW_LOCAL_OLLAMA: "true" } }), "http://127.0.0.1:11434");
+  await assert.rejects(() => downloadImage("https://127.0.0.1/secret.png", async () => jsonResponse({})), /private|public https/i);
+});
+
+test("generation uses the requested brand profile_id", async () => {
+  let seen = "";
+  await withEngine(
+    async (engine) => {
+      await engine.upsertProfile({ id: "bakery", name: "Corner Bakery", voice: "Flour and morning light." });
+      const result = await engine.generatePostCopy({ profile_id: "bakery", topic: "sourdough" });
+      assert.equal(result.profile_id, "bakery");
+      assert.match(seen, /Corner Bakery/);
+      assert.doesNotMatch(seen, /Acme Coffee/);
+    },
+    {
+      plan: "pro",
+      env: { OPENAI_API_KEY: "test-hosted-placeholder" },
+      fetchImpl: async (_url, opts) => {
+        seen = String(opts?.body || "");
+        return jsonResponse({ choices: [{ message: { content: '{"caption":"Fresh loaf","title":"Bread","hashtags":[]}' } }] });
+      },
+    },
+  );
+});
+
+test("image credits refund when saving the generated asset fails", async () => {
+  await withEngine(
+    async (engine) => {
+      await assert.rejects(() => engine.generatePostImage({ profile_id: "acme", prompt: "latte art" }), /signature|media|image/i);
+      assert.equal(engine.getAiCredits().monthly_used, 0);
+    },
+    {
+      plan: "pro",
+      env: { OPENAI_API_KEY: "test-hosted-placeholder" },
+      fetchImpl: async () => jsonResponse({ data: [{ b64_json: Buffer.from("not-an-image").toString("base64") }] }),
+    },
+  );
+});
+
+test("mid-month plan switches keep monthly_used instead of resetting spent credits", async () => {
+  await withEngine(
+    async (engine, { billing }) => {
+      engine.getAiCredits();
+      engine.store.sqlite.prepare("UPDATE ai_credit_balances SET monthly_used = 40 WHERE workspace_id = ?").run(engine.tenantId);
+      billing.plan = "pro";
+      let snap = engine.getAiCredits();
+      assert.equal(snap.monthly_allowance, 100);
+      assert.equal(snap.monthly_used, 40);
+      billing.plan = "agency";
+      snap = engine.getAiCredits();
+      assert.equal(snap.monthly_allowance, 500);
+      assert.equal(snap.monthly_used, 40);
+    },
+    { plan: "agency" },
+  );
+});
+
+test("a late refund after monthly rollover does not decrement the new month", async () => {
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  await withEngine(
+    async (engine, { clock }) => {
+      const pending = engine.generatePostCopy({ profile_id: "acme", topic: "latte" });
+      for (let i = 0; i < 20 && engine.getAiCredits().monthly_used !== 1; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.equal(engine.getAiCredits().monthly_used, 1);
+      clock.now = Date.parse("2027-01-15T12:00:00.000Z");
+      assert.equal(engine.getAiCredits().monthly_used, 0);
+      const january = await engine.generatePostCopy({ profile_id: "acme", topic: "mocha" });
+      assert.equal(january.credits_spent, 1);
+      assert.equal(engine.getAiCredits().monthly_used, 1);
+      release();
+      await assert.rejects(() => pending, /upstream down|provider|failed/i);
+      assert.equal(engine.getAiCredits().monthly_used, 1);
+    },
+    {
+      plan: "pro",
+      env: { OPENAI_API_KEY: "test-hosted-placeholder" },
+      fetchImpl: async () => {
+        calls += 1;
+        if (calls === 1) {
+          await gate;
+          return jsonResponse({ error: { message: "upstream down" } }, 502);
+        }
+        return jsonResponse({ choices: [{ message: { content: '{"caption":"Hello","title":"Hi","hashtags":[]}' } }] });
+      },
+    },
+  );
+});
+
+test("credit packs grant only when payment_status is paid and claw back on refund", async () => {
+  assert.equal(creditPackSessionPaid({ payment_status: "paid" }), true);
+  assert.equal(creditPackSessionPaid({ status: "complete", payment_status: "no_payment_required" }), false);
+  await withEngine(async (engine) => {
+    const granted = engine.grantAiBonusCredits({ sessionId: "cs_paid", paymentIntent: "pi_1", credits: 9999 });
+    assert.equal(granted.bonus_credits, 250);
+    const clawed = engine.clawbackAiBonusCredits({ paymentIntent: "pi_1" });
+    assert.equal(clawed.clawed_back, true);
+    assert.equal(engine.getAiCredits().bonus_credits, 0);
+    const again = engine.clawbackAiBonusCredits({ paymentIntent: "pi_1" });
+    assert.equal(again.duplicate, true);
+  });
 });

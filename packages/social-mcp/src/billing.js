@@ -640,6 +640,7 @@ export function creditPackCheckoutDraft({
     cancel_url: cancelUrl || "",
     client_reference_id: tenant_id,
     metadata,
+    payment_intent_data: { metadata },
   };
   if (customerId) draft.customer = customerId;
   else if (customerEmail) draft.customer_email = customerEmail;

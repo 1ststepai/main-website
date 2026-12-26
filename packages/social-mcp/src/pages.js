@@ -1259,7 +1259,7 @@ function planAction(tier, { plan, subscribed, recommended }) {
 function creditPillLabel(aiCredits) {
   if (!aiCredits) return "";
   if (aiCredits.plan_tier === "free" && !aiCredits.bonus_credits) {
-    return "Free · BYOK / MCP";
+    return "Free · Your own AI key / Connected AI apps";
   }
   const monthly = `${aiCredits.monthly_remaining} / ${aiCredits.monthly_allowance} credits`;
   return aiCredits.bonus_credits ? `${monthly} + ${aiCredits.bonus_credits} bonus` : monthly;
@@ -1289,7 +1289,7 @@ ${manage ? `<form method="post" action="/api/ai/keys/${encodeURIComponent(row.pr
   ];
   return `<section class="panel reveal" id="ai-credits">
 <h2>AI &amp; Credits</h2>
-<p class="note">${esc(creditPillLabel(aiCredits) || "Free · BYOK / MCP")}. Hosted copy costs 1 credit and images cost 5. BYOK and MCP stay unlimited.</p>
+<p class="note">${esc(creditPillLabel(aiCredits) || "Free · Your own AI key / Connected AI apps")}. Hosted copy costs 1 credit and images cost 5. Your own AI key and connected AI apps stay unlimited.</p>
 ${creditTopupButton(aiCredits)}
 ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <label>Provider
@@ -1305,8 +1305,8 @@ ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <input name="default_model" type="text" maxlength="80" placeholder="gpt-4o-mini" />
 </label>
 <button class="btn yes" type="submit">Save key</button>
-</form>` : `<p class="note">Ask the workspace owner to add a BYOK key.</p>`}
-<ul class="ai-key-list">${keys || `<li class="note">No BYOK keys saved yet.</li>`}</ul>
+</form>` : `<p class="note">Ask the workspace owner to add your own AI key.</p>`}
+<ul class="ai-key-list">${keys || `<li class="note">No personal AI keys saved yet.</li>`}</ul>
 </section>`;
 }
 

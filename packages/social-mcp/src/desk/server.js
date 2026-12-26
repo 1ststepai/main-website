@@ -74,7 +74,7 @@ import {
   verifyStripeWebhookSignature,
 } from "../billing.js";
 import { createFoundingSpots, foundingSaleEmail, isFoundingCheckout } from "../foundingSpots.js";
-import { creditPackCreditsFromSession, isCreditPackCheckout } from "../aiCredits.js";
+import { creditPackCreditsFromSession, creditPackSessionPaid, isCreditPackCheckout, isCreditPackRefund } from "../aiCredits.js";
 import { flagOn } from "../complianceFlags.js";
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
 import { commandCenterBody, commandCenterPreview, commandCenterState } from "../commandCenterPage.js";
@@ -1445,14 +1445,28 @@ export function createDeskServer({
           object?.client_reference_id ||
           deskRuntime.tenants.tenantIdForCustomer(object?.customer);
         if (isCreditPackCheckout(event)) {
-          if (tenantId && deskRuntime.tenants.getTenant(tenantId) && checkoutSessionPaid(object)) {
+          if (tenantId && deskRuntime.tenants.getTenant(tenantId) && creditPackSessionPaid(object)) {
             deskRuntime.engineFor(tenantId).grantAiBonusCredits({
               sessionId: object.id,
+              paymentIntent: typeof object.payment_intent === "string" ? object.payment_intent : object.payment_intent?.id || "",
               credits: creditPackCreditsFromSession(object, env),
             });
           }
           deskRuntime.tenants.rememberEvent(event.id);
           sendJson(res, 200, { ok: true, received: true, credit_pack: true });
+          return;
+        }
+        if (isCreditPackRefund(event)) {
+          const refundTenant =
+            object?.metadata?.tenant_id ||
+            deskRuntime.tenants.tenantIdForCustomer(object?.customer);
+          if (refundTenant && deskRuntime.tenants.getTenant(refundTenant)) {
+            deskRuntime.engineFor(refundTenant).clawbackAiBonusCredits({
+              paymentIntent: typeof object.payment_intent === "string" ? object.payment_intent : object.payment_intent?.id || "",
+            });
+          }
+          deskRuntime.tenants.rememberEvent(event.id);
+          sendJson(res, 200, { ok: true, received: true, credit_pack_refund: true });
           return;
         }
         if (tenantId && deskRuntime.tenants.getTenant(tenantId)) {
@@ -2473,7 +2487,7 @@ export function createDeskServer({
         if (!roleCan(viewer(req).role, "manage")) throw mcpError("role_forbidden", "Only the workspace owner can save AI keys.", 403);
         const json = String(req.headers["content-type"] || "").includes("application/json");
         const body = json ? await readJson(req) : await readForm(req);
-        const saved = engine.saveAiKey(body);
+        const saved = await engine.saveAiKey(body);
         if (!json && wantsHtmlPage(req)) {
           res.writeHead(303, { location: "/?tab=settings&saved=1#ai-credits", ...SECURITY_HEADERS });
           res.end();

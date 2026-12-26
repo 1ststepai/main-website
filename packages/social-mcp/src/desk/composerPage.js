@@ -184,8 +184,8 @@ ${playlist ? `<option value="${esc(playlist)}" selected>${esc(playlist)}</option
 <label class="confirm-row"><input type="checkbox" name="made_with_ai" value="1"${madeWithAi ? " checked" : ""} /><span>Made with AI</span></label>
 <p class="note">Optional. Instagram, TikTok, and YouTube receive this disclosure when their APIs support it.</p>
 <div class="ai-compose-bar">
-<button type="button" class="btn no" data-ai-copy>${aiCredits?.byok_configured ? "AI Draft Copy (Free with BYOK)" : "AI Draft Copy (1 cr / Free with BYOK)"}</button>
-<button type="button" class="btn no" data-ai-image>${aiCredits?.byok_configured ? "AI Generate Image (Free with BYOK)" : "AI Generate Image (5 cr / Free with BYOK)"}</button>
+<button type="button" class="btn no" data-ai-copy>${aiCredits?.byok_configured ? "AI Draft Copy (Free with your own AI key)" : "AI Draft Copy (1 credit / Free with your own AI key)"}</button>
+<button type="button" class="btn no" data-ai-image>${aiCredits?.byok_configured ? "AI Generate Image (Free with your own AI key)" : "AI Generate Image (5 credits / Free with your own AI key)"}</button>
 <span class="note" data-ai-status></span>
 </div>
 <label class="ai-topic">Topic or goal

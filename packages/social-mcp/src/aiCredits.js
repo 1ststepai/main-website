@@ -85,6 +85,13 @@ export function createAiCreditTables(sqlite) {
     credits INTEGER NOT NULL,
     created_at TEXT NOT NULL
   )`);
+  addTopupColumn(sqlite, "payment_intent", "TEXT");
+  addTopupColumn(sqlite, "refunded", "INTEGER NOT NULL DEFAULT 0");
+}
+
+function addTopupColumn(sqlite, name, ddl) {
+  const cols = sqlite.prepare("PRAGMA table_info(ai_credit_topups)").all().map((row) => row.name);
+  if (!cols.includes(name)) sqlite.exec(`ALTER TABLE ai_credit_topups ADD COLUMN ${name} ${ddl}`);
 }
 
 function iso(ms) {
@@ -119,6 +126,7 @@ export function createAiStudio({
   tenantId = "owner",
   getPlan = () => "free",
   saveGeneratedAsset,
+  lookupImpl,
 } = {}) {
   const sqlite = store.sqlite;
   createAiCreditTables(sqlite);
@@ -199,7 +207,6 @@ export function createAiStudio({
     if (row.plan_tier !== tier || Number(row.monthly_allowance) !== allowance) {
       row.plan_tier = tier;
       row.monthly_allowance = allowance;
-      if (row.monthly_used > allowance) row.monthly_used = allowance;
       changed = true;
     }
     if (changed) {
@@ -311,11 +318,11 @@ export function createAiStudio({
     };
   }
 
-  function saveKey({ provider, api_key, apiKey, base_url, baseUrl, default_model, defaultModel } = {}) {
+  async function saveKey({ provider, api_key, apiKey, base_url, baseUrl, default_model, defaultModel } = {}) {
     const id = normalizeProvider(provider);
     if (!id) throw mcpError("invalid_ai_provider", "Choose OpenAI, Anthropic, xAI, Google, OpenRouter, or Ollama.");
     const key = String(api_key || apiKey || "").trim();
-    const url = assertSafeAiBaseUrl(base_url || baseUrl || "", { provider: id });
+    const url = await assertSafeAiBaseUrl(base_url || baseUrl || "", { provider: id, env, lookupImpl });
     if (id === "ollama") {
       if (!url) throw mcpError("invalid_ai_key", "Paste your local Ollama URL, for example http://127.0.0.1:11434.");
     } else if (!key) {
@@ -351,8 +358,8 @@ export function createAiStudio({
         throw mcpError(
           "ai_credits_exhausted",
           row.plan_tier === "free"
-            ? "Free plan uses zero-cost BYOK, MCP, or Canvas Studio — connect your own API key in Settings or upgrade to Starter for 100 monthly credits."
-            : `This workspace has ${remain.total_remaining} hosted credits left. Buy a top-up pack or connect a BYOK key in Settings.`,
+            ? "The Free plan uses your own AI key, connected AI apps, or Canvas Studio. Add your own AI key in Settings or upgrade to Starter for 100 monthly credits."
+            : `This workspace has ${remain.total_remaining} hosted credits left. Buy a top-up pack or add your own AI key in Settings.`,
           402,
         );
       }
@@ -366,7 +373,7 @@ export function createAiStudio({
       row.updated_at = iso(now());
       writeBalance(row);
       logUsage({ brandId, actionType, creditsDelta: -cost, provider, model });
-      return { fromMonthly, fromBonus, cost };
+      return { fromMonthly, fromBonus, cost, periodStart: row.period_start };
     });
   }
 
@@ -374,7 +381,9 @@ export function createAiStudio({
     if (!hold?.cost) return;
     withImmediate(() => {
       const row = syncBalanceUnlocked();
-      row.monthly_used = Math.max(0, Number(row.monthly_used) - Number(hold.fromMonthly || 0));
+      if (hold.periodStart && hold.periodStart === row.period_start) {
+        row.monthly_used = Math.max(0, Number(row.monthly_used) - Number(hold.fromMonthly || 0));
+      }
       row.bonus_credits = Number(row.bonus_credits) + Number(hold.fromBonus || 0);
       row.updated_at = iso(now());
       writeBalance(row);
@@ -382,17 +391,25 @@ export function createAiStudio({
     });
   }
 
-  function grantBonusCredits({ sessionId, credits = CREDIT_PACK_CREDITS } = {}) {
+  function packCredits() {
+    const fromEnv = Number(env.POSTPATH_CREDIT_PACK_CREDITS);
+    return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : CREDIT_PACK_CREDITS;
+  }
+
+  function grantBonusCredits({ sessionId, paymentIntent = "", credits } = {}) {
     const id = String(sessionId || "").trim();
-    const amount = Math.max(0, Number(credits) || 0);
+    const amount = packCredits();
+    if (credits != null && Number(credits) !== amount) {
+      // Ignore caller-supplied amounts. Pack size comes from server config only.
+    }
     if (!id || !amount) throw mcpError("invalid_topup", "A paid credit pack session is required.");
     return withImmediate(() => {
       const seen = sqlite.prepare("SELECT session_id FROM ai_credit_topups WHERE session_id = ?").get(id);
       const row = syncBalanceUnlocked();
       if (seen) return { granted: false, duplicate: true, bonus_credits: Number(row.bonus_credits) };
       sqlite
-        .prepare("INSERT INTO ai_credit_topups(session_id, workspace_id, credits, created_at) VALUES (?, ?, ?, ?)")
-        .run(id, workspaceId, amount, iso(now()));
+        .prepare("INSERT INTO ai_credit_topups(session_id, workspace_id, credits, payment_intent, refunded, created_at) VALUES (?, ?, ?, ?, 0, ?)")
+        .run(id, workspaceId, amount, String(paymentIntent || ""), iso(now()));
       row.bonus_credits = Number(row.bonus_credits) + amount;
       row.updated_at = iso(now());
       writeBalance(row);
@@ -401,19 +418,41 @@ export function createAiStudio({
     });
   }
 
+  function clawbackBonusCredits({ sessionId = "", paymentIntent = "" } = {}) {
+    return withImmediate(() => {
+      const row = syncBalanceUnlocked();
+      const topup = sessionId
+        ? sqlite.prepare("SELECT * FROM ai_credit_topups WHERE session_id = ? AND workspace_id = ?").get(sessionId, workspaceId)
+        : paymentIntent
+          ? sqlite.prepare("SELECT * FROM ai_credit_topups WHERE payment_intent = ? AND workspace_id = ?").get(paymentIntent, workspaceId)
+          : null;
+      if (!topup || Number(topup.refunded)) {
+        return { clawed_back: false, duplicate: Boolean(topup?.refunded), bonus_credits: Number(row.bonus_credits) };
+      }
+      const amount = Math.max(0, Number(topup.credits) || 0);
+      row.bonus_credits = Math.max(0, Number(row.bonus_credits) - amount);
+      row.updated_at = iso(now());
+      writeBalance(row);
+      sqlite.prepare("UPDATE ai_credit_topups SET refunded = 1 WHERE session_id = ?").run(topup.session_id);
+      logUsage({ actionType: "topup", creditsDelta: -amount, provider: "stripe", model: "credit_pack_refund" });
+      return { clawed_back: true, duplicate: false, bonus_credits: Number(row.bonus_credits) };
+    });
+  }
+
   function unavailableMessage({ kind }) {
     const hosted = kind === "image" ? hostedImageConfig(env) : hostedTextConfig(env);
     const credits = snapshot();
     if (!hosted) {
-      return "Hosted AI keys not enabled on this server yet — use BYOK or MCP right now.";
+      return "Hosted AI keys are not enabled on this server yet. Use your own AI key or a connected AI app right now.";
     }
     if (credits.plan_tier === "free" || credits.total_remaining < (kind === "image" ? IMAGE_CREDIT_COST : TEXT_CREDIT_COST)) {
-      return "Free plan uses zero-cost BYOK, MCP, or Canvas Studio — connect your own API key in Settings or upgrade to Starter for 100 monthly credits.";
+      return "The Free plan uses your own AI key, connected AI apps, or Canvas Studio. Add your own AI key in Settings or upgrade to Starter for 100 monthly credits.";
     }
-    return "Hosted AI is unavailable right now. Connect a BYOK key or try again later.";
+    return "Hosted AI is unavailable right now. Add your own AI key or try again later.";
   }
 
-  function brandContext(profileId) {
+  function brandContext(input = {}) {
+    const profileId = input.profile_id || input.profileId || "";
     const profile = profileId ? store.getProfile(profileId) : store.listProfiles()[0];
     if (!profile) throw mcpError("unknown_profile", "Create a brand before generating copy or images.");
     const memory = store.brandMemory.view(profile);
@@ -440,8 +479,9 @@ export function createAiStudio({
     };
   }
 
-  async function runCopy({ profileId, platform, topic, goal, provider } = {}) {
-    const { profile, memory } = brandContext(profileId);
+  async function runCopy(input = {}) {
+    const { platform, topic, goal, provider } = input;
+    const { profile, memory } = brandContext(input);
     const byok = pickByok({ kind: "copy", provider });
     const hosted = hostedTextConfig(env);
     const prompts = copyPrompt({ profile, memory, platform, topic, goal });
@@ -456,6 +496,8 @@ export function createAiStudio({
         baseUrl: byok.base_url,
         ...prompts,
         fetchImpl,
+        env,
+        lookupImpl,
       });
       billing = "byok";
       logUsage({ brandId: profile.id, actionType: "byok_copy", creditsDelta: 0, provider: result.provider, model: result.model });
@@ -473,6 +515,8 @@ export function createAiStudio({
           model: hosted.model,
           ...prompts,
           fetchImpl,
+          env,
+          lookupImpl,
         });
         creditsSpent = TEXT_CREDIT_COST;
       } catch (error) {
@@ -507,8 +551,9 @@ export function createAiStudio({
     };
   }
 
-  async function runImage({ profileId, prompt, aspect_ratio, aspectRatio, provider } = {}) {
-    const { profile, memory } = brandContext(profileId);
+  async function runImage(input = {}) {
+    const { prompt, aspect_ratio, aspectRatio, provider } = input;
+    const { profile, memory } = brandContext(input);
     const idea = String(prompt || "").trim();
     if (!idea) throw mcpError("invalid_ai_prompt", "Describe the image to generate.");
     const fullPrompt = [
@@ -533,6 +578,8 @@ export function createAiStudio({
         prompt: fullPrompt,
         aspectRatio: aspect_ratio || aspectRatio || "1:1",
         fetchImpl,
+        env,
+        lookupImpl,
       });
       billing = "byok";
       logUsage({ brandId: profile.id, actionType: "byok_image", creditsDelta: 0, provider: image.provider, model: image.model });
@@ -551,24 +598,20 @@ export function createAiStudio({
           prompt: fullPrompt,
           aspectRatio: aspect_ratio || aspectRatio || "1:1",
           fetchImpl,
+          env,
+          lookupImpl,
         });
         creditsSpent = IMAGE_CREDIT_COST;
+        const saved = saveImageAsset(profile, image);
+        return imageResult({ billing, creditsSpent, image, profile, asset: saved });
       } catch (error) {
-        refundHosted(hold, { brandId: profile.id, actionType: imageAction(hosted), provider: hosted.provider, model: hosted.model });
+        refundHosted(hold, { brandId: profile.id, actionType: "image", provider: hosted.provider, model: hosted.model });
         throw error;
       }
     } else {
       throw mcpError("ai_unavailable", unavailableMessage({ kind: "image" }), 402);
     }
-    if (typeof saveGeneratedAsset !== "function") throw mcpError("ai_unavailable", "Media storage is not ready.", 503);
-    const mime = image.mime === "image/jpeg" || image.mime === "image/webp" ? image.mime : "image/png";
-    const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
-    const asset = saveGeneratedAsset({
-      filename: `ai-${profile.id}.${ext}`,
-      mime,
-      bytes: image.bytes,
-      source: "ai_generate",
-    });
+    const asset = saveImageAsset(profile, image);
     return {
       ok: true,
       billing,
@@ -583,8 +626,31 @@ export function createAiStudio({
     };
   }
 
-  function imageAction() {
-    return "image";
+  function saveImageAsset(profile, image) {
+    if (typeof saveGeneratedAsset !== "function") throw mcpError("ai_unavailable", "Media storage is not ready.", 503);
+    const mime = image.mime === "image/jpeg" || image.mime === "image/webp" ? image.mime : "image/png";
+    const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png";
+    return saveGeneratedAsset({
+      filename: `ai-${profile.id}.${ext}`,
+      mime,
+      bytes: image.bytes,
+      source: "ai_generate",
+    });
+  }
+
+  function imageResult({ billing, creditsSpent, image, profile, asset }) {
+    return {
+      ok: true,
+      billing,
+      credits_spent: creditsSpent,
+      provider: image.provider,
+      model: image.model,
+      profile_id: profile.id,
+      asset_id: asset.id,
+      preview_url: asset.public_url || `/media/assets/${asset.id}`,
+      asset,
+      credits: snapshot(),
+    };
   }
 
   return {
@@ -592,6 +658,7 @@ export function createAiStudio({
     saveKey,
     deleteKey,
     grantBonusCredits,
+    clawbackBonusCredits,
     generateCopy: runCopy,
     generateImage: runImage,
     publicKeys,
@@ -604,9 +671,15 @@ export function isCreditPackCheckout(event) {
   return String(object?.metadata?.postpath_credit_pack || "") === "1";
 }
 
-export function creditPackCreditsFromSession(object = {}, env = process.env) {
-  const fromMeta = Number(object?.metadata?.credits);
-  if (Number.isFinite(fromMeta) && fromMeta > 0) return fromMeta;
+export function creditPackCreditsFromSession(_object = {}, env = process.env) {
   const fromEnv = Number(env.POSTPATH_CREDIT_PACK_CREDITS);
   return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : CREDIT_PACK_CREDITS;
+}
+
+export function creditPackSessionPaid(object = {}) {
+  return String(object.payment_status || "") === "paid";
+}
+
+export function isCreditPackRefund(event) {
+  return String(event?.type || "") === "charge.refunded";
 }

@@ -2,7 +2,9 @@
  * Hosted and BYOK model calls for PostPath. Uses Node fetch only.
  * Keys stay in memory for the request and are never written to logs.
  */
+import { lookup as dnsLookup } from "node:dns/promises";
 import { mcpError } from "./errors.js";
+import { assertPublicHttpsUrl, assertPublicResolvedHost, privateIp } from "./mediaAssets.js";
 
 export const AI_PROVIDERS = Object.freeze(["openai", "anthropic", "xai", "google", "openrouter", "ollama"]);
 
@@ -85,38 +87,58 @@ export function hostedImageConfig(env = process.env) {
   return null;
 }
 
-export function assertSafeAiBaseUrl(raw, { provider } = {}) {
+export function localOllamaAllowed(env = process.env) {
+  return String(env.POSTPATH_ALLOW_LOCAL_OLLAMA || "").toLowerCase() === "true";
+}
+
+function isLoopbackHost(host) {
+  const value = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
+  return value === "localhost" || value === "127.0.0.1" || value === "::1";
+}
+
+export async function assertSafeAiBaseUrl(raw, { provider, env = process.env, lookupImpl = dnsLookup } = {}) {
   const text = String(raw || "").trim();
   if (!text) return "";
   let url;
   try {
     url = new URL(text);
   } catch {
-    throw mcpError("invalid_ai_url", "Enter a full URL, for example http://127.0.0.1:11434.");
+    throw mcpError("invalid_ai_url", "Enter a full https URL for a custom AI endpoint.");
   }
   if (url.username || url.password) throw mcpError("invalid_ai_url", "The AI URL cannot include a username or password.");
-  const host = url.hostname.toLowerCase();
-  const loopback = host === "127.0.0.1" || host === "localhost" || host === "::1";
-  if (loopback) {
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (provider === "ollama" && localOllamaAllowed(env) && isLoopbackHost(host)) {
     if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw mcpError("invalid_ai_url", "Local AI URLs must use http or https.");
+      throw mcpError("invalid_ai_url", "Local Ollama URLs must use http or https.");
     }
     return url.origin;
   }
-  if (provider === "ollama") {
-    throw mcpError("invalid_ai_url", "Ollama URLs must stay on this machine (127.0.0.1 or localhost).");
-  }
   if (url.protocol !== "https:") throw mcpError("invalid_ai_url", "Custom AI endpoints must use https.");
-  if (isPrivateHost(host)) throw mcpError("invalid_ai_url", "Custom AI endpoints cannot point at a private network address.");
+  try {
+    assertPublicHttpsUrl(url.toString());
+    await assertPublicResolvedHost(host, lookupImpl);
+  } catch {
+    throw mcpError("invalid_ai_url", "Custom AI endpoints cannot point at a private or local network address.");
+  }
   return url.origin;
 }
 
-function isPrivateHost(host) {
-  if (host === "0.0.0.0" || host.endsWith(".local") || host.endsWith(".internal")) return true;
-  const ipv4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  if (!ipv4) return false;
-  const [a, b] = ipv4.slice(1).map(Number);
-  return a === 10 || a === 127 || a === 0 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254);
+export async function assertSafeImageDownloadUrl(raw, { lookupImpl = dnsLookup } = {}) {
+  let url;
+  try {
+    url = assertPublicHttpsUrl(String(raw || ""));
+  } catch {
+    throw mcpError("ai_provider_failed", "The generated image URL is not a public https address.", 502);
+  }
+  try {
+    await assertPublicResolvedHost(url.hostname, lookupImpl);
+  } catch {
+    throw mcpError("ai_provider_failed", "The generated image URL resolved to a private address.", 502);
+  }
+  if (privateIp(url.hostname)) {
+    throw mcpError("ai_provider_failed", "The generated image URL resolved to a private address.", 502);
+  }
+  return url.toString();
 }
 
 function endpoint(provider, baseUrl) {
@@ -161,14 +183,18 @@ export async function generateProviderText({
   system,
   prompt,
   fetchImpl = fetch,
+  env = process.env,
+  lookupImpl = dnsLookup,
 } = {}) {
   const id = normalizeProvider(provider);
   if (!id) throw mcpError("invalid_ai_provider", "Choose OpenAI, Anthropic, xAI, Google, OpenRouter, or Ollama.");
   const chosen = String(model || defaultTextModel(id));
+  if (baseUrl) await assertSafeAiBaseUrl(baseUrl, { provider: id, env, lookupImpl });
   const root = endpoint(id, baseUrl);
   if (id === "anthropic") {
     const response = await fetchImpl(`${root}/messages`, {
       method: "POST",
+      redirect: "error",
       headers: {
         "content-type": "application/json",
         "x-api-key": apiKey,
@@ -186,9 +212,10 @@ export async function generateProviderText({
     return { text, provider: id, model: chosen };
   }
   if (id === "google") {
-    const response = await fetchImpl(`${root}/models/${encodeURIComponent(chosen)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    const response = await fetchImpl(`${root}/models/${encodeURIComponent(chosen)}:generateContent`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      redirect: "error",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: prompt }] }],
@@ -207,6 +234,7 @@ export async function generateProviderText({
   const chatRoot = id === "ollama" && !root.endsWith("/v1") ? `${root}/v1` : root;
   const response = await fetchImpl(`${chatRoot}/chat/completions`, {
     method: "POST",
+    redirect: "error",
     headers,
     body: JSON.stringify({
       model: chosen,
@@ -240,8 +268,9 @@ function decodeImagePayload(payload) {
   return null;
 }
 
-async function downloadImage(url, fetchImpl) {
-  const response = await fetchImpl(url);
+export async function downloadImage(url, fetchImpl = fetch, { lookupImpl = dnsLookup } = {}) {
+  const safeUrl = await assertSafeImageDownloadUrl(url, { lookupImpl });
+  const response = await fetchImpl(safeUrl, { redirect: "error" });
   if (!response.ok) throw mcpError("ai_provider_failed", "The generated image could not be downloaded.", 502);
   const bytes = Buffer.from(await response.arrayBuffer());
   const mime = String(response.headers.get("content-type") || "image/png").split(";")[0];
@@ -256,6 +285,8 @@ export async function generateProviderImage({
   prompt,
   aspectRatio = "1:1",
   fetchImpl = fetch,
+  env = process.env,
+  lookupImpl = dnsLookup,
 } = {}) {
   const id = normalizeProvider(provider);
   if (!id) throw mcpError("invalid_ai_provider", "Choose an image-capable provider.");
@@ -263,11 +294,13 @@ export async function generateProviderImage({
     throw mcpError("ai_image_unsupported", `${id === "ollama" ? "Ollama" : "Anthropic"} keys can draft copy. Use OpenAI, Google, xAI, or OpenRouter for images.`, 400);
   }
   const chosen = String(model || defaultImageModel(id) || defaultImageModel("openai"));
+  if (baseUrl) await assertSafeAiBaseUrl(baseUrl, { provider: id, env, lookupImpl });
   const root = endpoint(id, baseUrl);
   if (id === "google") {
-    const response = await fetchImpl(`${root}/models/${encodeURIComponent(chosen)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    const response = await fetchImpl(`${root}/models/${encodeURIComponent(chosen)}:generateContent`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      redirect: "error",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
@@ -284,6 +317,7 @@ export async function generateProviderImage({
   }
   const response = await fetchImpl(`${root}/images/generations`, {
     method: "POST",
+    redirect: "error",
     headers,
     body: JSON.stringify({
       model: chosen,
@@ -297,7 +331,7 @@ export async function generateProviderImage({
   if (decoded?.bytes?.length) return { ...decoded, provider: id, model: chosen };
   const url = payload?.data?.[0]?.url;
   if (url) {
-    const downloaded = await downloadImage(url, fetchImpl);
+    const downloaded = await downloadImage(url, fetchImpl, { lookupImpl });
     return { ...downloaded, provider: id, model: chosen };
   }
   throw mcpError("ai_provider_failed", "The AI provider returned no image.", 502);
