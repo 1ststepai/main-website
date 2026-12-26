@@ -519,6 +519,8 @@ function phoneBrandBar({ profiles, selected, tab, allBrands = false, manage = tr
 
 function withPhoneBrandBar(body, bar) {
   if (!bar) return body;
+  const headerEnd = body.search(/<\/header>/i);
+  if (headerEnd !== -1) return `${body.slice(0, headerEnd + 9)}${bar}${body.slice(headerEnd + 9)}`;
   const at = body.search(/<\/h1>/i);
   if (at === -1) return `${bar}${body}`;
   return `${body.slice(0, at + 5)}${bar}${body.slice(at + 5)}`;
@@ -871,7 +873,7 @@ function mediaItem(item, index, total) {
   const count = total > 1 ? `<span class="pill more">${index + 1} of ${total}</span>` : "";
   return `<div class="frame">${
     item.type === "video"
-      ? `<video src="${esc(item.url)}" controls preload="metadata"></video>`
+      ? `<video src="${esc(item.url)}" controls playsinline webkit-playsinline preload="metadata"></video>`
       : `<img src="${esc(item.url)}" alt="${total > 1 ? `Image ${index + 1} of ${total}` : "Image attached to this post"}" />`
   }${count}</div>`;
 }
@@ -929,8 +931,10 @@ export function postPreview(item, profile, editing = null) {
   const media = `${mediaFrame(item.previews)}${linkCard(item.link)}`;
   const text = item.text ?? item.title ?? "";
   const editor = editing ? wordsEditor(item, editing) : "";
-  const words = `${item.headline ? `<p class="headline" data-live="title">${esc(item.headline)}</p>` : ""}${text || editor ? `<p class="caption${media ? "" : " only"}" data-live="text"${text ? "" : " hidden"}>${esc(text)}</p>` : ""}${editor}`;
-  return `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brand)}</strong><span>${esc(network)}${esc(account)}</span></div>${typePill(type)}</div>
+  const caption = text || editor ? `<div class="caption-wrap"><p class="caption${media ? "" : " only"}" data-live="text" data-caption${text ? "" : " hidden"}>${esc(text)}</p>${text ? `<button type="button" class="caption-more phone-only" data-caption-toggle hidden>Show more</button>` : ""}</div>` : "";
+  const words = `${item.headline ? `<p class="headline" data-live="title">${esc(item.headline)}</p>` : ""}${caption}${editor}`;
+  const score = item.quality_score?.total != null ? `<span class="score-pill" data-bracket="${esc(item.quality_score.bracket || "")}">${esc(String(item.quality_score.total))}</span>` : "";
+  return `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brand)}</strong><span>${esc(network)}${esc(account)}</span></div><span class="post-badges">${typePill(type)}${score}</span></div>
 ${["facebook", "linkedin"].includes(item.platform) ? `${words}${media}` : `${media}${words}`}${pinFacts(item.pin)}`;
 }
 
@@ -1121,7 +1125,7 @@ function clientReplies(replies, profiles) {
   return `<section class="panel reveal" id="client-replies"><h2>Client replies</h2><ul class="history">${rows.join("")}</ul></section>`;
 }
 
-function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false, env = process.env } = {}) {
+function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false, env = process.env, brandFiltered = false } = {}) {
   const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
   if (!items?.length) {
     return `<section class="panel empty reveal" style="--i:1">
@@ -1158,11 +1162,11 @@ ${item.kind === "post" && access.manage && ownerSignedIn ? deletePostForm(item.i
   const youtubeNote = items.some((item) => item.kind === "post" && item.platform === "youtube")
     ? `<p class="note">YouTube videos need individual approval.</p>`
     : "";
-  return `<section><form class="section-head" id="approve-all" method="post" action="/owner/approve-all">
+  return `<section class="queue-board"><form class="section-head" id="approve-all" method="post" action="/owner/approve-all">
 <input type="hidden" name="item_count" value="${bulkItems.length}" />
-<p class="note">Showing drafts for every brand. Check the brand before you ${access.approve ? "approve" : "edit"}.</p>
+${brandFiltered ? "" : `<p class="note">Showing drafts for every brand. Check the brand before you ${access.approve ? "approve" : "edit"}.</p>`}
 ${youtubeNote}
-${access.approve && bulkItems.length ? `<button class="btn no" type="submit" data-busy-label="Approving" data-confirm="${esc(question)}">${icon("check")}<span data-label>Approve all &amp; publish</span></button>` : ""}</form>
+${access.approve && bulkItems.length ? `<button class="btn no" type="submit" data-busy-label="Approving" data-confirm="${esc(question)}">${icon("check")}<span data-label>Approve all &amp; publish · <span data-approve-count>${bulkItems.length}</span></span></button>` : ""}</form>
 <div class="posts${items.length === 1 ? " single" : ""}">${cards}</div>
 </section>`;
 }
@@ -1773,7 +1777,7 @@ export function workspacePage({
   const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" || wanted === "compose" ? wanted : "start";
   const { manage } = access;
   const canCompose = Boolean(access.edit ?? manage);
-  const acrossBrands = (currentTab === "command-center" && Boolean(commandCenter?.entitled)) || currentTab === "calendar" || currentTab === "accounts";
+  const acrossBrands = (currentTab === "command-center" && Boolean(commandCenter?.entitled)) || currentTab === "calendar" || currentTab === "accounts" || currentTab === "queue";
   const picked = selectedBrand(profiles, selectedBrandId);
   const brand = acrossBrands && picked?.id !== selectedBrandId ? null : picked;
   const brandCount = (profiles || []).length;
@@ -1825,7 +1829,7 @@ ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
 ${chosenBrandId ? `<p class="note">Showing drafts for ${esc(brandName(brand))}. <a href="/owner">Show every brand</a></p>` : ""}
-${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env })}
+${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env, brandFiltered: Boolean(chosenBrandId) })}
 ${scheduledOverview({ profiles, posts, pendingItems: queueItems, approve: access.approve })}
 ${needsRevisionList({ posts, profiles, access })}
 ${clientReplies(clientLinks?.replies, profiles)}
@@ -2069,7 +2073,7 @@ export function sendBackForm(post, { returnTo = "" } = {}) {
 <input type="hidden" name="post_id" value="${esc(post.id)}" />
 ${returnTo ? `<input type="hidden" name="return" value="${esc(returnTo)}" />` : ""}
 ${rejectReasons()}
-<button class="no" type="submit">Send back to AI</button>
+<button class="no" type="submit" data-busy-label="Sending back"><span data-label>Send back to AI</span></button>
 </form></details>`;
 }
 

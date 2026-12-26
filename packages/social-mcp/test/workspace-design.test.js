@@ -261,8 +261,64 @@ test("mobile brand switcher popover matches the trigger and stacks above page ca
     ],
     pendingItems: [],
   });
-  assert.match(html, /<\/h1><div class="phone-brand phone-only">/);
+  assert.match(html, /<\/header><div class="phone-brand phone-only">/);
+  assert.match(html, /Brand: All brands\. Switch brand/);
+  assert.match(html, /href="\/owner"[^>]*>[\s\S]*All brands/);
+  assert.match(html, /href="\/owner\?brand=north"/);
   assert.match(css, /\.page-head\.reveal \{ animation: none; \}/);
+  assert.match(css, /#approve-all \{[\s\S]*grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(css, /\.phone-brand \.switcher \{ display: block;/);
+  assert.match(css, /\.phone-brand \.pop a, \.phone-brand \.pop button \{[\s\S]*min-height: 48px;/);
+});
+
+test("a brand-filtered approval queue names that brand and hides the every-brand note", () => {
+  const html = workspacePage({
+    tab: "queue",
+    selectedBrandId: "north",
+    profiles: [
+      { id: "acme", name: "Acme Coffee" },
+      { id: "north", name: "Northside" },
+    ],
+    pendingItems: [
+      { kind: "post", id: "p1", content_hash: "h1", profile_id: "acme", platform: "facebook", text: "Acme draft", approval_url: "/approve/a" },
+      { kind: "post", id: "p2", content_hash: "h2", profile_id: "north", platform: "facebook", text: "North draft", approval_url: "/approve/n" },
+    ],
+  });
+  assert.match(html, /Brand: Northside\. Switch brand/);
+  assert.match(html, /Showing drafts for Northside/);
+  assert.doesNotMatch(html, /Showing drafts for every brand/);
+  assert.match(html, /North draft/);
+  assert.doesNotMatch(html, /Acme draft/);
+});
+
+test("queue videos play inline and the phone queue keeps thumb-sized approval controls", () => {
+  const html = workspacePage({
+    tab: "queue",
+    ownerSignedIn: true,
+    pendingItems: [
+      {
+        kind: "post",
+        id: "p-video",
+        profile_id: "acme",
+        platform: "facebook",
+        text: "A long caption that should stay readable on a phone while the owner reviews the draft before it goes out.",
+        approval_url: "https://mcp.postpath.test/approve/tok",
+        connected: true,
+        publishing_on: true,
+        editable: true,
+        quality_score: { total: 81, bracket: "amber" },
+        previews: [{ url: "/media/assets/clip", type: "video" }],
+      },
+    ],
+    profiles: [{ id: "acme", name: "Acme Coffee" }],
+  });
+  assert.match(html, /<video src="\/media\/assets\/clip" controls playsinline webkit-playsinline preload="metadata"><\/video>/);
+  assert.match(html, /data-caption-toggle/);
+  assert.match(html, /class="score-pill"/);
+  assert.match(html, /Approve all &amp; publish · <span data-approve-count>1<\/span>/);
+  const css = readFileSync(join(here, "../src/desk/public/assets/workspace.css"), "utf8");
+  assert.match(css, /\.caption-wrap:not\(\.is-expanded\) \.caption \{[\s\S]*-webkit-line-clamp: 4;/);
+  assert.match(css, /#approve-all \{[\s\S]*position: sticky;/);
 });
 
 test("Command Center platform cards keep words intact and use a spacious grid", () => {
