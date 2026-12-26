@@ -62,6 +62,21 @@
       "destination": "/postpath/guide/index.html"
     },
     {
+      "source": "/help",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/help/index.html"
+    },
+    {
+      "source": "/help/",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/help/index.html"
+    },
+    {
+      "source": "/help-articles.json",
+      "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
+      "destination": "/postpath/help-articles.json"
+    },
+    {
       "source": "/proof",
       "has": [{ "type": "host", "value": "postpath.1ststep.ai" }],
       "destination": "/postpath/proof/index.html"
@@ -152,6 +167,21 @@
       "destination": "/postpath/guide/index.html"
     },
     {
+      "source": "/help",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/help/index.html"
+    },
+    {
+      "source": "/help/",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/help/index.html"
+    },
+    {
+      "source": "/help-articles.json",
+      "has": [{ "type": "host", "value": "postpath.dev" }],
+      "destination": "/postpath/help-articles.json"
+    },
+    {
       "source": "/proof",
       "has": [{ "type": "host", "value": "postpath.dev" }],
       "destination": "/postpath/proof/index.html"
@@ -240,6 +270,21 @@
       "source": "/guide/",
       "has": [{ "type": "host", "value": "www.postpath.dev" }],
       "destination": "/postpath/guide/index.html"
+    },
+    {
+      "source": "/help",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/help/index.html"
+    },
+    {
+      "source": "/help/",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/help/index.html"
+    },
+    {
+      "source": "/help-articles.json",
+      "has": [{ "type": "host", "value": "www.postpath.dev" }],
+      "destination": "/postpath/help-articles.json"
     },
     {
       "source": "/proof",
@@ -493,6 +538,8 @@
     { "source": "/postpath/pricing/", "destination": "/postpath/pricing/index.html" },
     { "source": "/postpath/guide", "destination": "/postpath/guide/index.html" },
     { "source": "/postpath/guide/", "destination": "/postpath/guide/index.html" },
+    { "source": "/postpath/help", "destination": "/postpath/help/index.html" },
+    { "source": "/postpath/help/", "destination": "/postpath/help/index.html" },
     { "source": "/postpath/proof", "destination": "/postpath/proof/index.html" },
     { "source": "/postpath/proof/", "destination": "/postpath/proof/index.html" },
     { "source": "/postpath/roadmap", "destination": "/postpath/roadmap/index.html" },
