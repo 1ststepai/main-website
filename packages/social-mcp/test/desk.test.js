@@ -59,14 +59,14 @@ test("installCursorMcp writes file", () => {
 test("desk status and profile APIs stay on localhost", async () => {
   const home = mkdtempSync(join(tmpdir(), "social-mcp-"));
   const env = {
-    SOCIAL_MCP_OAUTH_PORT: "47992",
-    SOCIAL_MCP_DESK_PORT: "47991",
+    SOCIAL_MCP_OAUTH_PORT: "0",
+    SOCIAL_MCP_DESK_PORT: "0",
   };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 47991 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     const { url } = await desk.start({ open: false });
-    assert.equal(url, "http://127.0.0.1:47991/");
+    assert.equal(url, `http://127.0.0.1:${desk.port}/`);
     const status = await fetch(`${url}api/status`).then((res) => res.json());
     assert.equal(status.ok, true);
     assert.equal(status.product, "PostPath");

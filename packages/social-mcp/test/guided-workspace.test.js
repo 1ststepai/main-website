@@ -16,12 +16,12 @@ function tempHome() {
 
 test("guided workspace hides vault paths, unlaunched networks, and red NEEDED badges", async () => {
   const home = tempHome();
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "49801" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0" };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 49801 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
-    const html = await fetch("http://127.0.0.1:49801/").then((res) => res.text());
+    const html = await fetch(`http://127.0.0.1:${desk.port}/`).then((res) => res.text());
     assert.match(html, /Get Started/);
     assert.match(html, /Connect your socials/);
     assert.match(html, /Connect your AI/);
@@ -37,16 +37,16 @@ test("guided workspace hides vault paths, unlaunched networks, and red NEEDED ba
     assert.doesNotMatch(html, /href="\/\?tab=developer">Developer</);
     assert.doesNotMatch(html, /\/var\/lib\/postpath|vault |media_dir|SOCIAL_MCP_HOME/);
     assert.doesNotMatch(html, /PostPath enabled in Cursor/);
-    const owner = await fetch("http://127.0.0.1:49801/owner").then((res) => res.text());
+    const owner = await fetch(`http://127.0.0.1:${desk.port}/owner`).then((res) => res.text());
     assert.match(owner, /Pending approvals/);
     assert.match(owner, /Pending approvals|Approvals/);
-    const guide = await fetch("http://127.0.0.1:49801/guide").then((res) => res.text());
+    const guide = await fetch(`http://127.0.0.1:${desk.port}/guide`).then((res) => res.text());
     assert.match(guide, /Starter Setup Prompt/);
     assert.match(guide, /Copied!|Copy/);
-    const missing = await fetch("http://127.0.0.1:49801/does-not-exist", { headers: { accept: "text/html" } });
+    const missing = await fetch(`http://127.0.0.1:${desk.port}/does-not-exist`, { headers: { accept: "text/html" } });
     assert.equal(missing.status, 404);
     assert.match(await missing.text(), /Back to PostPath/);
-    const jsonMissing = await fetch("http://127.0.0.1:49801/does-not-exist");
+    const jsonMissing = await fetch(`http://127.0.0.1:${desk.port}/does-not-exist`);
     assert.equal(jsonMissing.status, 404);
     assert.equal((await jsonMissing.json()).ok, false);
     const js = readFileSync(join(PUBLIC_DIR, "workspace.js"), "utf8");

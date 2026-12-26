@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_DESK_PORT } from "../home.js";
+import { DEFAULT_DESK_PORT, listenPort } from "../home.js";
 import { loadOAuthEnvFile, publicOAuthConfig, saveOAuthEnvFile, parseEnvFile } from "../envFile.js";
 import { installCursorMcp, readCursorMcpStatus } from "../cursorConfig.js";
 import { openDesktopApp } from "../openApp.js";
@@ -662,10 +662,11 @@ function resolveMetricsIntervalMs(env) {
 export function createDeskServer({
   engine: rootEngine,
   env = process.env,
-  port = Number(env.SOCIAL_MCP_DESK_PORT || DEFAULT_DESK_PORT),
+  port: requestedPort = listenPort(env.SOCIAL_MCP_DESK_PORT, DEFAULT_DESK_PORT),
   runtime,
   fetchImpl = fetch,
 } = {}) {
+  let port = listenPort(requestedPort, DEFAULT_DESK_PORT);
   const deskRuntime = runtime || createRuntime({ home: rootEngine.store.homePaths.root, env, engine: rootEngine, fetchImpl });
   deskRuntimeRef = deskRuntime;
   envRef = env;
@@ -674,14 +675,14 @@ export function createDeskServer({
   const magicLinks = createMagicLinkStore({ home: homePaths.root, key: rootEngine.store.key });
   const foundingSpots = createFoundingSpots({ tenants: deskRuntime.tenants });
   const clientLinks = deskRuntime.enabled ? createClientLinkStore({ home: homePaths.root, key: rootEngine.store.key }) : null;
-  const publicProof = createPublicProof({ engine: rootEngine, env, port });
+  const publicProof = createPublicProof({ engine: rootEngine, env, port: () => port });
   const liveStats = createLiveStats({ runtime: deskRuntime });
   const clientRoutes = clientLinks
     ? createClientApprovalRoutes({
         links: clientLinks,
         runtime: deskRuntime,
         env,
-        port,
+        port: () => port,
         fetchImpl,
         postAssets,
         sendApproved,
@@ -692,7 +693,7 @@ export function createDeskServer({
       })
     : null;
   const teamRoutes = deskRuntime.enabled
-    ? createTeamRoutes({ runtime: deskRuntime, env, port, mailer, attachIdentitySession, readForm, sendText, securityHeaders: SECURITY_HEADERS, teamPage })
+    ? createTeamRoutes({ runtime: deskRuntime, env, port: () => port, mailer, attachIdentitySession, readForm, sendText, securityHeaders: SECURITY_HEADERS, teamPage })
     : null;
 
   /** Every Google or email sign-in, team join, and workspace switch ends here, so none of them can open a workspace whose old PIN still works. */
@@ -3222,6 +3223,11 @@ export function createDeskServer({
       server.once("error", reject);
       server.listen(port, bindHost(env), resolve);
     });
+    const address = server.address();
+    if (address && typeof address === "object" && Number.isInteger(address.port)) {
+      port = address.port;
+      env.SOCIAL_MCP_DESK_PORT = String(port);
+    }
     // Warm OAuth listener so connect chain is ready.
     await rootEngine.oauth.ensureListening();
     return `${publicBase(env, port)}/`;
@@ -3260,5 +3266,16 @@ export function createDeskServer({
     await deskRuntime.stop();
   }
 
-  return { start, stop, snapshot, port, startDueLoop, stopDueLoop, runPublishDue, runtime: deskRuntime };
+  return {
+    start,
+    stop,
+    snapshot,
+    get port() {
+      return port;
+    },
+    startDueLoop,
+    stopDueLoop,
+    runPublishDue,
+    runtime: deskRuntime,
+  };
 }

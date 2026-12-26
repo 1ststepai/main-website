@@ -4,6 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { approvalIsValid } from "./approval.js";
+import { isTikTokInboxHandoff } from "./tiktokInbox.js";
 
 export const NOTIFICATION_DEFAULTS = Object.freeze({
   problems: true,
@@ -118,7 +119,7 @@ function pendingDrafts(engine) {
 function publishedSince(engine, sinceIso) {
   return engine.store
     .listPosts()
-    .filter((post) => !post.sample_only && ["published", "handed_off"].includes(post.status) && String(post.published_at || "") >= sinceIso);
+    .filter((post) => !post.sample_only && ["published", "handed_off"].includes(post.status) && !isTikTokInboxHandoff(post) && String(post.published_at || "") >= sinceIso);
 }
 
 function failedPosts(engine) {

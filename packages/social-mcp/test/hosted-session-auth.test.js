@@ -145,20 +145,20 @@ async function withDesk({ port, oauthPort, envExtra = {} }, fn) {
   const home = tempHome();
   const env = {
     POSTPATH_PUBLIC_BASE_URL: "https://postpath-mcp.1ststep.ai",
-    SOCIAL_MCP_DESK_PORT: String(port),
-    SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
     POSTPATH_NO_BROWSER: "1",
     POSTPATH_OWNER_PIN: envExtra.POSTPATH_OWNER_PIN || "hosted-owner-pin",
     ...envExtra,
   };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port });
-  await desk.start({ open: false });
+  const desk = createDeskServer({ engine, env, port: 0 });
+  const started = await desk.start({ open: false });
   try {
     await fn({
       engine,
       env,
-      base: `http://127.0.0.1:${port}`,
+      base: `http://127.0.0.1:${started.port}`,
       origin: "https://postpath-mcp.1ststep.ai",
       resource: "https://postpath-mcp.1ststep.ai/mcp",
     });
@@ -170,7 +170,7 @@ async function withDesk({ port, oauthPort, envExtra = {} }, fn) {
 }
 
 test("unknown mcp-session-id returns HTTP 404 so the client can re-initialize", async () => {
-  await withDesk({ port: 48221, oauthPort: 48222 }, async ({ base, origin, resource }) => {
+  await withDesk({ port: 0, oauthPort: 48222 }, async ({ base, origin, resource }) => {
     const { tokens } = await authorizeAndToken(base, { resource, origin });
     const missing = await mcpToolsList(base, tokens.access_token, "expired-session-id");
     assert.equal(missing.status, 404);
@@ -185,7 +185,7 @@ test("unknown mcp-session-id returns HTTP 404 so the client can re-initialize", 
 });
 
 test("OAuth token refresh keeps the MCP session for the same grant and rejects another client", async () => {
-  await withDesk({ port: 48231, oauthPort: 48232 }, async ({ base, origin, resource }) => {
+  await withDesk({ port: 0, oauthPort: 48232 }, async ({ base, origin, resource }) => {
     const first = await authorizeAndToken(base, { resource, origin, clientName: "Client A" });
     const sid = await mcpInitialize(base, first.tokens.access_token);
     const listed = await mcpToolsList(base, first.tokens.access_token, sid);
@@ -216,7 +216,7 @@ test("OAuth token refresh keeps the MCP session for the same grant and rejects a
 
 test("POST /connect/:id/link with a valid PIN sets postpath_owner and later actions reuse it", async () => {
   const pin = "owner-pin-48241";
-  await withDesk({ port: 48241, oauthPort: 48242, envExtra: { POSTPATH_OWNER_PIN: pin } }, async ({ engine, base, origin }) => {
+  await withDesk({ port: 0, oauthPort: 48242, envExtra: { POSTPATH_OWNER_PIN: pin } }, async ({ engine, base, origin }) => {
     await engine.upsertProfile({ id: "acme", name: "Acme" });
     const discoveryId = seedYoutubeDiscovery(engine);
     const workspace = await ownerWorkspaceCookie(base, pin);
@@ -277,17 +277,17 @@ test("hosted desk fails closed without a PIN and owner pages require the PIN", a
   const home = tempHome();
   const env = {
     POSTPATH_PUBLIC_BASE_URL: "https://postpath-mcp.1ststep.ai",
-    SOCIAL_MCP_DESK_PORT: "48251",
-    SOCIAL_MCP_OAUTH_PORT: "48252",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
     POSTPATH_NO_BROWSER: "1",
   };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 48251 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   await assert.rejects(() => desk.start({ open: false }), /POSTPATH_OWNER_PIN/);
   rmSync(home, { recursive: true, force: true });
 
   const pin = "hosted-owner-pin";
-  await withDesk({ port: 48253, oauthPort: 48254, envExtra: { POSTPATH_OWNER_PIN: pin } }, async ({ engine, base, origin, resource }) => {
+  await withDesk({ port: 0, oauthPort: 48254, envExtra: { POSTPATH_OWNER_PIN: pin } }, async ({ engine, base, origin, resource }) => {
     const { decision } = await authorizeAndToken(base, { resource, origin, pin });
     assert.doesNotMatch(decision.headers.get("set-cookie") || "", /postpath_owner=/);
     const workspace = await ownerWorkspaceCookie(base, pin);

@@ -28,21 +28,21 @@ test("hosted desk refuses to start unlocked and locks read pages", async () => {
   const unlocked = {
     POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.dev",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "48611",
-    SOCIAL_MCP_OAUTH_PORT: "48612",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env: unlocked });
-  const desk = createDeskServer({ engine, env: unlocked, port: 48611 });
+  const desk = createDeskServer({ engine, env: unlocked, port: 0 });
   await assert.rejects(() => desk.start({ open: false }), /POSTPATH_OWNER_PIN/);
 
   const lockedEnv = { ...unlocked, POSTPATH_OWNER_PIN: "desk-pin-48611" };
   const lockedEngine = createEngine({ home, env: lockedEnv });
-  const lockedDesk = createDeskServer({ engine: lockedEngine, env: lockedEnv, port: 48611 });
+  const lockedDesk = createDeskServer({ engine: lockedEngine, env: lockedEnv, port: 0 });
   try {
     await lockedDesk.start({ open: false });
-    const status = await fetch("http://127.0.0.1:48611/api/status");
+    const status = await fetch(`http://127.0.0.1:${lockedDesk.port}/api/status`);
     assert.equal(status.status, 401);
-    const homePage = await fetch("http://127.0.0.1:48611/").then((res) => res.text());
+    const homePage = await fetch(`http://127.0.0.1:${lockedDesk.port}/`).then((res) => res.text());
     assert.match(homePage, /workspace|PIN|sign in/i);
     assert.doesNotMatch(homePage, /Connect accounts/);
   } finally {
@@ -73,14 +73,14 @@ test("workspace sign-in does not reflect unsanitized request paths", async () =>
     POSTPATH_PUBLIC_BASE_URL: "https://mcp.postpath.dev",
     POSTPATH_OWNER_PIN: "desk-pin-48613",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "48613",
-    SOCIAL_MCP_OAUTH_PORT: "48614",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 48613 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
-    const html = await fetch('http://127.0.0.1:48613/approve/%22%3E%3Cscript%3Ealert(1)%3C/script%3E').then((res) => res.text());
+    const html = await fetch(`http://127.0.0.1:${desk.port}/approve/%22%3E%3Cscript%3Ealert(1)%3C/script%3E`).then((res) => res.text());
     assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
     assert.doesNotMatch(html, /"><script>/);
     assert.match(html, /name="next" value="\/workspace"/);
@@ -92,16 +92,17 @@ test("workspace sign-in does not reflect unsanitized request paths", async () =>
 
 test("a hosted install with one workspace asks for the PIN before any change", async () => {
   const home = tempHome();
-  const base = "http://127.0.0.1:48615";
   const origin = "https://mcp.postpath.test";
-  const env = { POSTPATH_PUBLIC_BASE_URL: origin, POSTPATH_MULTI_TENANT: "0", POSTPATH_OWNER_PIN: "desk-pin-48615", POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48615", SOCIAL_MCP_OAUTH_PORT: "48616" };
+  const env = { POSTPATH_PUBLIC_BASE_URL: origin, POSTPATH_MULTI_TENANT: "0", POSTPATH_OWNER_PIN: "desk-pin-48615", POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0", SOCIAL_MCP_OAUTH_PORT: "0" };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 48615 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   assert.equal(desk.runtime.enabled, false);
   await engine.upsertProfile({ id: "acme", name: "Acme" });
+  let base = "";
   const post = (path, fields, cookie = "") => fetch(`${base}${path}`, { method: "POST", headers: { origin, ...(cookie ? { cookie } : {}) }, body: new URLSearchParams(fields), redirect: "manual" });
   try {
     await desk.start({ open: false });
+    base = `http://127.0.0.1:${desk.port}`;
     for (const [path, fields] of [
       ["/workspace/brand", { name: "Intruder" }],
       ["/workspace/brand/logo", { profile_id: "acme", logo_url: "https://93.184.216.34/x.png" }],

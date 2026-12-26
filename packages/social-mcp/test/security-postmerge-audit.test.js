@@ -33,7 +33,7 @@ function pkce() {
   return { verifier, challenge };
 }
 
-async function withHostedDesk({ port, oauthPort, envExtra = {}, fetchImpl, lookupImpl }, fn) {
+async function withHostedDesk({ port: _port, oauthPort: _oauthPort, envExtra = {}, fetchImpl, lookupImpl } = {}, fn) {
   resetRateLimits();
   resetMediaImportSlots();
   const home = tempHome();
@@ -42,14 +42,17 @@ async function withHostedDesk({ port, oauthPort, envExtra = {}, fetchImpl, looku
     POSTPATH_OWNER_PIN: "owner-pin-postmerge",
     POSTPATH_MULTI_TENANT: "true",
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: String(port),
-    SOCIAL_MCP_OAUTH_PORT: String(oauthPort),
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
     ...envExtra,
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env, fetchImpl, lookupImpl });
   const runtime = createRuntime({ home, env, engine, fetchImpl });
-  const desk = createDeskServer({ engine, env, port, runtime });
-  await desk.start({ open: false });
+  const desk = createDeskServer({ engine, env, port: 0, runtime });
+  const started = await desk.start({ open: false });
+  const port = started.port;
   try {
     await fn({
       engine,

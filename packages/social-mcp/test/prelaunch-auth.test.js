@@ -45,16 +45,18 @@ async function withDesk({ port, envExtra = {}, fetchImpl }, fn) {
     ...GOOGLE_LOGIN_ENV,
     POSTPATH_MAIL_LIVE: "true",
     RESEND_API_KEY: "re_test_key",
-    SOCIAL_MCP_DESK_PORT: String(port),
-    SOCIAL_MCP_OAUTH_PORT: String(port + 1),
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
     ...envExtra,
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env, fetchImpl });
   const runtime = createRuntime({ home, env, engine, fetchImpl });
-  const desk = createDeskServer({ engine, env, port, runtime, fetchImpl });
+  const desk = createDeskServer({ engine, env, port: 0, runtime, fetchImpl });
   try {
-    await desk.start({ open: false });
-    await fn({ base: `http://127.0.0.1:${port}`, env, home, engine, runtime });
+    const started = await desk.start({ open: false });
+    await fn({ base: `http://127.0.0.1:${started.port}`, env, home, engine, runtime });
   } finally {
     resetMcpSessions();
     await desk.stop();

@@ -26,7 +26,16 @@ const PUBLISHED = `
   WHERE status = 'published'
     AND json_extract(json, '$.published_at') >= :since
     AND COALESCE(json_extract(json, '$.sample_only'), 0) = 0
-    AND (:brand = '' OR profile_id = :brand)`;
+    AND (:brand = '' OR profile_id = :brand)
+    AND NOT (
+      json_extract(json, '$.platform') = 'tiktok'
+      AND (
+        json_extract(json, '$.tiktok_publish_mode') = 'inbox'
+        OR json_extract(json, '$.publish_mode') = 'inbox'
+        OR json_extract(json, '$.handoff') IN ('tiktok_inbox', 'inbox_handoff', 'draft_inbox')
+        OR json_extract(json, '$.delivery_mode') IN ('tiktok_inbox', 'inbox_handoff', 'draft_inbox')
+      )
+    )`;
 const MEASURED = "m.profile_id = p.profile_id AND m.post_id = p.id AND m.measured_at >= :keep";
 /** Null when a network gave none of the four. */
 const INTERACTIONS = `CASE WHEN COALESCE(m.likes, m.comments, m.shares, m.saves) IS NOT NULL

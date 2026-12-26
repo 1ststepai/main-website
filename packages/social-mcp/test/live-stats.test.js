@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LIVE_STATS_KEYS, VIRAL_CRITERIA, isViralMilestone } from "../src/liveStats.js";
+import { LIVE_STATS_KEYS, VIRAL_CRITERIA, collectLiveStats, isViralMilestone } from "../src/liveStats.js";
 import { workspacePage } from "../src/pages.js";
 import { ORIGIN, withTeamDesk } from "./helpers/teamDesk.js";
 
@@ -97,7 +97,7 @@ test("opt-in defaults off, persists, and rejects unsigned or non-owner writes", 
     assert.equal(read.status, 200);
     assert.deepEqual(await read.json(), { ok: true, share_public_viral_stats: true });
 
-    const jsonOff = await fetch(`http://127.0.0.1:50191/api/workspace/viral-stats`, {
+    const jsonOff = await fetch(`${desk.base}/api/workspace/viral-stats`, {
       method: "POST",
       headers: { cookie: owner.cookie, origin: ORIGIN, accept: "application/json", "content-type": "application/json" },
       body: JSON.stringify({ share_public_viral_stats: false }),
@@ -106,7 +106,7 @@ test("opt-in defaults off, persists, and rejects unsigned or non-owner writes", 
     assert.deepEqual(await jsonOff.json(), { ok: true, share_public_viral_stats: false });
     assert.equal(owner.engine.store.workspaceSettings.sharePublicViralStats(), false);
 
-    const noOrigin = await fetch(`http://127.0.0.1:50191/api/workspace/viral-stats`, {
+    const noOrigin = await fetch(`${desk.base}/api/workspace/viral-stats`, {
       method: "POST",
       headers: { cookie: owner.cookie, accept: "application/json", "content-type": "application/json" },
       body: JSON.stringify({ share_public_viral_stats: true }),
@@ -158,7 +158,7 @@ test("public live stats stay anonymized, honor opt-in, exclude YouTube, cache, a
     const stranger = await desk.open("/api/public/live-stats", "", { origin: "https://evil.example", accept: "application/json" });
     assert.equal(stranger.headers.get("access-control-allow-origin"), null);
 
-    const preflight = await fetch("http://127.0.0.1:50192/api/public/live-stats", {
+    const preflight = await fetch(`${desk.base}/api/public/live-stats`, {
       method: "OPTIONS",
       headers: { origin: "https://postpath.dev" },
     });
@@ -167,6 +167,47 @@ test("public live stats stay anonymized, honor opt-in, exclude YouTube, cache, a
 
     const posted = await desk.post("/api/public/live-stats", {}, opted.cookie);
     assert.ok(posted.status >= 400);
+  });
+});
+
+test("TikTok inbox handoffs are excluded from public live-stats published totals", async () => {
+  await withTeamDesk(0, async (desk) => {
+    const owner = await desk.workspace("inbox-stats@example.com", { brand: "Inbox Brand", id: "inbox" });
+    const before = await collectLiveStats({ runtime: desk.runtime });
+    owner.engine.store.savePost(publishedPost({ id: "live_fb", profile_id: "inbox", platform: "facebook", daysAgo: 1 }));
+    owner.engine.store.savePost({
+      id: "tt_inbox",
+      profile_id: "inbox",
+      platform: "tiktok",
+      status: "handed_off",
+      caption: "Inbox only",
+      created_at: new Date(Date.now() - DAY).toISOString(),
+      published_at: new Date(Date.now() - DAY).toISOString(),
+      published_url: null,
+      tiktok_publish_mode: "inbox",
+      handoff: "tiktok_inbox",
+    });
+    owner.engine.store.savePost({
+      id: "tt_legacy",
+      profile_id: "inbox",
+      platform: "tiktok",
+      status: "published",
+      caption: "Legacy inbox stored as published",
+      created_at: new Date(Date.now() - DAY).toISOString(),
+      published_at: new Date(Date.now() - DAY).toISOString(),
+      published_url: null,
+      tiktok_publish_mode: "inbox",
+    });
+
+    const after = await collectLiveStats({ runtime: desk.runtime });
+    assert.equal(after.totalPostsAutomated, before.totalPostsAutomated + 1);
+    assert.equal(
+      after.dailySeries.reduce((sum, row) => sum + row.count, 0),
+      before.dailySeries.reduce((sum, row) => sum + row.count, 0) + 1,
+    );
+    const stats = await readStats(desk);
+    assert.equal(stats.body.totalPostsAutomated, after.totalPostsAutomated);
+    assert.deepEqual(stats.body.dailySeries, after.dailySeries);
   });
 });
 

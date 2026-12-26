@@ -1623,7 +1623,7 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true, en
     if (/^https:\/\//i.test(post.published_url || "")) action = `<a class="btn quiet" href="${esc(post.published_url)}" rel="noopener" target="_blank">View post</a>`;
   } else if (post.status === "handed_off") {
     tone = "info";
-    status = `Sent to ${network} as a draft. Finish it in the ${network} app.`;
+    status = post.platform === "tiktok" ? "Sent to TikTok Inbox" : `Sent to ${network} as a draft. Finish it in the ${network} app.`;
   } else if (post.status === "publishing") {
     tone = "info";
     status = "Sending now";

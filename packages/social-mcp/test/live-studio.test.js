@@ -277,10 +277,10 @@ test("swing-trade-pros preset seeds once and never overwrites later edits", () =
 
 test("Live Studio page and destination API stay on the signed-in desk", async () => {
   const home = tempHome();
-  const env = { SOCIAL_MCP_DESK_PORT: "47971", POSTPATH_NO_BROWSER: "1" };
+  const env = { SOCIAL_MCP_DESK_PORT: "0", POSTPATH_NO_BROWSER: "1" };
   const engine = createEngine({ home, env });
   engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
-  const desk = createDeskServer({ engine, env, port: 47971 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     const { url } = await desk.start({ open: false });
     const page = await fetch(`${url}workspace/live`).then((res) => res.text());
@@ -493,18 +493,18 @@ test("a failed live destination marks the broadcast as not sending", () => {
 
 test("unauthenticated Live Studio WebSocket upgrades are rejected when an owner PIN is set", async () => {
   const home = tempHome();
-  const env = { SOCIAL_MCP_DESK_PORT: "47973", POSTPATH_NO_BROWSER: "1", POSTPATH_OWNER_PIN: "desk-pin-47973" };
+  const env = { SOCIAL_MCP_DESK_PORT: "0", POSTPATH_NO_BROWSER: "1", POSTPATH_OWNER_PIN: "desk-pin-47973" };
   const engine = createEngine({ home, env });
-  const desk = createDeskServer({ engine, env, port: 47973 });
+  const desk = createDeskServer({ engine, env, port: 0 });
   try {
     await desk.start({ open: false });
-    const denied = await fetch("http://127.0.0.1:47973/api/live/studio");
+    const denied = await fetch(`http://127.0.0.1:${desk.port}/api/live/studio`);
     assert.equal(denied.status, 401);
     const response = await new Promise((resolve, reject) => {
-      const socket = createConnection({ host: "127.0.0.1", port: 47973 }, () => {
+      const socket = createConnection({ host: "127.0.0.1", port: desk.port }, () => {
         socket.write([
           "GET /api/live/broadcasts/broadcast1/ingest HTTP/1.1",
-          "Host: 127.0.0.1:47973",
+          `Host: 127.0.0.1:${desk.port}`,
           "Upgrade: websocket",
           "Connection: Upgrade",
           `Sec-WebSocket-Key: ${randomBytes(16).toString("base64")}`,

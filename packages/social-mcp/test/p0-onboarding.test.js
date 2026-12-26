@@ -32,14 +32,14 @@ test("P0.1 hosted HTTPS callback is used and loopback/HTTP setup fails closed", 
   const home = tempHome();
   const localEnv = {
     POSTPATH_NO_BROWSER: "1",
-    SOCIAL_MCP_DESK_PORT: "48101",
-    SOCIAL_MCP_OAUTH_PORT: "48102",
+    SOCIAL_MCP_DESK_PORT: "0",
+    SOCIAL_MCP_OAUTH_PORT: "0",
   };
   const engine = createEngine({ home, env: localEnv });
-  const desk = createDeskServer({ engine, env: localEnv, port: 48101 });
+  const desk = createDeskServer({ engine, env: localEnv, port: 0 });
   try {
     await desk.start({ open: false });
-    const html = await fetch("http://127.0.0.1:48101/").then((res) => res.text());
+    const html = await fetch(`http://127.0.0.1:${desk.port}/`).then((res) => res.text());
     assert.match(html, /Connect your socials|Create Brand|Connect Facebook/);
     assert.doesNotMatch(html, /127\.0\.0\.1/);
     assert.doesNotMatch(html, /localhost/);
@@ -261,10 +261,10 @@ test("P0.6 mapping creates safe-mode banner, practice cards, and guided prompt",
 test("P0.7 connect your AI tiles and readiness checklist", async () => {
   const home = tempHome();
   const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
-  const desk = createDeskServer({ engine, env: { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "48111" }, port: 48111 });
+  const desk = createDeskServer({ engine, env: { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "0" }, port: 0 });
   try {
     await desk.start({ open: false });
-    const html = await fetch("http://127.0.0.1:48111/").then((res) => res.text());
+    const html = await fetch(`http://127.0.0.1:${desk.port}/`).then((res) => res.text());
     assert.match(html, /Connect your AI/);
     assert.match(html, /Claude/);
     assert.match(html, /ChatGPT/);
