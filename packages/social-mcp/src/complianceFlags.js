@@ -3,7 +3,7 @@ export function flagOn(value) {
 }
 
 export function mcpDataSharingCopy(appName = "The AI app you connect") {
-  return `${appName} will be able to read your brands, drafts, and Facebook, Instagram, and YouTube post stats. Its own privacy terms apply. PostPath does not use this data to train AI models.`;
+  return `${appName} will be able to read your brands, drafts, and Facebook and Instagram post stats. YouTube stays in your PostPath workspace. Its own privacy terms apply. PostPath does not use this data to train AI models.`;
 }
 
 export const SIGN_IN_AGREEMENT =

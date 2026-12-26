@@ -59,8 +59,8 @@ function safeReason(post) {
 }
 
 function needsApproval(post, brand) {
-  // Auto-post brands send scheduled posts without a sign-off.
-  if (post.status === "scheduled" && brand.trust_mode === "full_auto_post") return false;
+  // Auto-post brands send scheduled posts without a sign-off. YouTube always waits for a person.
+  if (post.platform !== "youtube" && post.status === "scheduled" && brand.trust_mode === "full_auto_post") return false;
   return awaitsApproval(post);
 }
 
@@ -340,7 +340,7 @@ function rankAttention(contexts) {
   ];
 }
 
-function brandSummary({ brand, posts, actions, connectionOf, performance, now, offered }) {
+function brandSummary({ brand, posts, actions, connectionOf, performance, now, offered, skip_youtube = false }) {
   const mix = groupBy(
     posts.filter((row) => row.sent !== null || row.needs_approval || row.status === "scheduled"),
     (row) => row.type.label,
@@ -356,7 +356,7 @@ function brandSummary({ brand, posts, actions, connectionOf, performance, now, o
     voice: brand.voice,
     trust: brand.trust_mode === "review" ? "Review" : "Auto-post",
     read_only: brand.read_only,
-    channels: NETWORKS.filter((platform) => offered[platform] !== false || connectionOf(platform)).map((platform) => ({
+    channels: NETWORKS.filter((platform) => (!skip_youtube || platform !== "youtube") && (offered[platform] !== false || connectionOf(platform))).map((platform) => ({
       platform,
       status: connectionOf(platform)?.status || "not_connected",
       account: connectionOf(platform)?.account || null,
@@ -397,7 +397,7 @@ function upcomingRows({ brand, posts, now }, until, base) {
 const bounded = (value, fallback, max) => Math.min(max, Math.max(1, Math.floor(Number(value)) || fallback));
 
 /** The limits are the MCP bounds. The desk page passes its own, and reads its numbers from the portfolio instead. */
-export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_attention = MAX_ATTENTION, max_upcoming = MAX_UPCOMING, with_performance = true } = {}) {
+export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_attention = MAX_ATTENTION, max_upcoming = MAX_UPCOMING, with_performance = true, skip_youtube = false } = {}) {
   const now = engine.now();
   const base = engine.baseUrl();
   const span = bounded(days, 7, MAX_DAYS);
@@ -405,14 +405,15 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
   const only = resolveBrand(snapshot.brands, profile_id);
   const contexts = (only ? [only] : [...snapshot.brands.values()]).map((brand) => ({
     brand,
-    posts: snapshot.posts.get(brand.id) || [],
-    actions: snapshot.actions.get(brand.id) || [],
-    connectionOf: (platform) => snapshot.connections.get(`${brand.id}:${platform}`) || null,
+    posts: (snapshot.posts.get(brand.id) || []).filter((row) => !skip_youtube || row.platform !== "youtube"),
+    actions: (snapshot.actions.get(brand.id) || []).filter((row) => !skip_youtube || row.platform !== "youtube"),
+    connectionOf: (platform) => (skip_youtube && platform === "youtube" ? null : snapshot.connections.get(`${brand.id}:${platform}`) || null),
+    skip_youtube,
     // Read outside the snapshot: a stats refresh is not a workspace write, so it would not clear that cache.
     performance: with_performance ? performanceBrief(engine.store.postMetrics.summary(brand.id)) : null,
     base,
     now,
-    offered: { linkedin: engine.linkedinConfigured(), pinterest: engine.pinterestConfigured(), tiktok: engine.tiktokConfigured() },
+    offered: { linkedin: engine.linkedinConfigured(), pinterest: engine.pinterestConfigured(), tiktok: engine.tiktokConfigured(), youtube: skip_youtube ? false : undefined },
   }));
   const attention = rankAttention(contexts);
   const upcoming = contexts
