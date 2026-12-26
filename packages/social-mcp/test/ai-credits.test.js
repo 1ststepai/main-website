@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { creditPackSessionPaid, monthlyAllowanceForPlan } from "../src/aiCredits.js";
 import { assertSafeAiBaseUrl, downloadImage } from "../src/aiProviders.js";
 import { createEngine } from "../src/engine.js";
+import { workspacePage } from "../src/pages.js";
 import { serverOwnerCookie, tempHome, withSelfServeDesk } from "./helpers/selfServeDesk.js";
 
 const PNG = Buffer.from(
@@ -307,6 +308,78 @@ test("the owner workspace credit pill uses the Agency allowance, not Free", asyn
     assert.doesNotMatch(html, /Free · Your own AI key/);
     assert.doesNotMatch(html, /Credit packs are not on sale yet/);
     assert.match(html, /data-ai-url/);
+    assert.match(html, /<details class="ai-advanced">/);
+    assert.doesNotMatch(html, /<details class="ai-advanced" open>/);
+    assert.match(html, /Advanced: Use your own AI key/);
+    assert.match(html, /1 credit per post · 5 per image · resets monthly/);
     assert.equal(runtime.engineFor("owner").getAiCredits().monthly_allowance, 1500);
+    assert.match(html, /class="ai-plan">Agency</);
   });
+});
+
+test("Settings leads with the monthly credit balance and keeps BYOK behind Advanced", () => {
+  const paid = workspacePage({
+    tab: "settings",
+    profiles: [{ id: "acme", name: "Acme Coffee" }],
+    connections: [],
+    trial: { plan: "starter", max_brands: 3 },
+    userEmail: "ada@example.com",
+    aiCredits: {
+      plan_tier: "starter",
+      monthly_remaining: 80,
+      monthly_allowance: 100,
+      bonus_credits: 0,
+      byok: [],
+      byok_configured: false,
+      topup: { available: true, label: "Buy 250 credits ($15)" },
+    },
+  });
+  assert.match(paid, /class="ai-plan">Starter</);
+  assert.match(paid, /<b>80<\/b> \/ 100 credits left this month/);
+  assert.match(paid, /role="progressbar"/);
+  assert.match(paid, /1 credit per post · 5 per image · resets monthly/);
+  assert.match(paid, /Buy 250 credits \(\$15\)/);
+  assert.match(paid, /<details class="ai-advanced">/);
+  assert.doesNotMatch(paid, /<details class="ai-advanced" open>/);
+  assert.doesNotMatch(paid, /Upgrade plan/);
+  assert.doesNotMatch(paid, /Credit packs are not on sale yet/);
+
+  const free = workspacePage({
+    tab: "settings",
+    profiles: [{ id: "acme", name: "Acme Coffee" }],
+    connections: [],
+    trial: { plan: "free", max_brands: 1 },
+    userEmail: "ada@example.com",
+    aiCredits: {
+      plan_tier: "free",
+      monthly_remaining: 0,
+      monthly_allowance: 0,
+      bonus_credits: 0,
+      byok: [],
+      topup: { available: false, label: "Credit packs are not on sale yet" },
+    },
+  });
+  assert.match(free, /class="ai-plan">Free</);
+  assert.match(free, /Upgrade plan/);
+  assert.doesNotMatch(free, /Credit packs are not on sale yet/);
+  assert.match(free, /<details class="ai-advanced">/);
+
+  const keyed = workspacePage({
+    tab: "settings",
+    profiles: [{ id: "acme", name: "Acme Coffee" }],
+    connections: [],
+    trial: { plan: "free", max_brands: 1 },
+    userEmail: "ada@example.com",
+    aiCredits: {
+      plan_tier: "free",
+      monthly_remaining: 0,
+      monthly_allowance: 0,
+      bonus_credits: 0,
+      byok: [{ provider: "openai", masked: "••••1234" }],
+      byok_configured: true,
+      topup: { available: false, label: "Credit packs are not on sale yet" },
+    },
+  });
+  assert.match(keyed, /<details class="ai-advanced" open>/);
+  assert.match(keyed, /Your key is stored encrypted and used to send your requests to your selected provider, whose terms and charges apply\. You can remove it anytime\./);
 });
