@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath desktop workspace header and anchored account menu
+
+- **Owner / status:** Requested desktop chrome fix after PR #183. Implementation on `cursor/postpath-desktop-nav-9ec7`. No merge and no public deploy.
+- **Decision:** Desktop workspace chrome uses a single-row utility bar and an underline tab row. Plan and credits share one pill that opens Billing. Live Studio joins the desktop tabs. Setup, Guide, Settings, Team, and Billing stay in the account menu, so the extra `...` overflow is gone. The account menu is wrapped in a `position: relative` anchor and no longer uses `display: contents`, so the dropdown opens under the account button. The Light / Dark / System control uses three equal columns inside a 288px card. Phone navigation from PR #183 stays the five-tab bar plus modal More sheet.
+- **Why:** On wide desktops the account menu opened against the viewport edge, System clipped inside the theme switcher, and the header controls wrapped into a second row.
+- **Affected systems:** `packages/social-mcp` workspace pages, CSS, and navigation tests.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath public roadmap and homepage visual overhaul
 
 - **Owner / status:** Model Council consensus, implemented on `cursor/postpath-visual-overhaul-8c11`. No merge and no public deploy.
