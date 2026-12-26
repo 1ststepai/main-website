@@ -524,3 +524,25 @@ async function showMcpStatus(strip) {
 }
 
 document.querySelectorAll("[data-mcp-strip]").forEach(showMcpStatus);
+
+/** TikTok Approve: Direct Post vs Inbox, and commercial disclosure fields. Server validates the choices. */
+document.querySelectorAll("[data-tiktok-publish]").forEach((root) => {
+  const direct = root.querySelector("[data-tiktok-direct]");
+  const commercial = root.querySelector("[data-tiktok-commercial]");
+  const fields = root.querySelector("[data-tiktok-commercial-fields]");
+  const syncMode = () => {
+    const inbox = root.querySelector('input[name="publish_mode"]:checked')?.value === "inbox";
+    if (direct) direct.hidden = inbox;
+    root.querySelectorAll("[data-tiktok-direct] input, [data-tiktok-direct] select").forEach((el) => {
+      if (el === commercial) return;
+      el.disabled = inbox;
+    });
+  };
+  const syncCommercial = () => {
+    if (fields) fields.hidden = !commercial?.checked;
+  };
+  root.querySelectorAll("[data-tiktok-mode]").forEach((el) => el.addEventListener("change", syncMode));
+  commercial?.addEventListener("change", syncCommercial);
+  syncMode();
+  syncCommercial();
+});

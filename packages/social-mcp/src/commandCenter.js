@@ -22,7 +22,7 @@ const MAX_DAYS = 30;
 const MAX_ATTENTION = 10;
 const MAX_UPCOMING = 25;
 const EXCERPT_CHARS = 80;
-const NETWORKS = ["facebook", "instagram", "youtube", "linkedin", "pinterest"];
+const NETWORKS = ["facebook", "instagram", "youtube", "linkedin", "pinterest", "tiktok"];
 const OPEN = new Set(["draft", "scheduled", "publishing", "failed", "on_hold", "delivery_uncertain"]);
 
 export const COMMAND_CENTER_PATH = "/?tab=command-center";
@@ -403,7 +403,7 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
     performance: with_performance ? performanceBrief(engine.store.postMetrics.summary(brand.id)) : null,
     base,
     now,
-    offered: { linkedin: engine.linkedinConfigured(), pinterest: engine.pinterestConfigured() },
+    offered: { linkedin: engine.linkedinConfigured(), pinterest: engine.pinterestConfigured(), tiktok: engine.tiktokConfigured() },
   }));
   const attention = rankAttention(contexts);
   const upcoming = contexts

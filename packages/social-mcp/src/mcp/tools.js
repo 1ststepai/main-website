@@ -4,7 +4,7 @@ import { buildCommandCenterBrief, commandCenterUpgrade } from "../commandCenter.
 import { createEngine } from "../engine.js";
 import { formatToolError, formatToolResult, mcpError } from "../errors.js";
 import { paths } from "../home.js";
-import { linkedinConfigured, livePlatforms, pinterestConfigured } from "../livePlatforms.js";
+import { linkedinConfigured, livePlatforms, pinterestConfigured, tiktokConfigured } from "../livePlatforms.js";
 import { DRAFT_FIELD_LIMITS, captionLimit, descriptionLimit } from "../publish/validate.js";
 import { loadOAuthEnvFile } from "../envFile.js";
 import { countToolError } from "./friction.js";
@@ -67,6 +67,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
   const mode = mcpToolMode(env);
   const linkedin = linkedinConfigured(env);
   const pinterest = pinterestConfigured(env);
+  const tiktok = tiktokConfigured(env);
   const server = new McpServer(
     { name: "postpath", version: "0.1.0" },
     { instructions: postpathInstructionsForPinState(env) },
@@ -162,7 +163,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "check_account_health",
-    `Check ${inWords(["Meta", "YouTube", linkedin && "LinkedIn", pinterest && "Pinterest"])} logins. Expired logins become needs_reconnect.`,
+    `Check ${inWords(["Meta", "YouTube", linkedin && "LinkedIn", pinterest && "Pinterest", tiktok && "TikTok"])} logins. Expired logins become needs_reconnect.`,
     { profile_id: z.string().min(2).max(64).optional() },
     HINTS.read,
     async (args) => eng.checkAccountHealth(args),
@@ -174,7 +175,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     "Return a clickable connect_url. The owner signs in once and maps every discovered account.",
     {
       profile_id: z.string().min(2).max(64).optional(),
-      network: z.enum(["meta", "youtube", ...(linkedin ? ["linkedin"] : []), ...(pinterest ? ["pinterest"] : [])]).optional(),
+      network: z.enum(["meta", "youtube", ...(linkedin ? ["linkedin"] : []), ...(pinterest ? ["pinterest"] : []), ...(tiktok ? ["tiktok"] : [])]).optional(),
     },
     HINTS.connect,
     async (args) => eng.connectSocials(args),
@@ -306,7 +307,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
 
   add(
     "create_draft",
-    `Create a draft. ${inWords(["Facebook", "Instagram", linkedin && "LinkedIn", pinterest && "Pinterest"])} are always Public. Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
+    `Create a draft. ${inWords(["Facebook", "Instagram", linkedin && "LinkedIn", pinterest && "Pinterest"])} are always Public.${tiktok ? " TikTok drafts need a video file; the owner chooses Direct Post or Draft Inbox, privacy, and interaction settings on Approve." : ""} Pass scheduled_at to propose a date and time for the owner to approve with the post. Retrying the same brand and content returns the existing draft. brand_hints, when present, are optional suggestions: the draft is already saved.`,
     draftFields,
     HINTS.write,
     async (args) => {

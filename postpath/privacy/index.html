@@ -50,12 +50,13 @@
         <li><strong>Drafts and post content</strong> you or a connected assistant create, including captions, titles, schedule times, and publish status.</li>
         <li><strong>Media metadata</strong> for staged images or video, such as file name, type, size, and storage location. Hosted media bytes are stored so a post can be published through the official API.</li>
         <li><strong>OAuth tokens</strong> for connected social accounts and for MCP client authorization. Tokens are stored encrypted. They are used only to call the official APIs you connected.</li>
-        <li><strong>Brand and account mapping</strong>, including profile names and which Pages, Instagram accounts, YouTube channels, LinkedIn profiles, or Pinterest accounts belong to a brand.</li>
+        <li><strong>Brand and account mapping</strong>, including profile names and which Pages, Instagram accounts, YouTube channels, LinkedIn profiles, Pinterest accounts, or TikTok accounts belong to a brand.</li>
         <li><strong>Audit and approval logs</strong>, including approval-link use, trust-mode changes, publish attempts, and related timestamps.</li>
         <li><strong>Owner session data</strong> needed to keep the approval desk signed in, such as an HttpOnly owner cookie. An optional Owner PIN is stored only as configured for that deployment.</li>
         <li><strong>Google sign-in details</strong>, if you use Continue with Google: your name, email address, and Google account ID. They are used to open your workspace and are kept separate from any YouTube connection.</li>
         <li><strong>LinkedIn profile details</strong>, if you connect LinkedIn, described <a href="#linkedin">below</a>.</li>
         <li><strong>Pinterest account and board details</strong>, if you connect Pinterest, described <a href="#pinterest">below</a>.</li>
+        <li><strong>TikTok account details</strong>, if you connect TikTok, described <a href="#tiktok">below</a>.</li>
         <li><strong>Account and billing status</strong>, including your sign-in email, your plan, and the Stripe customer and subscription IDs for your workspace. PostPath never receives or stores your card number.</li>
         <li><strong>Teammates and client answers</strong>, described <a href="#team-and-clients">below</a>.</li>
         <li><strong>Brand Memory</strong>, described <a href="#brand-memory">below</a>.</li>
@@ -80,7 +81,7 @@
       <h2>Post results and channel totals</h2>
       <p>After PostPath publishes a post, it reads that post’s counts from Facebook, Instagram, or YouTube: views, people reached, likes or reactions, comments, shares, and saves, when the network provides them. PostPath shows you these counts, your averages on Facebook and Instagram, and your best posts, and includes them in the summary your connected AI apps can read.</p>
       <p>When you connect a Facebook Page, an Instagram account, or a YouTube channel, PostPath also reads its totals about once a day: followers on Facebook and Instagram, and subscribers and all-time channel views on YouTube. These are totals only. PostPath does not read who follows or subscribes to you. It shows them next to your post results, and your YouTube subscriber total is also in the summary your connected AI apps can read. The totals are never shown on client approval pages.</p>
-      <p>PostPath stores only the numbers, the day they were read, the kind of post, and when it went out. It keeps up to 30 days of daily counts and totals. It does not store comments or the names of people who reacted. Counts are checked again at least every 30 days or deleted, and disconnecting an account deletes the counts and totals read from it. PostPath does not read counts from LinkedIn or Pinterest.</p>
+      <p>PostPath stores only the numbers, the day they were read, the kind of post, and when it went out. It keeps up to 30 days of daily counts and totals. It does not store comments or the names of people who reacted. Counts are checked again at least every 30 days or deleted, and disconnecting an account deletes the counts and totals read from it. PostPath does not read counts from LinkedIn, Pinterest, or TikTok.</p>
     </section>
 
     <section class="legal-card" id="team-and-clients">
@@ -137,6 +138,17 @@
         <li><strong>What PostPath does not do:</strong> read Pin statistics, follow or message anyone, or sell Pinterest data or use it for advertising.</li>
       </ul>
       <p>You can disconnect Pinterest in PostPath at any time, which deletes the saved account, boards, and tokens for that brand. You can also remove PostPath in your Pinterest settings.</p>
+    </section>
+
+    <section class="legal-card" id="tiktok">
+      <h2>TikTok</h2>
+      <p>PostPath offers TikTok once TikTok has approved its app. You connect with TikTok Login Kit and publish with the Content Posting API. You sign in on TikTok’s own page (OAuth with PKCE), so PostPath never sees your TikTok password. PostPath asks for <code>user.info.basic</code> to show which account is connected, <code>video.upload</code> to send videos to your TikTok drafts/inbox, and <code>video.publish</code> for Direct Post after you approve. On Approve, PostPath loads your creator options from TikTok and requires an explicit privacy level, interaction choices, and music usage confirmation before posting. Videos are uploaded from PostPath’s stored media with <code>FILE_UPLOAD</code>.</p>
+      <ul>
+        <li><strong>What PostPath keeps:</strong> your TikTok open_id, display name, a link to your profile picture, and the encrypted access and refresh tokens.</li>
+        <li><strong>What PostPath does with it:</strong> shows you which account is connected, checks that the sign-in still works, and uploads the videos you approve—either as a Direct Post or into your TikTok inbox—using the privacy and interaction settings you chose on Approve.</li>
+        <li><strong>What PostPath does not do:</strong> read your TikTok messages, followers, or analytics, or sell TikTok data or use it for advertising.</li>
+      </ul>
+      <p>You can disconnect TikTok in PostPath at any time, which deletes the saved account and tokens for that brand. You can also remove PostPath in your TikTok settings.</p>
     </section>
 
     <section class="legal-card">
