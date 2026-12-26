@@ -834,7 +834,8 @@ test("PostPath marketing pages carry the compliance notes, standalone copy, and 
 test("PostPath terms explain renewal, canceling, refunds, and the Founding Spot", async () => {
   const html = await source("postpath/terms/index.html");
   assert.match(html, /renew automatically every month/);
-  assert.match(html, /cancel anytime in the Billing Portal/);
+  assert.match(html, /cancel anytime in Billing → Manage billing/);
+  assert.match(html, /current paid billing period/);
   assert.match(html, /not refunded for a partly used month/);
   assert.match(html, /charged twice or by mistake/);
   assert.match(html, /7 days to update your card before publishing pauses/);
@@ -843,6 +844,42 @@ test("PostPath terms explain renewal, canceling, refunds, and the Founding Spot"
   assert.match(html, /non-refundable once onboarding begins/);
   assert.match(html, /hello@postpath\.dev/);
   assert.match(html, /fees you paid PostPath in the 12 months/);
+  assert.match(html, /AI Features, Credits &amp; Top-Up Packs/);
+  assert.match(html, /0 hosted AI credits/);
+  assert.match(html, /Starter includes 100/);
+  assert.match(html, /Growth includes 500/);
+  assert.match(html, /Agency includes 1,500/);
+  assert.match(html, /do not roll over/);
+  assert.match(html, /\$15 packs add 250 AI credits/);
+  assert.match(html, /does not renew automatically/);
+  assert.match(html, /Your Own AI Key \(BYOK\)/);
+  assert.match(html, /without warranty of originality, exclusivity, accuracy, or copyright clearance/);
+  assert.match(html, /“AS IS”/);
+  assert.match(html, /“AS AVAILABLE.”/);
+  assert.match(html, /This applies to every user, including agencies and client work/);
+  assert.match(html, /Live Streaming, Custom RTMP &amp; Recording Consent/);
+  assert.match(html, /must not restream unauthorized third-party broadcasts/);
+  assert.match(html, /Copyright, DMCA Notices &amp; Repeat-Infringer Policy/);
+  assert.match(html, /counter-notice/);
+  assert.match(html, /repeat infringers/);
+  assert.match(html, /Pancis Financial Consulting LLC d\/b\/a PostPath/);
+  assert.doesNotMatch(html, /by 1stStep\.ai/);
+});
+
+test("PostPath privacy discloses AI providers and Live Studio without changing YouTube workspace limits", async () => {
+  const html = await source("postpath/privacy/index.html");
+  assert.match(html, /AI Providers &amp; Prompt Processing/);
+  assert.match(html, /built-in AI Credits or Your Own AI Key/);
+  assert.match(html, /stored encrypted at rest/);
+  assert.match(html, /Live Studio &amp; Live Chat Data/);
+  assert.match(html, /live chat messages/);
+  assert.match(html, /Outside AI apps and developers cannot access YouTube data or publishing controls through PostPath/);
+  assert.match(html, /YouTube always requires explicit per-post human approval/);
+  assert.match(html, /These YouTube features are available only in your signed-in PostPath workspace/);
+  assert.match(html, /Outside AI apps and developers cannot access YouTube account data, videos, statistics, or publishing controls through PostPath/);
+  assert.match(html, /Auto-post is never available for YouTube/);
+  assert.match(html, /Pancis Financial Consulting LLC d\/b\/a PostPath/);
+  assert.doesNotMatch(html, /by 1stStep\.ai/);
 });
 
 test("PostPath privacy names Stripe, Resend, and what Brand Memory keeps", async () => {
