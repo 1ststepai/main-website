@@ -467,10 +467,11 @@ document.querySelectorAll("img[data-optional]").forEach((image) => {
 
 const nav = document.querySelector(".nav");
 const currentTab = nav?.querySelector('[aria-current="page"]');
-if (currentTab) nav.scrollLeft = currentTab.offsetLeft - (nav.clientWidth - currentTab.offsetWidth) / 2;
+if (currentTab && nav.clientWidth) nav.scrollLeft = currentTab.offsetLeft - (nav.clientWidth - currentTab.offsetWidth) / 2;
 
-/** Fades the side of the tab bar that has more tabs to scroll to. */
+/** Fades the side of the tab bar that has more tabs to scroll to. Hidden on phones. */
 function markOverflow() {
+  if (!nav || getComputedStyle(nav).display === "none") return;
   const end = nav.scrollWidth - nav.clientWidth;
   nav.toggleAttribute("data-more-left", nav.scrollLeft > 4);
   nav.toggleAttribute("data-more-right", nav.scrollLeft < end - 4);

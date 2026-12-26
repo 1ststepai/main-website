@@ -26,6 +26,20 @@ menu?.querySelectorAll("a").forEach((link) => {
   link.addEventListener("click", closeMenu);
 });
 
+document.addEventListener("click", (event) => {
+  if (!menu?.classList.contains("open")) return;
+  if (menu.contains(event.target) || menuBtn?.contains(event.target)) return;
+  closeMenu();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMenu();
+});
+
+window.addEventListener("resize", () => {
+  if (window.matchMedia("(min-width: 721px)").matches) closeMenu();
+});
+
 document.querySelectorAll("[data-docs-link]").forEach((link) => {
   link.setAttribute("href", postpathHost ? "/docs" : "/postpath/docs/");
 });

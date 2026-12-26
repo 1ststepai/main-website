@@ -70,3 +70,23 @@ test("workspace page renderer never prints server filesystem paths", () => {
   assert.match(html, /Facebook/);
   assert.doesNotMatch(html, /\/var\/lib\/|media_dir|tenant vault/);
 });
+
+test("workspace phone nav lists primary destinations and keeps secondary links in the account menu", () => {
+  const html = workspacePage({
+    tab: "queue",
+    profiles: [{ id: "acme", name: "Acme" }],
+    connections: [],
+    pendingCount: 2,
+    mcpUrl: "https://mcp.postpath.dev/mcp",
+    tenantId: "user-abc",
+    userEmail: "owner@example.com",
+  });
+  assert.match(html, /class="phone-nav"/);
+  assert.match(html, /phone-nav[\s\S]*Queue[\s\S]*Command Center[\s\S]*Calendar[\s\S]*Socials/);
+  assert.match(html, /class="count">2/);
+  assert.match(html, /class="in-more"[^>]*>[\s\S]*Get Started/);
+  assert.match(html, /class="in-more"[^>]*>[\s\S]*Connect AI/);
+  assert.match(html, /class="in-more"[^>]*>[\s\S]*Guide/);
+  assert.match(html, /Nothing goes live until you tap Approve/);
+  assert.doesNotMatch(html, /click Approve/);
+});

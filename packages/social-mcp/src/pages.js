@@ -353,16 +353,43 @@ function navTabs(access, { showSettings, commandCenter }) {
   return order;
 }
 
+/** Primary destinations for the sticky phone bar. Secondary destinations live in the account menu. */
+function phoneNavTabs(access, { commandCenter }) {
+  if (!access.manage) {
+    return ["queue", access.commandCenter && commandCenter && "command-center", "calendar", access.connectAi ? "ai" : "guide"].filter(Boolean);
+  }
+  return ["queue", "command-center", "calendar", "socials"];
+}
+
+const PHONE_LABELS = {
+  queue: "Queue",
+  "command-center": "Command Center",
+  calendar: "Calendar",
+  socials: "Socials",
+  ai: "Connect AI",
+  guide: "Guide",
+};
+
+function navLink(id, { tab, brandId = "", pendingCount = 0, label = TABS[id][1] } = {}) {
+  const [href, , glyph] = TABS[id];
+  const count = id === "queue" && pendingCount ? `<span class="count">${pendingCount}<span class="sr-only"> waiting</span></span>` : "";
+  const current = tab === id || (id === "settings" && tab === "team");
+  const to = id === "guide" || id === "command-center" ? href : withBrand(href, brandId);
+  return `<a href="${to}"${current ? ' aria-current="page"' : ""}${label !== TABS[id][1] ? ` aria-label="${esc(TABS[id][1])}"` : ""}>${icon(glyph)}<span class="label">${esc(label)}</span>${count}</a>`;
+}
+
 function workspaceNav(tab, { access = OWNER_ACCESS, showSettings = false, pendingCount = 0, brandId = "", commandCenter = false } = {}) {
   const order = navTabs(access, { showSettings, commandCenter });
   return `<nav class="nav" aria-label="Workspace">
-${order
-  .map((id) => [id, TABS[id]])
-  .map(([id, [href, label, glyph]]) => {
-    const count = id === "queue" && pendingCount ? `<span class="count">${pendingCount}<span class="sr-only"> waiting</span></span>` : "";
-    return `<a href="${id === "guide" || id === "command-center" ? href : withBrand(href, brandId)}"${tab === id || (id === "settings" && tab === "team") ? ' aria-current="page"' : ""}>${icon(glyph)}${label}${count}</a>`;
-  })
-  .join("\n")}
+${order.map((id) => navLink(id, { tab, brandId, pendingCount })).join("\n")}
+</nav>`;
+}
+
+/** Kept outside `.shell` so `position: fixed` is not trapped by the shell backdrop-filter. */
+function phoneNav(tab, { access = OWNER_ACCESS, pendingCount = 0, brandId = "", commandCenter = false } = {}) {
+  const phone = phoneNavTabs(access, { commandCenter });
+  return `<nav class="phone-nav" aria-label="Primary">
+${phone.map((id) => navLink(id, { tab, brandId, pendingCount, label: PHONE_LABELS[id] || TABS[id][1] })).join("\n")}
 </nav>`;
 }
 
@@ -400,7 +427,13 @@ function workspaceSwitch(workspaces) {
     .join("")}<hr>`;
 }
 
-function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER_ACCESS, theme = "dark" }) {
+function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER_ACCESS, brandId = "", theme = "dark" }) {
+  // Phone hides the wide tab strip, so secondary destinations live here. Desktop keeps them in .nav.
+  const more = [
+    access.manage ? `<a class="in-more" href="${withBrand("/?tab=start", brandId)}">${icon("start")}Get Started</a>` : "",
+    access.connectAi ? `<a class="in-more" href="${withBrand("/?tab=ai", brandId)}">${icon("ai")}Connect AI</a>` : "",
+    `<a class="in-more" href="/guide">${icon("guide")}Guide</a>`,
+  ].filter(Boolean).join("\n");
   return `<details class="menu me">
 <summary aria-label="Account${userEmail ? `: ${esc(userEmail)}` : ""}"><span class="mono lg avatar">${initial(userEmail || "P")}</span><span class="name">${esc(userEmail ? userEmail.split("@")[0] : "Account")}</span>${icon("chevron")}</summary>
 <div class="pop right">
@@ -409,6 +442,7 @@ ${workspaceSwitch(access.workspaces)}
 <div class="who theme-label">Theme</div>
 ${themeToggle({ current: theme, id: "account-theme" })}
 <hr>
+${more}${more ? "<hr class=\"in-more\">" : ""}
 ${access.manage ? `${showSettings ? `<a href="/?tab=settings">${icon("settings")}Settings</a>` : ""}
 ${showTeam ? `<a href="/?tab=team">${icon("team")}Team</a>` : ""}
 <a href="/?tab=billing">${icon("billing")}Billing</a>` : ""}
@@ -860,7 +894,7 @@ function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access
     return `<section class="panel empty reveal" style="--i:1">
 ${QUEUE_EMPTY_ART}
 ${access.connectAi ? `<h2>All caught up — ask your AI to draft your next post</h2>
-<p>Your AI drafts posts and puts them here. Nothing goes live until ${access.approve ? "you click Approve" : "an Owner or Approver approves it"}.</p>
+<p>Your AI drafts posts and puts them here. Nothing goes live until ${access.approve ? "you tap Approve" : "an Owner or Approver approves it"}.</p>
 ${promptCard("starter-prompt-queue", "Copy starter prompt", "Draft a short post for my brand and save it to PostPath for my approval")}` : `<h2>All caught up</h2><p>New drafts from your team show up here for you to approve.</p>`}
 </section>`;
   }
@@ -1378,7 +1412,7 @@ export function workspacePage({
   } else if (!aiDone) {
     spotlight = spotlightCard(2, "Connect your AI", `Copy the PostPath link into ${AI_APP_NAMES}. Then paste the starter prompt.`, `<div class="actions"><a class="btn yes big" href="/?tab=ai">Copy Link${icon("arrow")}</a></div>`);
   } else if (!approveDone) {
-    spotlight = spotlightCard(3, "Approve your first post", "Your AI drafts posts and puts them in the Approval Queue. Nothing goes live until you click Approve.", `<div class="actions"><a class="btn glow big" href="/owner">Open Approval Queue${icon("arrow")}</a></div>`);
+    spotlight = spotlightCard(3, "Approve your first post", "Your AI drafts posts and puts them in the Approval Queue. Nothing goes live until you tap Approve.", `<div class="actions"><a class="btn glow big" href="/owner">Open Approval Queue${icon("arrow")}</a></div>`);
   }
 
   let body = "";
@@ -1395,7 +1429,7 @@ ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`
   } else if (currentTab === "ai") {
     body = aiPanel(mcpUrl, { apps: connectedApps, done, manage: access.manage });
   } else if (currentTab === "queue") {
-    body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you click Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div></header>
+    body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you tap Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div></header>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
@@ -1430,8 +1464,9 @@ ${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinter
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
-<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance })}</div>
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, brandId: chosenBrandId, theme: appearance })}</div>
 ${workspaceNav(currentTab, { access, showSettings, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
+${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}
 <main class="wrap" id="main"><div class="stack">
 ${paymentDue && manage ? paymentBanner(paymentDue) : ""}
 ${upgraded && manage ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}
