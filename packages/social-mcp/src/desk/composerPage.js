@@ -89,6 +89,8 @@ export function composerBody({
   });
   const later = Boolean(draft.when === "later" || post?.scheduled_at);
   const whenValue = draft.local_time || (post?.scheduled_at ? post.scheduled_at.slice(0, 16) : "");
+  const madeWithAi = draft.made_with_ai === "1" || draft.made_with_ai === "on" || Boolean(post?.made_with_ai);
+  const madeForKids = draft.made_for_kids === "1" || draft.made_for_kids === "on" || Boolean(post?.made_for_kids);
 
   if (!profiles.length) {
     return `<header class="page-head reveal"><div><h1>New Post</h1><p>Create a brand first. Then you can write a post here.</p></div></header>
@@ -111,7 +113,11 @@ ${editing ? `<input type="hidden" name="post_id" value="${esc(post.id)}" />` : "
 <div data-youtube-fields${platform === "youtube" ? "" : " hidden"}>
 <div class="field-head"><label for="composer-title">Title</label><span class="counter" data-count-for="title"><b data-count>${String(title).length}</b> / 100</span></div>
 <input id="composer-title" name="title" type="text" maxlength="100" value="${esc(title)}" data-limit="100" />
+<label class="confirm-row"><input type="checkbox" name="made_for_kids" value="1"${madeForKids ? " checked" : ""} /><span>Made for kids</span></label>
+<p class="note">Leave this off unless the video is made for kids. The default is Not made for kids.</p>
 </div>
+<label class="confirm-row"><input type="checkbox" name="made_with_ai" value="1"${madeWithAi ? " checked" : ""} /><span>Made with AI</span></label>
+<p class="note">Optional. Instagram, TikTok, and YouTube receive this disclosure when their APIs support it.</p>
 <div class="field-head"><label for="composer-caption" data-caption-label>${esc(limits.label)}</label><span class="counter" data-count-for="caption"><b data-count>${String(caption).length.toLocaleString("en-US")}</b> / ${limits.text.toLocaleString("en-US")}<span class="sr-only"> characters for ${esc(PLATFORM_LABELS[platform] || platform)}</span></span></div>
 <textarea id="composer-caption" name="caption" rows="7" data-composer-caption data-limit="${limits.text}">${esc(caption)}</textarea>
 <section class="dropzone" data-dropzone tabindex="0">

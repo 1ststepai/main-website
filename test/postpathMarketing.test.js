@@ -25,9 +25,10 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.doesNotMatch(html, /Approve once\. Queue every brand/);
   assert.match(html, /Start free with 1 brand/);
   assert.match(html, /AI social posting desk/);
-  assert.match(html, /1stStep\.ai puts you on the PostPath/);
-  assert.match(html, /1stStep\.ai gets you in the door\. PostPath takes it from there/);
-  assert.match(html, /1stStep\.ai gets you set up and puts you on the PostPath/);
+  assert.match(html, /PostPath keeps every brand in its own lane/);
+  assert.match(html, /founders and small agencies managing multiple brands/);
+  assert.match(html, /See the live \/proof ledger/);
+  assert.doesNotMatch(html, /1stStep\.ai puts you on the PostPath|1stStep\.ai gets you in the door|1stStep\.ai gets you set up and puts you on the PostPath/);
   assert.match(html, /AI social media scheduler/);
   assert.match(html, /For developers/);
   assert.match(html, /data-dev-link/);
@@ -100,7 +101,8 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /Grok/);
   assert.match(html, /Gemini/);
   assert.match(html, /Cursor/);
-  assert.match(html, /assets\/postpath\/mcp\/claude\.svg/);
+  assert.match(html, /Claude \(Anthropic\)/);
+  assert.doesNotMatch(html, /assets\/postpath\/mcp\/claude\.svg/);
   assert.match(html, /assets\/postpath\/mcp\/openai\.svg/);
   assert.match(html, /assets\/postpath\/mcp\/grok\.svg/);
   assert.match(html, /assets\/postpath\/mcp\/gemini\.svg/);
@@ -612,7 +614,7 @@ test("PostPath privacy and terms pages name the operator and live controls", asy
   assert.match(footer, /href="https:\/\/postpath\.dev\/"/);
   assert.match(footer, /href="\/postpath\/privacy\/"/);
   assert.match(footer, /href="\/postpath\/terms\/"/);
-  assert.match(footer, /registered alternate name of Pancis Financial Consulting LLC/);
+  assert.match(footer, /Pancis Financial Consulting LLC d\/b\/a PostPath/);
   assert.match(await source("vite.config.js"), /postpath-legal-chrome/);
   assert.match(privacy, /rel="canonical" href="https:\/\/postpath\.dev\/privacy"/);
   assert.match(privacy, /OAuth tokens/);
@@ -743,6 +745,67 @@ test("advertised brand limits match the limits PostPath enforces", async () => {
   }
 });
 
+test("PostPath meta descriptions stay within 140 to 155 characters and og:site_name is PostPath", async () => {
+  const pages = [
+    "postpath/index.html",
+    "postpath/pricing/index.html",
+    "postpath/guide/index.html",
+    "postpath/docs/index.html",
+    "postpath/developers/index.html",
+    "postpath/roadmap/index.html",
+    "postpath/about/index.html",
+    "postpath/proof/index.html",
+    "postpath/privacy/index.html",
+    "postpath/terms/index.html",
+    "postpath/data-deletion/index.html",
+  ];
+  for (const file of pages) {
+    const html = await source(file);
+    const description = html.match(/<meta name="description" content="([^"]+)"/)?.[1] || "";
+    assert.ok(description.length >= 140 && description.length <= 155, `${file} description is ${description.length} chars`);
+    assert.match(html, /property="og:site_name" content="PostPath"/, file);
+    assert.doesNotMatch(html, /family=Sora/, file);
+  }
+  const home = await source("postpath/index.html");
+  assert.match(home, /"@type":"FAQPage"/);
+  assert.match(home, /"@type":"SoftwareApplication"/);
+  assert.match(await source("public/postpath/sitemap.xml"), /https:\/\/postpath\.dev\/roadmap</);
+  const robots = await source("public/postpath/robots.txt");
+  for (const agent of ["GPTBot", "OAI-SearchBot", "ClaudeBot", "PerplexityBot"]) {
+    assert.match(robots, new RegExp(`User-agent: ${agent}`));
+  }
+  const llms = await source("public/postpath/llms.txt");
+  const llmsFull = await source("public/postpath/llms-full.txt");
+  for (const text of [llms, llmsFull]) {
+    assert.match(text, /Unified Accounts Hub/);
+    assert.match(text, /compact content calendar/);
+    assert.match(text, /drag-and-drop media upload and live-ranked tags/);
+    assert.match(text, /https:\/\/postpath\.dev\/roadmap/);
+    assert.match(text, /Meta and YouTube access for new workspaces is limited until platform review finishes/);
+    assert.doesNotMatch(text, /1stStep\.ai puts you on the PostPath|1stStep\.ai gets you in the door/);
+  }
+});
+
+test("PostPath marketing pages carry the compliance notes, standalone copy, and footer disclosures", async () => {
+  const home = await source("postpath/index.html");
+  const pricing = await source("postpath/pricing/index.html");
+  const footer = await source("src/partials/postpath-site-footer.html");
+  for (const html of [home, pricing]) {
+    assert.match(html, /Meta and YouTube access for new workspaces is limited until platform review finishes/);
+    assert.match(html, /TikTok is currently Drafts to Inbox until Direct Post Audit completes/);
+    assert.match(html, /Using all 3 brands afterward requires Starter \(\$29\/mo\) or higher/);
+  }
+  assert.match(home, /Pancis Financial Consulting LLC d\/b\/a PostPath/);
+  assert.match(home, /PostPath is independent and not affiliated with or endorsed by Meta, Google\/YouTube, TikTok, LinkedIn, Pinterest, OpenAI, Anthropic, xAI, or Cursor/);
+  assert.match(footer, /Pancis Financial Consulting LLC d\/b\/a PostPath/);
+  assert.match(footer, /not affiliated with or endorsed by Meta, Google\/YouTube, TikTok, LinkedIn, Pinterest, OpenAI, Anthropic, xAI, or Cursor/);
+  assert.match(await source("postpath/terms/index.html"), /https:\/\/www\.youtube\.com\/t\/terms/);
+  assert.match(await source("postpath/privacy/index.html"), /https:\/\/policies\.google\.com\/privacy/);
+  assert.match(await source("postpath/privacy/index.html"), /https:\/\/myaccount\.google\.com\/permissions/);
+  assert.match(await source("postpath/data-deletion/index.html"), /within 7 days/);
+  assert.doesNotMatch(await source("postpath/data-deletion/index.html"), /within 30 days/);
+});
+
 test("PostPath terms explain renewal, canceling, refunds, and the Founding Spot", async () => {
   const html = await source("postpath/terms/index.html");
   assert.match(html, /renew automatically every month/);
@@ -752,7 +815,9 @@ test("PostPath terms explain renewal, canceling, refunds, and the Founding Spot"
   assert.match(html, /7 days to update your card before publishing pauses/);
   assert.match(html, /one-time \$250 setup service/);
   assert.match(html, /does not include a monthly plan/);
-  assert.match(html, /full refund if you ask before setup work starts/);
+  assert.match(html, /non-refundable once onboarding begins/);
+  assert.match(html, /hello@postpath\.dev/);
+  assert.match(html, /fees you paid PostPath in the 12 months/);
 });
 
 test("PostPath privacy names Stripe, Resend, and what Brand Memory keeps", async () => {

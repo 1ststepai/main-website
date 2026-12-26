@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0B1020" />
-  <meta name="description" content="Privacy Policy for PostPath by 1stStep.ai. Official OAuth and API integrations, owner-controlled Review and Auto-post, and how to revoke tokens or request deletion." />
+  <meta name="description" content="PostPath privacy for the multi-brand AI social media scheduler: official OAuth, Review and Auto-post, token revoke, and how to request deletion." />
   <link rel="canonical" href="https://postpath.dev/privacy" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="PostPath by 1stStep.ai" />
+  <meta property="og:site_name" content="PostPath" />
   <meta property="og:title" content="Privacy Policy | PostPath" />
   <meta property="og:description" content="How PostPath processes drafts, media metadata, OAuth tokens, and approval logs. No social passwords. No selling of user data." />
   <meta property="og:url" content="https://postpath.dev/privacy" />
@@ -18,7 +18,7 @@
   <link rel="apple-touch-icon" href="/assets/postpath/postpath-touch-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/postpath/postpath.css" />
   <meta name="firststep-no-motion" content="1" />
 </head>
@@ -28,7 +28,7 @@
   <main id="main" class="legal-main wrap">
     <p class="eyebrow">Legal</p>
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: December 25, 2026</p>
+    <p class="updated">Last updated: December 26, 2026</p>
     <p class="legal-lede">This policy covers PostPath, the MCP social publishing product operated with 1stStep.ai. It describes what the hosted service and local desk process, and how you stay in control.</p>
 
     <section class="legal-card">
@@ -88,7 +88,7 @@
       <h2>Teammates and clients</h2>
       <ul>
         <li><strong>Teammates.</strong> When an owner invites someone, PostPath keeps that person’s email address, their role, and when they joined. The workspace owners can see this. An invite expires after 7 days. Removing someone deletes their team record.</li>
-        <li><strong>Clients.</strong> When an owner sends a client approval link, PostPath keeps the name the owner typed, if any, the client’s answer, the reason they picked, their note, and when they answered. People in that workspace can see it. The client does not need an account, and opening the link sets no cookies.</li>
+        <li><strong>Clients.</strong> When an owner sends a client approval link, PostPath keeps the name the owner typed, if any, the client’s answer, the reason they picked, their note, and when they answered. If they approve, PostPath also keeps the required acknowledgement that they are authorized to approve and publish for that brand, the time, the IP address, and the revision hash of the post they saw. People in that workspace can see the answer. The client does not need an account, and opening the link sets no cookies.</li>
         <li><strong>The card after an approval.</strong> A client who approves a post may see a small card about PostPath. The browser stores the date it was shown, so it appears at most once every 30 days, and PostPath adds one to a monthly total. If the client opens the card’s link and goes to our sign-in page, a cookie records only that they came from a client approval. It lasts up to 30 days and is removed when they create a workspace, which adds one to a second total. Neither total holds a name, email, workspace, or post.</li>
       </ul>
       <p>A client link shows one post to anyone who has it, until it is answered, revoked, or expired, or the post changes. Client names, answers, and notes are deleted 90 days after the link’s expiry date. Connected AI apps can see that a post was rejected and the reason picked, but not the client’s name or note.</p>
@@ -98,7 +98,7 @@
       <h2>How the data is used</h2>
       <ul>
         <li>To connect accounts you authorize and publish through official APIs.</li>
-        <li>To let a compatible AI client draft, stage media, schedule, and request publication.</li>
+        <li>To let a compatible AI client draft, stage media, schedule, and request publication. When you enable an MCP connection, PostPath records the consent time. The AI app can read your brands, drafts, and Facebook, Instagram, and YouTube post stats. That app’s own privacy terms apply. PostPath does not use this data to train AI models.</li>
         <li>To enforce owner Review approvals and per-brand Auto-post settings.</li>
         <li>To keep an audit trail of approvals, trust changes, and publish results.</li>
         <li>To respond to support, revocation, or deletion requests.</li>
@@ -108,7 +108,7 @@
 
     <section class="legal-card" id="google-limited-use">
       <h2>Google and YouTube Limited Use</h2>
-      <p>PostPath’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+      <p>PostPath’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Google’s own handling of account data is described in <a href="https://policies.google.com/privacy">Google's Privacy Policy</a>. You can review or remove PostPath’s Google access in <a href="https://myaccount.google.com/permissions">Google Security Settings / Permissions</a>.</p>
       <p>If you connect YouTube, PostPath uses Google user data only to provide and improve the posting features you asked for: connecting your channel, staging media, drafting, scheduling, publishing, and showing you how your published videos did and your channel’s subscriber and view totals, through the official YouTube API.</p>
       <ul>
         <li>We do not sell Google user data.</li>
@@ -171,7 +171,7 @@
 
     <section class="legal-card">
       <h2>Revoking tokens and deleting data</h2>
-      <p>You can disconnect a social account in PostPath, revoke PostPath’s access in the social network’s own security settings, and revoke an MCP client grant from the owner or OAuth flow where that control is offered.</p>
+      <p>You can disconnect a social account in PostPath, revoke PostPath’s access in the social network’s own security settings, and revoke an MCP client grant from the owner or OAuth flow where that control is offered. Disconnecting YouTube also asks Google to revoke the stored token. If Google’s revoke call fails, PostPath still removes the local token and logs the result.</p>
       <p>To request deletion of hosted PostPath data, or to ask what is stored for your brands, use the <a href="/postpath/data-deletion/">data deletion page</a> or email <a href="mailto:evan@1ststep.ai?subject=PostPath%20data%20deletion">evan@1ststep.ai</a>. Include the brand names and the email or account you used to connect. We will delete or return hosted drafts, media, tokens, and related logs unless we must keep a limited record for security, abuse prevention, or law.</p>
       <p>Local-desk data lives on your machine. Deleting the local vault removes that copy.</p>
     </section>

@@ -204,6 +204,8 @@ export function validateComposeInput(engine, body, env) {
     tags: parseTags(body.tags),
     media: mediaIds,
     scheduled_at: scheduled,
+    made_with_ai: body.made_with_ai === "1" || body.made_with_ai === "on" || body.made_with_ai === true,
+    made_for_kids: platform === "youtube" && (body.made_for_kids === "1" || body.made_for_kids === "on" || body.made_for_kids === true),
   };
 }
 
@@ -224,6 +226,8 @@ export async function saveComposerDraft(engine, body, env) {
       tags: input.tags,
       media: input.media,
       scheduled_at: input.scheduled_at,
+      made_with_ai: input.made_with_ai,
+      made_for_kids: input.made_for_kids,
     });
     return updated;
   }

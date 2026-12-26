@@ -130,7 +130,15 @@ test("add-on holders go to the portal instead of a second checkout", async () =>
     const { cookie } = await googleSignIn(base);
     const id = runtime.tenants.tenantIdForEmail("ada@example.com");
     const buy = async (query, accept) => {
-      const res = await fetch(`${base}/billing/checkout?${query}`, { headers: { cookie, ...(accept ? { accept } : {}) }, redirect: "manual" });
+      const params = new URLSearchParams(query);
+      const tier = params.get("tier");
+      const fields = { tier, renewal_consent: "1", ...(params.get("bcc") ? { bcc: "1" } : {}) };
+      const res = await fetch(`${base}/billing/checkout`, {
+        method: "POST",
+        headers: { cookie, origin: "https://mcp.postpath.test", ...(accept ? { accept } : { accept: "text/html" }), "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(fields),
+        redirect: "manual",
+      });
       return accept ? (await res.json()).url : res.headers.get("location");
     };
     const addon = { bcc_enabled: true, bcc_subscription_id: "sub_bcc" };

@@ -92,7 +92,7 @@ async function authorizeAndToken(base, { resource, origin, pin, scope }) {
   const html = await fetch(authUrl, { headers: { cookie: tenantCookie } }).then((res) => res.text());
   const consent = /name="consent_id" value="([^"]+)"/.exec(html)?.[1];
   assert.ok(consent);
-  const body = new URLSearchParams({ consent_id: consent, decision: "approve", scope });
+  const body = new URLSearchParams({ consent_id: consent, decision: "approve", scope, data_sharing_consent: "1" });
   if (pin) body.set("owner_pin", pin);
   const decision = await fetch(`${base}/oauth/authorize/decision`, {
     method: "POST",

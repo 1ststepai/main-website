@@ -1,5 +1,14 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath legal and compliance audit fixes, and standalone PostPath copy
+
+- **Owner / status:** Evan approved one review PR. Local implementation on `cursor/postpath-legal-compliance-866f`. No merge and no public deploy.
+- **Decision:** (1) Marketing pages disclose limited Meta/YouTube access for new workspaces, TikTok Drafts to Inbox, Founding Spot Starter requirement, LLC d/b/a PostPath, and a non-affiliation line. Claude is named in plain text. (2) Terms and privacy add YouTube/Google links; deletion turnaround is 7 days; YouTube disconnect revokes the Google token without blocking local disconnect. (3) Sign-in, MCP connect, Founding Spot checkout, paid-plan checkout, and client approval record explicit consent. (4) Composer drafts can mark Made with AI and YouTube Made for kids. (5) Drop the “1stStep.ai puts you on the PostPath” / “gets you in the door” tagline and lead with PostPath standalone copy for founders and small agencies. (6) Homepage and `/roadmap` heroes keep one primary CTA, name founders and small agencies, show a Room 1 preview, and link the live proof ledger plus contact. (7) PostPath meta descriptions stay 140–155 characters, `og:site_name` is `PostPath`, FAQ JSON-LD matches the visible FAQ, and `llms.txt` / `llms-full.txt` describe live Room 1 features with honest Meta/YouTube review status.
+- **Why:** Platform review, ROSCA, YouTube API Services, the USPTO `1STEP.AI` conflict, the public-site roast, and search/AI citation quality required honest public copy, recorded consent, and cleaner discovery files.
+- **Affected systems:** `postpath/`, `packages/social-mcp`, marketing tests, roadmap source, PostPath sitemap, robots, and LLM notes.
+- **Rollback:** Revert the PR commits.
+- **Note:** The roast asked for “6 live brands & 14 connected channels.” The public proof endpoint does not publish those counts, so the proof strip stays limited to the dogfood ledger that can be checked.
+
 ## 2026-12-26: PostPath web composer uploads media and writes drafts in the browser
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/web-composer-media-upload-02a8`. No merge and no public deploy.

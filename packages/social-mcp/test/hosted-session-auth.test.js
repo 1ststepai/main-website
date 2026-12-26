@@ -73,6 +73,7 @@ async function authorizeAndToken(base, { resource, origin, pin, clientName = "Gr
     consent_id: consent,
     decision: "approve",
     scope: "posts:read drafts:write accounts:read accounts:write",
+    data_sharing_consent: "1",
   });
   body.set("owner_pin", pin || "hosted-owner-pin");
   const decision = await fetch(`${base}/oauth/authorize/decision`, {

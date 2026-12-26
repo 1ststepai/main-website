@@ -51,6 +51,8 @@ import {
 import { mkdirSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { publishYouTubeFromFile } from "./publish/youtube.js";
+import { googleRevokeTokenFromSecrets, revokeGoogleToken } from "./googleRevoke.js";
+import { flagOn } from "./complianceFlags.js";
 import {
   fetchTikTokUser,
   normalizeTikTokOptions,
@@ -599,6 +601,8 @@ export function createEngine({
       caption: String(input.caption || input.description || "").slice(0, captionLimit(platform)),
       tags: Array.isArray(input.tags) ? input.tags.map((tag) => String(tag).slice(0, 40)).slice(0, 30) : [],
       privacy_status: normalizePrivacyStatus(platform, input.privacy_status || defaultPrivacyStatus(platform)),
+      made_with_ai: flagOn(input.made_with_ai),
+      made_for_kids: platform === "youtube" ? flagOn(input.made_for_kids) : false,
       media_path: optionalMediaPath(input.media_path, mediaRoot),
       media_url: input.media_url ? String(input.media_url).slice(0, 2000) : null,
       media_content_type: inferDraftMediaType(input),
@@ -837,6 +841,8 @@ export function createEngine({
       caption: post.caption,
       tags: post.tags,
       privacy_status: post.privacy_status,
+      made_with_ai: Boolean(post.made_with_ai),
+      made_for_kids: Boolean(post.made_for_kids),
       media_path: post.media_path,
       media_url: post.media_url,
       link_url: post.link_url || null,
@@ -858,6 +864,8 @@ export function createEngine({
     if (input.caption !== undefined) post.caption = String(input.caption).slice(0, captionLimit(post.platform));
     const privacy = input.privacy_status !== undefined ? input.privacy_status : post.privacy_status;
     post.privacy_status = normalizePrivacyStatus(post.platform, privacy);
+    if (input.made_with_ai !== undefined) post.made_with_ai = flagOn(input.made_with_ai);
+    if (input.made_for_kids !== undefined) post.made_for_kids = post.platform === "youtube" ? flagOn(input.made_for_kids) : false;
     if (input.media_content_type !== undefined) post.media_content_type = String(input.media_content_type).slice(0, 80);
     if (input.media_url !== undefined) post.media_url = input.media_url ? String(input.media_url).slice(0, 2000) : null;
     if (input.media_path !== undefined) post.media_path = optionalMediaPath(input.media_path, mediaRoot);
@@ -1707,6 +1715,16 @@ export function createEngine({
   async function disconnectAccount({ profile_id, platform }) {
     const gone = platform === "facebook" ? ["facebook", "instagram"] : [platform];
     const removed = store.listConnections(profile_id).filter((row) => gone.includes(row.platform));
+    if (removed.some((row) => row.platform === "youtube")) {
+      const secrets = store.readSecrets(profile_id, "youtube") || {};
+      const token = googleRevokeTokenFromSecrets(secrets);
+      const stillUsed = store.listConnections().some((row) => {
+        if (row.platform !== "youtube" || (row.profile_id === profile_id && gone.includes(row.platform))) return false;
+        const other = store.readSecrets(row.profile_id, "youtube") || {};
+        return googleRevokeTokenFromSecrets(other) === token && token;
+      });
+      if (!stillUsed) await revokeGoogleToken({ token, fetchImpl });
+    }
     for (const row of removed) store.deleteConnection(row.profile_id, row.platform);
     releaseUnusedIdentities(removed);
     return { removed };

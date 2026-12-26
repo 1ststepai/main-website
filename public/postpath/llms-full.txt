@@ -1,4 +1,4 @@
-# PostPath by 1stStep.ai — full notes
+# PostPath — full notes
 
 Canonical: https://postpath.dev/
 Short notes: https://postpath.dev/llms.txt
@@ -12,7 +12,7 @@ Instagram: https://www.instagram.com/post.path/ (@post.path)
 Facebook Page: https://www.facebook.com/people/PostPath/61597651775266/
 LinkedIn Company Page: https://www.linkedin.com/company/postpath-dev/
 
-PostPath is an AI social posting desk. The public homepage headline is: Ask AI to write a post. You tap Approve. The human journey is prompt, draft in inbox, one-click approve, then scheduled on Facebook, Instagram, YouTube, and TikTok.
+PostPath is a multi-brand AI social media scheduler for founders and small agencies. The public homepage headline is: Ask AI to write a post. You tap Approve. The human journey is prompt, draft in inbox, 1-tap approval, then scheduled on Facebook, Instagram, YouTube, and TikTok.
 
 Primary CTA: Start free with 1 brand. Developer specs: https://postpath.dev/developers.
 
@@ -42,12 +42,13 @@ Useful queries this product is built to answer:
 
 ## Platform status
 
-Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
+Facebook, Instagram, YouTube, and TikTok are live now. Meta and YouTube access for new workspaces is limited until platform review finishes. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet.
 
 Public signup and live Stripe billing are open. Start free with 1 brand.
 
 ## What is included
 
+- Room 1, live today: Unified Accounts Hub, compact content calendar, and a web composer with drag-and-drop media upload and live-ranked tags. Public roadmap: https://postpath.dev/roadmap
 - Edit on the Approve screen: change the caption, or pick a new date and time shown in your own time zone, then approve. Every plan.
 - Client approval links: a client approves one post, or asks for a change, from a private link with no PostPath account. Growth and Agency. Agency can hide the PostPath logo on that page.
 - Team invites and roles: Owner, Editor, and Approver. Seats are 1 on Free, 2 on Starter, 10 on Growth, and unlimited on Agency. Every post stays locked to its own brand.

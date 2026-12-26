@@ -411,10 +411,10 @@ export function renderRoadmapPage(data) {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#07080D" />
   <meta name="robots" content="index, follow" />
-  <meta name="description" content="See what PostPath has live today, what is in review, and what comes next for the AI Brand Operating System." />
+  <meta name="description" content="See live Room 1 PostPath features, Meta and YouTube review status, and what comes next for this multi-brand AI social media scheduler today." />
   <link rel="canonical" href="https://postpath.dev/roadmap" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="PostPath by 1stStep.ai" />
+  <meta property="og:site_name" content="PostPath" />
   <meta property="og:title" content="PostPath roadmap" />
   <meta property="og:description" content="Room 1 is live today. See what ships next, and what comes later." />
   <meta property="og:url" content="https://postpath.dev/roadmap" />
@@ -425,7 +425,7 @@ export function renderRoadmapPage(data) {
   <link rel="apple-touch-icon" href="/assets/postpath/postpath-touch-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/postpath/postpath.css" />
   <link rel="stylesheet" href="/postpath/roadmap.css" />
   <link rel="alternate" type="application/json" href="/postpath/roadmap-data.json" title="PostPath roadmap data" />
@@ -467,15 +467,38 @@ export function renderRoadmapPage(data) {
 
   <main id="main" class="wrap roadmap-main">
     <section class="roadmap-hero" data-reveal>
-      <p class="roadmap-live-pill"><i class="roadmap-live-dot" aria-hidden="true"></i> Room 1 Live · Updated automatically from main</p>
-      <p class="eyebrow pill-eye">${escapeHtml(data.hero.eyebrow)}</p>
-      <h1>${escapeHtml(data.hero.title)}</h1>
-      <p class="hero-lede">${escapeHtml(data.hero.lede)}</p>
-      <p class="roadmap-updated">Last updated <time datetime="${escapeHtml(data.lastUpdated)}">${escapeHtml(data.lastUpdated)}</time>. This page rebuilds from the product repo when PostPath ships.</p>
-      <p class="roadmap-proof" data-roadmap-proof hidden></p>
-      <div class="roadmap-filters" role="toolbar" aria-label="Filter roadmap stages">
-          ${filters}
+      <div class="roadmap-hero-copy">
+        <p class="roadmap-live-pill"><i class="roadmap-live-dot" aria-hidden="true"></i> Room 1 Live · Updated automatically from main</p>
+        <p class="eyebrow pill-eye">${escapeHtml(data.hero.eyebrow)}</p>
+        <h1>${escapeHtml(data.hero.title)}</h1>
+        <p class="hero-who">Built for founders and small agencies managing multiple brands from one place, with a strict lane for each brand.</p>
+        <p class="hero-lede">${escapeHtml(data.hero.lede)}</p>
+        <p class="roadmap-room1-now">Room 1 is live today: draft, approve, and schedule in each brand’s own lane. Start free with 1 brand at $0.</p>
+        <p class="roadmap-hero-cta"><a class="btn" href="${escapeHtml(data.cta.primaryHref)}" data-cta="Start free with Room 1" data-placement="roadmap-hero">${escapeHtml(data.cta.primary)}</a></p>
+        <p class="roadmap-updated">Last updated <time datetime="${escapeHtml(data.lastUpdated)}">${escapeHtml(data.lastUpdated)}</time>. This page rebuilds from the product repo when PostPath ships.</p>
+        <p class="roadmap-proof" data-roadmap-proof hidden></p>
+        <p class="proof-strip">Dogfooded on our own account · <a href="/postpath/proof/" data-proof-link>See the live /proof ledger</a> · <a href="mailto:evan@1ststep.ai?subject=PostPath%20question">Contact Evan</a></p>
+        <div class="roadmap-filters" role="toolbar" aria-label="Filter roadmap stages">
+            ${filters}
+        </div>
       </div>
+      <aside class="roadmap-hero-preview" aria-label="Room 1 product preview">
+        <div class="roadmap-ui">
+          <div class="roadmap-ui-bar"><strong>Room 1 · sample desk</strong><span>Compact calendar</span></div>
+          <div class="roadmap-cal" aria-hidden="true">
+            <div><b>Mon</b><span class="is-coffee">Northside Coffee · sample</span></div>
+            <div><b>Tue</b><span class="is-fitness">Harbor Fitness · sample</span></div>
+            <div><b>Wed</b><span class="is-coffee">Northside Coffee · sample</span></div>
+            <div><b>Thu</b></div>
+            <div><b>Fri</b><span class="is-fitness">Harbor Fitness · sample</span></div>
+          </div>
+          <div class="roadmap-hero-approve">
+            <p>Northside Coffee · sample</p>
+            <strong>Saturday morning coffee special is ready.</strong>
+            <span>Approve</span>
+          </div>
+        </div>
+      </aside>
     </section>
 
     <section class="roadmap-rooms" aria-labelledby="rooms-title" data-reveal>
@@ -555,10 +578,10 @@ export function renderRoadmapPage(data) {
     </section>
 
     <section class="roadmap-cta" aria-labelledby="roadmap-cta-title" data-reveal>
-      <p class="roadmap-bridge">1stStep.ai puts you on the PostPath. 1stStep.ai gets you in the door. PostPath takes it from there.</p>
+      <p class="roadmap-bridge">PostPath keeps every brand in its own lane. You tap Approve before anything goes out.</p>
       <h2 class="section-title" id="roadmap-cta-title">${escapeHtml(data.cta.primary)}</h2>
-      <p><a class="btn" href="${escapeHtml(data.cta.primaryHref)}" data-cta="Start free with 1 brand" data-placement="roadmap">${escapeHtml(data.cta.primary)}</a></p>
-      <p class="roadmap-founding">1stStep.ai gets you set up and puts you on the PostPath. ${escapeHtml(data.cta.founding)} <a href="/postpath/#pricing" data-home-link data-home-hash="#pricing">See pricing</a>.</p>
+      <p><a class="btn" href="${escapeHtml(data.cta.primaryHref)}" data-cta="Start free with Room 1" data-placement="roadmap">${escapeHtml(data.cta.primary)}</a></p>
+      <p class="roadmap-founding">Evan can set PostPath up with you. ${escapeHtml(data.cta.founding)} <a href="/postpath/#pricing" data-home-link data-home-hash="#pricing">See pricing</a> · <a href="mailto:evan@1ststep.ai?subject=PostPath%20question">Contact Evan</a>.</p>
     </section>
   </main>
 

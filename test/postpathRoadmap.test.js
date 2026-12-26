@@ -99,8 +99,9 @@ test("the roadmap page is visual, honest, and uses the shared footer pattern", a
   const live = html.match(/<section class="roadmap-stage roadmap-stage-live"[\s\S]*?<\/section>/)?.[0] || "";
   const next = html.match(/<section class="roadmap-stage roadmap-stage-next"[\s\S]*?<\/section>/)?.[0] || "";
   assert.match(html, /PostPath is being built as an AI Brand Operating System/);
-  assert.match(html, /1stStep\.ai puts you on the PostPath/);
-  assert.match(html, /1stStep\.ai gets you set up and puts you on the PostPath/);
+  assert.match(html, /PostPath is the posting desk for founders and small agencies running multiple brands/);
+  assert.match(html, /PostPath keeps every brand in its own lane/);
+  assert.doesNotMatch(html, /1stStep\.ai puts you on the PostPath|1stStep\.ai gets you in the door|1stStep\.ai gets you set up and puts you on the PostPath/);
   assert.match(html, /Shared Brand Memory \+ 1-Tap Human Approvals/);
   assert.match(html, /Room 1/);
   assert.match(html, /Lead Inbox/);
@@ -113,7 +114,10 @@ test("the roadmap page is visual, honest, and uses the shared footer pattern", a
   assert.match(html, /Live Now/);
   assert.match(html, /Shipping Next &amp; In Review/);
   assert.match(html, /data-cta="Log in" data-placement="roadmap-nav">Log in</);
-  assert.match(html, /Start free with 1 brand/);
+  assert.match(html, /Start free with Room 1/);
+  assert.match(html, /Room 1 is live today/);
+  assert.match(html, /roadmap-hero-preview/);
+  assert.match(html, /See the live \/proof ledger/);
   assert.match(html, /\$250 one-time/);
   assert.match(html, /© 2026 PostPath/);
   assert.match(html, /Google API Services User Data Policy/);

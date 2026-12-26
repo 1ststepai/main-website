@@ -22,6 +22,7 @@ import {
   billingUnavailablePage,
   connectPage,
   esc,
+  checkoutConsentPage,
   foundingSoldOutPage,
   foundingThankYouPage,
   htmlShell,
@@ -71,6 +72,7 @@ import {
   verifyStripeWebhookSignature,
 } from "../billing.js";
 import { createFoundingSpots, foundingSaleEmail, isFoundingCheckout } from "../foundingSpots.js";
+import { flagOn } from "../complianceFlags.js";
 import { buildCommandCenterBrief, COMMAND_CENTER_PATH, commandCenterFrame, commandCenterIsHome } from "../commandCenter.js";
 import { commandCenterBody, commandCenterPreview, commandCenterState } from "../commandCenterPage.js";
 import { CALENDAR_PLATFORMS, buildCalendarModel } from "../calendar.js";
@@ -1203,6 +1205,20 @@ export function createDeskServer({
     return commandCenterPreview({ plan: tenant?.plan, status: tenant?.subscription_status, subscribed: hasLiveSubscription(tenant), addonUnpaid: Boolean(tenant?.bcc_subscription_id) });
   }
 
+  function mcpConsentStamp(engine) {
+    const tenant = deskRuntime.enabled ? deskRuntime.tenants.getTenant(engine.tenantId) : null;
+    return tenant?.mcp_data_consent_at || engine.store.getOnboarding()?.mcp_data_consent_at || "";
+  }
+
+  function recordMcpConsent(engine) {
+    const at = new Date().toISOString();
+    if (deskRuntime.enabled && engine.tenantId && deskRuntime.tenants.getTenant(engine.tenantId)) {
+      deskRuntime.tenants.updateTenant(engine.tenantId, { mcp_data_consent_at: at });
+    }
+    engine.store.saveOnboarding({ mcp_data_consent_at: at });
+    return at;
+  }
+
   /** Client answers matter most once a draft has left the queue, so they are listed apart from it. */
   function clientLinkOverview(engine, access) {
     if (!clientLinks) return null;
@@ -1291,6 +1307,7 @@ export function createDeskServer({
       memoryOf: (profile) => engine.store.brandMemory.view(profile),
       memoryDone: url.searchParams.get("memory") || "",
       connectedApps: tab === "ai" && extra.access.manage ? connectedApps(engine) : null,
+      mcpConsentAt: mcpConsentStamp(engine),
       done: url.searchParams.get("done") || "",
       ...extra,
     });
@@ -1554,6 +1571,7 @@ export function createDeskServer({
         return;
       }
 
+      // A link rather than a form, because the page's form-action would block the redirect to Google.
       if (req.method === "GET" && url.pathname === "/auth/google") {
         try {
           const started = startGoogleLogin({
@@ -1786,6 +1804,16 @@ export function createDeskServer({
         const { profile } = await scoped.deleteProfile({ profile_id: String(body.profile_id || "") });
         revokeClientLinks(scoped, (link) => link.profile_id === profile.id);
         seeOther(res, "/?tab=socials&done=brand");
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/workspace/ai/consent") {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const scoped = signedInEngine(req, body);
+        if (!flagOn(body.mcp_consent)) throw mcpError("consent_required", "Confirm the AI data-sharing notice before enabling the connection link.", 400);
+        recordMcpConsent(scoped);
+        seeOther(res, "/?tab=ai");
         return;
       }
 
@@ -2434,6 +2462,16 @@ export function createDeskServer({
           }
           res.writeHead(303, { location: "/billing/portal", ...SECURITY_HEADERS });
           res.end();
+          return;
+        }
+        const checkoutConsented = tierId === "founding" ? flagOn(body.founding_terms) : flagOn(body.renewal_consent);
+        const foundingAlreadySettled = tierId === "founding" && Boolean(billingTenant?.founding_spot);
+        if (!checkoutConsented && !foundingAlreadySettled) {
+          if (wantsJson(req)) {
+            sendJson(res, 400, { ok: false, code: "checkout_consent_required", message: tierId === "founding" ? "Agree to the Founding Spot terms before checkout." : "Confirm automatic renewal and cancellation before checkout." });
+            return;
+          }
+          sendText(res, 200, checkoutConsentPage({ tierId, bcc: body.bcc === true || body.bcc === "1" || url.searchParams.get("bcc") === "1" }), "text/html; charset=utf-8");
           return;
         }
         const openCheckout = (expiresAt) => createCheckoutSession({
