@@ -73,7 +73,7 @@ function networksNote({ linkedin, pinterest, tiktok } = {}) {
 }
 
 const readPublic = (name) => readFileSync(new URL(`./desk/public/${name}`, import.meta.url));
-const ASSET_VERSION = createHash("sha256").update(readPublic("assets/workspace.css")).update(readPublic("workspace.js")).digest("hex").slice(0, 10);
+const ASSET_VERSION = createHash("sha256").update(readPublic("assets/workspace.css")).update(readPublic("workspace.js")).update(readPublic("assets/composer.js")).digest("hex").slice(0, 10);
 
 const MARK_IMG = '<img src="/assets/postpath-mark.svg" width="34" height="34" alt="" />';
 
@@ -91,7 +91,7 @@ export function themeToggle({ current = "dark", id = "theme" } = {}) {
 export function htmlShell(title, body, { wide = false, home = "/", branded = true, theme = "dark" } = {}) {
   const value = normalizeTheme(theme);
   const main = wide ? body : `<main class="card reveal">${branded ? brandLockup(home) : ""}${body}</main>`;
-  return `<!doctype html><html lang="en" data-theme="${value}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="${themeColorFor(value)}"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script></body></html>`;
+  return `<!doctype html><html lang="en" data-theme="${value}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="${themeColorFor(value)}"><title>${esc(title)}</title><link rel="icon" href="/assets/postpath-favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/postpath-touch-180.png"><link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/workspace.css?v=${ASSET_VERSION}"></head><body><div class="bg" aria-hidden="true"></div>${main}<script src="/workspace.js?v=${ASSET_VERSION}"></script><script src="/assets/composer.js?v=${ASSET_VERSION}"></script></body></html>`;
 }
 
 /** The OAuth callback runs under a sandboxed CSP that blocks every external file, so it carries its own styles. */
@@ -938,7 +938,7 @@ ${editable ? editActions({ approve: Boolean(direct), discardHref: "/owner", name
     direct
       ? `<button class="btn glow" type="submit" name="decision" value="approve" data-busy-label="${verb === "schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb}<span class="sr-only"> to ${esc(brand)}</span></span></button><a class="btn no" href="${esc(item.approval_url)}">Review</a>`
       : `<a class="btn yes" href="${esc(item.approval_url || "/owner")}">Review &amp; ${access.approve ? "approve" : "edit"}<span class="sr-only"> for ${esc(brand)}</span></a>`
-  }${canSend && reviewPath && !item.sample_only && !profile.read_only ? `<a class="btn quiet" href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}${access.manage && ownerSignedIn ? deletePostButton(item, { brand, question: DELETE_DRAFT }) : ""}</div></div>`;
+  }${item.editable ? `<a class="btn no" href="/workspace/compose?post=${encodeURIComponent(item.id)}">Edit media</a>` : ""}${canSend && reviewPath && !item.sample_only && !profile.read_only ? `<a class="btn quiet" href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}${access.manage && ownerSignedIn ? deletePostButton(item, { brand, question: DELETE_DRAFT }) : ""}</div></div>`;
   if (!editable && !direct) return card;
   return `<form method="post" action="${esc(reviewPath)}"${editable ? ' data-editable autocomplete="off"' : ""}>${editable ? ENTER_SAVES : ""}<input type="hidden" name="from" value="queue" />${card}</form>`;
 }
@@ -1455,11 +1455,13 @@ export function workspacePage({
   tiktok = false,
   boardsOf,
   theme = "dark",
+  compose = "",
 } = {}) {
   const wanted = TAB_ALIASES[tab] || (tab === "team" && !team ? "settings" : tab);
   const appearance = normalizeTheme(theme);
-  const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" ? wanted : "start";
+  const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" || wanted === "compose" ? wanted : "start";
   const { manage } = access;
+  const canCompose = Boolean(access.edit ?? manage);
   const acrossBrands = (currentTab === "command-center" && Boolean(commandCenter?.entitled)) || currentTab === "calendar" || currentTab === "accounts";
   const picked = selectedBrand(profiles, selectedBrandId);
   const brand = acrossBrands && picked?.id !== selectedBrandId ? null : picked;
@@ -1503,8 +1505,10 @@ ${brand ? brandCard(brand, { connections, posts, pendingItems, memoryOf, memoryD
 ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`;
   } else if (currentTab === "ai") {
     body = aiPanel(mcpUrl, { apps: connectedApps, done, manage: access.manage });
+  } else if (currentTab === "compose") {
+    body = compose;
   } else if (currentTab === "queue") {
-    body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you tap Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div></header>
+    body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you tap Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div>${canCompose ? `<a class="btn yes" href="/workspace/compose">${icon("plus")}+ New Post</a>` : ""}</header>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
@@ -1534,11 +1538,11 @@ ${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinter
   }
 
   const showSettings = Boolean(userEmail || notifications || team);
-  const label = currentTab === "team" ? "Team" : TABS[currentTab]?.[1] || "Developer details";
+  const label = currentTab === "team" ? "Team" : currentTab === "compose" ? "New Post" : TABS[currentTab]?.[1] || "Developer details";
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
-<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span><span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, brandId: chosenBrandId, theme: appearance })}</div>
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span>${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}">${icon("plus")}+ New Post</a>` : ""}<span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, brandId: chosenBrandId, theme: appearance })}</div>
 ${workspaceNav(currentTab, { access, showSettings, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
 ${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}
 <main class="wrap" id="main"><div class="stack">

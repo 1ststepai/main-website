@@ -1,0 +1,472 @@
+(() => {
+  const form = document.querySelector("[data-composer]");
+  if (!form) return;
+
+  const caption = form.querySelector("[data-composer-caption]");
+  const title = form.querySelector("#composer-title");
+  const platform = form.querySelector("[data-composer-platform]");
+  const brand = form.querySelector("[data-composer-brand]");
+  const dropzone = form.querySelector("[data-dropzone]");
+  const fileInput = form.querySelector("[data-file-input]");
+  const mediaList = form.querySelector("[data-media-list]");
+  const errorBox = form.querySelector("[data-upload-error]");
+  const progressWrap = form.querySelector("[data-upload-progress]");
+  const progressBar = form.querySelector("[data-upload-bar]");
+  const progressLabel = form.querySelector("[data-upload-label]");
+  const hint = form.querySelector("[data-media-hint]");
+  const youtubeFields = form.querySelector("[data-youtube-fields]");
+  const youtubeTags = form.querySelector("[data-youtube-tags]");
+  const tagField = form.querySelector("[data-youtube-tag-field]");
+  const hashtagInput = form.querySelector("[data-hashtag-input]");
+  const mentionInput = form.querySelector("[data-mention-input]");
+  const hashtagChips = form.querySelector("[data-hashtag-chips]");
+  const mentionChips = form.querySelector("[data-mention-chips]");
+  const hashtagCount = form.querySelector("[data-hashtag-count]");
+  const board = form.querySelector("[data-suggest-board]");
+  const picker = form.querySelector('input[name="local_time"]');
+  const utc = form.querySelector('input[name="utc_at"]');
+
+  const ACCEPT = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime", "video/webm"]);
+  const MAX_BYTES = 100 * 1024 * 1024;
+  const MAX_ITEMS = 10;
+  const HINTS = {
+    instagram: "Instagram requires at least 1 image or video.",
+    youtube: "YouTube requires a video file.",
+    tiktok: "TikTok requires a video file.",
+    pinterest: "Pinterest requires an image.",
+  };
+  const LIMITS = {
+    facebook: { text: 2200, title: 0, label: "Caption" },
+    instagram: { text: 2200, title: 0, label: "Caption" },
+    youtube: { text: 5000, title: 100, label: "Description" },
+    tiktok: { text: 2200, title: 0, label: "Caption" },
+    linkedin: { text: 3000, title: 0, label: "Caption" },
+    pinterest: { text: 800, title: 100, label: "Description" },
+  };
+  const GUIDES = {
+    instagram: "3–5 hashtags is the usual sweet spot on Instagram.",
+    tiktok: "A few specific hashtags work better than a long list on TikTok.",
+    youtube: "YouTube uses the tags list for discovery. Keep them specific.",
+    linkedin: "LinkedIn usually needs only 1–3 hashtags.",
+    facebook: "Facebook posts rarely need more than a couple of hashtags.",
+  };
+
+  const dismissed = new Set();
+  let uploading = 0;
+  let suggestTimer = 0;
+  let dragId = "";
+
+  const mediaIds = () => [...mediaList.querySelectorAll("[data-media-id]")].map((card) => card.dataset.mediaId);
+
+  function showError(message) {
+    if (!errorBox) return;
+    errorBox.hidden = !message;
+    errorBox.textContent = message || "";
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function inferMime(file) {
+    if (ACCEPT.has(file.type)) return file.type;
+    const ext = String(file.name || "").split(".").pop().toLowerCase();
+    return { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" }[ext] || file.type;
+  }
+
+  function currentTags() {
+    return String(tagField?.value || "")
+      .split(/[,\s]+/)
+      .map((tag) => tag.replace(/^#/, "").trim())
+      .filter(Boolean);
+  }
+
+  function setTags(tags) {
+    if (tagField) tagField.value = [...new Set(tags)].join(", ");
+  }
+
+  function hashtagsInCaption() {
+    return [...String(caption.value || "").matchAll(/#([\p{L}\p{N}_]{2,30})/gu)].map((match) => `#${match[1]}`);
+  }
+
+  function mentionsInCaption() {
+    return [...String(caption.value || "").matchAll(/@([A-Za-z0-9._]{2,30})/g)].map((match) => `@${match[1]}`);
+  }
+
+  function renderChips() {
+    const tags = platform.value === "youtube" ? currentTags().map((tag) => `#${tag}`) : [...new Set(hashtagsInCaption())];
+    hashtagChips.innerHTML = tags
+      .map((tag) => `<button type="button" class="chip-pill" data-remove-tag="${tag}">${tag}<span class="sr-only"> Remove</span></button>`)
+      .join("");
+    mentionChips.innerHTML = [...new Set(mentionsInCaption())]
+      .map((handle) => `<button type="button" class="chip-pill" data-remove-mention="${handle}">${handle}<span class="sr-only"> Remove</span></button>`)
+      .join("");
+    if (hashtagCount) hashtagCount.textContent = `${tags.length} hashtag${tags.length === 1 ? "" : "s"}`;
+  }
+
+  function insertText(value) {
+    const start = caption.selectionStart ?? caption.value.length;
+    const end = caption.selectionEnd ?? start;
+    const before = caption.value.slice(0, start);
+    const after = caption.value.slice(end);
+    const padBefore = before && !/\s$/.test(before) ? " " : "";
+    const padAfter = after && !/^\s/.test(after) ? " " : "";
+    caption.value = `${before}${padBefore}${value}${padAfter}${after}`;
+    caption.focus();
+    const caret = (before + padBefore + value).length;
+    caption.setSelectionRange(caret, caret);
+    caption.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function addHashtag(raw) {
+    const tag = `#${String(raw || "").replace(/^#/, "").replace(/[^\p{L}\p{N}_]/gu, "").slice(0, 30)}`;
+    if (tag.length < 3) return;
+    if (platform.value === "youtube") {
+      const tags = currentTags();
+      const bare = tag.slice(1);
+      if (!tags.includes(bare)) tags.push(bare);
+      setTags(tags);
+    } else if (!hashtagsInCaption().map((item) => item.toLowerCase()).includes(tag.toLowerCase())) {
+      insertText(tag);
+    }
+    renderChips();
+    queueSuggest();
+  }
+
+  function addMention(raw) {
+    const handle = `@${String(raw || "").replace(/^@/, "").replace(/[^A-Za-z0-9._]/g, "").slice(0, 30)}`;
+    if (handle.length < 3) return;
+    if (!mentionsInCaption().map((item) => item.toLowerCase()).includes(handle.toLowerCase())) insertText(handle);
+    renderChips();
+    queueSuggest();
+  }
+
+  function syncPlatform() {
+    const limits = LIMITS[platform.value] || LIMITS.facebook;
+    caption.dataset.limit = String(limits.text);
+    form.querySelector("[data-caption-label]").textContent = limits.label;
+    youtubeFields.hidden = platform.value !== "youtube";
+    youtubeTags.hidden = platform.value !== "youtube";
+    const mediaHint = HINTS[platform.value] || "";
+    hint.hidden = !mediaHint || mediaIds().length > 0;
+    hint.textContent = mediaHint;
+    const guide = form.querySelector("[data-hashtag-guide]");
+    if (guide) guide.childNodes[0].textContent = `${GUIDES[platform.value] || "Use only the hashtags that match this post."} `;
+    updateCounts();
+    renderChips();
+    queueSuggest();
+  }
+
+  function updateCounts() {
+    const limits = LIMITS[platform.value] || LIMITS.facebook;
+    const capCount = form.querySelector('[data-count-for="caption"]');
+    capCount.querySelector("[data-count]").textContent = caption.value.length.toLocaleString("en-US");
+    capCount.toggleAttribute("data-over", caption.value.length > limits.text);
+    capCount.innerHTML = `<b data-count>${caption.value.length.toLocaleString("en-US")}</b> / ${limits.text.toLocaleString("en-US")}<span class="sr-only"> characters</span>`;
+    if (title) {
+      const titleCount = form.querySelector('[data-count-for="title"]');
+      titleCount.querySelector("[data-count]").textContent = String(title.value.length);
+      titleCount.toggleAttribute("data-over", title.value.length > 100);
+    }
+  }
+
+  function renderGroup(kind, rows) {
+    const group = board.querySelector(`[data-suggest-group="${kind}"] ol`);
+    if (!group) return;
+    if (!rows?.length) {
+      group.innerHTML = `<li class="note">Suggestions appear as you write.</li>`;
+      return;
+    }
+    group.innerHTML = rows
+      .map(
+        (row) => `<li class="suggest-item" data-kind="${kind}" data-value="${row.value}" data-score="${row.score}">
+<span class="suggest-value">${row.value}</span>
+<span class="suggest-badge">${row.badge}</span>
+<span class="suggest-score">${row.score}</span>
+<button type="button" class="btn quiet" data-accept>Add</button>
+<button type="button" class="btn quiet" data-dismiss>Ignore</button>
+</li>`,
+      )
+      .join("");
+  }
+
+  async function refreshSuggestions() {
+    try {
+      const response = await fetch("/workspace/compose/suggest", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          profile_id: brand.value,
+          platform: platform.value,
+          text: caption.value,
+          title: title?.value || "",
+          tags: currentTags(),
+          dismissed: [...dismissed],
+        }),
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      renderGroup("hashtag", data.hashtags);
+      renderGroup("keyword", data.keywords);
+      renderGroup("mention", data.mentions);
+    } catch {
+      // Keep the last suggestions if the refresh fails.
+    }
+  }
+
+  function queueSuggest() {
+    clearTimeout(suggestTimer);
+    suggestTimer = setTimeout(refreshSuggestions, 300);
+  }
+
+  function addMediaCard(asset, file) {
+    const item = document.createElement("li");
+    item.className = "media-card";
+    item.dataset.mediaId = asset.id;
+    item.draggable = true;
+    const local = file ? URL.createObjectURL(file) : asset.url;
+    const video = String(asset.mime || "").startsWith("video/");
+    item.innerHTML = `${video ? `<video src="${local}" muted playsinline preload="metadata"></video><span class="media-badge">Video</span>` : `<img src="${local}" alt="" />`}
+<div class="media-meta"><strong></strong><span></span></div>
+<div class="media-tools">
+<button type="button" class="btn quiet" data-move="-1">Up</button>
+<button type="button" class="btn quiet" data-move="1">Down</button>
+<button type="button" class="btn quiet danger" data-remove-media>Remove</button>
+</div>
+<input type="hidden" name="media" value="${asset.id}" />`;
+    item.querySelector("strong").textContent = asset.filename || file?.name || "upload";
+    item.querySelector(".media-meta span").textContent = formatSize(asset.size || file?.size || 0);
+    mediaList.append(item);
+  }
+
+  function uploadFile(file) {
+    return new Promise(async (resolve, reject) => {
+      const mime = inferMime(file);
+      if (!ACCEPT.has(mime)) {
+        reject(new Error("That file type is not supported. Use a JPG, PNG, WebP, GIF, MP4, MOV, or WebM file."));
+        return;
+      }
+      if (file.size > MAX_BYTES) {
+        reject(new Error("That file is larger than 100 MB. Choose a smaller image or video."));
+        return;
+      }
+      if (mediaIds().length + uploading >= MAX_ITEMS) {
+        reject(new Error("A post can have at most 10 images or videos."));
+        return;
+      }
+      uploading += 1;
+      progressWrap.hidden = false;
+      try {
+        const start = await fetch("/workspace/media/upload-url", {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: JSON.stringify({ filename: file.name, mime, size: file.size }),
+        });
+        const started = await start.json();
+        if (!start.ok) throw new Error(started.message || "The upload could not start.");
+        const asset = await new Promise((done, fail) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("PUT", started.upload_url);
+          xhr.setRequestHeader("content-type", mime);
+          xhr.upload.onprogress = (event) => {
+            if (!event.lengthComputable) return;
+            const pct = Math.round((event.loaded / event.total) * 100);
+            progressBar.value = pct;
+            progressLabel.textContent = `Uploading ${file.name} · ${pct}%`;
+          };
+          xhr.onload = () => {
+            try {
+              const payload = JSON.parse(xhr.responseText || "{}");
+              if (xhr.status >= 200 && xhr.status < 300 && payload.asset) done(payload.asset);
+              else fail(new Error(payload.message || "The upload did not finish. Try again."));
+            } catch {
+              fail(new Error("The upload did not finish. Try again."));
+            }
+          };
+          xhr.onerror = () => fail(new Error("The upload did not finish. Try again."));
+          xhr.send(file);
+        });
+        addMediaCard({ ...asset, url: `/media/assets/${encodeURIComponent(asset.id)}` }, file);
+        syncPlatform();
+        resolve(asset);
+      } catch (error) {
+        reject(error);
+      } finally {
+        uploading -= 1;
+        if (!uploading) {
+          progressWrap.hidden = true;
+          progressBar.value = 0;
+        }
+      }
+    });
+  }
+
+  async function handleFiles(fileList) {
+    showError("");
+    for (const file of fileList) {
+      try {
+        await uploadFile(file);
+      } catch (error) {
+        showError(error.message);
+      }
+    }
+  }
+
+  dropzone.addEventListener("click", (event) => {
+    if (event.target.closest("button")) return;
+    fileInput.click();
+  });
+  dropzone.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      fileInput.click();
+    }
+  });
+  ["dragenter", "dragover"].forEach((name) => {
+    dropzone.addEventListener(name, (event) => {
+      event.preventDefault();
+      dropzone.classList.add("is-over");
+    });
+  });
+  ["dragleave", "drop"].forEach((name) => {
+    dropzone.addEventListener(name, (event) => {
+      event.preventDefault();
+      dropzone.classList.remove("is-over");
+    });
+  });
+  dropzone.addEventListener("drop", (event) => handleFiles(event.dataTransfer.files));
+  fileInput.addEventListener("change", () => {
+    handleFiles(fileInput.files);
+    fileInput.value = "";
+  });
+
+  mediaList.addEventListener("click", (event) => {
+    const card = event.target.closest("[data-media-id]");
+    if (!card) return;
+    if (event.target.closest("[data-remove-media]")) {
+      card.remove();
+      syncPlatform();
+      return;
+    }
+    const move = event.target.closest("[data-move]");
+    if (!move) return;
+    const step = Number(move.dataset.move);
+    if (step < 0 && card.previousElementSibling) card.previousElementSibling.before(card);
+    if (step > 0 && card.nextElementSibling) card.nextElementSibling.after(card);
+  });
+  mediaList.addEventListener("dragstart", (event) => {
+    dragId = event.target.closest("[data-media-id]")?.dataset.mediaId || "";
+  });
+  mediaList.addEventListener("dragover", (event) => event.preventDefault());
+  mediaList.addEventListener("drop", (event) => {
+    event.preventDefault();
+    const target = event.target.closest("[data-media-id]");
+    const source = mediaList.querySelector(`[data-media-id="${dragId}"]`);
+    if (source && target && source !== target) target.before(source);
+  });
+
+  hashtagInput?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== ",") return;
+    event.preventDefault();
+    addHashtag(hashtagInput.value);
+    hashtagInput.value = "";
+  });
+  mentionInput?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== ",") return;
+    event.preventDefault();
+    addMention(mentionInput.value);
+    mentionInput.value = "";
+  });
+  form.querySelector("[data-insert-hashtags]")?.addEventListener("click", () => {
+    const tags = platform.value === "youtube" ? currentTags().map((tag) => `#${tag}`) : [...hashtagChips.querySelectorAll("[data-remove-tag]")].map((chip) => chip.dataset.removeTag);
+    for (const tag of tags) {
+      if (!hashtagsInCaption().map((item) => item.toLowerCase()).includes(tag.toLowerCase())) insertText(tag);
+    }
+  });
+  hashtagChips?.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-remove-tag]");
+    if (!chip) return;
+    const tag = chip.dataset.removeTag;
+    caption.value = caption.value.replace(new RegExp(`(?:^|\\s)${tag}\\b`, "ig"), " ").replace(/\s+/g, " ").trim();
+    if (platform.value === "youtube") setTags(currentTags().filter((item) => `#${item}` !== tag && item !== tag.replace(/^#/, "")));
+    renderChips();
+    queueSuggest();
+  });
+  mentionChips?.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-remove-mention]");
+    if (!chip) return;
+    caption.value = caption.value.replace(new RegExp(`(?:^|\\s)${chip.dataset.removeMention}\\b`, "ig"), " ").replace(/\s+/g, " ").trim();
+    renderChips();
+    queueSuggest();
+  });
+
+  board.addEventListener("click", (event) => {
+    const item = event.target.closest(".suggest-item");
+    if (!item) return;
+    const value = item.dataset.value;
+    const kind = item.dataset.kind;
+    if (event.target.closest("[data-dismiss]")) {
+      dismissed.add(value);
+      item.remove();
+      return;
+    }
+    if (!event.target.closest("[data-accept]")) return;
+    if (kind === "hashtag") addHashtag(value);
+    else if (kind === "mention") addMention(value);
+    else if (platform.value === "youtube") {
+      const tags = currentTags();
+      if (!tags.includes(value)) tags.push(value);
+      setTags(tags);
+    } else insertText(value);
+    item.classList.add("is-applied");
+    item.querySelector("[data-accept]").textContent = "Added";
+    item.querySelector("[data-accept]").disabled = true;
+    renderChips();
+    queueSuggest();
+  });
+
+  form.querySelector("[data-refresh-suggest]")?.addEventListener("click", refreshSuggestions);
+  caption.addEventListener("input", () => {
+    updateCounts();
+    renderChips();
+    queueSuggest();
+  });
+  title?.addEventListener("input", () => {
+    updateCounts();
+    queueSuggest();
+  });
+  platform.addEventListener("change", syncPlatform);
+  brand.addEventListener("change", queueSuggest);
+
+  form.addEventListener("submit", (event) => {
+    if (uploading) {
+      event.preventDefault();
+      showError("Wait for the upload to finish, then save.");
+      return;
+    }
+    const mediaHint = HINTS[platform.value];
+    if (mediaHint && !mediaIds().length) {
+      event.preventDefault();
+      hint.hidden = false;
+      hint.textContent = mediaHint;
+      showError(mediaHint);
+      return;
+    }
+    if (picker?.value && utc) {
+      const at = new Date(picker.dataset.utc && picker.value === picker.defaultValue ? picker.dataset.utc : picker.value);
+      utc.value = Number.isNaN(at.getTime()) ? "" : at.toISOString();
+    }
+  });
+
+  if (picker?.dataset.utc) {
+    const at = new Date(picker.dataset.utc);
+    const two = (n) => String(n).padStart(2, "0");
+    picker.value = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+    picker.defaultValue = picker.value;
+  }
+
+  syncPlatform();
+  refreshSuggestions();
+})();

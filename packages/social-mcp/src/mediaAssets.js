@@ -719,7 +719,7 @@ export function validateCarousel(platform, assets) {
     }
     return;
   }
-  if (assets.length === 1) return;
+  if (assets.length <= 1) return;
   if (assets.length < rule.min || assets.length > rule.max) {
     throw mcpError("invalid_media", `${platform} carousels need ${rule.min}–${rule.max} items.`);
   }

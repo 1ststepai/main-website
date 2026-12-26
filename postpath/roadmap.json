@@ -105,7 +105,7 @@
     },
     {
       "id": "web-media-upload",
-      "stage": "next",
+      "stage": "live",
       "room": 1,
       "title": "Manual drag-and-drop and file-picker web media upload",
       "summary": "Upload images and videos straight from your browser workspace.",
@@ -184,6 +184,14 @@
       "detect": { "file": "packages/social-mcp/src/ads.js" }
     },
     {
+      "id": "chatgpt-ads",
+      "stage": "phase2",
+      "room": 5,
+      "title": "ChatGPT Ads",
+      "summary": "After v1 platform reviews clear and paying users are live: run and track ChatGPT ad campaigns next to Meta and LinkedIn ads, using the same Brand Memory.",
+      "publicLive": true
+    },
+    {
       "id": "x-twitter",
       "stage": "phase3",
       "room": 1,
@@ -210,6 +218,14 @@
     }
   ],
   "recentlyShipped": [
+    {
+      "title": "Web composer and media upload",
+      "summary": "Write a text, image, carousel, or video post in the browser, drop files into the composer, and send it to the Approval Queue.",
+      "date": "2026-12-26",
+      "pr": 0,
+      "room": 1,
+      "phase": "Room 1"
+    },
     {
       "title": "Accounts Hub",
       "summary": "See every brand's connected social accounts in one list, then connect, reconnect, or disconnect from there.",

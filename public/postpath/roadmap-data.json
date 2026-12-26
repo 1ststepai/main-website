@@ -174,11 +174,11 @@
       "id": "web-media-upload",
       "title": "Manual drag-and-drop and file-picker web media upload",
       "summary": "Upload images and videos straight from your browser workspace.",
-      "meaning": "When this ships, you will drop images and videos into the browser workspace instead of using another upload path.",
-      "stage": "next",
-      "declaredStage": "next",
+      "meaning": "Drop images and videos into the browser workspace, or write a text-only post, without handing the file to an AI first.",
+      "stage": "live",
+      "declaredStage": "live",
       "room": 1,
-      "statusSource": "declared",
+      "statusSource": "detect",
       "overrideStatus": null,
       "review": false,
       "pr": null
@@ -288,6 +288,19 @@
       "pr": null
     },
     {
+      "id": "chatgpt-ads",
+      "title": "ChatGPT Ads",
+      "summary": "After v1 platform reviews clear and paying users are live: run and track ChatGPT ad campaigns next to Meta and LinkedIn ads, using the same Brand Memory.",
+      "meaning": "Later, after platform reviews and paying users are in place, ChatGPT ads will sit next to Meta and LinkedIn ads on the same Brand Memory.",
+      "stage": "phase2",
+      "declaredStage": "phase2",
+      "room": 5,
+      "statusSource": "declared",
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
+    },
+    {
       "id": "x-twitter",
       "title": "X (Twitter) integration",
       "summary": "Planned for paid plans or as an add-on.",
@@ -328,6 +341,14 @@
     }
   ],
   "recentlyShipped": [
+    {
+      "title": "Web composer and media upload",
+      "summary": "Write a text, image, carousel, or video post in the browser, drop files into the composer, and send it to the Approval Queue.",
+      "date": "2026-12-26",
+      "pr": 0,
+      "room": 1,
+      "phase": "Room 1"
+    },
     {
       "title": "Accounts Hub",
       "summary": "See every brand's connected social accounts in one list, then connect, reconnect, or disconnect from there.",
