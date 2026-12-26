@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath Help Center uses one JSON knowledge base
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-help-center-1411`. No merge and no public deploy.
+- **Decision:** Add `/help` as a searchable PostPath Help Center. Articles live in `postpath/help-articles.json` with `id`, `category`, `title`, `keywords`, `summary`, and `answer` so the page and a later support chatbot share one source. Hash links such as `#connect-instagram` open the matching card. Footer and Guide link to Help. Top nav stays unchanged. Platform copy stays honest: TikTok Direct Post, LinkedIn Company Pages, and Pinterest Trial Access are not live.
+- **Why:** Support answers were split across Guide, Pricing, and the workspace. Failed-post recovery needs a stable public URL for the exact fix.
+- **Affected systems:** `postpath/` marketing site, sitemap, host rewrites, shared footer.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath send-back, duplicate checks, and draft fix hints
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-reject-dedupe-stats-2db3`. No merge and no public deploy.

@@ -4,6 +4,8 @@ Canonical: https://postpath.dev/
 Short notes: https://postpath.dev/llms.txt
 For developers: https://postpath.dev/developers
 Docs: https://postpath.dev/docs
+Help Center: https://postpath.dev/help
+Help knowledge base: https://postpath.dev/help-articles.json
 Proof: https://postpath.dev/proof
 Privacy: https://postpath.dev/privacy
 Data deletion: https://postpath.dev/data-deletion
