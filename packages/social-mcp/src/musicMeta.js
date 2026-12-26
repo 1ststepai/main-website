@@ -14,6 +14,15 @@ export function resolveMusicMeta(input = {}, { store, mediaPath } = {}) {
   const asset = assetId ? store?.getAsset?.(assetId) : null;
   if (!music_track) music_track = clean(asset?.music_track, 160);
   if (!audio_fingerprint) audio_fingerprint = clean(asset?.audio_fingerprint, 160);
+  if (!audio_fingerprint && Array.isArray(input.media)) {
+    for (const id of input.media) {
+      const row = store?.getAsset?.(id);
+      if (row?.audio_fingerprint) {
+        audio_fingerprint = clean(row.audio_fingerprint, 160);
+        break;
+      }
+    }
+  }
   const file = mediaPath || asset?.media_path || input.media_path || "";
   if ((!music_track || !audio_fingerprint) && file) {
     const probed = probeMusicTags(file);
