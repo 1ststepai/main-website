@@ -1639,12 +1639,14 @@ ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`
   } else if (currentTab === "compose") {
     body = compose;
   } else if (currentTab === "queue") {
+    const queueItems = chosenBrandId ? pendingItems.filter((item) => item.profile_id === chosenBrandId) : pendingItems;
     body = `<header class="page-head reveal"><div><h1>Pending approvals</h1><p>${access.approve ? "Your AI drafts posts and puts them here. Nothing goes live until you tap Approve." : "Edit drafts and their times here. An Owner or Approver decides what goes live."}</p></div>${canCompose ? `<a class="btn yes" href="/workspace/compose">${icon("plus")}+ New Post</a>` : ""}</header>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
-${queueCards(pendingItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included) })}
-${scheduledOverview({ profiles, posts, pendingItems })}
+${chosenBrandId ? `<p class="note">Showing drafts for ${esc(brandName(brand))}. <a href="/owner">Show every brand</a></p>` : ""}
+${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included) })}
+${scheduledOverview({ profiles, posts, pendingItems: queueItems })}
 ${clientReplies(clientLinks?.replies, profiles)}
 ${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused), manage: access.manage })}
 ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve posts, turn on Auto-post, or publish without you. To change a brand's Posting setting, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`}`;
