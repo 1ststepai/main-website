@@ -428,12 +428,12 @@ export function renderRoadmapPage(data) {
       </a>
       <div class="menu" id="site-menu">
         <nav class="links" aria-label="Primary">
-          <a href="/postpath/" data-home-link>Home</a>
-          <a href="/postpath/about/" data-about-link>About</a>
-          <a href="/postpath/guide/" data-guide-link>Guide</a>
-          <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
-          <a href="/postpath/roadmap/" data-roadmap-link aria-current="page">Roadmap</a>
-          <a class="dev-link" href="/postpath/developers/" data-dev-link>For developers</a>
+          <a href="/" data-home-link>Home</a>
+          <a href="/about" data-about-link>About</a>
+          <a href="/guide" data-guide-link>Guide</a>
+          <a href="/pricing" data-pricing-link>Pricing</a>
+          <a href="/roadmap" data-roadmap-link aria-current="page">Roadmap</a>
+          <a class="dev-link" href="/developers" data-dev-link>For developers</a>
         </nav>
       </div>
       <div class="nav-actions">

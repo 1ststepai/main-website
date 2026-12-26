@@ -189,7 +189,7 @@ test("PostPath primary nav includes Roadmap on marketing pages", async () => {
     assert.match(nav, /data-roadmap-link[^>]*>Roadmap</, file);
   }
   const home = await source("postpath/index.html");
-  assert.match(home, /data-pricing-link>Pricing<\/a>\s*<a href="\/postpath\/roadmap\/" data-roadmap-link>Roadmap<\/a>\s*<a class="dev-link"/);
+  assert.match(home, /data-pricing-link>Pricing<\/a>\s*<a href="\/roadmap" data-roadmap-link>Roadmap<\/a>\s*<a class="dev-link"/);
   assert.doesNotMatch(home, /data-proof-link/);
 });
 
