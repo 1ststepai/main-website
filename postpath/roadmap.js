@@ -1,67 +1,110 @@
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const more = document.querySelector(".roadmap-live-more");
+const mobileLive = window.matchMedia("(max-width: 640px)");
+const sections = [...document.querySelectorAll(".roadmap-section")];
+const jumpLinks = [...document.querySelectorAll(".roadmap-jump a")];
+const railButtons = [...document.querySelectorAll(".roadmap-rail-btn")];
 
-function visibleCount() {
-  return [...document.querySelectorAll("[data-filter-group]")].filter((node) => !node.hidden && node.matches("article, section")).length;
+function syncLiveDisclosure() {
+  if (!more) return;
+  more.open = !mobileLive.matches;
+}
+
+function placeApproveDemo() {
+  const demo = document.querySelector("[data-approve-demo]");
+  const featured = document.querySelector(".roadmap-featured");
+  const live = document.querySelector("#live");
+  if (!demo || !featured || !live) return;
+  if (mobileLive.matches) live.append(demo);
+  else featured.append(demo);
+}
+
+function scrollToNode(node) {
+  node?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+}
+
+function setActiveJump(filter) {
+  jumpLinks.forEach((link) => {
+    const on = link.dataset.filter === filter;
+    link.classList.toggle("is-active", on);
+    if (on) link.setAttribute("aria-current", "true");
+    else link.removeAttribute("aria-current");
+  });
+}
+
+function setActiveRoom(room) {
+  railButtons.forEach((button) => {
+    const on = button.dataset.room === String(room);
+    button.classList.toggle("is-active", on);
+    if (on) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+  });
 }
 
 function applyFilter(filter) {
-  const buttons = document.querySelectorAll(".roadmap-filter");
-  buttons.forEach((button) => {
-    const on = button.dataset.filter === filter;
-    button.classList.toggle("is-active", on);
-    button.setAttribute("aria-pressed", on ? "true" : "false");
+  const showAll = !filter || filter === "all";
+  sections.forEach((section) => {
+    section.classList.toggle("is-away", !showAll && section.dataset.section !== filter);
   });
-  document.querySelectorAll("[data-filter-group]").forEach((node) => {
-    const group = node.dataset.filterGroup;
-    const show = filter === "all" || group === filter;
-    node.hidden = !show;
-  });
-  const count = document.querySelector(".roadmap-filter-count");
-  if (count) {
-    const articles = [...document.querySelectorAll("article[data-filter-group]")].filter((node) => !node.hidden).length;
-    count.hidden = false;
-    count.textContent = `${articles} shown`;
-  }
+  setActiveJump(showAll ? "" : filter);
 }
 
-function bindFilters() {
-  const bar = document.querySelector(".roadmap-filters");
-  if (!bar) return;
-  bar.hidden = false;
-  bar.querySelectorAll(".roadmap-filter").forEach((button) => {
-    button.addEventListener("click", () => applyFilter(button.dataset.filter));
+function bindJumpFilters() {
+  jumpLinks.forEach((link) => {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      const filter = link.dataset.filter;
+      const already = link.classList.contains("is-active");
+      applyFilter(already ? "all" : filter);
+      if (!already) scrollToNode(document.getElementById(filter));
+    });
   });
 }
 
-function bindTrack() {
-  document.querySelectorAll("[data-room-jump]").forEach((button) => {
+function bindRail() {
+  railButtons.forEach((button) => {
     button.addEventListener("click", () => {
-      const room = button.dataset.roomJump;
-      if (room === "1") {
-        applyFilter("live");
-        document.getElementById("shipped-title")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-        return;
-      }
-      applyFilter("roadmap");
-      document.getElementById(`room-${room}`)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      const room = button.dataset.room;
+      const targetId = button.dataset.target;
+      setActiveRoom(room);
+      applyFilter(room === "1" ? "live" : "later");
+      document.querySelectorAll(".roadmap-row.is-target").forEach((row) => row.classList.remove("is-target"));
+      const target = document.getElementById(targetId);
+      if (target?.classList.contains("roadmap-row")) target.classList.add("is-target");
+      scrollToNode(target);
     });
   });
 }
 
-function bindMotion() {
-  if (reduceMotion || !("IntersectionObserver" in window)) return;
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      entry.target.classList.add("rm-enter");
-      entry.target.querySelector(".rm-ring")?.classList.add("is-in");
-      observer.unobserve(entry.target);
-    });
-  }, { threshold: 0.12 });
-  document.querySelectorAll(".roadmap-shipped-card, .roadmap-also-tile, .roadmap-next-row, .roadmap-horizon-card").forEach((node) => observer.observe(node));
+function bindApproveDemo() {
+  const demo = document.querySelector("[data-approve-demo]");
+  if (!demo) return;
+  const approve = demo.querySelector("[data-approve]");
+  const reset = demo.querySelector("[data-reset]");
+  const status = demo.querySelector("[data-approve-status]");
+  const meta = demo.querySelector(".roadmap-demo-meta");
+  approve?.addEventListener("click", () => {
+    demo.classList.add("is-approved");
+    if (meta) meta.textContent = "Facebook · Instagram · Approved";
+    if (status) status.hidden = false;
+    if (approve) approve.hidden = true;
+    if (reset) reset.hidden = false;
+  });
+  reset?.addEventListener("click", () => {
+    demo.classList.remove("is-approved");
+    if (meta) meta.textContent = "Facebook · Instagram · Waiting for review";
+    if (status) status.hidden = true;
+    if (approve) approve.hidden = false;
+    if (reset) reset.hidden = true;
+  });
 }
 
-bindFilters();
-bindTrack();
-bindMotion();
-applyFilter("all");
+syncLiveDisclosure();
+placeApproveDemo();
+mobileLive.addEventListener("change", () => {
+  syncLiveDisclosure();
+  placeApproveDemo();
+});
+bindJumpFilters();
+bindRail();
+bindApproveDemo();

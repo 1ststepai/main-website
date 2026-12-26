@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath public roadmap is a compact Linear-style changelog
+
+- **Owner / status:** Model Council redesign requested for Evan's review. Local implementation on `cursor/postpath-roadmap-redesign-0d4f`. No merge and no public deploy.
+- **Decision:** Rebuild `/roadmap` as a compact, left-aligned product changelog. The page title comes from `hero.title`. Live, Next, Updates, and Later stay as jump links and also filter sections. A slim Room 1–5 rail jumps to live publishing or later rooms, with a pulse on Room 1. The live panel includes one lightweight 1-tap Approve demo. Recently shipped uses an expandable timeline. Fake CSS mockups, leftover `postpath.css` `.roadmap-*` rules, and repeated Live Now badges stay removed. Preview stays blue, platform approvals stay amber, and later rooms stay gray. LinkedIn, TikTok Direct Post, and Pinterest keep honest not-live copy. The footer keeps `Pancis Financial Consulting LLC d/b/a PostPath`.
+- **Why:** The previous roadmap shoved the desktop headline off the shared left edge, hid live features below a tall hero, and used blank mockup panels that made the page hard to scan. Evan then asked the cleaned page to feel alive without adding heavy assets or bringing the fake wireframes back.
+- **Affected systems:** `postpath/roadmap.json`, `scripts/postpath-roadmap.mjs`, `postpath/roadmap.css`, `postpath/roadmap.js`, `postpath/postpath.css`, generated `/roadmap` HTML and JSON.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath Help Center uses one JSON knowledge base
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-help-center-1411`. No merge and no public deploy.
