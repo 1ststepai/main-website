@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="/postpath/postpath.css" />
   <meta name="firststep-no-motion" content="1" />
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://postpath.dev/#organization","name":"PostPath","alternateName":"PostPath by 1stStep.ai","url":"https://postpath.dev/","logo":"https://postpath.dev/assets/postpath/postpath-mark-512.png","founder":{"@type":"Person","name":"Evan Pancis","email":"evan@1ststep.ai"},"parentOrganization":{"@type":"Organization","name":"Pancis Financial Consulting LLC","alternateName":["PostPath","1stStep.ai"],"url":"https://www.1ststep.ai/"},"sameAs":["https://www.facebook.com/profile.php?id=61597651775266","https://www.instagram.com/post.path/","https://www.facebook.com/people/PostPath/61597651775266/","https://www.linkedin.com/company/postpath-dev/"]},{"@type":"WebSite","@id":"https://postpath.dev/#website","name":"PostPath","url":"https://postpath.dev/","publisher":{"@id":"https://postpath.dev/#organization"}}]}
+  {"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://postpath.dev/#organization","name":"PostPath","url":"https://postpath.dev/","logo":"https://postpath.dev/assets/postpath/postpath-mark-512.png","founder":{"@type":"Person","name":"Evan Pancis","email":"evan@1ststep.ai"},"parentOrganization":{"@type":"Organization","name":"Pancis Financial Consulting LLC","alternateName":["PostPath","1stStep.ai"],"url":"https://www.1ststep.ai/"},"sameAs":["https://www.facebook.com/profile.php?id=61597651775266","https://www.instagram.com/post.path/","https://www.facebook.com/people/PostPath/61597651775266/","https://www.linkedin.com/company/postpath-dev/"]},{"@type":"WebSite","@id":"https://postpath.dev/#website","name":"PostPath","url":"https://postpath.dev/","publisher":{"@id":"https://postpath.dev/#organization"}}]}
   </script>
   <script type="application/ld+json">
   {"@context":"https://schema.org","@type":"SoftwareApplication","name":"PostPath","applicationCategory":"BusinessApplication","operatingSystem":"Windows, macOS, Linux, Web","description":"PostPath is an AI social media scheduler and MCP server for Facebook, Instagram, YouTube, and TikTok. Draft in Claude, ChatGPT, Grok, Gemini, or Cursor. Each brand stays in its own lane. You tap Approve before a post goes out. Facebook, Instagram, YouTube, and TikTok are live now. TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok's final audit. LinkedIn is coming soon: personal profiles are ready, and Company Pages are in review. Pinterest is coming soon, waiting on Pinterest Trial Access approval. X and Threads are not available yet. Change the caption or time on the Approve screen, send clients an approval link that needs no login, invite teammates, and let Brand Memory show your AI how past Facebook, Instagram, and YouTube posts did. MCP clients use OAuth 2.1 authorization code with PKCE S256 and dynamic client registration.","url":"https://postpath.dev/","creator":{"@type":"Organization","name":"1stStep.ai","url":"https://www.1ststep.ai/"},"publisher":{"@id":"https://postpath.dev/#organization"},"offers":[{"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},{"@type":"Offer","name":"Starter","price":"29","priceCurrency":"USD"},{"@type":"Offer","name":"Growth","price":"89","priceCurrency":"USD"},{"@type":"Offer","name":"Agency","price":"199","priceCurrency":"USD"},{"@type":"Offer","name":"Done-For-You Founding Spot","price":"250","priceCurrency":"USD"}]}
@@ -73,7 +73,6 @@
           <a href="/postpath/about/" data-about-link>About</a>
           <a href="/postpath/guide/" data-guide-link>Guide</a>
           <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
-          <a href="/postpath/proof/" data-proof-link>Proof</a>
           <a href="/postpath/roadmap/" data-roadmap-link>Roadmap</a>
           <a class="dev-link" href="/postpath/developers/" data-dev-link>For developers</a>
         </nav>
@@ -159,14 +158,13 @@
     </section>
 
     <div class="wrap proof-band">
-      <p class="mcp-strip" data-mcp-strip><span class="dot" aria-hidden="true"></span><span><strong>Claude · ChatGPT · Grok · Gemini · Cursor</strong> <span data-mcp-state>— One PostPath link works in all five</span></span> <a href="/postpath/proof/" data-proof-link>See the live check</a></p>
-      <section class="proof-preview" aria-labelledby="ledger-title" data-ledger="preview" hidden>
-        <div class="proof-preview-head">
-          <h2 id="ledger-title">Run on PostPath</h2>
-          <a href="/postpath/proof/" data-proof-link>View all posts →</a>
+      <p class="mcp-strip" data-mcp-strip><span class="dot" aria-hidden="true"></span><span><strong>Claude · ChatGPT · Grok · Gemini · Cursor</strong> <span data-mcp-state>— One PostPath link works in all five</span></span></p>
+      <section class="live-activity" data-live-activity hidden aria-labelledby="live-activity-title">
+        <div class="live-activity-head">
+          <h2 id="live-activity-title">Live Activity</h2>
+          <span class="proof-score" data-live-avg hidden></span>
         </div>
-        <ol class="proof-grid proof-grid-preview" data-ledger-rows></ol>
-        <noscript><p class="ledger-note">Turn on JavaScript to load the live posts.</p></noscript>
+        <ol class="live-activity-row" data-live-activity-rows></ol>
       </section>
     </div>
 
@@ -344,8 +342,8 @@
         </li>
         <li>
           <span class="bento-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 3.8 5 6.5v5c0 4.3 2.9 7.3 7 8.7 4.1-1.4 7-4.4 7-8.7v-5l-7-2.7Z"/><path d="m9 12 2.2 2.2L15.2 10"/></svg></span>
-          <h3>Live proof, no guesswork</h3>
-          <p>See the live check and our own posts. <a href="/postpath/proof/" data-proof-link>See the proof page</a></p>
+          <h3>Official connections</h3>
+          <p>PostPath uses official Facebook, Instagram, YouTube, and TikTok connections. It does not ask for your social passwords.</p>
         </li>
       </ul>
 
@@ -493,7 +491,6 @@
         <a href="/postpath/about/" data-about-link>About</a>
         <a href="/postpath/guide/" data-guide-link>Guide</a>
         <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
-        <a href="/postpath/proof/" data-proof-link>Proof</a>
         <a href="/postpath/roadmap/" data-roadmap-link>Roadmap</a>
         <a href="/postpath/developers/" data-dev-link>For developers</a>
         <a href="/postpath/privacy/">Privacy</a>

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { POSTPATH_HOST_REWRITES, config } from "../middleware.js";
-import { checkedAgo, ledgerRows, liveStatus, scoreTone, shortTitle, statusBarText, wholeWord, withClientRef } from "../postpath/proof.js";
+import { activityStatus, checkedAgo, ledgerRows, liveStatus, relativeTime, scoreTone, shortTitle, statusBarText, wholeWord, withClientRef } from "../postpath/proof.js";
 
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 const NOW = Date.parse("2026-12-25T12:00:00Z");
@@ -56,22 +56,23 @@ test("short titles and ledger copy stay on whole words", () => {
   assert.equal(scoreTone(80), "mid");
 });
 
+test("live activity copy stays short and relative", () => {
+  assert.equal(activityStatus({ platform: "instagram" }), "Instagram · Published via PostPath");
+  assert.equal(relativeTime(ago(120), NOW), "2h ago");
+  assert.equal(relativeTime(ago(30), NOW), "30m ago");
+});
+
 test("before the check loads, no page claims a result", async () => {
   const proof = await source("postpath/proof/index.html");
   const home = await source("postpath/index.html");
   for (const html of [proof, home]) {
     assert.match(html, /data-mcp-strip/);
-    assert.doesNotMatch(html, /Verified live|Checked \d|Server check passed/);
+    assert.doesNotMatch(html, /Verified live|Checked \d|Server check passed|0 recent posts/);
   }
-  assert.match(home, /Run on PostPath/);
-  assert.match(home, /View all posts →/);
-  assert.doesNotMatch(home, /Dogfooded on our own account/);
+  assert.match(home, /Live Activity/);
+  assert.match(home, /data-live-activity hidden/);
+  assert.doesNotMatch(home, /Run on PostPath|View all posts →|data-proof-link|Dogfooded on our own account/);
   assert.match(proof, /See PostPath working\./);
-  assert.match(proof, /Recent posts from our own account\./);
-  assert.match(proof, /What we check/);
-  assert.match(proof, /Customer posts never appear here/);
-  assert.match(proof, /Live ledger unlocks automatically once 3\+ PostPath posts have completed the full AI-draft → 1-tap-approve → publish trail\./);
-  assert.match(proof, /data-ledger-locked hidden/);
-  assert.match(home, /data-ledger="preview" hidden/);
+  assert.doesNotMatch(proof, /data-ledger|proof-grid|Customer posts never appear here/);
   assert.ok(home.indexOf("data-mcp-strip") > home.indexOf('id="try-demo"') && home.indexOf("data-mcp-strip") < home.indexOf('id="demo-video-stage"'));
 });

@@ -1,5 +1,14 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath homepage uses a trim Live Activity strip
+
+- **Owner / status:** Evan changed the public proof decision. Local implementation on `cursor/proof-ledger-redesign-3f67`. No merge and no public deploy.
+- **Decision:** Remove the bulky dogfood ledger from postpath.dev marketing pages and unlink `/proof` from nav and footer. The homepage shows a compact Live Activity strip of up to 4 micro-cards from `/public/proof`: platform icon and live dot, `Published via PostPath`, score, and relative time, plus an average-score pill. The strip stays hidden when the feed is empty or unreachable. `/proof` stays available as a slim unlinked live-check page. Marketing titles and homepage JSON-LD use standalone `PostPath`. The footer keeps `Pancis Financial Consulting LLC d/b/a PostPath`.
+- **Why:** The ledger was too bulky for the public site. A small live pulse is enough.
+- **Affected systems:** `postpath/` marketing pages, `postpath/proof.js`, shared footer, legal page titles, homepage JSON-LD.
+- **Supersedes:** The public card-ledger presentation from “PostPath public proof ledger shows posts, not paperwork.” The `/public/proof` API remains.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath marketing lockup is standalone PostPath
 
 - **Owner / status:** Evan confirmed YES. Local implementation on `cursor/proof-ledger-redesign-3f67`. No merge and no public deploy.

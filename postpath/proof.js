@@ -2,6 +2,7 @@
 const PROOF_URL = "https://mcp.postpath.dev/public/proof";
 const PROOF_ORIGIN = "https://mcp.postpath.dev";
 const PREVIEW_ROWS = 3;
+const ACTIVITY_ROWS = 4;
 const TIMEOUT_MS = 8_000;
 const NETWORKS = { facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn" };
 const ICONS = {
@@ -64,6 +65,29 @@ export function ledgerAverage(rows, avgQualityScore) {
   const scores = rows.map((post) => post.quality_score).filter((score) => Number.isFinite(score));
   if (!scores.length) return null;
   return Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
+}
+
+export function relativeTime(value, now = Date.now()) {
+  const at = Date.parse(value || "");
+  if (Number.isNaN(at)) return "";
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const published = new Date(at);
+  const today = new Date(now);
+  if (published.toDateString() === today.toDateString()) return "Today";
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+export function activityStatus(post) {
+  const network = NETWORKS[post?.platform] || "Post";
+  return `${network} · Published via PostPath`;
+}
+
+export function activityPlatform(post) {
+  return NETWORKS[post?.platform] || "Post";
 }
 
 export function statusBarText(rows, mcpStatus, now = Date.now(), avgQualityScore) {
@@ -290,6 +314,60 @@ function paintRows(section, rows, preview) {
   list.hidden = !rows.length;
 }
 
+function scorePill(score) {
+  if (!Number.isFinite(score)) return element("span");
+  const pill = element("span", { className: "proof-score", textContent: `${Math.round(score)}/100` });
+  pill.dataset.tone = scoreTone(score);
+  return pill;
+}
+
+function activityCard(post) {
+  const score = Number(post.quality_score);
+  const when = relativeTime(post.published_at);
+  return element("li", { className: "live-activity-card" }, [
+    element("span", { className: "live-activity-platform" }, [
+      platformIcon(post.platform, 16),
+      element("span", { className: "live-activity-dot", ariaHidden: "true" }),
+      element("span", { className: "live-activity-network", textContent: activityPlatform(post) }),
+    ]),
+    element("span", { className: "live-activity-status", textContent: "Published via PostPath" }),
+    element("span", { className: "live-activity-meta" }, [
+      scorePill(score),
+      element("span", { className: "live-activity-time", textContent: when }),
+    ]),
+  ]);
+}
+
+function showLiveActivity(dogfoodPosts) {
+  const section = document.querySelector("[data-live-activity]");
+  if (!section) return;
+  const rows = ledgerRows(dogfoodPosts, ACTIVITY_ROWS);
+  const list = section.querySelector("[data-live-activity-rows]");
+  const avgPill = section.querySelector("[data-live-avg]");
+  if (!rows.length) {
+    section.hidden = true;
+    list.replaceChildren();
+    if (avgPill) {
+      avgPill.hidden = true;
+      avgPill.textContent = "";
+    }
+    return;
+  }
+  list.replaceChildren(...rows.map(activityCard));
+  const avg = ledgerAverage(rows, dogfoodPosts?.avg_quality_score);
+  if (avgPill) {
+    if (avg == null) {
+      avgPill.hidden = true;
+      avgPill.textContent = "";
+    } else {
+      avgPill.hidden = false;
+      avgPill.dataset.tone = scoreTone(avg);
+      avgPill.textContent = `Avg score ${avg}/100`;
+    }
+  }
+  section.hidden = false;
+}
+
 function showLedger(dogfoodPosts, mcpStatus) {
   document.querySelectorAll("[data-ledger]").forEach((section) => {
     const preview = section.dataset.ledger === "preview";
@@ -308,14 +386,16 @@ function showLedger(dogfoodPosts, mcpStatus) {
       section.hidden = !rows.length;
       return;
     }
-    section.querySelector("[data-ledger-locked]").hidden = Boolean(rows.length) || !dogfoodPosts;
-    section.querySelector("[data-ledger-offline]").hidden = Boolean(dogfoodPosts);
+    const locked = section.querySelector("[data-ledger-locked]");
+    const offline = section.querySelector("[data-ledger-offline]");
+    if (locked) locked.hidden = Boolean(rows.length) || !dogfoodPosts;
+    if (offline) offline.hidden = Boolean(dogfoodPosts);
     showStatus(mcpStatus, rows, dogfoodPosts?.avg_quality_score);
   });
 }
 
 export async function loadProof() {
-  if (!document.querySelector("[data-mcp-strip], [data-ledger]")) return;
+  if (!document.querySelector("[data-mcp-strip], [data-ledger], [data-live-activity]")) return;
   let proof = {};
   try {
     const response = await fetch(PROOF_URL, { credentials: "omit", signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -325,13 +405,12 @@ export async function loadProof() {
   }
   const rows = ledgerRows(proof.dogfoodPosts);
   showStatus(proof.mcpStatus, rows, proof.dogfoodPosts?.avg_quality_score);
+  showLiveActivity(proof.dogfoodPosts);
   showLedger(proof.dogfoodPosts, proof.mcpStatus);
   if (liveStatus(proof.mcpStatus) || rows.length) {
     setInterval(() => {
       showStatus(proof.mcpStatus, rows, proof.dogfoodPosts?.avg_quality_score);
+      showLiveActivity(proof.dogfoodPosts);
     }, 60_000);
   }
-  window.addEventListener("resize", () => {
-    if (document.querySelector("[data-ledger='full']")) showLedger(proof.dogfoodPosts, proof.mcpStatus);
-  });
 }
