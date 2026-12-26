@@ -18,7 +18,7 @@ import { cookieValue, googleLoginFetch, googleSignIn, withSelfServeDesk } from "
 
 const START = Date.parse("2026-12-26T15:00:00.000Z");
 const DAY = 86_400_000;
-const APP = { POSTPATH_TIKTOK_CLIENT_KEY: "tt-key", POSTPATH_TIKTOK_CLIENT_SECRET: "tt-secret" };
+const APP = { POSTPATH_TIKTOK_CLIENT_KEY: "tt-key", POSTPATH_TIKTOK_CLIENT_SECRET: "tt-secret", TIKTOK_DIRECT_POST_APPROVED: "true" };
 const API = "https://open.tiktokapis.com/v2";
 const OPEN_ACME = "oid-acme";
 const OPEN_BETA = "oid-beta";

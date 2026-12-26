@@ -195,7 +195,7 @@ test("approving publishes, emails the owner once per event, and honours the sett
     const queue = await (await page(base, "/owner", cookie)).text();
     assert.match(queue, /Your posts/);
     assert.match(queue, /View post/);
-    assert.match(queue, /Try again/);
+    assert.match(queue, /Add \/ Replace Media|Retry Now|Edit/);
 
     graphDown = false;
     const off = await ownerForm(base, "/workspace/notifications", cookie, { approvals: "1", problems: "1", daily_recap: "1" });

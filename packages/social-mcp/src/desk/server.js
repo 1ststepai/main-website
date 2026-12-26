@@ -1236,9 +1236,12 @@ export function createDeskServer({
           reviewed: url.searchParams.get("reviewed") || "",
           refreshed: url.searchParams.get("refreshed") || "",
           access: extra.access,
+          posts: engine.store.listPosts(),
+          env,
         }),
       },
       aiCredits: engine.getAiCredits(),
+      env,
       ...extra,
     });
   }
@@ -1360,6 +1363,7 @@ export function createDeskServer({
       mcpConsentAt: mcpConsentStamp(engine),
       done: url.searchParams.get("done") || "",
       aiCredits: engine.getAiCredits(),
+      env,
       sharePublicViralStats: Boolean(engine.store.workspaceSettings?.sharePublicViralStats?.()),
       ...extra,
     });
@@ -2275,6 +2279,31 @@ export function createDeskServer({
         return;
       }
 
+      if (req.method === "POST" && (url.pathname === "/owner/posts/retry" || url.pathname === "/owner/posts/reschedule" || url.pathname === "/owner/posts/move-to-draft")) {
+        assertOwnerBrowserRequest(req, { env, port });
+        const body = await readForm(req);
+        const session = ownerActionSession(req, engine, body);
+        attachOwnerCookie(res, engine, env, session, req);
+        if (url.pathname === "/owner/posts/retry" && !roleCan(viewer(req).role, "approve") && viewer(req).role !== "owner") {
+          throw mcpError("role_forbidden", "Your role cannot publish posts.", 403);
+        }
+        if (url.pathname !== "/owner/posts/move-to-draft" && !roleCan(viewer(req).role, "approve") && viewer(req).role !== "owner") {
+          throw mcpError("role_forbidden", "Your role cannot retry or reschedule a failed post.", 403);
+        }
+        if (url.pathname === "/owner/posts/move-to-draft" && !roleCan(viewer(req).role, "edit")) {
+          throw mcpError("role_forbidden", "Your role cannot edit drafts.", 403);
+        }
+        const post = engine.store.getPost(body.post_id);
+        if (!post) throw mcpError("not_found", "Post not found.", 404);
+        if (url.pathname === "/owner/posts/move-to-draft") await engine.movePostToDraft({ post_id: post.id });
+        else if (url.pathname === "/owner/posts/reschedule") await engine.rescheduleFailedPost({ post_id: post.id, hours: body.hours || 1 });
+        else await engine.retryFailedPost({ post_id: post.id });
+        const back = commandCenterReturn(body.return) || "/owner";
+        res.writeHead(303, { location: back, ...SECURITY_HEADERS });
+        res.end();
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/owner/session") {
         assertOwnerBrowserRequest(req, { env, port });
         const body = await readForm(req);
@@ -2477,6 +2506,27 @@ export function createDeskServer({
         const body = await readJson(req);
         const result = await engine.rescheduleFailedPosts({ provider: body.provider || "meta" });
         sendJson(res, 200, { ok: true, ...result, ...snapshot(engine) });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/posts/retry") {
+        const body = await readJson(req);
+        const result = await engine.retryFailedPost({ post_id: body.post_id });
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/posts/reschedule") {
+        const body = await readJson(req);
+        const result = await engine.rescheduleFailedPost({ post_id: body.post_id, hours: body.hours || 1 });
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/posts/move-to-draft") {
+        const body = await readJson(req);
+        const result = await engine.movePostToDraft({ post_id: body.post_id });
+        sendJson(res, 200, { ok: true, ...result });
         return;
       }
 

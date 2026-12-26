@@ -10,6 +10,7 @@ import { delimiter, join } from "node:path";
 import { decryptJson, encryptJson } from "./crypto.js";
 import { mcpError } from "./errors.js";
 import { livePlatforms } from "./livePlatforms.js";
+import { platformIsLive } from "./platformReadiness.js";
 import { sniffMediaMime, storedMediaName } from "./mediaAssets.js";
 import { scoreDraft } from "./qualityScorer.js";
 
@@ -1093,7 +1094,7 @@ export function createLiveStudio({
     const brand = requireBrand(row.brand_id);
     const available = livePlatforms(env);
     const connections = store.listConnections(brand.id).filter((item) => !item.status || item.status === "connected");
-    let platforms = [...new Set(connections.map((item) => item.platform).filter((platform) => available.includes(platform)))];
+    let platforms = [...new Set(connections.map((item) => item.platform).filter((platform) => available.includes(platform) && platformIsLive(platform, { env })))];
     if (input.mcp === true || input.source === "mcp") {
       platforms = platforms.filter((platform) => !isYoutubeLivePlatform(platform));
     }
@@ -1135,7 +1136,7 @@ export function createLiveStudio({
           }
           if (post?.id) draftIds.push(post.id);
         } catch (error) {
-          if (error?.code !== "invalid_platform" && error?.code !== "invalid_attachment") throw error;
+          if (error?.code !== "invalid_platform" && error?.code !== "invalid_attachment" && error?.code !== "platform_not_live") throw error;
         }
       }
     }

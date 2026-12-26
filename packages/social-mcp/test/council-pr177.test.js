@@ -79,7 +79,8 @@ test("P1 TikTok is skipped by cadence fill and warned in CSV preview", async () 
     assert.equal(filled.filled.some((row) => row.platform === "tiktok"), false);
     const preview = engine.previewCsvImport("brand,platform,caption\nAcme Coffee,tiktok,Morning espresso pour for the first wave of regulars today.\n");
     if (preview.rows[0].platform === "tiktok") {
-      assert.match(preview.rows[0].warnings.join(" "), /TikTok Direct Post is still under audit/);
+      assert.equal(preview.rows[0].valid, false);
+      assert.match(`${preview.rows[0].errors.join(" ")} ${preview.rows[0].warnings.join(" ")}`, /TikTok|live yet|cannot draft/i);
     }
   });
 });
