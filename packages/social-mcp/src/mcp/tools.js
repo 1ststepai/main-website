@@ -37,6 +37,9 @@ export const DEFAULT_MCP_TOOLS = [
   "get_posting_permissions",
   "refresh_metrics",
   "get_cadence_status",
+  "get_ai_credits",
+  "generate_post_copy",
+  "generate_post_image",
   "list_live_destinations",
   "get_live_broadcast_status",
   "create_live_broadcast_clips",
@@ -430,6 +433,44 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     HINTS.read,
     async (args) => eng.listPosts(args),
     "posts:read",
+  );
+
+  add(
+    "get_ai_credits",
+    "Show this workspace's hosted AI credits, reset date, recent usage, and which BYOK providers are configured. Keys are never returned. Free workspaces can still generate with BYOK or by drafting in the connected AI.",
+    {},
+    HINTS.read,
+    async () => eng.getAiCredits(),
+    "posts:read",
+  );
+
+  add(
+    "generate_post_copy",
+    "Draft a platform-tuned caption, title, and hashtags from Brand Memory. Uses the workspace BYOK key when one is saved (0 credits). Otherwise spends 1 hosted credit. Does not create or approve a post.",
+    {
+      profile_id: z.string().min(2).max(64).optional().describe("Brand id from status. Omit when the workspace has one brand."),
+      platform: z.string().min(2).max(32).optional(),
+      topic: z.string().min(1).max(400).optional(),
+      goal: z.string().min(1).max(200).optional(),
+      provider: z.enum(["openai", "anthropic", "xai", "google", "openrouter", "ollama"]).optional(),
+    },
+    HINTS.write,
+    async (args) => eng.generatePostCopy(args),
+    "drafts:write",
+  );
+
+  add(
+    "generate_post_image",
+    "Generate an image from Brand Memory and a prompt, then save it as a PostPath media asset that can attach to a draft. Uses BYOK when configured (0 credits). Otherwise spends 5 hosted credits. Does not publish.",
+    {
+      profile_id: z.string().min(2).max(64).optional(),
+      prompt: z.string().min(3).max(800),
+      aspect_ratio: z.enum(["1:1", "16:9", "9:16", "4:5"]).optional(),
+      provider: z.enum(["openai", "xai", "google", "openrouter"]).optional(),
+    },
+    HINTS.write,
+    async (args) => eng.generatePostImage(args),
+    "drafts:write",
   );
 
   add(

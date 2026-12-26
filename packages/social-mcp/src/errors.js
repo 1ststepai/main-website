@@ -32,6 +32,9 @@ export function nextActionFor(error) {
   if (code === "not_found") return "Call list_posts to find the correct post id.";
   if (code === "plan_past_due") return "Ask the owner to update their payment in PostPath Billing. The approved post is kept.";
   if (code === "not_connected") return "Call connect_socials and share the connect_url with the owner.";
+  if (code === "ai_unavailable" || code === "ai_credits_exhausted") return "Add your own AI key in Settings, draft with a connected AI app, or upgrade for hosted credits.";
+  if (code === "ai_provider_failed") return "Check the saved AI key or hosted AI provider, then try again.";
+  if (code === "invalid_ai_key" || code === "invalid_ai_url" || code === "invalid_ai_provider") return "Save a valid provider key or local Ollama URL in Settings.";
   return "Read the message, fix that one issue, and retry the same tool once.";
 }
 
