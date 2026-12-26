@@ -25,6 +25,21 @@ function widePng() {
   return encodePng({ width: 32, height: 8, paint: () => [200, 40, 40] });
 }
 
+const TINY_MP4 = Buffer.from([
+  0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d, 0x6d, 0x70, 0x34, 0x31,
+]);
+
+function ffmpegAvailable() {
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore", timeout: 4000 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const HAS_FFMPEG = ffmpegAvailable();
+
 function makeVideo({ silent = false, seconds = 1, size = "64x64" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "postpath-vid-"));
   const path = join(dir, "clip.mp4");
@@ -69,7 +84,23 @@ test("a second upload of the same file warns that the brand already has it", asy
   });
 });
 
-test("video inspection fingerprints audio and flags reused music without a track name", async () => {
+test("video inspection still hashes the file when ffmpeg is unavailable", () => {
+  const home = tempHome("postpath-inspect-fallback-");
+  const path = join(home, "clip.mp4");
+  writeFileSync(path, TINY_MP4);
+  try {
+    const inspected = inspectMediaFile(path, "video/mp4");
+    assert.equal(inspected.media_sha256.length, 64);
+    if (!HAS_FFMPEG) {
+      assert.equal(inspected.audio_fingerprint, "");
+      assert.equal(inspected.has_audio, false);
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("video inspection fingerprints audio and flags reused music without a track name", { skip: !HAS_FFMPEG }, async () => {
   const clip = makeVideo();
   try {
     await withEngine(async (engine) => {
@@ -98,7 +129,7 @@ test("video inspection fingerprints audio and flags reused music without a track
   }
 });
 
-test("a silent video track is flagged at upload", async () => {
+test("a silent video track is flagged at upload", { skip: !HAS_FFMPEG }, async () => {
   const clip = makeVideo({ silent: true });
   try {
     const inspected = inspectMediaFile(clip.path, "video/mp4");
