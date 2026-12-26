@@ -65,12 +65,15 @@ function csvRows(source) {
 export function parseCsv(text) {
   const rows = csvRows(String(text || "").replace(/^\uFEFF/, ""));
   if (!rows.length) return { headers: [], records: [] };
+  const reserved = new Set(["_row", "row", "__proto__", "constructor", "prototype"]);
   const headers = rows[0].map((header) => String(header || "").trim().toLowerCase().replace(/\s+/g, "_"));
   const records = rows.slice(1).map((values, index) => {
-    const record = { _row: index + 2 };
+    const record = {};
     headers.forEach((header, col) => {
+      if (!header || reserved.has(header)) return;
       record[header] = values[col] == null ? "" : String(values[col]);
     });
+    record._row = index + 2;
     return record;
   });
   return { headers, records };
@@ -130,6 +133,8 @@ export function previewCsvImport(engine, csvText, { env = process.env, now = Dat
     const mediaUrl = String(record.media_url || "").trim();
     const warning = mediaWarning(platform, mediaUrl);
     if (warning) warnings.push(warning);
+    if (platform === "tiktok") warnings.push("TikTok Direct Post is still under audit. This row stays a Review draft and will not be auto-scheduled.");
+    if (platform === "youtube") warnings.push("YouTube Evergreen and CSV rows stay Review drafts. Auto-post never schedules YouTube.");
     let scheduledAt = String(record.scheduled_at || "").trim();
     if (scheduledAt && Number.isNaN(Date.parse(scheduledAt))) {
       errors.push("scheduled_at must be an ISO timestamp.");

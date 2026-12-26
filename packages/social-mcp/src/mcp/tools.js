@@ -456,7 +456,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       evergreen: z.boolean().optional(),
     },
     HINTS.write,
-    async (args) => eng.saveEvergreen(args),
+    async (args) => eng.saveEvergreen({ ...args, mcp: true }),
     "drafts:write",
   );
 
@@ -468,7 +468,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       platform: z.string().min(2).max(40).optional(),
     },
     HINTS.read,
-    async (args) => eng.listEvergreen(args),
+    async (args) => eng.listEvergreen({ ...args, mcp: true }),
     "posts:read",
   );
 
@@ -481,7 +481,7 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       profile_id: z.string().min(2).max(64).optional(),
     },
     HINTS.write,
-    async (args) => eng.recycleEvergreen(args),
+    async (args) => eng.recycleEvergreen({ ...args, mcp: true, allowSchedule: (auth?.role || "owner") === "owner" }),
     "drafts:write",
   );
 

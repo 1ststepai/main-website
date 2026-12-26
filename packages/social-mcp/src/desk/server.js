@@ -335,6 +335,14 @@ function alreadySentPage(post, returnTo = "") {
 }
 
 /** Command Center and Calendar may ask to be returned to. Anything else keeps the normal result page. */
+function workspaceComposeReturn(value) {
+  const path = String(value || "").trim();
+  if (!path.startsWith("/workspace") || path.startsWith("//") || path.includes("://") || path.includes("\\") || /[\u0000-\u001f]/.test(path)) {
+    return "/workspace/compose";
+  }
+  return path;
+}
+
 function commandCenterReturn(value) {
   const path = safeOwnerReturnPath(value);
   if (path === COMMAND_CENTER_PATH || path.startsWith(`${COMMAND_CENTER_PATH}&`)) return path;
@@ -942,7 +950,11 @@ export function createDeskServer({
           // One broken workspace must not stop publishing or email for the others.
           try {
             await deskRuntime.withBackgroundEngine(tenant.id, async (tenantEngine) => {
-              await tenantEngine.fillCadenceFromEvergreen();
+              try {
+                await tenantEngine.fillCadenceFromEvergreen();
+              } catch (error) {
+                console.error("[postpath] evergreen fill failed for", tenant.id, error.message);
+              }
               await tenantEngine.publishDue();
               await sendDueTrialReminders(tenant);
               await sendPostNotifications({
@@ -960,7 +972,11 @@ export function createDeskServer({
           }
         }
       } else {
-        await rootEngine.fillCadenceFromEvergreen();
+        try {
+          await rootEngine.fillCadenceFromEvergreen();
+        } catch (error) {
+          console.error("[postpath] evergreen fill failed", error.message);
+        }
         await rootEngine.publishDue();
       }
     } catch (error) {
@@ -2805,7 +2821,7 @@ export function createDeskServer({
           evergreen_cooldown_days: body.evergreen_cooldown_days,
         });
         if (wantsHtmlPage(req)) {
-          res.writeHead(303, { location: body.return || "/workspace/compose", ...SECURITY_HEADERS });
+          res.writeHead(303, { location: workspaceComposeReturn(body.return), ...SECURITY_HEADERS });
           res.end();
           return;
         }
@@ -2817,9 +2833,10 @@ export function createDeskServer({
         assertOwnerBrowserRequest(req, { env, port });
         if (!roleCan(viewer(req).role, "edit")) throw mcpError("role_forbidden", "Your role cannot create or edit drafts.", 403);
         const body = String(req.headers["content-type"] || "").includes("application/json") ? await readJson(req) : await readForm(req);
+        const allowSchedule = roleCan(viewer(req).role, "approve");
         const filled = body.evergreen_id
-          ? await engine.recycleEvergreen({ evergreen_id: body.evergreen_id })
-          : await engine.fillCadenceFromEvergreen({ brand_id: body.brand_id || body.profile_id || "" });
+          ? await engine.recycleEvergreen({ evergreen_id: body.evergreen_id, allowSchedule })
+          : await engine.fillCadenceFromEvergreen({ brand_id: body.brand_id || body.profile_id || "", allowSchedule });
         if (wantsHtmlPage(req)) {
           res.writeHead(303, { location: "/owner?saved=1", ...SECURITY_HEADERS });
           res.end();

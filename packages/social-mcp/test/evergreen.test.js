@@ -76,6 +76,8 @@ test("hook rotation uses the next saved opening", () => {
   assert.equal(first.caption.startsWith("Hook A"), true);
   assert.equal(second.caption.startsWith("Hook B"), true);
   assert.match(second.caption, /Keep the details/);
+  const single = applyHookVariation("One line caption stays intact.", ["Fresh hook"], 0);
+  assert.equal(single.caption, "Fresh hook\n\nOne line caption stays intact.");
 });
 
 test("fillCadenceFromEvergreen skips unconnected networks and respects spacing", async () => {

@@ -756,14 +756,14 @@ function bindCsvImport(root) {
     tbody.innerHTML = (payload.rows || [])
       .map((row) => {
         const notes = [...(row.errors || []), ...(row.warnings || [])].join(" ");
-        return `<tr class="${row.valid ? "" : "is-invalid"}"><td>${row.row}</td><td>${escapeHtml(row.brand)}</td><td>${escapeHtml(row.platform)}</td><td>${escapeHtml(row.scheduled_at || "—")}</td><td><span class="score-pill" data-bracket="${escapeHtml(row.bracket || "")}">${row.quality_score} / 100</span></td><td>${escapeHtml(notes || (row.evergreen ? "Evergreen" : "Ready"))}</td></tr>`;
+        return `<tr class="${row.valid ? "" : "is-invalid"}"><td>${escapeHtml(row.row)}</td><td>${escapeHtml(row.brand)}</td><td>${escapeHtml(row.platform)}</td><td>${escapeHtml(row.scheduled_at || "—")}</td><td><span class="score-pill" data-bracket="${escapeHtml(row.bracket || "")}">${escapeHtml(row.quality_score)} / 100</span></td><td>${escapeHtml(notes || (row.evergreen ? "Evergreen" : "Ready"))}</td></tr>`;
       })
       .join("");
     if (cards) {
       cards.innerHTML = (payload.rows || [])
         .map((row) => {
           const notes = [...(row.errors || []), ...(row.warnings || [])].join(" ");
-          return `<li class="${row.valid ? "" : "is-invalid"}"><strong>Row ${row.row} · ${escapeHtml(row.brand)} · ${escapeHtml(row.platform)}</strong><span>${escapeHtml(row.scheduled_at || "No time")}</span><span class="score-pill" data-bracket="${escapeHtml(row.bracket || "")}">${row.quality_score} / 100</span><span>${escapeHtml(notes || (row.evergreen ? "Evergreen" : "Ready"))}</span></li>`;
+          return `<li class="${row.valid ? "" : "is-invalid"}"><strong>Row ${escapeHtml(row.row)} · ${escapeHtml(row.brand)} · ${escapeHtml(row.platform)}</strong><span>${escapeHtml(row.scheduled_at || "No time")}</span><span class="score-pill" data-bracket="${escapeHtml(row.bracket || "")}">${escapeHtml(row.quality_score)} / 100</span><span>${escapeHtml(notes || (row.evergreen ? "Evergreen" : "Ready"))}</span></li>`;
         })
         .join("");
     }

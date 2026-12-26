@@ -198,6 +198,21 @@ export function createEvergreenStore({ sqlite, tenantId = "owner", now = () => D
     return get(item.id);
   }
 
+  function claimRecycle(id, { now = Date.now() } = {}) {
+    const item = get(id);
+    if (!evergreenEligible(item, now)) return null;
+    const previous = item.last_recycled_at || "";
+    const at = new Date(now).toISOString();
+    const result = sqlite
+      .prepare(
+        `UPDATE evergreen_items
+         SET last_recycled_at = ?, updated_at = ?
+         WHERE id = ? AND tenant_id = ? AND active = 1 AND IFNULL(last_recycled_at, '') = ?`,
+      )
+      .run(at, at, id, tenantId, previous);
+    return result.changes > 0 ? get(id) : null;
+  }
+
   function markRecycled(id, { hookIndex, at } = {}) {
     const item = get(id);
     if (!item) return null;
@@ -222,5 +237,5 @@ export function createEvergreenStore({ sqlite, tenantId = "owner", now = () => D
       .run(stamp(), tenantId, String(postId || ""));
   }
 
-  return { get, findByPost, list, save, markRecycled, deactivate, deactivatePost };
+  return { get, findByPost, list, save, claimRecycle, markRecycled, deactivate, deactivatePost };
 }

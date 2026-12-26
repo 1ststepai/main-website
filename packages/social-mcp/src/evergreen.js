@@ -12,15 +12,27 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function applyHookVariation(caption, hooks, hookIndex) {
   const list = (hooks || []).map((hook) => String(hook || "").trim()).filter(Boolean);
-  if (!list.length) return { caption: String(caption || ""), hook: "", hook_index: 0 };
+  const body = String(caption || "");
+  if (!list.length) return { caption: body, hook: "", hook_index: 0 };
   const index = ((Number(hookIndex) || 0) % list.length + list.length) % list.length;
   const hook = list[index];
-  const rest = String(caption || "")
+  if (!body.includes("\n")) {
+    return { caption: body ? `${hook}\n\n${body}` : hook, hook, hook_index: index };
+  }
+  const rest = body
     .split(/\n/)
     .slice(1)
     .join("\n")
     .trim();
   return { caption: rest ? `${hook}\n${rest}` : hook, hook, hook_index: index };
+}
+
+function youtubeWebOnly() {
+  throw mcpError("YOUTUBE_WEB_ONLY", "YouTube Evergreen is available in the signed-in PostPath workspace. An assistant cannot save, list, or recycle YouTube Evergreen items.", 403);
+}
+
+function assertMcpEvergreenPlatform(platform, mcp) {
+  if (mcp && String(platform || "").toLowerCase() === "youtube") youtubeWebOnly();
 }
 
 function upcomingOccupied(posts, profileId, platform, now) {
@@ -45,12 +57,21 @@ function pickStalest(items, now) {
 export async function saveEvergreenItem(engine, input = {}) {
   const post = input.post_id ? engine.store.getPost(input.post_id) : null;
   if (input.post_id && !post) throw mcpError("not_found", "Post not found.", 404);
-  const profileId = String(input.profile_id || post?.profile_id || "").trim();
+  if (post) {
+    if (input.profile_id && String(input.profile_id) !== post.profile_id) {
+      throw mcpError("forbidden", "This post belongs to another brand.", 403);
+    }
+    if (input.platform && String(input.platform) !== post.platform) {
+      throw mcpError("forbidden", "This post belongs to another platform.", 403);
+    }
+  }
+  const profileId = String(post?.profile_id || input.profile_id || "").trim();
   const profile = engine.store.getProfile(profileId);
   if (!profile) throw mcpError("unknown_profile", "Unknown profile. Call upsert_profile first.");
   engine.store.assertProfileWritable(profile.id);
-  const platform = String(input.platform || post?.platform || "").trim();
+  const platform = String(post?.platform || input.platform || "").trim();
   if (!platform) throw mcpError("invalid_platform", "Choose a platform for this Evergreen item.");
+  assertMcpEvergreenPlatform(platform, input.mcp);
   if (input.evergreen === false || input.active === false) {
     if (post) engine.store.evergreen.deactivatePost(post.id);
     else if (input.id) engine.store.evergreen.deactivate(input.id);
@@ -86,10 +107,11 @@ export async function saveEvergreenItem(engine, input = {}) {
 }
 
 export function listEvergreenItems(engine, input = {}) {
+  if (input.mcp && String(input.platform || "").toLowerCase() === "youtube") youtubeWebOnly();
   const items = engine.store.evergreen.list({
     profileId: input.profile_id || input.brand_id || "",
     platform: input.platform || "",
-  });
+  }).filter((item) => !input.mcp || item.platform !== "youtube");
   const now = engine.now();
   return {
     items: items.map((item) => ({
@@ -99,13 +121,17 @@ export function listEvergreenItems(engine, input = {}) {
   };
 }
 
-async function recycleItem(engine, item, { scheduledAt } = {}) {
+async function recycleItem(engine, item, { scheduledAt, allowSchedule = true } = {}) {
   const now = engine.now();
   if (!evergreenEligible(item, now)) {
     throw mcpError("evergreen_cooldown", "This Evergreen item is still inside its cooldown window.", 409);
   }
   const profile = engine.store.getProfile(item.profile_id);
   if (!profile) throw mcpError("unknown_profile", "Unknown profile.");
+  const claimed = engine.store.evergreen.claimRecycle(item.id, { now });
+  if (!claimed) {
+    throw mcpError("evergreen_cooldown", "This Evergreen item is still inside its cooldown window.", 409);
+  }
   const rotated = applyHookVariation(item.caption, item.evergreen_hooks, item.recycle_count ? item.hook_index + 1 : item.hook_index);
   const format = postFormat({ platform: item.platform, media_url: item.media_url, media_path: item.media_path });
   const peak =
@@ -145,7 +171,14 @@ async function recycleItem(engine, item, { scheduledAt } = {}) {
   engine.store.savePost(post);
   const score = post.quality_score;
   const trust = profileTrust(profile);
-  const auto = (trust.mode === "full_auto_post" || trust.mode === "scheduled_auto_post") && passesAutoPostGate(score);
+  const youtube = item.platform === "youtube";
+  const tiktok = item.platform === "tiktok";
+  const auto =
+    allowSchedule &&
+    !youtube &&
+    !tiktok &&
+    (trust.mode === "full_auto_post" || trust.mode === "scheduled_auto_post") &&
+    passesAutoPostGate(score);
   let scheduled = null;
   if (auto && post.scheduled_at) {
     scheduled = await engine.schedulePost({ post_id: post.id, scheduled_at: post.scheduled_at });
@@ -168,10 +201,23 @@ export async function recycleEvergreenItem(engine, input = {}) {
   }
   const item = engine.store.evergreen.get(input.evergreen_id || input.id);
   if (!item?.active) throw mcpError("not_found", "Evergreen item not found.", 404);
-  return recycleItem(engine, item, { scheduledAt: input.scheduled_at });
+  assertMcpEvergreenPlatform(item.platform, input.mcp);
+  if (item.platform === "tiktok" && input.mcp) {
+    throw mcpError("tiktok_audit_hold", "TikTok Evergreen recycle stays in Review until Direct Post audit is approved.", 409);
+  }
+  const allowSchedule = input.mcp ? Boolean(input.allowSchedule) : input.allowSchedule !== false;
+  return recycleItem(engine, item, { scheduledAt: input.scheduled_at, allowSchedule });
 }
 
-async function fillChannel(engine, { profile, platform, connection, now, filled, skipped }) {
+async function fillChannel(engine, { profile, platform, connection, now, filled, skipped, allowSchedule, mcp }) {
+  if (platform === "tiktok") {
+    skipped.push({ profile_id: profile.id, platform, reason: "tiktok_audit_hold" });
+    return;
+  }
+  if (mcp && platform === "youtube") {
+    skipped.push({ profile_id: profile.id, platform, reason: "youtube_web_only" });
+    return;
+  }
   const connected = Boolean(connection && (!connection.status || connection.status === "connected"));
   if (!connected) {
     skipped.push({ profile_id: profile.id, platform, reason: "unconnected" });
@@ -201,7 +247,7 @@ async function fillChannel(engine, { profile, platform, connection, now, filled,
     return;
   }
   try {
-    const recycled = await recycleItem(engine, item, { scheduledAt: cadence.recommended_next_post_at });
+    const recycled = await recycleItem(engine, item, { scheduledAt: cadence.recommended_next_post_at, allowSchedule });
     filled.push({
       profile_id: profile.id,
       platform,
@@ -217,7 +263,7 @@ async function fillChannel(engine, { profile, platform, connection, now, filled,
   }
 }
 
-export async function fillCadenceFromEvergreen(engine, { brand_id = "", profile_id = "", now = engine.now() } = {}) {
+export async function fillCadenceFromEvergreen(engine, { brand_id = "", profile_id = "", now = engine.now(), allowSchedule = true, mcp = false } = {}) {
   const brandId = brand_id || profile_id || "";
   const profiles = engine.store.listProfiles().filter((profile) => !brandId || profile.id === brandId);
   const filled = [];
@@ -237,6 +283,8 @@ export async function fillCadenceFromEvergreen(engine, { brand_id = "", profile_
         now,
         filled,
         skipped,
+        allowSchedule,
+        mcp,
       });
     }
   }
