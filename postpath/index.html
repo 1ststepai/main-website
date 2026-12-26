@@ -173,6 +173,47 @@
       </section>
     </div>
 
+    <section class="section wrap live-stats" data-live-stats data-state="loading" aria-labelledby="live-stats-title">
+      <div class="section-head">
+        <p class="section-label">Building in public</p>
+        <h2 class="section-title" id="live-stats-title">Live on PostPath</h2>
+        <p class="section-sub">Real posts sent through PostPath, plus viral milestones from workspaces that chose to share them.</p>
+      </div>
+      <div class="live-stats-board">
+        <div class="live-stats-kpis">
+          <article class="live-stats-kpi">
+            <p class="live-stats-label">Posts Automated</p>
+            <p class="live-stats-value" data-live-posts>—</p>
+            <p class="live-stats-sub">Published through PostPath</p>
+          </article>
+          <article class="live-stats-kpi">
+            <p class="live-stats-label">Opt-In Viral Wins</p>
+            <p class="live-stats-value" data-live-viral>—</p>
+            <p class="live-stats-sub" data-live-viral-note>From workspaces that opted in</p>
+          </article>
+          <article class="live-stats-kpi">
+            <p class="live-stats-label">30-Day Trend</p>
+            <p class="live-stats-value" data-live-trend>—</p>
+            <p class="live-stats-sub">Posts in the last 30 days</p>
+          </article>
+        </div>
+        <div class="live-stats-chart-wrap">
+          <div class="live-stats-chart-head">
+            <p>Daily automated posts</p>
+            <p class="live-stats-fresh" data-live-fresh><span class="live-stats-pulse" aria-hidden="true"></span><span data-live-fresh-label>Loading live numbers</span></p>
+            <button class="live-stats-refresh" type="button" data-live-refresh>Refresh</button>
+          </div>
+          <div class="live-stats-chart" data-live-chart>
+            <div class="live-stats-skeleton" data-live-skeleton aria-hidden="true"></div>
+            <svg class="live-stats-svg" data-live-svg viewBox="0 0 640 220" role="img" aria-label="Daily automated posts over the last 30 days" hidden></svg>
+            <div class="live-stats-tooltip" data-live-tooltip hidden></div>
+          </div>
+          <p class="live-stats-offline" data-live-offline hidden>Live numbers are unavailable right now. Nothing here is estimated.</p>
+        </div>
+      </div>
+      <p class="live-stats-privacy">Live numbers from PostPath. Viral milestones count only workspaces that explicitly opt in from Settings (brand names and post content stay private; YouTube excluded).</p>
+    </section>
+
     <section class="section wrap" id="demo-video-stage" aria-labelledby="walkthrough-label">
       <div class="section-head center">
         <p class="section-label">See the real desk</p>

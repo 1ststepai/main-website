@@ -5,6 +5,7 @@ import { createAiCreditTables } from "./aiCredits.js";
 import { createBrandMemory, createBrandMemoryTables } from "./brandMemory.js";
 import { createLiveStudioTables } from "./liveStudio.js";
 import { createEvergreenStore, createEvergreenTables } from "./evergreenStore.js";
+import { createWorkspaceSettings, createWorkspaceSettingsTables } from "./workspaceSettings.js";
 import { decryptJson, encryptJson, loadOrCreateKey } from "./crypto.js";
 import { mcpError } from "./errors.js";
 import { paths } from "./home.js";
@@ -75,6 +76,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
   const postMetrics = createPostMetrics({ sqlite, now });
   const brandMemory = createBrandMemory({ sqlite, now, performanceOf: postMetrics.summary });
   const evergreen = createEvergreenStore({ sqlite, tenantId, now });
+  const workspaceSettings = createWorkspaceSettings({ sqlite });
   let db = loadDb(homePaths, sqlite);
   retireLegacyFile(homePaths.dbFile);
   let writes = 0;
@@ -610,6 +612,7 @@ export function createStore({ home, env = process.env, now = () => Date.now(), g
     postMetrics,
     brandMemory,
     evergreen,
+    workspaceSettings,
     incrementCounter: (scope, name, period) => incrementCounter(sqlite, scope, name, period),
     readCounter: (scope, name, period) => readCounter(sqlite, scope, name, period),
     assertBrandSlotAvailable,
@@ -653,6 +656,7 @@ function openSqlite(homePaths) {
   createLiveStudioTables(sqlite);
   createEvergreenTables(sqlite);
   createAiCreditTables(sqlite);
+  createWorkspaceSettingsTables(sqlite);
   return sqlite;
 }
 

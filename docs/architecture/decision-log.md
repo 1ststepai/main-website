@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath live automated-posts chart and opt-in viral milestones
+
+- **Owner / status:** Requested by Evan. Implemented on `cursor/live-viral-milestones-chart-8619`. No merge and no public deploy.
+- **Decision:** PostPath publishes a read-only `GET /api/public/live-stats` aggregate of real automated posts, a 30-day daily series, opted-in workspace count, and viral milestones. Viral counts include only Facebook and Instagram posts from workspaces that turned on `share_public_viral_stats` (default off). A post counts as viral at 10,000+ views or reach, or 10x that channel's usual views once three other measured posts exist. YouTube is excluded from viral aggregation under Google YouTube API Services policy III.E.4. The public homepage chart reads that endpoint and never invents fallback numbers.
+- **Why:** Evan asked for a live public chart of automated posts and optional viral milestones, with privacy-safe opt-in and honest zeros.
+- **Affected systems:** `packages/social-mcp` workspace settings, public stats endpoint, `postpath/` homepage and privacy page.
+- **Rollback:** Revert the PR commits. The SQLite setting can remain unused.
+
 ## 2026-12-26: PostPath public roadmap and homepage visual overhaul
 
 - **Owner / status:** Model Council consensus, implemented on `cursor/postpath-visual-overhaul-8c11`. No merge and no public deploy.

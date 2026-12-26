@@ -503,3 +503,25 @@ test("two workspaces never see each other's numbers, and clients see none", asyn
     assert.doesNotMatch(client, /7\.8M|7,770,000|followers|subscribers|net-card|Avg\. interactions/i);
   }, { metrics });
 });
+
+test("overview cards keep missing counts as a dash and coverage notes on one footer line", async () => {
+  await withEngine(async ({ engine, net }) => {
+    await engine.upsertProfile({ id: "north", name: "North" });
+    for (const id of ["harbor", "north"]) {
+      for (const platform of ["facebook", "instagram", "youtube", "linkedin"]) connect(engine, platform, id);
+      await published(engine, "facebook", { profileId: id });
+      await published(engine, "instagram", { profileId: id });
+      await published(engine, "youtube", { profileId: id });
+    }
+    net.answers.insights = (url) => (String(url).includes("north") ? metaError(10) : reply({ data: [{ name: "views", values: [{ value: 500 }] }, { name: "post_media_view", values: [{ value: 500 }] }] }));
+    net.answers.followers = (url) => reply(url.pathname.includes("ig-") ? { followers_count: "many" } : { followers_count: 1200 });
+    await engine.refreshMetrics();
+    const { html } = look(engine);
+    const strip = /<ul class="net-strip">([\s\S]*?)<\/ul>/.exec(html)?.[1] || "";
+    assert.match(strip, /title="Not available">—/);
+    assert.doesNotMatch(strip, /<span class="none">Not available<\/span>/);
+    assert.doesNotMatch(strip, /<small>\d+ of \d+ accounts<\/small>/);
+    assert.match(strip, /class="note net-card-foot">[^<]*\d+ of \d+ accounts/);
+    assert.match(html, /YouTube does not allow adding channels together/);
+  });
+});

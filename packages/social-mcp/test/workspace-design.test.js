@@ -63,7 +63,9 @@ test("pages only load files from paths the production proxy lets through", async
 
 test("email alerts are switches with the quiet defaults on", () => {
   const html = workspace("settings");
-  assert.equal((html.match(/role="switch"/g) || []).length, 4);
+  assert.equal((html.match(/role="switch"/g) || []).length, 5);
+  assert.match(html, /Share anonymized viral milestones on PostPath's live chart/);
+  assert.doesNotMatch(html, /name="share_public_viral_stats"[^>]*checked/);
   assert.match(html, /name="problems" value="1" checked/);
   assert.match(html, /name="daily_recap" value="1" checked/);
   assert.doesNotMatch(html, /name="(?:approvals|published)" value="1" checked/);
@@ -232,6 +234,14 @@ test("brand logo form saves https links, survives a rename, and rejects private 
     await desk.stop?.();
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("Command Center platform cards keep words intact and use a spacious grid", () => {
+  const css = readFileSync(join(here, "../src/desk/public/assets/workspace.css"), "utf8");
+  assert.match(css, /\.net-strip \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(css, /@media \(max-width: 980px\) \{[\s\S]*\.net-strip \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/);
+  assert.match(css, /\.net-card dt, \.net-card dd, \.net-card \.none, \.net-card \.note, \.net-card small, \.net-card \.big-figure, \.by-channel span \{ word-break: normal; overflow-wrap: normal; \}/);
+  assert.doesNotMatch(css, /\.net-card dd \{[^}]*overflow-wrap:\s*anywhere/);
 });
 
 test("the workspace and the marketing site ship the same logo", () => {

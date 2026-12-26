@@ -1371,6 +1371,16 @@ function creditPillLabel(aiCredits) {
   return `${allowance} credits`;
 }
 
+function creditPlanName(aiCredits) {
+  const plan = String(aiCredits?.plan_tier || "free").toLowerCase();
+  if (plan === "trial") return "Trial";
+  if (plan === "starter" || plan === "pro") return "Starter";
+  if (plan === "growth") return "Growth";
+  // Credit snapshots store Agency as "agency" after planTierId maps scale.
+  if (plan === "agency" || plan === "scale") return "Agency";
+  return "Free";
+}
+
 function creditTopupButton(aiCredits) {
   if (!aiCredits?.topup) return "";
   const disclosure = `<p class="note">250 AI Credits — $15 one-time purchase. Does not renew automatically.</p>`;
@@ -1380,6 +1390,10 @@ function creditTopupButton(aiCredits) {
 
 function aiCreditsPanel(aiCredits, { manage = true } = {}) {
   if (!aiCredits) return "";
+  const remaining = Number(aiCredits.monthly_remaining || 0);
+  const allowance = Number(aiCredits.monthly_allowance || 0);
+  const filled = allowance > 0 ? Math.max(0, Math.min(100, Math.round((remaining / allowance) * 100))) : 0;
+  const freePlan = String(aiCredits.plan_tier || "free").toLowerCase() === "free" && allowance === 0;
   const keys = (aiCredits.byok || [])
     .map(
       (row) => `<li class="ai-key-row"><div class="who"><strong>${esc(row.provider)}</strong><span class="note">${esc(row.masked)}${row.base_url ? ` · ${esc(row.base_url)}` : ""}</span></div>
@@ -1394,10 +1408,20 @@ ${manage ? `<form method="post" action="/api/ai/keys/${encodeURIComponent(row.pr
     ["openrouter", "OpenRouter"],
     ["ollama", "Local Ollama"],
   ];
+  const byokOpen = Boolean(aiCredits.byok_configured || (aiCredits.byok || []).length);
   return `<section class="panel reveal" id="ai-credits">
 <h2>AI &amp; Credits</h2>
-<p class="note">${esc(creditPillLabel(aiCredits) || "Free")}. Hosted copy costs 1 credit and images cost 5. Your own AI key and connected AI apps stay unlimited.</p>
+<div class="ai-balance">
+<p class="ai-plan">${esc(creditPlanName(aiCredits))}</p>
+<p class="ai-remaining"><b>${remaining.toLocaleString("en-US")}</b> / ${allowance.toLocaleString("en-US")} credits left this month</p>
+<div class="ai-meter" role="progressbar" aria-valuemin="0" aria-valuemax="${allowance || 0}" aria-valuenow="${remaining}" aria-label="Monthly AI credits remaining"><span style="width:${filled}%"></span></div>
+<p class="note">1 credit per post · 5 per image · resets monthly</p>
+${aiCredits.bonus_credits ? `<p class="note">${Number(aiCredits.bonus_credits).toLocaleString("en-US")} bonus credits never expire.</p>` : ""}
+${freePlan ? `<a class="btn yes" href="/?tab=billing">Upgrade plan</a>` : ""}
 ${creditTopupButton(aiCredits)}
+</div>
+<details class="ai-advanced"${byokOpen ? " open" : ""}>
+<summary>Advanced: Use your own AI key</summary>
 ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <label>Provider
 <select name="provider">${providers.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select>
@@ -1405,7 +1429,7 @@ ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 <label>API key
 <input name="api_key" type="password" autocomplete="off" placeholder="Paste a key. PostPath stores it encrypted." />
 </label>
-<label data-ai-url>Ollama or custom URL
+<label data-ai-url hidden>Ollama or custom URL
 <input name="base_url" type="url" placeholder="http://127.0.0.1:11434" />
 </label>
 <label>Default model (optional)
@@ -1416,6 +1440,7 @@ ${manage ? `<form class="ai-key-form" method="post" action="/api/ai/keys">
 ` : `<p class="note">Ask the workspace owner to add your own AI key.</p>`}
 <p class="note">Your key is stored encrypted and used to send your requests to your selected provider, whose terms and charges apply. You can remove it anytime.</p>
 <ul class="ai-key-list">${keys || `<li class="note">No personal AI keys saved yet.</li>`}</ul>
+</details>
 </section>`;
 }
 
@@ -1536,16 +1561,35 @@ function appearancePanel(theme = "dark") {
   return `<section class="panel reveal" id="appearance" style="--i:0"><h2>Appearance</h2><p class="note">Choose Light, Dark, or match your device. Saved in this browser.</p>${themeToggle({ current: theme, id: "settings-theme" })}</section>`;
 }
 
-function settingsPanel(notifications, saved, { team = false, theme = "dark", aiCredits = null, manage = true } = {}) {
-  const title = `<header class="page-head reveal"><div><h1>Settings</h1><p>Appearance, AI credits, and the emails this workspace sends you.</p></div>${team ? settingsNav("settings") : ""}</header>`;
+const VIRAL_DONE = {
+  viral_on: "Saved. Anonymized viral milestones from this workspace can count on PostPath's live chart.",
+  viral_off: "Saved. This workspace is no longer counted on the live viral chart.",
+};
+
+function viralStatsPanel({ manage = true, sharePublicViralStats = false, saved = false, done = "" } = {}) {
+  if (!manage) return "";
+  const note = Object.hasOwn(VIRAL_DONE, done) ? VIRAL_DONE[done] : saved ? "Saved." : "";
+  return `<section class="panel reveal" id="viral-stats" style="--i:2">
+<h2>Live chart</h2>
+<p class="note">Off by default. PostPath never shares brand names, handles, or post content. If you opt in, only anonymized performance milestones from this workspace can count on the public chart. YouTube data is never included.</p>
+${note ? `<p class="ok" role="status" data-viral-saved>${icon("check")}${esc(note)}</p>` : `<p class="ok" role="status" data-viral-saved hidden>${icon("check")}Saved.</p>`}
+<form method="post" action="/workspace/viral-stats" data-viral-opt-in-form>
+<label class="alert-row item"><span class="glyph">${icon("settings")}</span><span class="copy"><span class="title">Share anonymized viral milestones on PostPath's live chart<span class="badge">Opt-in</span></span><span class="sub">Counts stay anonymous. Brand names, handles, and post text stay private. YouTube is excluded.</span></span><input type="checkbox" role="switch" name="share_public_viral_stats" value="1" data-viral-opt-in${sharePublicViralStats ? " checked" : ""} /></label>
+<div class="save-bar"><button class="btn yes" type="submit" data-busy-label="Saving"><span data-label>Save chart setting</span></button></div>
+</form>
+</section>`;
+}
+
+function settingsPanel(notifications, saved, { team = false, theme = "dark", aiCredits = null, manage = true, sharePublicViralStats = false, done = "" } = {}) {
+  const title = `<header class="page-head reveal"><div><h1>Settings</h1><p>Appearance, AI credits, the live chart, and the emails this workspace sends you.</p></div>${team ? settingsNav("settings") : ""}</header>`;
   const head = (text) => `<header class="page-head reveal settings-sub"><div><h2>Email alerts</h2><p>${text}</p></div></header>`;
-  const appearance = `${title}${appearancePanel(theme)}${aiCreditsPanel(aiCredits, { manage })}`;
+  const appearance = `${title}${appearancePanel(theme)}${aiCreditsPanel(aiCredits, { manage })}${viralStatsPanel({ manage, sharePublicViralStats, saved, done })}`;
   if (!notifications) {
     return `${appearance}${head("Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.")}`;
   }
   return `${appearance}${head(`We send these to <strong>${esc(notifications.email)}</strong>, whichever AI app wrote the post.`)}
 <p class="lead-note">${esc(EMAIL_ALERTS_COPY)}</p>
-${saved ? `<p class="ok" role="status">${icon("check")}Saved.</p>` : ""}
+${saved && !Object.hasOwn(VIRAL_DONE, done) ? `<p class="ok" role="status">${icon("check")}Saved.</p>` : ""}
 <form method="post" action="/workspace/notifications">
 <div class="alerts">
 ${NOTIFICATION_PREFS.map(
@@ -1696,6 +1740,7 @@ export function workspacePage({
   compose = "",
   mcpConsentAt = "",
   aiCredits = null,
+  sharePublicViralStats = false,
 } = {}) {
   let wanted = resolveWorkspaceTab(tab) || tab;
   if (wanted === "team" && !team) wanted = "settings";
@@ -1763,7 +1808,7 @@ ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</s
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed, aiCredits });
   } else if (currentTab === "settings") {
-    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team), theme: appearance, aiCredits, manage })}${googlePanel(google)}`;
+    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team), theme: appearance, aiCredits, manage, sharePublicViralStats, done })}${googlePanel(google)}`;
   } else if (currentTab === "team") {
     body = teamPanel(team, { done: teamDone, draft: teamDraft, atTopPlan: planLabel(trial) === "Agency" });
   } else if (currentTab === "developer") {
