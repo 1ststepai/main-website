@@ -23,6 +23,11 @@ function searchBlob(article) {
     .toLowerCase();
 }
 
+function renderListHtml(tag, lines, marker) {
+  const items = lines.map((line) => `<li>${escapeHtml(line.replace(marker, ""))}</li>`).join("");
+  return `<${tag}>${items}</${tag}>`;
+}
+
 export function renderAnswerHtml(answer) {
   const blocks = String(answer || "")
     .trim()
@@ -31,10 +36,10 @@ export function renderAnswerHtml(answer) {
     .map((block) => {
       const lines = block.split("\n").map((line) => line.trim()).filter(Boolean);
       if (lines.length && lines.every((line) => /^\d+\.\s+/.test(line))) {
-        return `<ol>${lines.map((line) => `<li>${escapeHtml(line.replace(/^\d+\.\s+/, ""))}</li>`).join("")}</ol>`;
+        return renderListHtml("ol", lines, /^\d+\.\s+/);
       }
       if (lines.length && lines.every((line) => /^[-*]\s+/.test(line))) {
-        return `<ul>${lines.map((line) => `<li>${escapeHtml(line.replace(/^[-*]\s+/, ""))}</li>`).join("")}</ul>`;
+        return renderListHtml("ul", lines, /^[-*]\s+/);
       }
       return `<p>${escapeHtml(lines.join(" "))}</p>`;
     })

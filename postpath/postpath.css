@@ -3212,7 +3212,7 @@ body { font-weight: 400; }
   outline: 2px solid var(--electric-soft);
   outline-offset: 3px;
 }
-.help-status { margin: 1rem 0 0; color: var(--muted); font-size: 0.92rem; }
+.help-status { display: block; margin: 1rem 0 0; color: var(--muted); font-size: 0.92rem; }
 .help-empty {
   margin-top: 1rem;
   padding: 1rem 1.05rem;
