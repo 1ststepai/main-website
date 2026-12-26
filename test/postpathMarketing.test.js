@@ -30,6 +30,10 @@ test("PostPath marketing page carries product identity and conversion hooks", as
   assert.match(html, /PostPath keeps every brand in its own lane/);
   assert.match(html, /founders and small agencies managing multiple brands/);
   assert.match(html, /Live Activity/);
+  assert.match(html, /Live on PostPath/);
+  assert.match(html, /data-live-stats/);
+  assert.match(html, /Opt-In Viral Wins/);
+  assert.doesNotMatch(html, /by 1stStep\.ai/);
   assert.doesNotMatch(html, /data-proof-link|Run on PostPath/);
   assert.doesNotMatch(html, /PostPath by 1stStep\.ai/);
   assert.doesNotMatch(html, /1stStep\.ai puts you on the PostPath|1stStep\.ai gets you in the door|1stStep\.ai gets you set up and puts you on the PostPath/);
@@ -649,6 +653,8 @@ test("PostPath privacy and terms pages name the operator and live controls", asy
   assert.match(privacy, /media metadata/);
   assert.match(privacy, /audit and approval logs/i);
   assert.match(privacy, /does not sell user data/i);
+  assert.match(privacy, /Viral milestone counts are strictly opt-in/);
+  assert.match(privacy, /never include YouTube data/);
   assert.match(privacy, /browser-bot/);
   assert.match(privacy, /data deletion|delete/i);
   assert.match(privacy, /Google API Services User Data Policy/);

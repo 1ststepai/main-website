@@ -63,7 +63,9 @@ test("pages only load files from paths the production proxy lets through", async
 
 test("email alerts are switches with the quiet defaults on", () => {
   const html = workspace("settings");
-  assert.equal((html.match(/role="switch"/g) || []).length, 4);
+  assert.equal((html.match(/role="switch"/g) || []).length, 5);
+  assert.match(html, /Share anonymized viral milestones on PostPath's live chart/);
+  assert.doesNotMatch(html, /name="share_public_viral_stats"[^>]*checked/);
   assert.match(html, /name="problems" value="1" checked/);
   assert.match(html, /name="daily_recap" value="1" checked/);
   assert.doesNotMatch(html, /name="(?:approvals|published)" value="1" checked/);
