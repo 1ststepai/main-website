@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { POSTPATH_TIERS } from "./billing.js";
 import { GOOGLE_G, MARK_SVG, QUEUE_EMPTY_ART, brandTile, icon } from "./icons.js";
 import { EMAIL_ALERTS_COPY, NOTIFICATION_PREFS, heldForPayment, networkName, plainReason } from "./notifications.js";
+import { recoveryCard } from "./recoveryView.js";
+import { getPlatformPublishStatus } from "./platformReadiness.js";
 import { DRAFT_FIELD_LIMITS } from "./publish/validate.js";
 import { TIKTOK_MUSIC_CONFIRMATION, TIKTOK_PRIVACY_LABELS } from "./publish/tiktok.js";
 import { WEEKDAYS, contentType, hasTitle, isLater, textLimit, upcomingPosts } from "./postView.js";
@@ -68,7 +70,7 @@ function networksNote({ linkedin, pinterest, tiktok } = {}) {
   const later = [
     linkedin ? "LinkedIn Company Pages" : "LinkedIn",
     "X",
-    !tiktok && "TikTok",
+    tiktok ? "TikTok publishing until app review approval" : "TikTok",
     !pinterest && "Pinterest",
   ].filter(Boolean);
   return `Connect ${live.slice(0, -1).join(", ")}, and ${live.at(-1)}. ${later.join(", ")}, and more are not available yet.`;
@@ -1072,12 +1074,13 @@ function waitingClient(links) {
   return `<p class="when">${icon("link")}<span>Waiting for ${esc(names.length ? [...new Set(names)].join(", ") : "your client")}. The link works until ${whenTag(Math.max(...links.map((link) => link.expires_at)))}.</span></p>`;
 }
 
-function postQueueCard(item, profile, { ownerSignedIn, scheduled, access = OWNER_ACCESS, sent = [], canSend = false }) {
+function postQueueCard(item, profile, { ownerSignedIn, scheduled, access = OWNER_ACCESS, sent = [], canSend = false, env = process.env }) {
   const brand = brandName(profile);
   const verb = isLater(item.scheduled_at) ? "schedule" : "publish";
+  const ready = getPlatformPublishStatus(item.platform, { env });
   // One-click approval only when the card already shows everything the review page would.
   const reviewPath = ownerSignedIn ? approvePath(item.approval_url) : "";
-  const direct = access.approve && item.connected && !item.changed && !item.sample_only && item.platform !== "youtube" ? reviewPath : "";
+  const direct = ready.live && access.approve && item.connected && !item.changed && !item.sample_only && item.platform !== "youtube" ? reviewPath : "";
   const editable = Boolean(item.editable && reviewPath);
   const card = `${postPreview(item, profile, editable ? {} : null)}
 <div class="card-foot">
@@ -1085,12 +1088,13 @@ ${editable ? timeEditor(item, access) : scheduleRow(item, access)}
 ${waitingClient(sent)}
 ${scheduled.length ? `<p class="note">${scheduled.length} already scheduled for this brand. Next: ${whenTag(scheduled[0].scheduled_at)}</p>` : ""}
 ${item.changed ? `<ul class="facts"><li class="warn">${icon("alert")}This draft changed after you approved it</li></ul>` : ""}
+${!ready.live ? `<p class="note" role="status">${esc(ready.reason)}</p>` : ""}
 ${reviewFacts(item, profile)}
 ${editable ? editActions({ approve: Boolean(direct), discardHref: "/owner", name: brand, className: "queue-actions" }) : ""}
 <div class="queue-actions settled">${
     direct
       ? `<button class="btn glow queue-approve" type="submit" name="decision" value="approve" data-busy-label="${verb === "schedule" ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>Approve &amp; ${verb}<span class="sr-only"> to ${esc(brand)}</span></span></button><a class="btn no desk-only" href="${esc(item.approval_url)}">Review</a>`
-      : `<a class="btn yes queue-approve" href="${esc(item.approval_url || "/owner")}">Review &amp; ${access.approve ? "approve" : "edit"}<span class="sr-only"> for ${esc(brand)}</span></a>`
+      : `<a class="btn yes queue-approve" href="${esc(item.approval_url || "/owner")}">${ready.live ? `Review &amp; ${access.approve ? "approve" : "edit"}` : "Review"}<span class="sr-only"> for ${esc(brand)}</span></a>`
   }${item.editable ? `<a class="btn no queue-edit" href="/workspace/compose?post=${encodeURIComponent(item.id)}">Edit</a>` : ""}${
     (canSend && reviewPath && !item.sample_only && !profile.read_only && item.platform !== "youtube") || (access.manage && ownerSignedIn) || (direct && item.approval_url)
       ? `<details class="menu queue-more"><summary aria-label="More actions">${icon("more")}<span class="phone-only">More</span></summary><div class="pop right">${direct && item.approval_url ? `<a class="phone-only" href="${esc(item.approval_url)}">Review</a>` : ""}${canSend && reviewPath && !item.sample_only && !profile.read_only && item.platform !== "youtube" ? `<a href="${esc(reviewPath)}#client-links">${icon("link")}Send to client</a>` : ""}${access.manage && ownerSignedIn ? deletePostButton(item, { brand, question: DELETE_DRAFT }) : ""}</div></details>`
@@ -1115,7 +1119,7 @@ function clientReplies(replies, profiles) {
   return `<section class="panel reveal" id="client-replies"><h2>Client replies</h2><ul class="history">${rows.join("")}</ul></section>`;
 }
 
-function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false } = {}) {
+function queueCards(items, profiles, { ownerSignedIn = false, posts = [], access = OWNER_ACCESS, waiting = {}, canSend = false, env = process.env } = {}) {
   const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
   if (!items?.length) {
     return `<section class="panel empty reveal" style="--i:1">
@@ -1130,7 +1134,7 @@ ${access.connectAi ? `<a class="btn yes" href="/?tab=ai">Connect AI</a>` : ""}
       const profile = brands.get(item.profile_id) || { id: item.profile_id || "Brand" };
       const content =
         item.kind === "post"
-          ? postQueueCard(item, profile, { ownerSignedIn, access, canSend, sent: waiting[item.id], scheduled: upcomingPosts({ posts, pendingItems: items, profileId: item.profile_id, excludeId: item.id }) })
+          ? postQueueCard(item, profile, { ownerSignedIn, access, canSend, env, sent: waiting[item.id], scheduled: upcomingPosts({ posts, pendingItems: items, profileId: item.profile_id, excludeId: item.id }) })
           : `<div class="post-head">${brandOnNetwork(profile, item.platform)}<div class="who"><strong>${esc(brandName(profile))}</strong><span>${esc(networkName(item.platform) || item.platform || "Account")}</span></div><span class="pill info">Account change</span></div>
 <p class="caption">${esc(item.title || "")}</p>
 <div class="card-foot"><ul class="facts"><li>${icon("shield")}${access.manage ? "Waiting for your review. Use Approve all to accept it." : "Only the workspace owner can accept this."}</li></ul></div>`;
@@ -1581,7 +1585,7 @@ ${NOTIFICATION_PREFS.map(
 </form>`;
 }
 
-function historyRow(post, { profile, connected, paymentPaused, manage = true }) {
+function historyRow(post, { profile, connected, paymentPaused, manage = true, env = process.env }) {
   const brand = brandName(profile);
   const network = networkName(post.platform);
   const publishButton = (label) =>
@@ -1614,8 +1618,8 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true }) 
     when = waiting ? post.scheduled_at : "";
   } else if (post.status === "failed") {
     tone = "bad";
-    status = `Did not publish. ${plainReason(post)}`;
-    action = retry("Try again");
+    status = "Did not publish.";
+    action = recoveryCard(post, { env, manage });
   } else if (heldForPayment(post)) {
     tone = "warn";
     status = `On hold. ${plainReason(post)}`;
@@ -1638,14 +1642,15 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true }) 
     ? `${deletePostForm(post.id)}${deletePostButton(post, { brand, question: live ? `Remove this post from PostPath? Anything already on ${network} stays there.` : `Delete this post? It will not go out, and this can't be undone.`, label: live ? "Remove" : "Delete" })}`
     : "";
   const label = `${esc(status)}${when ? ` ${whenTag(when)}` : ""}`;
-  return `<li>${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}</div>${action || remove ? `<div class="act">${action}${remove}</div>` : ""}</li>`;
+  const failed = post.status === "failed";
+  return `<li class="${failed ? "failed-post" : ""}">${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}${failed ? action : ""}</div>${failed ? (remove ? `<div class="act">${remove}</div>` : "") : action || remove ? `<div class="act">${action}${remove}</div>` : ""}</li>`;
 }
 
-function postHistory({ posts, pendingItems, profiles, connections, paymentPaused = false, manage = true }) {
+function postHistory({ posts, pendingItems, profiles, connections, paymentPaused = false, manage = true, env = process.env }) {
   const pending = new Set((pendingItems || []).map((item) => item.id));
   const rows = (posts || [])
-    .filter((post) => !post.sample_only && !pending.has(post.id))
-    .filter((post) => post.status !== "draft" || post.approval?.status === "approved")
+    .filter((post) => !post.sample_only && (!pending.has(post.id) || post.status === "failed"))
+    .filter((post) => post.status !== "draft" || post.approval?.status === "approved" || post.status === "failed")
     .slice(0, 15)
     .map((post) =>
       historyRow(post, {
@@ -1653,6 +1658,7 @@ function postHistory({ posts, pendingItems, profiles, connections, paymentPaused
         connected: (connections || []).some((row) => row.profile_id === post.profile_id && row.platform === post.platform && isConnected(row)),
         paymentPaused,
         manage,
+        env,
       }),
     )
     .join("");
@@ -1721,6 +1727,7 @@ export function workspacePage({
   compose = "",
   mcpConsentAt = "",
   aiCredits = null,
+  env = process.env,
 } = {}) {
   let wanted = resolveWorkspaceTab(tab) || tab;
   if (wanted === "team" && !team) wanted = "settings";
@@ -1780,10 +1787,10 @@ ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
 ${chosenBrandId ? `<p class="note">Showing drafts for ${esc(brandName(brand))}. <a href="/owner">Show every brand</a></p>` : ""}
-${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included) })}
+${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env })}
 ${scheduledOverview({ profiles, posts, pendingItems: queueItems })}
 ${clientReplies(clientLinks?.replies, profiles)}
-${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused), manage: access.manage })}
+${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused), manage: access.manage, env })}
 ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve posts, turn on Auto-post, or publish without you. To change a brand's Posting setting, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`}`;
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed, aiCredits });

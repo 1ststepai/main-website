@@ -1,5 +1,6 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { assertNetworkAvailable, linkedinConfigured, livePlatforms, pinterestConfigured, tiktokConfigured } from "./livePlatforms.js";
+import { assertPlatformCanQueue, platformIsLive } from "./platformReadiness.js";
 import { mcpError } from "./errors.js";
 import { resolveSafeMediaPath } from "./mediaPath.js";
 import { decryptJson, encryptJson } from "./crypto.js";
@@ -619,6 +620,7 @@ export function createEngine({
     if (!available.includes(platform)) {
       throw mcpError("invalid_platform", `PostPath can draft for ${available.join(", ")} today. More networks are coming.`);
     }
+    assertPlatformCanQueue(platform, env, "create");
     const board = await draftBoard(platform, profile.id, input.board_id);
     const altText = optionalAltText(platform, input.alt_text);
     const stamp = new Date(now()).toISOString();
@@ -756,6 +758,7 @@ export function createEngine({
     }
     const before = { ...post, media: Array.isArray(post.media) ? [...post.media] : post.media };
     const proposedAt = proposedTime(input.scheduled_at);
+    if (proposedAt) assertPlatformCanQueue(post.platform, env, "schedule");
     const wasApproved = approvalIsValid(post);
     if (wasApproved) post.approved_snapshot = snapshotApprovedPost(post);
     const changes = { ...input, ...(input.scheduled_at === undefined ? {} : { scheduled_at: proposedAt }), board };
@@ -955,6 +958,7 @@ export function createEngine({
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     if (post.sample_only) throw mcpError("sample_only", "This is a Practice post. It stays on this desk and cannot be scheduled or published.", 409);
+    assertPlatformCanQueue(post.platform, env, "schedule");
     const privateYoutubeWarning =
       post.platform === "youtube" && (post.privacy_status || "private") === "private" && !confirm_private
         ? "This YouTube video is Private. Confirm Unlisted or Public if you want it visible."
@@ -1221,6 +1225,7 @@ export function createEngine({
       store.savePost(post);
       return { post, ...approvalFields(post), practice: true, publishes: false };
     }
+    if (decision === "approve") assertPlatformCanQueue(post.platform, env, "approve");
     if (decision === "approve" && post.platform === "youtube" && client) {
       throw mcpError("youtube_session_required", "YouTube approval needs a signed-in PostPath workspace session.", 403);
     }
@@ -1650,6 +1655,7 @@ export function createEngine({
       throw mcpError("publishing_off", "Publishing is still off for this brand. Approve the draft, then turn on publishing when you are ready.", 409);
     }
     store.assertProfileWritable(post.profile_id);
+    assertPlatformCanQueue(post.platform, env, "publish");
     assertPublishable(post, force);
     if (post.approval?.status === "rejected") {
       throw mcpError("approval_rejected", "This post was rejected and cannot be published.", 409);
@@ -1904,6 +1910,7 @@ export function createEngine({
       const post = store.getPost(id);
       if (!isDue(post)) continue;
       try {
+        assertPlatformCanQueue(post.platform, env, "publish");
         if (post.platform === "youtube") assertYoutubeHumanApproval(post);
         assertPublishEntitlements(post);
         results.push(await sendPost({ post_id: post.id, force: true, scheduled: true }));
@@ -2680,6 +2687,7 @@ export function createEngine({
     const posts = heldPostsForProvider(provider);
     const rescheduled = [];
     for (const post of posts) {
+      if (!platformIsLive(post.platform, { env })) continue;
       const next = nextValidSlot(post.scheduled_at, now());
       const unchanged = post.approval?.content_hash && post.approval.content_hash === draftContentHash(post);
       post.scheduled_at = next;
@@ -2692,6 +2700,67 @@ export function createEngine({
       rescheduled.push(post);
     }
     return { rescheduled, auto_resumed: false };
+  }
+
+  function requireOwnedPost(postId) {
+    const post = store.getPost(postId);
+    if (!post) throw mcpError("not_found", "Post not found.", 404);
+    store.assertProfileWritable(post.profile_id);
+    return post;
+  }
+
+  async function movePostToDraft({ post_id }) {
+    const post = requireOwnedPost(post_id);
+    if (!["failed", "scheduled", "on_hold"].includes(post.status)) {
+      throw mcpError("invalid_status", "Only a failed, scheduled, or held post can move back to Drafts.", 409);
+    }
+    post.status = "draft";
+    post.scheduled_at = null;
+    post.schedule_bound = false;
+    post.hold_reason = null;
+    post.updated_at = new Date(now()).toISOString();
+    store.savePost(post);
+    store.appendAudit({
+      id: store.newId("aud"),
+      at: post.updated_at,
+      action: "moved_to_draft",
+      profile_id: post.profile_id,
+      post_id: post.id,
+    });
+    return { post };
+  }
+
+  async function retryFailedPost({ post_id }) {
+    const post = requireOwnedPost(post_id);
+    if (post.status !== "failed") throw mcpError("invalid_status", "Only a failed post can be retried.", 409);
+    assertPlatformCanQueue(post.platform, env, "publish");
+    if (post.platform === "youtube") assertYoutubeHumanApproval(post);
+    return publishPost({ post_id: post.id, force: true });
+  }
+
+  async function rescheduleFailedPost({ post_id, hours = 1 }) {
+    const post = requireOwnedPost(post_id);
+    if (post.status !== "failed") throw mcpError("invalid_status", "Only a failed post can be rescheduled.", 409);
+    assertPlatformCanQueue(post.platform, env, "schedule");
+    const waitHours = Math.max(1, Math.min(24, Number(hours) || 1));
+    const next = new Date(now() + waitHours * 60 * 60 * 1000).toISOString();
+    post.scheduled_at = next;
+    post.status = "scheduled";
+    post.error = null;
+    post.hold_reason = null;
+    post.schedule_bound = true;
+    if (post.platform === "youtube") post.approval = null;
+    post.updated_at = new Date(now()).toISOString();
+    store.savePost(post);
+    store.appendAudit({
+      id: store.newId("aud"),
+      at: post.updated_at,
+      action: "rescheduled_failed",
+      profile_id: post.profile_id,
+      post_id: post.id,
+      detail: post.scheduled_at,
+    });
+    return { post };
   }
 
   async function restoreApprovedVersion({ post_id }) {
@@ -2741,6 +2810,7 @@ export function createEngine({
     if (post.status === "delivery_uncertain") {
       throw mcpError("delivery_uncertain", deliveryUncertainCopy(post.platform), 409);
     }
+    assertPlatformCanQueue(post.platform, env, "publish");
     if (!approvalIsValid(post)) throw mcpError("approval_required", "Review and approve this post first.", 403);
     await turnOnPublishing({ profile_id: post.profile_id });
     post.status = "scheduled";
@@ -2884,6 +2954,9 @@ export function createEngine({
     refreshMappedTokensFromDiscovery,
     heldPostsForProvider,
     rescheduleFailedPosts,
+    movePostToDraft,
+    retryFailedPost,
+    rescheduleFailedPost,
     restoreApprovedVersion,
     turnOnPublishing,
     queueApprovedPost,

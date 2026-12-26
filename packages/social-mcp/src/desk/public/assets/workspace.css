@@ -985,6 +985,18 @@ details.manual { margin-top: 26px; }
 .history .who { flex: 1; min-width: 0; }
 .history .tags { display: flex; flex-wrap: wrap; gap: 7px; }
 .history .text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 2px 0 6px; font-size: 0.9rem; overflow-wrap: anywhere; }
+.history li.failed-post { align-items: flex-start; flex-wrap: wrap; }
+.recovery { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--inset); }
+.recovery.compact { margin-top: 8px; padding: 10px 12px; }
+.recovery-title { margin: 0 0 4px; color: var(--text); font-size: 0.95rem; font-weight: 650; }
+.recovery-copy { margin: 0; color: var(--body); font-size: 0.88rem; }
+.recovery-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.recovery-actions form { margin: 0; }
+.recovery-raw { margin-top: 8px; }
+.recovery-raw summary { color: var(--muted); font-size: 0.78rem; cursor: pointer; }
+.recovery-raw pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-size: 0.75rem; }
+.platform-pending-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.platform-pending { margin-top: 8px; }
 
 /* Command Center */
 .bc-0 { --bc: #22d3ee; }

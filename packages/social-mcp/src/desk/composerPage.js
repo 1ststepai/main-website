@@ -4,6 +4,7 @@ import { esc } from "../pages.js";
 import {
   WEB_MEDIA_ACCEPT,
   composerCharLimits,
+  composerChoices,
   composerPlatforms,
   hashtagGuidance,
   platformMediaHint,
@@ -74,9 +75,17 @@ export function composerBody({
   aiCredits = null,
 } = {}) {
   if (draft.scheduled_at && !draft.when) draft = { ...draft, when: "later", local_time: String(draft.scheduled_at).slice(0, 16) };
+  const choices = composerChoices(env);
   const platforms = composerPlatforms(env);
   const brandId = draft.profile_id || post?.profile_id || selectedBrandId || profiles[0]?.id || "";
-  const platform = draft.platform || post?.platform || (platforms.includes(draft.requested_platform) ? draft.requested_platform : "") || platforms[0] || "facebook";
+  const requested = draft.platform || post?.platform || draft.requested_platform || "";
+  const requestedChoice = choices.find((choice) => choice.id === requested);
+  const platform = post?.platform && requestedChoice
+    ? requested
+    : (requestedChoice?.live ? requested : "") || platforms[0] || "facebook";
+  const selectedChoice = choices.find((choice) => choice.id === platform);
+  const pendingNote = selectedChoice && !selectedChoice.live ? selectedChoice.reason : "";
+  const pendingChoices = choices.filter((choice) => !choice.live);
   const limits = composerCharLimits(platform);
   const caption = draft.caption ?? (post ? (platform === "youtube" || platform === "pinterest" ? post.description || post.caption : post.caption) : "") ?? "";
   const title = draft.title ?? post?.title ?? "";
@@ -161,9 +170,12 @@ ${editing ? `<input type="hidden" name="post_id" value="${esc(post.id)}" />` : "
 <select name="profile_id" data-composer-brand required>${profiles.map((profile) => option(profile.id, profile.name || profile.id, profile.id === brandId)).join("")}</select>
 </label>
 <label>Platform
-<select name="platform" data-composer-platform required>${platforms.map((id) => option(id, PLATFORM_LABELS[id] || id, id === platform)).join("")}</select>
+<select name="platform" data-composer-platform required>${choices.map((choice) => `<option value="${esc(choice.id)}"${choice.id === platform ? " selected" : ""}${choice.live ? "" : " disabled"}>${esc(choice.live ? choice.label : choice.pill || `${choice.label} · Awaiting approval`)}</option>`).join("")}</select>
 </label>
+${post && selectedChoice && !selectedChoice.live ? `<input type="hidden" name="platform" value="${esc(platform)}" />` : ""}
 </div>
+${pendingNote ? `<p class="note platform-pending" role="status">${esc(pendingNote)}</p>` : ""}
+${pendingChoices.length ? `<p class="platform-pending-row">${pendingChoices.map((choice) => `<span class="pill warn">${esc(choice.pill)}</span>`).join("")}</p>` : ""}
 <p class="hint" data-media-hint${hint ? "" : " hidden"}>${esc(hint || "")}</p>
 <div class="score-board" data-score-board>
 <div class="score-row"><span class="score-pill" data-score-pill data-bracket="${esc(liveScore.bracket)}">${esc(String(liveScore.total))} / 100</span>
@@ -279,7 +291,7 @@ ${suggestionGroup("mention", "Ranked @Mentions", suggestions.mentions)}
 </label>
 <div class="composer-actions compose-save">
 <a class="btn quiet" href="/owner">Cancel</a>
-<button class="btn yes" type="submit" data-busy-label="Saving"><span data-label>${editing ? "Save changes" : "Save draft"}</span></button>
+<button class="btn yes" type="submit" data-busy-label="Saving"${selectedChoice && !selectedChoice.live && !editing ? " disabled" : ""}><span data-label>${editing ? "Save changes" : "Save draft"}</span></button>
 <a class="btn no" href="/owner">Review</a>
 </div>
 </form>

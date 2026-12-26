@@ -3,6 +3,7 @@
  * Quoted commas and newlines stay inside their cells.
  */
 import { livePlatforms } from "./livePlatforms.js";
+import { getPlatformPublishStatus } from "./platformReadiness.js";
 import { DEFAULT_TIMEZONE, nextBestSlotIso, postFormat, scoreDraft } from "./qualityScorer.js";
 import { spaceScheduledAt } from "./scheduleGuard.js";
 
@@ -126,6 +127,10 @@ export function previewCsvImport(engine, csvText, { env = process.env, now = Dat
     const platform = String(record.platform || "").trim().toLowerCase();
     if (!platform) errors.push("Platform is required.");
     else if (!platforms.includes(platform)) errors.push(`PostPath cannot draft for ${platform} on this workspace.`);
+    else {
+      const ready = getPlatformPublishStatus(platform, { env });
+      if (!ready.live) errors.push(ready.reason);
+    }
     const caption = String(record.caption || record.description || "").trim();
     const title = String(record.title || "").trim();
     const description = String(record.description || (platform === "youtube" || platform === "pinterest" ? caption : "")).trim();
@@ -133,7 +138,6 @@ export function previewCsvImport(engine, csvText, { env = process.env, now = Dat
     const mediaUrl = String(record.media_url || "").trim();
     const warning = mediaWarning(platform, mediaUrl);
     if (warning) warnings.push(warning);
-    if (platform === "tiktok") warnings.push("TikTok Direct Post is still under audit. This row stays a Review draft and will not be auto-scheduled.");
     if (platform === "youtube") warnings.push("YouTube Evergreen and CSV rows stay Review drafts. Auto-post never schedules YouTube.");
     let scheduledAt = String(record.scheduled_at || "").trim();
     if (scheduledAt && Number.isNaN(Date.parse(scheduledAt))) {

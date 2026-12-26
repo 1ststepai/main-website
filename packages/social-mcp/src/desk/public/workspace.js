@@ -84,6 +84,23 @@ function allowAction(el) {
   return window.confirm(message);
 }
 
+document.querySelectorAll("[data-copy-post]").forEach((button) => {
+  button.addEventListener("click", async () => {
+    const target = document.getElementById(button.dataset.copyPost || "");
+    const original = button.textContent;
+    let copied = true;
+    try {
+      await copyText(target?.textContent || "");
+    } catch {
+      copied = false;
+    }
+    button.textContent = copied ? "Copied!" : "Copy failed";
+    setTimeout(() => {
+      button.textContent = original;
+    }, 1800);
+  });
+});
+
 document.querySelectorAll(".copy-btn").forEach((button) => {
   const label = button.querySelector("[data-copy-label]") || button;
   const original = label.textContent;
