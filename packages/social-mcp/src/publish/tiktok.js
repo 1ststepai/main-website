@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
-import { mcpError } from "../errors.js";
+import { logSafe, mcpError } from "../errors.js";
 import { resolveSafeMediaPath } from "../mediaPath.js";
 import { postedText } from "../postView.js";
 import { beforePosting } from "./beforePosting.js";
@@ -7,7 +7,8 @@ import { providerError } from "./providerError.js";
 
 const TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/";
 const API = "https://open.tiktokapis.com/v2";
-const USER_INFO = `${API}/user/info/?fields=open_id,display_name,avatar_url,username`;
+/** Basic scope only — `username` needs `user.info.profile`, which PostPath does not request. */
+const USER_INFO = `${API}/user/info/?fields=open_id,display_name,avatar_url`;
 const CREATOR_INFO = `${API}/post/publish/creator_info/query/`;
 const DIRECT_INIT = `${API}/post/publish/video/init/`;
 const INBOX_INIT = `${API}/post/publish/inbox/video/init/`;
@@ -133,15 +134,23 @@ export async function fetchTikTokUser(accessToken, fetchImpl = fetch) {
   const payload = await readJson(response);
   const user = payload.data?.user || {};
   if (!response.ok || !tikTokOk(payload)) {
+    console.error(
+      "[postpath] TikTok user info failed",
+      Number(response.status) || 0,
+      logSafe(payload?.error?.code || ""),
+    );
     throw mcpError("oauth_failed", "The TikTok account could not be read.", 502);
   }
   const openId = String(user.open_id || "").slice(0, 80);
   if (!openId) throw mcpError("oauth_failed", "The TikTok account could not be read.", 502);
-  const username = String(user.username || user.display_name || openId).replace(/^@/, "");
+  // Username is optional (profile scope). Prefer @handle; otherwise display name or open_id — never `@Display Name`.
+  const username = String(user.username || "").replace(/^@/, "").trim();
+  const displayName = String(user.display_name || "").trim();
+  const accountLabel = username ? `@${username}` : displayName || openId;
   return {
     open_id: openId,
-    account_label: `@${username}`.slice(0, 120),
-    display_name: String(user.display_name || username).slice(0, 120),
+    account_label: accountLabel.slice(0, 120),
+    display_name: (displayName || username || openId).slice(0, 120),
     avatar: /^https:\/\//i.test(user.avatar_url || "") ? String(user.avatar_url).slice(0, 1000) : "",
   };
 }

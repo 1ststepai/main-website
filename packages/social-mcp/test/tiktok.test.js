@@ -12,7 +12,7 @@ import { tiktokConfigured } from "../src/livePlatforms.js";
 import { createSocialMcpServer } from "../src/mcp/tools.js";
 import { oauthConfig, TIKTOK_SCOPES } from "../src/oauth/providers.js";
 import { tiktokRedirectUri } from "../src/publicUrl.js";
-import { normalizeTikTokOptions, queryCreatorInfo, tiktokSecrets, waitForPublishStatus } from "../src/publish/tiktok.js";
+import { fetchTikTokUser, normalizeTikTokOptions, queryCreatorInfo, tiktokSecrets, waitForPublishStatus } from "../src/publish/tiktok.js";
 import { validateDraftForPublish } from "../src/publish/validate.js";
 import { cookieValue, googleLoginFetch, googleSignIn, withSelfServeDesk } from "./helpers/selfServeDesk.js";
 
@@ -72,7 +72,8 @@ async function withTikTok(fn, { extra, env = APP, secrets = {}, creator = CREATO
     const special = await extra?.(href, init, call);
     if (special) return special;
     if (href.startsWith(`${API}/user/info`)) {
-      return ok({ user: { open_id: OPEN_ACME, display_name: "Acme", username: "acmecooks", avatar_url: "https://example.com/a.jpg" } });
+      assert.doesNotMatch(href, /username/, "user.info.basic must not request username");
+      return ok({ user: { open_id: OPEN_ACME, display_name: "Acme", avatar_url: "https://example.com/a.jpg" } });
     }
     if (href === `${API}/post/publish/creator_info/query/`) return ok(creator);
     if (href === `${API}/post/publish/video/init/` || href === `${API}/post/publish/inbox/video/init/`) {
@@ -181,8 +182,9 @@ async function withDesk(port, fn, { envExtra = APP } = {}) {
       });
     }
     if (href.startsWith(`${API}/user/info`)) {
+      assert.doesNotMatch(href, /username/, "user.info.basic must not request username");
       return ok({
-        user: { open_id: OPEN_ACME, display_name: "Acme Cooks", username: "acmecooks", avatar_url: "https://example.com/a.jpg" },
+        user: { open_id: OPEN_ACME, display_name: "Acme Cooks", avatar_url: "https://example.com/a.jpg" },
       });
     }
     if (href === `${API}/post/publish/creator_info/query/`) return ok(CREATOR);
@@ -301,7 +303,8 @@ test("the owner connects a TikTok account to one brand with PKCE", async () => {
 
     const path = new URL(back.headers.get("location"), "http://x").pathname;
     const page = await (await get(path)).text();
-    assert.match(page, /@acmecooks/);
+    assert.match(page, /Acme Cooks/);
+    assert.doesNotMatch(page, /@Acme Cooks/, "display names with spaces are not prefixed with @");
     assert.match(page, /name="open_id_0" value="oid-acme"/);
     assert.doesNotMatch(page, /<option value="beta"/, "another brand is not offered");
     assert.equal(connectionFor(engine, "acme"), undefined, "nothing is connected before the owner confirms");
@@ -312,7 +315,7 @@ test("the owner connects a TikTok account to one brand with PKCE", async () => {
     const saved = await post(`${path}/link`, row0("acme"));
     assert.ok(saved.status < 400, await saved.clone().text());
     const row = connectionFor(engine, "acme");
-    assert.deepEqual([row.open_id, row.account_label, row.status], [OPEN_ACME, "@acmecooks", "connected"]);
+    assert.deepEqual([row.open_id, row.account_label, row.status], [OPEN_ACME, "Acme Cooks", "connected"]);
     assert.doesNotMatch(JSON.stringify(row), /tt-token|tt-refresh/);
     assert.doesNotMatch(JSON.stringify(engine.store.getConnection("acme", "tiktok")), /tt-token|tt-refresh/, "the login is encrypted at rest");
     const secrets = engine.store.readSecrets("acme", "tiktok");
@@ -658,6 +661,48 @@ test("the Approve page shows creator options and no silent public default", asyn
     assert.doesNotMatch(page, /<option value="PUBLIC_TO_EVERYONE" selected>/);
     assert.match(page, /data-tiktok-publish/);
   });
+});
+
+test("fetchTikTokUser requests basic fields only and labels without a bogus @", async () => {
+  const seen = [];
+  const user = await fetchTikTokUser("tok", async (url) => {
+    seen.push(String(url));
+    return ok({ user: { open_id: OPEN_ACME, display_name: "Acme Cooks", avatar_url: "https://example.com/a.jpg" } });
+  });
+  assert.equal(seen.length, 1);
+  assert.match(seen[0], /fields=open_id,display_name,avatar_url$/);
+  assert.doesNotMatch(seen[0], /username/);
+  assert.deepEqual(
+    [user.open_id, user.account_label, user.display_name, user.avatar],
+    [OPEN_ACME, "Acme Cooks", "Acme Cooks", "https://example.com/a.jpg"],
+  );
+
+  const withHandle = await fetchTikTokUser("tok", async () =>
+    ok({ user: { open_id: OPEN_ACME, display_name: "Acme Cooks", username: "acmecooks" } }),
+  );
+  assert.equal(withHandle.account_label, "@acmecooks");
+
+  const openOnly = await fetchTikTokUser("tok", async () => ok({ user: { open_id: OPEN_ACME } }));
+  assert.equal(openOnly.account_label, OPEN_ACME);
+
+  const errors = [];
+  const prior = console.error;
+  console.error = (...args) => errors.push(args);
+  try {
+    await assert.rejects(
+      () =>
+        fetchTikTokUser("tok", async () =>
+          reply(403, { error: { code: "scope_not_authorized", message: "nope" } }),
+        ),
+      (error) => error.code === "oauth_failed" && error.statusCode === 502,
+    );
+  } finally {
+    console.error = prior;
+  }
+  assert.equal(errors.length, 1);
+  assert.deepEqual(errors[0].slice(0, 3), ["[postpath] TikTok user info failed", 403, "scope_not_authorized"]);
+  assert.ok(!errors.flat().includes("tok"), "access token must not appear in the log");
+  assert.doesNotMatch(JSON.stringify(errors), /Bearer|access_token|client_secret/i);
 });
 
 test("queryCreatorInfo and waitForPublishStatus helpers", async () => {
