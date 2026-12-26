@@ -73,16 +73,18 @@ export async function pinterestAccess({ secrets, oauth, fetchImpl = fetch, now =
 }
 
 export async function probePinterestToken({ secrets, oauth, fetchImpl = fetch, now, onSecrets }) {
-  const signedOut = { ok: false, status: "needs_reconnect", reason: "The Pinterest login expired or was removed. Reconnect Pinterest.", provider_code: 401 };
+  const signedOut = { ok: false, status: "needs_reconnect", reason: "The Pinterest login expired or was removed. Reconnect Pinterest.", last_verify_error: "Pinterest login expired or was removed. Reconnect Pinterest.", provider_code: 401 };
   try {
     const fresh = await pinterestAccess({ secrets, oauth, fetchImpl, now, onSecrets });
-    const response = await fetchImpl(`${oauth.apiBase}/user_account`, { headers: { authorization: `Bearer ${fresh.access_token}` } });
-    if (response.status === 401) return signedOut;
-    if (response.ok) return { ok: true, status: "connected", reason: null };
+    const { probePinterestLive } = await import("../accountHealth.js");
+    return probePinterestLive({ token: fresh.access_token, apiBase: oauth.apiBase, fetchImpl });
   } catch (error) {
     if (error.code === "pinterest_auth_failed") return signedOut;
+    if (error?.statusCode === 429 || error?.statusCode >= 500) {
+      return { ok: false, status: "connected", reason: "Pinterest could not be checked just now. PostPath will try again.", last_verify_warning: "Pinterest could not be checked just now. PostPath will try again.", transient: true };
+    }
   }
-  return { ok: false, status: "connected", reason: "Pinterest health check failed.", transient: true };
+  return { ok: false, status: "connected", reason: "Pinterest health check failed.", last_verify_warning: "Pinterest health check failed.", transient: true };
 }
 
 /** `image` is `{ url }` for an image on the web, or `{ bytes, mime }` for an uploaded file. */

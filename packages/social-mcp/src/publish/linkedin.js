@@ -70,16 +70,18 @@ async function ensureAccess({ secrets, oauth, fetchImpl, now = Date.now(), onSec
 }
 
 export async function probeLinkedInToken({ secrets, oauth, fetchImpl = fetch, now, onSecrets }) {
-  const signedOut = { ok: false, status: "needs_reconnect", reason: "The LinkedIn login expired or was removed. Reconnect LinkedIn.", provider_code: 401 };
+  const signedOut = { ok: false, status: "needs_reconnect", reason: "The LinkedIn login expired or was removed. Reconnect LinkedIn.", last_verify_error: "LinkedIn login expired or was removed. Reconnect LinkedIn.", provider_code: 401 };
   try {
     const fresh = await ensureAccess({ secrets, oauth, fetchImpl, now, onSecrets });
-    const response = await fetchImpl(`${API}/v2/userinfo`, { headers: { authorization: `Bearer ${fresh.access_token}` } });
-    if (response.status === 401) return signedOut;
-    if (response.ok) return { ok: true, status: "connected", reason: null };
+    const { probeLinkedInLive } = await import("../accountHealth.js");
+    return probeLinkedInLive({ token: fresh.access_token, fetchImpl });
   } catch (error) {
     if (error.code === "linkedin_auth_failed") return signedOut;
+    if (error?.statusCode === 429 || error?.statusCode >= 500) {
+      return { ok: false, status: "connected", reason: "LinkedIn could not be checked just now. PostPath will try again.", last_verify_warning: "LinkedIn could not be checked just now. PostPath will try again.", transient: true };
+    }
   }
-  return { ok: false, status: "connected", reason: "LinkedIn health check failed.", transient: true };
+  return { ok: false, status: "connected", reason: "LinkedIn health check failed.", last_verify_warning: "LinkedIn health check failed.", transient: true };
 }
 
 /**
