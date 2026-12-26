@@ -145,9 +145,9 @@ test("P1 concurrent recycles cannot claim the same evergreen item twice", async 
 
 test("P1 evergreen return path rejects open redirects and fill errors do not block publishDue", async () => {
   const home = mkdtempSync(join(tmpdir(), "postpath-council-desk-"));
-  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "47981", SOCIAL_MCP_OAUTH_PORT: "47982" };
+  const env = { POSTPATH_NO_BROWSER: "1", SOCIAL_MCP_DESK_PORT: "47983", SOCIAL_MCP_OAUTH_PORT: "47984" };
   const engine = createEngine({ home, env, now: () => NOW });
-  const desk = createDeskServer({ engine, env, port: 47981 });
+  const desk = createDeskServer({ engine, env, port: 47983 });
   try {
     await desk.start({ open: false });
     await engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
@@ -156,7 +156,7 @@ test("P1 evergreen return path rejects open redirects and fill errors do not blo
       platform: "facebook",
       caption: "Saturday espresso flight is ready for the neighborhood regulars this weekend.",
     });
-    const redirected = await fetch("http://127.0.0.1:47981/workspace/compose/evergreen", {
+    const redirected = await fetch("http://127.0.0.1:47983/workspace/compose/evergreen", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "text/html" },
       body: new URLSearchParams({ post_id: draft.post.id, evergreen: "1", return: "https://evil.example/phish" }),
@@ -177,6 +177,7 @@ test("P1 evergreen return path rejects open redirects and fill errors do not blo
     assert.equal(published, true);
   } finally {
     await desk.stop();
+    await engine.oauth.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });

@@ -11,7 +11,7 @@ test("composer CSV tab, sample download, preview API, and evergreen controls ren
       throw new Error(`unexpected fetch ${href}`);
     },
   });
-  await withSelfServeDesk({ port: 49621, fetchImpl }, async ({ base, runtime }) => {
+  await withSelfServeDesk({ port: 49623, fetchImpl }, async ({ base, runtime }) => {
     const { cookie } = await googleSignIn(base, { next: "/" });
     const engine = runtime.engineFor(runtime.tenants.tenantIdForEmail("ada@example.com"));
     await engine.upsertProfile({ id: "acme", name: "Acme Coffee" });

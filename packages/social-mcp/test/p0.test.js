@@ -43,6 +43,7 @@ test("public base URL drives OAuth discovery and social callbacks", async () => 
     assert.match(body.message, /PIN|owner/i);
   } finally {
     await desk.stop();
+    await engine.oauth.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -156,6 +157,7 @@ test("upload url, import, stage_media, and carousel media arrays", async () => {
     assert.deepEqual(draft.post.media, [staged.asset.id, imported.asset.id]);
   } finally {
     await desk.stop();
+    await engine.oauth.stop();
     rmSync(home, { recursive: true, force: true });
   }
 });
