@@ -1020,8 +1020,13 @@ details.manual { margin-top: 26px; }
 .net .note { margin-left: auto; font-weight: 400; white-space: nowrap; }
 .none { color: var(--muted); font-size: 0.82rem; font-weight: 400; line-height: 1.35; }
 
-.net-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-.net-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px; }
+.cc-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 16px; }
+.cc-stat { display: grid; gap: 8px; min-width: 0; padding: 22px 22px 20px; }
+.cc-stat b { color: var(--text); font-size: 2rem; font-weight: 720; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.cc-stat span { color: var(--muted); font-size: 0.86rem; font-weight: 550; line-height: 1.35; }
+
+.net-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.net-card { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 22px; }
 .net-card p { margin: 0; }
 .net-card > .note { font-size: 0.82rem; }
 .big-figure { color: var(--muted); font-size: 0.87rem; line-height: 1.3; }
@@ -1037,9 +1042,26 @@ details.manual { margin-top: 26px; }
 .by-channel span { color: var(--muted); }
 .by-channel b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 
+.wrap:has(.cc-overview) { width: min(1280px, calc(100% - 48px)); }
+.brand-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px; }
+.brand-card { display: grid; gap: 22px; min-width: 0; padding: 24px; overflow: hidden; }
+.brand-card::before, .brand-line::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--bc); }
+.brand-card-top { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 14px; }
+.brand-card-id { display: grid; gap: 10px; flex: 1 1 160px; min-width: 0; }
+.brand-card-top h3 { margin: 0; font-size: 1.12rem; line-height: 1.3; overflow-wrap: anywhere; }
+.brand-card-top > .pill { flex: none; margin-left: auto; white-space: nowrap; }
+.brand-nets { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.brand-nets.note { color: var(--muted); font-size: 0.84rem; }
+.brand-nets li { display: flex; align-items: center; }
+.brand-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.brand-metric { display: grid; gap: 6px; min-width: 0; padding: 16px 16px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--inset); }
+.brand-metric b { color: var(--text); font-size: 1.35rem; font-weight: 720; letter-spacing: -0.03em; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.brand-metric span { color: var(--muted); font-size: 0.8rem; font-weight: 550; line-height: 1.3; white-space: nowrap; }
+.brand-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 4px; }
+.brand-card-foot p { flex: 1 1 180px; margin: 0; color: var(--body); font-size: 0.92rem; line-height: 1.45; }
+.brand-card-foot .btn { flex: none; min-height: 42px; }
 .brand-lines { display: grid; gap: 10px; }
 .brand-line { min-width: 0; overflow: hidden; }
-.brand-line::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--bc); }
 .brand-line > summary { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 14px 18px 14px 20px; cursor: pointer; list-style: none; }
 .brand-line > summary::-webkit-details-marker { display: none; }
 .brand-line > summary:hover { background: var(--inset); }
@@ -1053,8 +1075,8 @@ details.manual { margin-top: 26px; }
 .on-net { position: relative; flex: none; line-height: 0; }
 .on-net .dot { position: absolute; right: -3px; bottom: -3px; width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--bg-2); }
 .on-net .dot::after { display: none; }
-.drawer { display: grid; gap: 18px; padding: 4px 20px 20px; }
-.brand-line.open > .drawer { padding-top: 14px; }
+.drawer { display: grid; gap: 18px; padding: 20px 22px 22px; }
+.brand-line.open > .drawer { padding-top: 20px; }
 .net-table table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .net-table th, .net-table td { padding: 12px 10px; border: 0; border-top: 1px solid var(--line); text-align: right; vertical-align: top; }
 .net-table thead th { border-top: 0; padding-block: 8px; color: var(--muted); font-size: 0.79rem; font-weight: 500; }
@@ -1497,15 +1519,15 @@ td .acct + .pill { margin-top: 9px; white-space: normal; }
 @media (max-width: 980px) {
   .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prompts, .cc-offer { grid-template-columns: minmax(0, 1fr); }
-  .brand-line > summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; }
-  .brand-line > summary > .snap { grid-column: 1 / -1; order: 1; }
+  .cc-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .brand-card-top > .pill { margin-left: 0; }
   .status-link .long { display: none; }
 }
 
 @media (max-width: 767px) {
   .pay-banner { flex-wrap: wrap; }
   .pay-banner .btn { width: 100%; }
-  .wrap, .shell-in { width: calc(100% - 32px); }
+  .wrap, .wrap:has(.cc-overview), .shell-in { width: calc(100% - 32px); }
   .wrap { padding-top: 20px; }
   html:has(.phone-nav) { scroll-padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
   html:has(.phone-nav) .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
@@ -1694,9 +1716,17 @@ td .acct + .pill { margin-top: 9px; white-space: normal; }
   .queue-actions.edit-actions .quiet { flex: 1 1 100%; order: 1; }
   .history .act { width: 100%; padding-left: 63px; }
   .cc-tools { width: 100%; justify-content: space-between; }
+  .cc-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cc-stat { padding: 18px 16px 16px; }
+  .cc-stat b { font-size: 1.7rem; }
   .net-strip { grid-template-columns: minmax(0, 1fr); }
+  .brand-cards { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .brand-card { padding: 20px 18px; gap: 18px; }
+  .brand-card-top > .pill { width: 100%; justify-content: center; margin-left: 0; }
+  .brand-card-foot { align-items: stretch; }
+  .brand-card-foot .btn { width: 100%; min-height: 44px; }
   .brand-line > summary { gap: 12px; padding: 14px 14px 14px 17px; min-height: 44px; }
-  .drawer { padding: 2px 14px 16px 17px; }
+  .drawer { padding: 16px 16px 18px; }
   .net-table thead { display: none; }
   .net-table table, .net-table tbody { display: block; }
   .net-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; padding: 14px 0; border-top: 1px solid var(--line); }

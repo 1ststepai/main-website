@@ -80,6 +80,7 @@ function toRow(post, brand) {
     sent: ["published", "handed_off"].includes(post.status) ? time(post.published_at || post.updated_at) : null,
     created: time(post.created_at) || 0,
     updated: time(post.updated_at) || 0,
+    quality: Number.isFinite(post.quality_score?.total) ? post.quality_score.total : null,
   };
 }
 
@@ -347,6 +348,8 @@ function brandSummary({ brand, posts, actions, connectionOf, performance, now, o
   const next = posts
     .filter((row) => row.status === "scheduled" && !row.needs_approval && row.scheduled !== null && row.scheduled >= now)
     .reduce((soonest, row) => (soonest === null || row.scheduled < soonest ? row.scheduled : soonest), null);
+  const scored = posts.map((row) => row.quality).filter((value) => Number.isFinite(value));
+  const week = now + 7 * DAY;
   return {
     profile_id: brand.id,
     name: brand.name,
@@ -362,6 +365,9 @@ function brandSummary({ brand, posts, actions, connectionOf, performance, now, o
       .map((rows) => ({ type: rows[0].type.id, label: rows[0].type.label, count: rows.length }))
       .sort((a, b) => b.count - a.count),
     pending_count: posts.filter((row) => row.needs_approval && row.status !== "failed").length + actions.length,
+    queued_count: posts.filter((row) => ["draft", "scheduled", "on_hold"].includes(row.status) || row.needs_approval).length,
+    scheduled_week_count: posts.filter((row) => row.status === "scheduled" && !row.needs_approval && row.scheduled !== null && row.scheduled >= now && row.scheduled <= week).length,
+    avg_quality_score: scored.length ? Math.round(scored.reduce((total, value) => total + value, 0) / scored.length) : null,
     next_scheduled_at: iso(next),
     silent: isSilent(brand, posts, now),
     performance,
@@ -409,6 +415,8 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
   const upcoming = contexts
     .flatMap((context) => upcomingRows(context, now + span * DAY, base))
     .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  const brands = contexts.map(brandSummary);
+  const scored = brands.map((brand) => brand.avg_quality_score).filter((value) => Number.isFinite(value));
   return {
     generated_at: iso(now),
     days: span,
@@ -417,7 +425,10 @@ export function buildCommandCenterBrief(engine, { profile_id, days = 7, max_atte
     command_center_url: `${base}${COMMAND_CENTER_PATH}`,
     attention_total: attention.length,
     attention: attention.slice(0, max_attention),
-    brands: contexts.map(brandSummary),
+    brands,
+    waiting_approval: brands.reduce((total, brand) => total + brand.pending_count, 0),
+    scheduled_this_week: brands.reduce((total, brand) => total + brand.scheduled_week_count, 0),
+    avg_quality_score: scored.length ? Math.round(scored.reduce((total, value) => total + value, 0) / scored.length) : null,
     upcoming_total: upcoming.length,
     upcoming: upcoming.slice(0, max_upcoming),
   };

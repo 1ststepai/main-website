@@ -97,11 +97,11 @@ function attentionAction(row, index, { returnTo, manage }) {
 const TONES = { reconnect_needed: "warn", failed_post: "bad", delivery_uncertain: "warn", approval_needed: "info", schedule_collision: "warn", silent_brand: "" };
 const KIND_LABELS = {
   reconnect_needed: "Reconnect",
-  failed_post: "Not sent",
-  delivery_uncertain: "Unconfirmed",
-  approval_needed: "Approval",
-  schedule_collision: "Too close",
-  silent_brand: "Quiet",
+  failed_post: "Didn't send",
+  delivery_uncertain: "Could not confirm",
+  approval_needed: "Needs approval",
+  schedule_collision: "Posts too close",
+  silent_brand: "No posts lately",
 };
 
 function attentionRow(row, index, context) {
@@ -126,7 +126,7 @@ function attentionBand(brief, context) {
     total <= TOP_ATTENTION
       ? total ? `<span class="note">${plural(total, "item")}</span>` : ""
       : `<a class="more" href="${esc(commandCenterHref({ ...state, all: !state.all }))}#cc-attention">${state.all ? `Show top ${TOP_ATTENTION}` : `View all ${total}`}</a>`;
-  return `<section class="stack tight reveal" style="--i:2" aria-labelledby="cc-attention"><div class="section-head"><h2 id="cc-attention">Needs attention</h2>${more}</div>
+  return `<section class="stack tight reveal" style="--i:3" aria-labelledby="cc-attention"><div class="section-head"><h2 id="cc-attention">Needs attention</h2>${more}</div>
 ${list}${total > rows.length && state.all ? `<p class="note">The first ${rows.length} of ${total}. <a href="/owner">Open the Approval Queue</a> for the rest.</p>` : ""}</section>`;
 }
 
@@ -160,26 +160,107 @@ ${blank ? (card.notes.includes(reason) || reason === card.followers.note ? "" : 
 function networkStrip(portfolio, { filtered }) {
   const { published, days, networks } = portfolio;
   const brands = portfolio.brands.size;
-  return `<section class="reveal" style="--i:1" aria-label="Last ${days} days by network"><ul class="net-strip">
+  return `<section class="reveal" style="--i:2" aria-label="Last ${days} days by network"><ul class="net-strip">
 <li class="net-card item total"><p class="net">${icon("chart")}<strong>Published</strong></p><p class="big-figure">${number(published)} <span>post${published === 1 ? "" : "s"}</span></p><p class="note">In the last ${days} days${filtered || brands < 2 ? "" : `, across ${brands} brands`}. Counts are to date.</p></li>
 ${networks.map((card) => networkCard(card)).join("\n")}</ul></section>`;
 }
 
-function snapshot(rows) {
-  if (!rows.length) return `<span class="snap note">No accounts connected</span>`;
-  return `<ul class="snap">${rows
-    .map(({ platform, connection, followers }) => {
-      const [tone, words] = HEALTH[connection];
-      const about = `${networkName(platform)} ${words}, ${followers.value === null ? followers.note : `${followers.value.toLocaleString("en-US")} ${followerWord(platform, followers.value)}`}`;
-      return `<li title="${esc(about)}"><span class="on-net">${brandTile(platform, 24)}<span class="dot ${tone}"></span></span><span aria-hidden="true">${followers.value === null ? "–" : shortNumber.format(followers.value)}</span><span class="sr-only">${esc(about)}</span></li>`;
+function connectedIcons(brand) {
+  const live = brand.channels.filter((row) => row.status !== "not_connected");
+  if (!live.length) return `<span class="brand-nets note">No accounts connected</span>`;
+  return `<ul class="brand-nets">${live
+    .map(({ platform, status }) => {
+      const [tone, words] = HEALTH[status] || HEALTH.not_connected;
+      const about = `${networkName(platform)} ${words}`;
+      return `<li title="${esc(about)}"><span class="on-net">${brandTile(platform, 22)}<span class="dot ${tone}"></span></span><span class="sr-only">${esc(about)}</span></li>`;
     })
     .join("")}</ul>`;
 }
 
-function brandBadge(items) {
-  if (!items.length) return `<span class="pill on">All clear</span>`;
-  const waiting = items.every((row) => row.kind === "approval_needed");
-  return waiting ? `<span class="pill info">${items.length} waiting</span>` : `<span class="pill warn">${items.length} need${items.length === 1 ? "s" : ""} attention</span>`;
+function brandStatus(brand, items) {
+  if (!items.length && !brand.silent) return { tone: "on", label: "On track" };
+  if (items.length && items.every((row) => row.kind === "approval_needed")) return { tone: "info", label: "Waiting on approval" };
+  return { tone: "warn", label: "Needs attention" };
+}
+
+function publishedCount(portfolio, brandId) {
+  return (portfolio.brands.get(brandId) || []).reduce((total, row) => total + row.posts, 0);
+}
+
+function shortWhen(value) {
+  if (!value) return "None";
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return "None";
+  return at.toLocaleString("en-US", { timeZone: "UTC", weekday: "short", hour: "numeric", minute: "2-digit" }).replace(",", "");
+}
+
+function metricTile(value, label) {
+  return `<div class="brand-metric"><b>${esc(String(value))}</b><span>${esc(label)}</span></div>`;
+}
+
+function brandNextStep(brand, items, { manage, filtered, state }) {
+  const first = items[0];
+  if (brand.pending_count) {
+    const n = brand.pending_count;
+    return {
+      summary: n === 1 ? "1 draft is waiting for your approval." : `${n} drafts are waiting for your approval.`,
+      href: manage ? "/owner" : "",
+      label: n === 1 ? "Review 1 draft" : `Review ${n} drafts`,
+    };
+  }
+  if (first?.kind === "reconnect_needed") {
+    return {
+      summary: first.detail || "An account needs you to sign in again.",
+      href: manage ? localHref(first.action.url, commandCenterHref(state)) : "",
+      label: "Reconnect account",
+    };
+  }
+  if (first?.kind === "failed_post" || first?.kind === "delivery_uncertain") {
+    return {
+      summary: first.title,
+      href: manage && first.action?.url ? localHref(first.action.url, commandCenterHref(state)) : "",
+      label: first.action?.label || "Review post",
+    };
+  }
+  if (brand.silent || first?.kind === "silent_brand") {
+    return {
+      summary: "Nothing is scheduled for the next 7 days.",
+      href: `/?tab=calendar&brand=${encodeURIComponent(brand.profile_id)}`,
+      label: "Open Calendar",
+    };
+  }
+  if (first?.kind === "schedule_collision") {
+    return {
+      summary: first.title,
+      href: `/?tab=calendar&brand=${encodeURIComponent(brand.profile_id)}`,
+      label: "Open Calendar",
+    };
+  }
+  if (!filtered) {
+    return {
+      summary: brand.next_scheduled_at ? `Next post goes out ${shortWhen(brand.next_scheduled_at)}.` : "This brand is on track.",
+      href: commandCenterHref({ ...state, brandId: brand.profile_id, all: false }),
+      label: "Open brand",
+    };
+  }
+  return {
+    summary: brand.next_scheduled_at ? `Next post goes out ${shortWhen(brand.next_scheduled_at)}.` : "This brand is on track.",
+    href: `/?tab=calendar&brand=${encodeURIComponent(brand.profile_id)}`,
+    label: "Open Calendar",
+  };
+}
+
+function overviewStrip(brief, brands) {
+  const score = brief.avg_quality_score;
+  const cards = [
+    [brands.length, "Total Brands"],
+    [brief.waiting_approval ?? brands.reduce((total, brand) => total + brand.pending_count, 0), "Waiting Approval"],
+    [brief.scheduled_this_week ?? brands.reduce((total, brand) => total + (brand.scheduled_week_count || 0), 0), "Scheduled This Week"],
+    [score === null || score === undefined ? "—" : score, "Avg Quality Score"],
+  ];
+  return `<section class="cc-overview reveal" style="--i:1" aria-label="Workspace summary">${cards
+    .map(([value, label]) => `<article class="cc-stat item"><b>${esc(String(value))}</b><span>${esc(label)}</span></article>`)
+    .join("")}</section>`;
 }
 
 const COLUMNS = [["views", "Views"], ["likes", "Likes"], ["comments", "Comments"], ["shares", "Shares"]];
@@ -201,21 +282,34 @@ ${
 }</tr>`;
 }
 
-function brandDetails(brand, { portfolio, state, filtered, manage }) {
+function brandDetails(brand, { portfolio, manage }) {
   const rows = portfolio.brands.get(brand.profile_id) || [];
   const mix = brand.content_mix.map((row) => typePill({ id: row.type, label: row.label }, ` <b>${row.count}</b>`)).join("");
   const table = rows.length
     ? `<div class="net-table"><table><caption class="sr-only">${esc(brand.name)}, posts published in the last ${portfolio.days} days, counts to date</caption><thead><tr><th scope="col">Network</th><th scope="col">Followers</th><th scope="col">Posts</th>${COLUMNS.map(([, label]) => `<th scope="col">${label}</th>`).join("")}<th scope="col">Avg. interactions</th></tr></thead><tbody>${rows.map(networkTableRow).join("")}</tbody></table></div>`
     : `<p class="note">No accounts connected yet.${manage ? ` <a href="/?tab=socials&amp;brand=${encodeURIComponent(brand.profile_id)}">Connect one in Socials</a>` : ""}</p>`;
-  return `${table}
-<div class="brand-foot"><dl><div><dt>Waiting for you</dt><dd>${brand.pending_count}</dd></div><div><dt>Next post</dt><dd>${brand.next_scheduled_at ? whenTag(brand.next_scheduled_at) : "Nothing scheduled"}</dd></div><div><dt>Posting</dt><dd>${brand.trust}</dd></div></dl>
-<div class="mix">${mix}</div>${filtered ? "" : `<a class="btn no" href="${esc(commandCenterHref({ ...state, brandId: brand.profile_id, all: false }))}">Open brand<span class="sr-only"> ${esc(brand.name)}</span>${icon("arrow")}</a>`}</div>`;
+  return `${table}${mix ? `<div class="mix">${mix}</div>` : ""}`;
+}
+
+function brandCard(brand, context, items) {
+  const { profiles, colors, portfolio, manage, filtered, state } = context;
+  const status = brandStatus(brand, items);
+  const next = brandNextStep(brand, items, { manage, filtered, state });
+  const published = publishedCount(portfolio, brand.profile_id);
+  const score = brand.avg_quality_score;
+  return `<article class="brand-card item bc-${colors.get(brand.profile_id)}">
+<header class="brand-card-top">${brandAvatar(profiles.get(brand.profile_id), "xl")}<div class="brand-card-id"><h3>${esc(brand.name)}</h3>${connectedIcons(brand)}</div><span class="pill ${status.tone}">${esc(status.label)}</span></header>
+<div class="brand-metrics">${metricTile(brand.queued_count ?? brand.pending_count, "Queued")}${metricTile(score === null || score === undefined ? "—" : score, "Avg Score")}${metricTile(published, `Published (${portfolio.days}d)`)}${metricTile(shortWhen(brand.next_scheduled_at), "Next Post")}</div>
+<footer class="brand-card-foot"><p>${esc(next.summary)}</p>${next.href ? `<a class="btn yes" href="${esc(next.href)}">${esc(next.label)}<span class="sr-only"> for ${esc(brand.name)}</span></a>` : `<span class="note">Ask the workspace owner</span>`}</footer>
+</article>`;
 }
 
 function brandsBand(brief, context) {
-  const { profiles, colors, state, portfolio } = context;
+  const { colors, state, portfolio } = context;
   if (context.filtered) {
-    return `<section class="stack tight reveal" style="--i:3" aria-labelledby="cc-brands"><div class="section-head"><h2 id="cc-brands">By network</h2><span class="note">Posts from the last ${portfolio.days} days, counts to date</span></div>
+    const items = brief.attention.filter((row) => row.profile_id === brief.profile_id);
+    return `<section class="stack tight reveal" style="--i:4" aria-labelledby="cc-brands"><div class="section-head"><h2 id="cc-brands">By network</h2><span class="note">Posts from the last ${portfolio.days} days, counts to date</span></div>
+${brandCard(brief.brands[0], context, items)}
 <div class="brand-line item open bc-${colors.get(brief.profile_id)}"><div class="drawer">${brandDetails(brief.brands[0], context)}</div></div></section>`;
   }
   // The brief ranks attention, so a brand's first item says how urgent it is.
@@ -229,13 +323,8 @@ function brandsBand(brief, context) {
   const byName = (a, b) => a.name.localeCompare(b.name);
   const brands = [...brief.brands].sort((a, b) => (state.sort === "attention" && rank(a) !== rank(b) ? rank(a) - rank(b) : byName(a, b)));
   const sort = (value, text) => ({ href: `${commandCenterHref({ ...state, sort: value })}#cc-brands`, text, on: state.sort === value });
-  return `<section class="stack tight reveal" style="--i:3" aria-labelledby="cc-brands"><div class="section-head"><h2 id="cc-brands">Your brands</h2>${brands.length > 1 ? segment("Sort brands", [sort("attention", "Needs attention"), sort("name", "Name")]) : ""}</div>
-<div class="brand-lines">${brands
-    .map(
-      (brand) => `<details class="brand-line item bc-${colors.get(brand.profile_id)}"${brands.length === 1 ? " open" : ""}><summary>${brandAvatar(profiles.get(brand.profile_id), "xl")}<h3>${esc(brand.name)}</h3>${snapshot(portfolio.brands.get(brand.profile_id) || [])}${brandBadge(items.get(brand.profile_id))}${icon("chevron")}</summary>
-<div class="drawer">${brandDetails(brand, context)}</div></details>`,
-    )
-    .join("\n")}</div></section>`;
+  return `<section class="stack tight reveal" style="--i:4" aria-labelledby="cc-brands"><div class="section-head"><h2 id="cc-brands">Your brands</h2>${brands.length > 1 ? segment("Sort brands", [sort("attention", "Needs attention"), sort("name", "Name")]) : ""}</div>
+<div class="brand-cards">${brands.map((brand) => brandCard(brand, context, items.get(brand.profile_id))).join("\n")}</div></section>`;
 }
 
 const TYPE_GLYPHS = { video: "video", short: "short", photo: "image", carousel: "layers", link: "link", media: "image" };
@@ -255,7 +344,7 @@ function topPostsBand({ top, days }, context) {
         .map(({ platform, posts }) => `<section class="panel"><h3 class="net">${brandTile(platform, 26)}${esc(networkName(platform))}<span class="note">by ${platform === "youtube" ? "views" : "interactions"}</span></h3><ol>${posts.map((post) => topPostRow(post, context)).join("")}</ol></section>`)
         .join("")}</div>`
     : `<div class="panel all-clear"><div><h3>No measured posts in the last ${days} days</h3><p class="note">The best posts on each network show up here once their numbers are in.</p></div></div>`;
-  return `<section class="stack tight reveal" style="--i:4" aria-labelledby="cc-top"><div class="section-head"><h2 id="cc-top">Top posts</h2>${top.length > 1 ? `<span class="note">Ranked within each network</span>` : ""}</div>
+  return `<section class="stack tight reveal" style="--i:5" aria-labelledby="cc-top"><div class="section-head"><h2 id="cc-top">Top posts</h2>${top.length > 1 ? `<span class="note">Ranked within each network</span>` : ""}</div>
 ${body}</section>`;
 }
 
@@ -283,7 +372,7 @@ function agendaBand(brief, context) {
   const more = brief.upcoming_total - brief.upcoming.length;
   const span = (days) => ({ href: `${commandCenterHref({ ...context.state, days })}#cc-agenda`, text: `${days} days`, on: brief.days === days });
   const target = brief.profile_id ? brief.brands[0].name : "my brands";
-  return `<section class="stack tight reveal" style="--i:5" aria-labelledby="cc-agenda"><div class="section-head"><div><h2 id="cc-agenda">Coming up</h2>${rows ? `<p class="note" data-zone>Times are in UTC</p>` : ""}</div>${segment("Agenda length", [span(7), span(14)])}</div>
+  return `<section class="stack tight reveal" style="--i:6" aria-labelledby="cc-agenda"><div class="section-head"><div><h2 id="cc-agenda">Coming up</h2>${rows ? `<p class="note" data-zone>Times are in UTC</p>` : ""}</div>${segment("Agenda length", [span(7), span(14)])}</div>
 ${
   rows
     ? `<ol class="agenda panel" data-agenda>${rows}</ol>${more > 0 ? `<p class="note">${plural(more, "more post")} in this window. <a href="/owner">Open the Approval Queue</a></p>` : ""}`
@@ -316,7 +405,8 @@ export function commandCenterBody({ brief, portfolio, brands, state, reviewed = 
 ${message ? `<p class="${tone}" role="status">${icon(tone === "ok" ? "check" : "alert")}${message}</p>` : ""}
 ${
   brands.length
-    ? `${networkStrip(portfolio, context)}
+    ? `${overviewStrip(brief, brief.brands)}
+${networkStrip(portfolio, context)}
 ${attentionBand(brief, context)}
 ${brandsBand(brief, context)}
 ${topPostsBand(portfolio, context)}

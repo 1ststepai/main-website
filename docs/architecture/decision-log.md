@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath Command Center brand cards and overview strip
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/command-center-cards-ee67`. No merge and no public deploy.
+- **Decision:** Command Center opens with four overview stats (`Total Brands`, `Waiting Approval`, `Scheduled This Week`, `Avg Quality Score`). Each brand is a full card with a status badge, connected platform icons, a 2×2 metric grid, and one next-step action. Desktop uses an auto-fit grid with a 360px minimum card width; mobile stacks to one column. The 5-tab desktop nav and 5-item mobile bottom bar stay as shipped in PR #175.
+- **Why:** The previous brand rows packed name, follower counts, and badges into one line, so numbers and labels collided on desktop and mobile.
+- **Affected systems:** `packages/social-mcp` Command Center page, brief summary fields, desk CSS.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath workspace nav, schedule spacing, scorer floor, and proof cards
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-nav-redesign-ba0c`. No merge and no public deploy.
