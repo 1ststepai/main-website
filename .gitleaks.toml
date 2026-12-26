@@ -20,4 +20,6 @@ regexes = [
   '''^smcp_enc_v1\.x\.y\.z$''',
   '''^test-idempotency-2026-07-22$''',
   '''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlc2ln$''',
+  # Dummy BYOK fixture from commit 89344927. Replaced in the working tree; history still contains it.
+  '''^sk-live-secret-key-9876$''',
 ]
