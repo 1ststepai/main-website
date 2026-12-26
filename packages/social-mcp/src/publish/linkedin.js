@@ -157,7 +157,7 @@ export async function publishLinkedInPost({ post, connection, secrets, oauth, fe
       commentary: escapeCommentary(text),
       visibility: "PUBLIC",
       distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
-      ...(content ? { content } : {}),
+      ...(content ? { content: post.thumbnail_url && content.media ? { media: { ...content.media, thumbnail: post.thumbnail_url } } : content } : {}),
       lifecycleState: "PUBLISHED",
       isReshareDisabledByAuthor: false,
     }),

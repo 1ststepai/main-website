@@ -36,6 +36,7 @@ export const DEFAULT_MCP_TOOLS = [
   "list_posts",
   "get_posting_permissions",
   "refresh_metrics",
+  "get_cadence_status",
 ];
 
 function tool(handler, { auth, name, scope, onError, roots } = {}) {
@@ -302,6 +303,13 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       .max(40)
       .optional()
       .describe("Proposed publish time as an ISO time with a UTC offset. The owner approves the time together with the post, and nothing is scheduled before that."),
+    thumbnail_asset_id: z.string().max(80).optional().describe("Optional custom cover image asset id from upload_media. JPG, PNG, or WebP under 2 MB."),
+    thumbnail_url: z.string().url().optional().describe("Optional public https cover image URL."),
+    cover_timestamp_ms: z.number().int().min(0).optional().describe("Optional frame timestamp in milliseconds for a frame-based cover."),
+    thumbnail_overlay_text: z.string().max(80).optional().describe("Optional short overlay text used on a generated cover. Keep it to 0–5 words."),
+    video_duration_ms: z.number().int().min(0).optional(),
+    youtube_category_id: z.string().max(4).optional().describe("YouTube only: official category id such as 27 for Education."),
+    youtube_playlist_id: z.string().max(80).optional().describe("YouTube only: playlist id to add the published video to."),
     idempotency_key: z.string().min(4).max(120).optional(),
     ...linkField,
     ...pinFields,
@@ -336,6 +344,13 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
       media_content_type: z.string().optional(),
       media: z.array(z.string().min(4).max(80)).max(10).optional(),
       scheduled_at: z.string().max(40).optional().describe("New proposed publish time as an ISO time with a UTC offset."),
+      thumbnail_asset_id: z.string().max(80).optional(),
+      thumbnail_url: z.string().url().optional(),
+      cover_timestamp_ms: z.number().int().min(0).optional(),
+      thumbnail_overlay_text: z.string().max(80).optional(),
+      video_duration_ms: z.number().int().min(0).optional(),
+      youtube_category_id: z.string().max(4).optional(),
+      youtube_playlist_id: z.string().max(80).optional(),
       ...linkField,
       ...pinFields,
     },
@@ -411,6 +426,15 @@ export function createSocialMcpServer({ engine, env = process.env, auth } = {}) 
     },
     HINTS.read,
     async (args) => eng.listPosts(args),
+    "posts:read",
+  );
+
+  add(
+    "get_cadence_status",
+    "Show each brand's weekly posting cadence, gaps, and the next recommended peak slot. Optional brand_id limits the report to one brand.",
+    { brand_id: z.string().min(2).max(64).optional().describe("Brand id from status. Omit to see every brand.") },
+    HINTS.read,
+    async (args) => eng.cadenceStatus({ brand_id: args.brand_id || "" }),
     "posts:read",
   );
 

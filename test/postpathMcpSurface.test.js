@@ -20,6 +20,7 @@ const DEFAULT_TOOLS = [
   "list_posts",
   "get_posting_permissions",
   "refresh_metrics",
+  "get_cadence_status",
 ];
 
 const PUBLIC_SURFACES = [
@@ -57,19 +58,19 @@ test("PostPath public docs and llms.txt match the live 14-tool default MCP surfa
   }
 
   assert.match(llms, /https:\/\/mcp\.postpath\.dev\/mcp/);
-  assert.match(llms, /14 tools/);
+  assert.match(llms, /15 tools/);
   assert.match(llms, /POSTPATH_MCP_TOOLS=full/);
   assert.match(llms, /upload_media/);
   assert.match(llmsFull, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(rootLlms, /https:\/\/mcp\.postpath\.dev\/mcp/);
-  assert.match(rootLlms, /14 tools/);
+  assert.match(rootLlms, /15 tools/);
   assert.match(rootLlmsFull, /upsert_profile/);
   assert.match(docs, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(developers, /https:\/\/mcp\.postpath\.dev\/mcp/);
   assert.match(developers, /upload_media/);
   assert.deepEqual(card.tools, DEFAULT_TOOLS);
   assert.equal(card.transport.url, "https://mcp.postpath.dev/mcp");
-  assert.equal(card.tools.length, 14);
+  assert.equal(card.tools.length, 15);
   assert.equal(card.name, "dev.postpath/postpath");
 });
 

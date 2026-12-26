@@ -171,6 +171,19 @@
       "pr": null
     },
     {
+      "id": "video-covers-youtube-metadata",
+      "title": "Shared Video Covers, Thumbnail Studio & YouTube Metadata",
+      "summary": "Upload or grab a video cover, score every draft, and add YouTube category, playlist, and tags before approval.",
+      "meaning": "Upload or grab a video cover, score every draft, and add YouTube category, playlist, and tags before approval.",
+      "stage": "live",
+      "declaredStage": "live",
+      "room": 1,
+      "statusSource": "detect",
+      "overrideStatus": null,
+      "review": false,
+      "pr": null
+    },
+    {
       "id": "web-media-upload",
       "title": "Manual drag-and-drop and file-picker web media upload",
       "summary": "Upload images and videos straight from your browser workspace.",
@@ -341,6 +354,14 @@
     }
   ],
   "recentlyShipped": [
+    {
+      "title": "Shared Video Covers, Thumbnail Studio & YouTube Metadata",
+      "summary": "Grab or upload a cover, score the draft automatically, and finish YouTube category, playlist, and tags in the composer.",
+      "date": "2026-12-26",
+      "pr": null,
+      "room": 1,
+      "phase": "Room 1"
+    },
     {
       "title": "Web composer and media upload",
       "summary": "Write a text, image, carousel, or video post in the browser, drop files into the composer, and send it to the Approval Queue.",

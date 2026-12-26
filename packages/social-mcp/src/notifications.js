@@ -171,6 +171,7 @@ export function workspaceActivitySummary(engine, { now = () => Date.now(), probl
     platform: row.platform,
     account_label: row.account_label || null,
   }));
+  const cadence = typeof engine.cadenceStatus === "function" ? engine.cadenceStatus({ now: now() }).behind : [];
   return {
     recent_activity: {
       pending_approvals: { count: pending.length, items: pending.slice(0, SUMMARY_LIMIT) },
@@ -179,6 +180,12 @@ export function workspaceActivitySummary(engine, { now = () => Date.now(), probl
     alerts: {
       failed_posts: failed.slice(0, SUMMARY_LIMIT),
       disconnected_accounts: disconnected.slice(0, SUMMARY_LIMIT),
+      cadence_gaps: cadence.slice(0, SUMMARY_LIMIT).map((row) => ({
+        brand: row.brand,
+        platform: row.platform,
+        status: row.status,
+        suggestion: row.suggestion,
+      })),
     },
   };
 }
@@ -282,6 +289,7 @@ function recapLines(summary, baseUrl) {
   const published = summary.recent_activity.published_last_24h;
   const failed = summary.alerts.failed_posts;
   const disconnected = summary.alerts.disconnected_accounts;
+  const cadence = summary.alerts.cadence_gaps || [];
   const lines = [];
   if (pending.count) {
     lines.push(pending.count === 1 ? "1 draft is waiting for your approval." : `${pending.count} drafts are waiting for your approval.`);
@@ -296,12 +304,13 @@ function recapLines(summary, baseUrl) {
     }
     lines.push("");
   }
-  if (failed.length || disconnected.length) {
+  if (failed.length || disconnected.length || cadence.length) {
     lines.push("Needs attention:");
     for (const item of failed) lines.push(`- ${item.brand} on ${networkName(item.platform)}: "${item.excerpt}". ${item.reason}`);
     for (const item of disconnected) {
       lines.push(`- ${networkName(item.platform)}${item.account_label ? ` (${item.account_label})` : ""} for ${item.brand} needs to be reconnected.`);
     }
+    for (const item of cadence) lines.push(`- ${item.suggestion}`);
     lines.push(`Open PostPath: ${baseUrl}/owner`, "");
   }
   lines.push("PostPath by 1stStep.ai", `Choose which emails you get: ${baseUrl}/?tab=settings`);

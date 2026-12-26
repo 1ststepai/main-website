@@ -11,13 +11,13 @@ function tempHome() {
   return mkdtempSync(join(tmpdir(), "postpath-upsert-"));
 }
 
-test("default compact MCP surface exposes upsert_profile as one of 14 tools", async () => {
+test("default compact MCP surface exposes upsert_profile as one of 15 tools", async () => {
   const home = tempHome();
   const engine = createEngine({ home, env: { POSTPATH_NO_BROWSER: "1" } });
   try {
     const { server } = createSocialMcpServer({ engine });
     const names = Object.keys(server._registeredTools || {});
-    assert.equal(DEFAULT_MCP_TOOLS.length, 14);
+    assert.equal(DEFAULT_MCP_TOOLS.length, 15);
     assert.deepEqual(names.sort(), [...DEFAULT_MCP_TOOLS].sort());
     assert.equal(names.includes("upsert_profile"), true);
     assert.equal(names.includes("stage_media"), false);
@@ -27,7 +27,7 @@ test("default compact MCP surface exposes upsert_profile as one of 14 tools", as
     assert.match(description, /next_action/);
 
     const instructions = postpathInstructions({});
-    assert.match(instructions, /Default MCP tools \(14\)/);
+    assert.match(instructions, /Default MCP tools \(15\)/);
     assert.match(instructions, /upsert_profile/);
     assert.match(instructions, /POSTPATH_MCP_TOOLS=full/);
     for (const name of DEFAULT_MCP_TOOLS) {

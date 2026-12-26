@@ -104,6 +104,21 @@
       "detect": { "file": "packages/social-mcp/src/accountsHub.js" }
     },
     {
+      "id": "video-covers-youtube-metadata",
+      "stage": "live",
+      "room": 1,
+      "title": "Shared Video Covers, Thumbnail Studio & YouTube Metadata",
+      "summary": "Upload or grab a video cover, score every draft, and add YouTube category, playlist, and tags before approval.",
+      "publicLive": true,
+      "detect": {
+        "all": [
+          { "file": "packages/social-mcp/src/qualityScorer.js" },
+          { "file": "packages/social-mcp/src/videoCover.js" },
+          { "fileContains": { "path": "packages/social-mcp/src/publish/youtube.js", "text": "thumbnails/set" } }
+        ]
+      }
+    },
+    {
       "id": "web-media-upload",
       "stage": "live",
       "room": 1,
@@ -218,6 +233,13 @@
     }
   ],
   "recentlyShipped": [
+    {
+      "title": "Shared Video Covers, Thumbnail Studio & YouTube Metadata",
+      "summary": "Grab or upload a cover, score the draft automatically, and finish YouTube category, playlist, and tags in the composer.",
+      "date": "2026-12-26",
+      "room": 1,
+      "phase": "Room 1"
+    },
     {
       "title": "Web composer and media upload",
       "summary": "Write a text, image, carousel, or video post in the browser, drop files into the composer, and send it to the Approval Queue.",

@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath video covers, quality scores, and posting cadence
+
+- **Owner / status:** Evan approved the full pipeline. Local implementation on `cursor/youtube-cover-studio-score-9ece`. No merge and no public deploy.
+- **Decision:** Drafts can carry a shared cover (`thumbnail_asset_id`, `thumbnail_url`, `cover_timestamp_ms`) and YouTube category/playlist. The composer adds a frame-grabber studio. Publish maps covers to YouTube, Instagram, Facebook, TikTok, LinkedIn, and Pinterest. Every save computes a 0–100 `quality_score` from the draft, media, Brand Memory, and format-aware peak windows. Auto-post holds any of the 6 platforms under 90. Cadence health tracks weekly targets and suggests the next peak slot.
+- **Why:** Video posts needed a cover path, YouTube metadata, and a zero-touch quality/cadence check that never uses stored analytics.
+- **Affected systems:** `packages/social-mcp`, composer, MCP drafts, calendar, daily recap, `postpath/roadmap.json`.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath legal and compliance audit fixes, and standalone PostPath copy
 
 - **Owner / status:** Evan approved one review PR. Local implementation on `cursor/postpath-legal-compliance-866f`. No merge and no public deploy.
