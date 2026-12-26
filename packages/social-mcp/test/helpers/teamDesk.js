@@ -62,7 +62,8 @@ export async function withTeamDesk(_port, fn, { envExtra = {}, network = null, g
       const engine = runtime.engineFor(tenantId);
       await engine.upsertProfile({ id, name: brand });
       engine.store.saveConnection({ profile_id: id, platform: "facebook", account_label: `${brand} Page`, page_id: "page1" }, { page_access_token: "token" });
-      const draft = async (fields = {}) => (await engine.createDraft({ profile_id: id, platform: "facebook", caption: "Fresh beans today", ...fields })).post;
+      let draftCount = 0;
+      const draft = async (fields = {}) => (await engine.createDraft({ profile_id: id, platform: "facebook", caption: `Fresh beans today ${++draftCount}`, ...fields })).post;
       const reviewPath = (row) => new URL(engine.approvalFields(engine.store.getPost(row.id)).approval_url).pathname;
       return { cookie, tenantId, engine, draft, reviewPath, saved: (row) => engine.store.getPost(row.id) };
     };

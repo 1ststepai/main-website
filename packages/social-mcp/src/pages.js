@@ -15,6 +15,7 @@ import { channelAvatarPath } from "./brandLogo.js";
 import { ONE_BRAND_LOGINS } from "./platforms.js";
 import { safeOwnerReturnPath, workspaceReturnPath } from "./ownerAuth.js";
 import { CLIENT_LINK_DAYS, CLIENT_NAME_MAX, DEFAULT_CLIENT_LINK_DAYS } from "./clientLinks.js";
+import { FEEDBACK_NOTE_MAX, draftedByLabel, needsRevision, rewritePrompt } from "./revision.js";
 import { SIGNUP_CLOSED_COPY } from "./userAuth.js";
 import { mcpDataSharingCopy, SIGN_IN_AGREEMENT } from "./complianceFlags.js";
 import { ROLE_COPY, TEAM_ROLES, plainWorkspaceName, roleLabel } from "./team.js";
@@ -287,12 +288,12 @@ function postSummary(post) {
   return (post.platform === "youtube" && post.title) || post.caption || post.title || post.description || "";
 }
 
-function lineupRow(post) {
-  return `<li>${brandTile(post.platform, 26)}<div class="who"><strong>${whenTag(post.scheduled_at)}</strong><span class="text">${esc(postSummary(post))}</span></div>${typePill(contentType(post))}</li>`;
+function lineupRow(post, { approve = false } = {}) {
+  return `<li>${brandTile(post.platform, 26)}<div class="who"><strong>${whenTag(post.scheduled_at)}</strong><span class="text">${esc(postSummary(post))}</span></div>${typePill(contentType(post))}${approve ? sendBackForm(post) : ""}</li>`;
 }
 
 /** What is already going out for a brand: how many, which types, and exactly when. */
-function lineup({ posts = [], pendingItems, profileId, excludeId, limit = 3 }) {
+function lineup({ posts = [], pendingItems, profileId, excludeId, limit = 3, approve = false }) {
   const list = upcomingPosts({ posts, pendingItems, profileId, excludeId });
   // Posts held for a missed payment have their own banner. Reconnecting would not send them.
   const held = posts.filter((post) => post.profile_id === profileId && post.status === "on_hold" && !post.sample_only && !heldForPayment(post)).length;
@@ -309,8 +310,8 @@ function lineup({ posts = [], pendingItems, profileId, excludeId, limit = 3 }) {
   const types = [...counts].map(([label, count]) => `${count} × ${esc(label)}`).join(", ");
   const rest = list.slice(limit);
   return `<div class="lineup">${heldNote}<p class="lineup-head">${icon("calendar")}<strong>${list.length} already scheduled</strong><span class="note">${types}</span></p>
-<ol>${list.slice(0, limit).map(lineupRow).join("")}</ol>
-${rest.length ? `<details class="rest"><summary>Show ${rest.length} more</summary><ol>${rest.map(lineupRow).join("")}</ol></details>` : ""}</div>`;
+<ol>${list.slice(0, limit).map((post) => lineupRow(post, { approve })).join("")}</ol>
+${rest.length ? `<details class="rest"><summary>Show ${rest.length} more</summary><ol>${rest.map((post) => lineupRow(post, { approve })).join("")}</ol></details>` : ""}</div>`;
 }
 
 const NO_STATS_YET = "Stats populate after posts go live";
@@ -1146,6 +1147,7 @@ ${bulk ? `<input type="hidden" form="approve-all" name="kind_${bulkIndex}" value
 <input type="hidden" form="approve-all" name="id_${bulkIndex}" value="${esc(item.id)}" />
 <input type="hidden" form="approve-all" name="hash_${bulkIndex}" value="${esc(item.content_hash)}" />` : ""}
 ${content}
+${item.kind === "post" && access.approve ? sendBackForm(item) : ""}
 ${item.kind === "post" && access.manage && ownerSignedIn ? deletePostForm(item.id) : ""}</article>`;
     })
     .join("");
@@ -1170,13 +1172,13 @@ function savedNote(text) {
 }
 
 /** Everything already going out, for the brands that have something lined up. */
-function scheduledOverview({ profiles, posts, pendingItems }) {
+function scheduledOverview({ profiles, posts, pendingItems, approve = false }) {
   const held = (profile) => (posts || []).some((post) => post.profile_id === profile.id && post.status === "on_hold" && !post.sample_only && !heldForPayment(post));
   const rows = (profiles || []).filter((profile) => held(profile) || upcomingPosts({ posts, pendingItems, profileId: profile.id }).length);
   if (!rows.length) return "";
   return `<section class="stack tight reveal" style="--i:1"><h2>Already scheduled</h2>
 <div class="lineups${rows.length === 1 ? " single" : ""}">${rows
-    .map((profile) => `<article class="lineup-card item"><div class="lineup-brand">${brandAvatar(profile, "lg")}<h3>${esc(brandName(profile))}</h3></div>${lineup({ posts, pendingItems, profileId: profile.id, limit: 2 })}</article>`)
+    .map((profile) => `<article class="lineup-card item"><div class="lineup-brand">${brandAvatar(profile, "lg")}<h3>${esc(brandName(profile))}</h3></div>${lineup({ posts, pendingItems, profileId: profile.id, limit: 2, approve })}</article>`)
     .join("")}</div></section>`;
 }
 
@@ -1605,7 +1607,7 @@ ${NOTIFICATION_PREFS.map(
 </form>`;
 }
 
-function historyRow(post, { profile, connected, paymentPaused, manage = true, env = process.env }) {
+function historyRow(post, { profile, connected, paymentPaused, manage = true, approve = false, env = process.env }) {
   const brand = brandName(profile);
   const network = networkName(post.platform);
   const publishButton = (label) =>
@@ -1657,6 +1659,7 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true, en
   }
   // Sending, reconnecting, and paying belong to the owner. Everyone else keeps the link to the live post.
   if (!manage && post.status !== "published") action = "";
+  if (approve && post.status === "scheduled") action = `${action}${sendBackForm(post)}`;
   const live = ["published", "handed_off", "delivery_uncertain"].includes(post.status);
   const remove = manage && post.status !== "publishing"
     ? `${deletePostForm(post.id)}${deletePostButton(post, { brand, question: live ? `Remove this post from PostPath? Anything already on ${network} stays there.` : `Delete this post? It will not go out, and this can't be undone.`, label: live ? "Remove" : "Delete" })}`
@@ -1666,7 +1669,20 @@ function historyRow(post, { profile, connected, paymentPaused, manage = true, en
   return `<li class="${failed ? "failed-post" : ""}">${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brand)} · ${esc(network)}</strong><span class="text">${esc(postSummary(post))}</span><span class="tags">${typePill(contentType(post))}${status.length <= 30 ? `<span class="pill ${tone}">${label}</span>` : ""}</span>${status.length > 30 ? `<span class="note">${label}</span>` : ""}${failed ? action : ""}</div>${failed ? (remove ? `<div class="act">${remove}</div>` : "") : action || remove ? `<div class="act">${action}${remove}</div>` : ""}</li>`;
 }
 
-function postHistory({ posts, pendingItems, profiles, connections, paymentPaused = false, manage = true, env = process.env }) {
+function needsRevisionList({ posts = [], profiles = [], access = OWNER_ACCESS }) {
+  const brands = new Map((profiles || []).map((profile) => [profile.id, profile]));
+  const rows = (posts || []).filter((post) => !post.sample_only && needsRevision(post));
+  if (!rows.length) return "";
+  return `<section class="panel" id="needs-revision"><h2>Needs revision</h2><ul class="history">${rows
+    .map((post) => {
+      const profile = brands.get(post.profile_id) || { id: post.profile_id };
+      const said = [REJECT_REASONS[post.approval?.reason], post.approval?.feedback_note || post.approval?.note].filter(Boolean).join(" · ");
+      return `<li>${brandOnNetwork(profile, post.platform)}<div class="who"><strong>${esc(brandName(profile))} · ${esc(networkName(post.platform))}</strong><span class="text">${esc(postSummary(post))}</span><span class="note">Drafted by ${esc(draftedByLabel(post))}</span>${said ? `<p class="said">${esc(said)}</p>` : ""}${rewritePromptCard(post, profile)}</div><div class="act"><a class="btn no" href="/owner/review/${encodeURIComponent(post.id)}">Open draft</a></div></li>`;
+    })
+    .join("")}</ul></section>`;
+}
+
+function postHistory({ posts, pendingItems, profiles, connections, paymentPaused = false, manage = true, approve = false, env = process.env }) {
   const pending = new Set((pendingItems || []).map((item) => item.id));
   const rows = (posts || [])
     .filter((post) => !post.sample_only && (!pending.has(post.id) || post.status === "failed"))
@@ -1678,6 +1694,7 @@ function postHistory({ posts, pendingItems, profiles, connections, paymentPaused
         connected: (connections || []).some((row) => row.profile_id === post.profile_id && row.platform === post.platform && isConnected(row)),
         paymentPaused,
         manage,
+        approve,
         env,
       }),
     )
@@ -1809,9 +1826,10 @@ ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your
 ${done === "post" ? savedNote("Post deleted.") : ""}
 ${chosenBrandId ? `<p class="note">Showing drafts for ${esc(brandName(brand))}. <a href="/owner">Show every brand</a></p>` : ""}
 ${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env })}
-${scheduledOverview({ profiles, posts, pendingItems: queueItems })}
+${scheduledOverview({ profiles, posts, pendingItems: queueItems, approve: access.approve })}
+${needsRevisionList({ posts, profiles, access })}
 ${clientReplies(clientLinks?.replies, profiles)}
-${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused), manage: access.manage, env })}
+${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused), manage: access.manage, approve: access.approve, env })}
 ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</summary><p>Connect Facebook, Instagram, or YouTube, then approve posts here. Assistants cannot approve posts, turn on Auto-post, or publish without you. To change a brand's Posting setting, open its card in Socials.</p><p><a class="btn no" href="/?tab=socials">Connect socials</a></p></details>`}`;
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed, aiCredits });
@@ -2034,10 +2052,30 @@ function approvalRemovedCard(post) {
 }
 
 /** Radio buttons, so Reject works the same with or without one. workspace.js lets a second tap clear the choice. */
-export function rejectReasons(question = "Why reject?") {
+export function rejectReasons(question = "Why send it back?", { note = true } = {}) {
   return `<fieldset class="chips"><legend>${question} <span>Optional</span></legend>${Object.entries(REJECT_REASONS)
     .map(([value, label]) => `<label class="chip"><input type="radio" name="reason" value="${value}" />${label}</label>`)
-    .join("")}</fieldset>`;
+    .join("")}</fieldset>${
+    note
+      ? `<label class="feedback-note">Tell your AI what to change <span>Optional</span>
+<textarea name="note" maxlength="${FEEDBACK_NOTE_MAX}" rows="3" placeholder="Tell your AI what to change (optional)"></textarea></label>`
+      : ""
+  }`;
+}
+
+export function sendBackForm(post, { returnTo = "" } = {}) {
+  return `<details class="send-back"><summary>Send back to AI</summary>
+<form method="post" action="/owner/posts/send-back">
+<input type="hidden" name="post_id" value="${esc(post.id)}" />
+${returnTo ? `<input type="hidden" name="return" value="${esc(returnTo)}" />` : ""}
+${rejectReasons()}
+<button class="no" type="submit">Send back to AI</button>
+</form></details>`;
+}
+
+function rewritePromptCard(post, profile) {
+  const id = `rewrite-${post.id}`;
+  return `<div class="rewrite-prompt"><p class="prompt-text" id="${esc(id)}">${esc(rewritePrompt(post, profile))}</p>${copyButton(id, "Copy rewrite prompt", "no")}</div>`;
 }
 
 const LINK_STATES = {
@@ -2136,6 +2174,7 @@ export function approvalPage({
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved && !error ? savedNote(access.approve ? "Saved. Approve it when you are ready." : "Saved. The draft is waiting for approval.") : ""}
 ${newerText === null ? "" : `<details class="setup"><summary>${icon("text")}See the version that is saved now</summary><p class="saved-text">${esc(newerText)}</p></details>`}
+${needsRevision(post) ? `<section class="panel"><h2>Sent back to AI</h2><p>Drafted by ${esc(draftedByLabel(post))}.</p>${rewritePromptCard(post, profile)}</section>` : ""}
 ${access.approve ? approvalRemovedCard(post) : ""}
 <form method="post" action="${path}"${editing ? ` data-editable autocomplete="off"${draft ? ' class="editing" data-unsaved' : ""}` : ""}>${editing ? ENTER_SAVES : ""}
 <div class="review">
@@ -2148,7 +2187,7 @@ ${access.approve && !item.sample_only ? tiktokPublishControls(tiktok, draft) : "
 ${ownerGateFields({ pinRequired, ownerSignedIn, needsOwnerConfirm })}
 ${!access.approve ? `<p class="settled">You can edit this draft. An Owner or Approver decides if it goes live.</p>` : `<div class="fields settled">
 <button class="glow big" name="decision" value="approve" data-busy-label="${item.sample_only ? "Approving" : later ? "Scheduling" : "Publishing"}">${icon("check")}<span data-label>${action}</span></button>
-<div class="reject"><button class="no big" name="decision" value="reject">Reject</button>
+<div class="reject"><button class="no big" name="decision" value="reject">Send back to AI</button>
 ${item.sample_only ? "" : rejectReasons()}</div>
 </div>`}
 <p class="note">${youtube ? "YouTube always requires your approval. " : ""}${editing ? "Fix the words or the time here, or ask your AI for bigger changes." : youtube ? "Need changes? Edit the draft in your PostPath workspace." : "Need changes? Ask your AI to edit the draft."} Any edit asks for a new approval.</p>

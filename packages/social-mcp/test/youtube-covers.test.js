@@ -194,7 +194,7 @@ test("Auto-post holds a YouTube draft under 90 and lets a 90+ draft through", as
       tags: ["espresso", "systems", "howto", "shops", "checklist"],
       youtube_category_id: "27",
       thumbnail_asset_id: staged.asset.id,
-      media_url: "https://cdn.example.com/clip.mp4",
+      media_url: "https://cdn.example.com/clip-strong.mp4",
       scheduled_at: "2027-12-24T20:00:00.000Z",
     });
     assert.throws(() => engine.assertApprovedForAssistant(engine.store.getPost(strong.post.id)), { code: "approval_required" });

@@ -122,8 +122,8 @@
       "category": "approval-queue",
       "title": "How do I reject a draft or send it back to my AI?",
       "keywords": ["reject", "send back", "revision", "ask for a change", "decline"],
-      "summary": "Reject a draft, or send it back with a note so your AI can revise it. Nothing goes live from a rejection.",
-      "answer": "If a draft is wrong, do not approve it.\n\n1. Open the draft in the Approval Queue.\n2. Reject it, or ask for a change and write what should be different.\n3. Your AI can read that note and save a new draft for your approval.\n\nYou can also edit the words or time yourself and then approve. A rejected draft does not publish. Brand Memory keeps the last 50 approvals and rejections so later drafts can follow what you already decided."
+      "summary": "Send a draft back to your AI with an optional reason and note. Nothing goes live from a send-back.",
+      "answer": "If a draft is wrong, do not approve it.\n\n1. Open the draft in the Approval Queue.\n2. Tap Send back to AI.\n3. Optionally pick a reason such as Wrong tone, Off-brand, or Wrong photo or video, and add a short note.\n4. Your AI can read that feedback and save a new draft for your approval.\n\nA scheduled post can also be sent back. It leaves the schedule right away. You can also edit the words or time yourself and then approve. A sent-back draft does not publish. Brand Memory keeps the last 50 approvals and send-backs so later drafts can follow what you already decided."
     },
     {
       "id": "client-approval-links",

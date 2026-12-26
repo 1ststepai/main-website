@@ -56,7 +56,7 @@ async function withPinterest(fn, { answer = created, extra, env = APP, secrets =
       { access_token: `token-${id}`, expires_at: new Date(START + 60 * DAY).toISOString(), ...secrets },
     );
   }
-  const draft = async (fields = {}) => (await engine.createDraft({ profile_id: "acme", platform: "pinterest", title: "Soup", description: "Warm soup", media_url: IMAGE, ...fields })).post;
+  const draft = async (fields = {}) => (await engine.createDraft({ profile_id: "acme", platform: "pinterest", title: "Soup", description: "Warm soup", media_url: IMAGE, allow_duplicate: true, ...fields })).post;
   /** What the owner's Approve button does: post now, or keep the time it was given. */
   const approve = async (post, fields = {}) => {
     const decided = await engine.ownerDecide({ post_id: post.id, decision: "approve", ...fields });
@@ -408,12 +408,12 @@ test("a board that is gone sends waiting Pins to the new default, which needs a 
 test("a Pin without a board cannot be approved", async () => {
   await withPinterest(async ({ engine, draft, approve, pins }) => {
     engine.store.saveBoards("acme", { boards: [RECIPES, TRAVEL], board_id: null, board_name: null });
-    const made = await engine.createDraft({ profile_id: "acme", platform: "pinterest", description: "x", media_url: IMAGE });
+    const made = await engine.createDraft({ profile_id: "acme", platform: "pinterest", description: "x", media_url: IMAGE, allow_duplicate: true });
     assert.match(made.board_note, /no default Pinterest board/);
     assert.equal((await refused(approve(made.post))).code, "board_required");
     const practice = await engine.createDraft({ profile_id: "acme", platform: "pinterest", description: "Practice", sample_only: true });
     await engine.ownerDecide({ post_id: practice.post.id, decision: "approve" });
-    await approve(await draft({ board_id: "102" }));
+    await approve(await draft({ board_id: "102", media_url: IMAGE.replace(/(\.[a-z0-9]+)$/i, "-ok$1"), description: "Ready pin" }));
     assert.deepEqual(pins().map((call) => call.json.board_id), ["102"]);
   });
 });

@@ -62,6 +62,9 @@ import { publishYouTubeFromFile } from "./publish/youtube.js";
 import { applyCoverFields } from "./videoCover.js";
 import { DEFAULT_TIMEZONE, QUALITY_PLATFORMS, autoPolishDraft, isVideoPost, nextBestSlotIso, passesAutoPostGate, postFormat, qualityHoldReason, scoreDraft, scoreTiming } from "./qualityScorer.js";
 import { findDuplicateWarning, spaceScheduledAt } from "./scheduleGuard.js";
+import { assertWorkspaceDuplicate, brandReuseNotes, draftFixHints } from "./duplicateCheck.js";
+import { resolveMusicMeta } from "./musicMeta.js";
+import { cleanDraftedBy, cleanFeedbackNote, needsRevision, withRevisionFields } from "./revision.js";
 import { listYouTubePlaylists } from "./youtubeMeta.js";
 import { cadenceStatus as buildCadenceStatus } from "./cadenceTracker.js";
 import { fillCadenceFromEvergreen, listEvergreenItems, recycleEvergreenItem, saveEvergreenItem } from "./evergreen.js";
@@ -427,7 +430,7 @@ export function createEngine({
       tenant_id: tenantId,
       profiles: store
         .listProfiles()
-        .map((profile) => (profileId && profile.id !== profileId ? profile : { ...profile, brand_brief: store.brandMemory.brief(profile) })),
+        .map((profile) => (profileId && profile.id !== profileId ? profile : { ...profile, brand_brief: brandBrief(profile) })),
       connections: store.listConnections(profileId).map((row) => ({ ...decorateConnection(row), ...listedBoards(row, Boolean(profileId)) })),
     };
   }
@@ -649,14 +652,17 @@ export function createEngine({
       error: null,
       approval: null,
       sample_only: Boolean(input.sample_only),
+      drafted_by: cleanDraftedBy(input.drafted_by) || { source: "unknown" },
       created_at: stamp,
       updated_at: stamp,
+      ...resolveMusicMeta(input, { store, mediaPath: input.media_path }),
     };
     const linkUrl = optionalLinkUrl(platform, input.link_url);
     if (linkUrl) post.link_url = linkUrl;
     if (altText) post.alt_text = altText;
     Object.assign(post, board);
     applyMediaList(post, input.media);
+    Object.assign(post, resolveMusicMeta({ ...input, media: post.media }, { store, mediaPath: post.media_path }));
     applyCoverFields(post, input, { store });
     const spaced = applyScheduleGuard(post, proposedAt);
     if (spaced.scheduled_at) post.schedule_bound = true;
@@ -666,21 +672,25 @@ export function createEngine({
     post.media_hash = contentMediaHash(post);
     const autoKey = `${profile.id}:${post.content_hash}:${post.media_hash}`;
     const requestHash = proposedAt ? `${post.media_hash}:${proposedAt}` : post.media_hash;
-    const idem = resolveIdempotency({
-      store,
-      key: input.idempotency_key || autoKey,
-      postInput: input,
-      contentHash: requestHash,
-    });
-    if (idem.hit && idem.post) {
-      return { post: idem.post, ...approvalFields(idem.post), deduped: true };
+    if (input.idempotency_key) {
+      const idem = resolveIdempotency({
+        store,
+        key: input.idempotency_key,
+        postInput: input,
+        contentHash: requestHash,
+      });
+      if (idem.hit && idem.post) {
+        return { post: idem.post, ...approvalFields(idem.post), deduped: true };
+      }
     }
-    const duplicate = store.listPosts({ profileId: profile.id }).find((row) => {
-      if (row.sample_only || row.platform !== platform || wasRejected(row)) return false;
-      return row.content_hash === post.content_hash && row.media_hash === post.media_hash && ["draft", "scheduled", "published", "on_hold"].includes(row.status);
-    });
-    if (duplicate && !input.sample_only && !input.allow_duplicate) {
-      return { post: duplicate, ...approvalFields(duplicate), deduped: true };
+    if (!post.sample_only) {
+      assertWorkspaceDuplicate({
+        posts: store.listPosts({ profileId: profile.id }),
+        post,
+        now: now(),
+        store,
+        allowDuplicate: Boolean(input.allow_duplicate),
+      });
     }
     const duplicateWarning = applyDuplicateWarning(post);
     store.savePost(post, { create: true });
@@ -701,10 +711,12 @@ export function createEngine({
     });
     const coerced = privacyWasCoerced(platform, input.privacy_status);
     const hints = post.sample_only ? [] : store.brandMemory.draftHints(post);
+    const fixes = post.sample_only ? [] : fixHintsFor(post);
     return {
       post,
       ...approvalFields(post),
       ...(hints.length ? { brand_hints: hints } : {}),
+      ...(fixes.length ? { fix_hints: fixes } : {}),
       ...(lacksTitle(post) && !post.sample_only ? { title_note: "YouTube videos need a title. Add one with update_draft before the owner reviews this." } : {}),
       ...(post.scheduled_at ? { schedule_note: `Proposed for ${post.scheduled_at}. Nothing is scheduled until the owner approves it.` } : {}),
       ...(spaced.schedule_adjusted ? { schedule_adjusted: spaced.schedule_adjusted } : {}),
@@ -761,12 +773,21 @@ export function createEngine({
     const proposedAt = proposedTime(input.scheduled_at);
     if (proposedAt) assertPlatformCanQueue(post.platform, env, "schedule");
     const wasApproved = approvalIsValid(post);
-    if (wasApproved) post.approved_snapshot = snapshotApprovedPost(post);
     const changes = { ...input, ...(input.scheduled_at === undefined ? {} : { scheduled_at: proposedAt }), board };
     // Tried on a copy first, so a refused change leaves the saved draft and its approval alone.
     const trial = { ...post };
     applyDraftInput(trial, changes);
     assertDraftAttachments(trial);
+    if (!post.sample_only) {
+      assertWorkspaceDuplicate({
+        posts: store.listPosts({ profileId: post.profile_id }),
+        post: trial,
+        now: now(),
+        store,
+        allowDuplicate: Boolean(input.allow_duplicate),
+      });
+    }
+    if (wasApproved) post.approved_snapshot = snapshotApprovedPost(post);
     applyDraftInput(post, changes);
     applyCoverFields(post, changes, { store });
     const spaced = input.scheduled_at === undefined ? { schedule_adjusted: post.schedule_adjusted || null } : applyScheduleGuard(post, proposedAt);
@@ -782,11 +803,16 @@ export function createEngine({
     post.media_hash = contentMediaHash(post);
     if (wasApproved) markApprovalRemoved(post, before);
     const duplicateWarning = applyDuplicateWarning(post);
+    Object.assign(post, resolveMusicMeta({ ...post, ...input }, { store, mediaPath: post.media_path }));
     store.savePost(post);
+    const hints = post.sample_only ? [] : store.brandMemory.draftHints(post);
+    const fixes = post.sample_only ? [] : fixHintsFor(post);
     return {
       post,
       ...approvalFields(post),
       quality_score: post.quality_score,
+      ...(hints.length ? { brand_hints: hints } : {}),
+      ...(fixes.length ? { fix_hints: fixes } : {}),
       ...(post.platform === "youtube" ? { youtube_score: post.quality_score, thumbnail_score: post.thumbnail_score } : post.thumbnail_score ? { thumbnail_score: post.thumbnail_score } : {}),
       ...(post.quality_floor ? { quality_floor: post.quality_floor } : {}),
       ...(spaced.schedule_adjusted ? { schedule_adjusted: spaced.schedule_adjusted } : {}),
@@ -919,6 +945,8 @@ export function createEngine({
     if (input.title !== undefined) post.title = String(input.title).slice(0, 100);
     if (input.description !== undefined) post.description = String(input.description).slice(0, descriptionLimit(post.platform));
     if (input.caption !== undefined) post.caption = String(input.caption).slice(0, captionLimit(post.platform));
+    if (input.music_track !== undefined) post.music_track = String(input.music_track || "").trim().slice(0, 160);
+    if (input.audio_fingerprint !== undefined) post.audio_fingerprint = String(input.audio_fingerprint || "").trim().slice(0, 160);
     const privacy = input.privacy_status !== undefined ? input.privacy_status : post.privacy_status;
     post.privacy_status = normalizePrivacyStatus(post.platform, privacy);
     if (input.made_with_ai !== undefined) post.made_with_ai = flagOn(input.made_with_ai);
@@ -955,7 +983,7 @@ export function createEngine({
     });
   }
 
-  async function schedulePost({ post_id, scheduled_at, confirm_private = false }) {
+  async function schedulePost({ post_id, scheduled_at, confirm_private = false, allow_duplicate = false }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     if (post.sample_only) throw mcpError("sample_only", "This is a Practice post. It stays on this desk and cannot be scheduled or published.", 409);
@@ -975,6 +1003,9 @@ export function createEngine({
     if (!Number.isFinite(when)) throw mcpError("invalid_schedule", "scheduled_at must be an ISO timestamp.");
     if (when < now() - 30_000) throw mcpError("invalid_schedule", "scheduled_at must be in the future.");
     const previous = post.scheduled_at;
+    const previousStatus = post.status;
+    const previousBound = post.schedule_bound;
+    const previousApproval = post.approval;
     const spaced = applyScheduleGuard(post, new Date(when).toISOString());
     const nextScheduled = spaced.scheduled_at;
     const reschedule = Boolean(previous) && previous !== nextScheduled;
@@ -985,6 +1016,23 @@ export function createEngine({
       post.approval = null;
     }
     post.updated_at = new Date(now()).toISOString();
+    try {
+      if (!post.sample_only) {
+        assertWorkspaceDuplicate({
+          posts: store.listPosts({ profileId: post.profile_id }),
+          post,
+          now: now(),
+          store,
+          allowDuplicate: Boolean(allow_duplicate),
+        });
+      }
+    } catch (error) {
+      post.scheduled_at = previous;
+      post.status = previousStatus;
+      post.schedule_bound = previousBound;
+      post.approval = previousApproval;
+      throw error;
+    }
     const duplicateWarning = applyDuplicateWarning(post);
     store.savePost(post);
     store.appendAudit({
@@ -1026,7 +1074,7 @@ export function createEngine({
   async function getPostStatus(postId) {
     const post = store.getPost(postId);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
-    return { post, ...approvalFields(post) };
+    return { post: withRevisionFields(post, store.getProfile(post.profile_id) || { id: post.profile_id }), ...approvalFields(post) };
   }
 
   async function requestApproval({ post_id }) {
@@ -1073,6 +1121,57 @@ export function createEngine({
     const warning = findDuplicateWarning({ posts: store.listPosts(), post, now: now() });
     post.duplicate_warning = warning;
     return warning;
+  }
+
+  function fixHintsFor(post) {
+    return draftFixHints({
+      posts: store.listPosts({ profileId: post.profile_id }),
+      post,
+      now: now(),
+      store,
+      quality: post.quality_score,
+    });
+  }
+
+  function brandBrief(profile) {
+    const brief = store.brandMemory.brief(profile);
+    const reuse = brandReuseNotes({
+      posts: store.listPosts({ profileId: profile.id }),
+      profileId: profile.id,
+      now: now(),
+      store,
+    });
+    return reuse.length ? { ...brief, reuse_notes: reuse } : brief;
+  }
+
+  async function scoreDraftPost(input = {}) {
+    const existing = input.post_id ? store.getPost(input.post_id) : null;
+    if (input.post_id && !existing) throw mcpError("not_found", "Post not found.", 404);
+    const profileId = existing?.profile_id || input.profile_id;
+    if (profileId) requireProfile(profileId);
+    const post = {
+      ...(existing || {}),
+      ...input,
+      id: existing?.id || "score",
+      profile_id: profileId,
+      platform: existing?.platform || input.platform,
+      caption: input.caption ?? existing?.caption ?? "",
+      ...resolveMusicMeta({ ...(existing || {}), ...input }, { store, mediaPath: existing?.media_path || input.media_path }),
+    };
+    const profile = store.getProfile(profileId) || {};
+    const quality = scoreDraft(post, {
+      brand: profile,
+      memory: profile.id ? store.brandMemory.view(profile) : {},
+      now: now(),
+    });
+    const hints = [...(profile.id ? store.brandMemory.draftHints(post) : []), ...draftFixHints({
+      posts: profileId ? store.listPosts({ profileId }) : [],
+      post,
+      now: now(),
+      store,
+      quality,
+    })];
+    return { quality_score: quality, fix_hints: hints, brand_hints: hints, brand_brief: profile.id ? brandBrief(profile) : null };
   }
 
   function refreshQuality(post, { publishNow = false } = {}) {
@@ -1198,7 +1297,7 @@ export function createEngine({
    * `by` records a teammate or client who decided instead of the owner. A client's taste is not the owner's,
    * so their decisions are never taught to Brand Memory.
    */
-  async function ownerDecide({ post_id, decision, scheduled_at, reason, by = null, tiktok = null }) {
+  async function ownerDecide({ post_id, decision, scheduled_at, reason, note, by = null, tiktok = null }) {
     const client = by?.role === "client";
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
@@ -1261,7 +1360,15 @@ export function createEngine({
     const hash = draftContentHash(post);
     if (decision === "reject") {
       const why = Object.hasOwn(REJECT_REASONS, String(reason)) ? reason : null;
-      post.approval = { status: "rejected", content_hash: hash, at: new Date(now()).toISOString(), ...(why ? { reason: why } : {}), ...(client ? { by: "client" } : {}) };
+      const feedback = cleanFeedbackNote(note);
+      post.approval = {
+        status: "rejected",
+        content_hash: hash,
+        at: new Date(now()).toISOString(),
+        ...(why ? { reason: why } : {}),
+        ...(feedback && !client ? { note: feedback, feedback_note: feedback } : {}),
+        ...(client ? { by: "client" } : {}),
+      };
       post.status = "draft";
       post.updated_at = post.approval.at;
       store.savePost(post);
@@ -1476,7 +1583,7 @@ export function createEngine({
           assistant_publish_allowed: auto,
           required_mcp_scope: "drafts:write",
           queue_approve_required: false,
-          brand_brief: store.brandMemory.brief(profile),
+          brand_brief: brandBrief(profile),
         };
       }),
     };
@@ -1484,7 +1591,15 @@ export function createEngine({
 
   async function listPosts(input = {}) {
     if (input.profile_id) requireProfile(input.profile_id);
-    return { posts: store.listPosts({ profileId: input.profile_id, status: input.status }) };
+    const revisionOnly = input.status === "rejected" || input.status === "needs_revision" || input.needs_revision === true;
+    const rows = store.listPosts({
+      profileId: input.profile_id,
+      status: revisionOnly ? undefined : input.status,
+    });
+    const posts = (revisionOnly ? rows.filter(needsRevision) : rows).map((post) =>
+      withRevisionFields(post, store.getProfile(post.profile_id) || { id: post.profile_id }),
+    );
+    return { posts };
   }
 
   async function listAutolists(input = {}) {
@@ -1597,7 +1712,7 @@ export function createEngine({
     }
   }
 
-  async function assertHealthyForPublish(post, probed) {
+  async function assertHealthyForPublish(post, probed, allowDuplicate = false) {
     if (!probed) await probeQuietly({ profile_id: post.profile_id, platform: post.platform });
     const live = store.getConnection(post.profile_id, post.platform);
     if (live?.status && live.status !== "connected") {
@@ -1605,6 +1720,13 @@ export function createEngine({
       error.reconnect_url = ensureReconnectDiscovery(post.platform, post.profile_id);
       throw error;
     }
+    if (allowDuplicate) return;
+    assertWorkspaceDuplicate({
+      posts: store.listPosts({ profileId: post.profile_id }),
+      post,
+      now: now(),
+      store,
+    });
     assertNoDuplicate({
       posts: store.listPosts({ profileId: post.profile_id }),
       post,
@@ -1613,19 +1735,19 @@ export function createEngine({
     });
   }
 
-  async function publishPost({ post_id, force = false }) {
-    return sendPost({ post_id, force });
+  async function publishPost({ post_id, force = false, allow_duplicate = false }) {
+    return sendPost({ post_id, force, allow_duplicate });
   }
 
   /** `scheduled` is set only by the due loop, which has already checked the account and may try again later. */
-  async function sendPost({ post_id, force, scheduled = false }) {
+  async function sendPost({ post_id, force, scheduled = false, allow_duplicate = false }) {
     if (inFlight.has(post_id)) {
       throw mcpError("publish_in_progress", "This post is already being sent. Check again in a moment.", 409);
     }
     inFlight.add(post_id);
     sending.add(post_id);
     try {
-      return await publishOnce({ post_id, force, scheduled });
+      return await publishOnce({ post_id, force, scheduled, allow_duplicate });
     } finally {
       inFlight.delete(post_id);
       sending.delete(post_id);
@@ -1641,7 +1763,7 @@ export function createEngine({
     store.incrementCounter(tenantId, "publishes", day);
   }
 
-  async function publishOnce({ post_id, force, scheduled }) {
+  async function publishOnce({ post_id, force, scheduled, allow_duplicate = false }) {
     const post = store.getPost(post_id);
     if (!post) throw mcpError("not_found", "Post not found.", 404);
     if (post.status === "published") {
@@ -1678,7 +1800,7 @@ export function createEngine({
     }
 
     if (post.platform === "youtube") assertYoutubeHumanApproval(post);
-    await assertHealthyForPublish(post, scheduled);
+    await assertHealthyForPublish(post, scheduled, allow_duplicate);
     const current = store.getPost(post_id);
     if (!current || current.status !== post.status || current.approval?.status !== post.approval?.status || draftContentHash(current) !== draftContentHash(post)) {
       throw mcpError("post_changed", "This post changed while it was being checked. Look at it again, then publish.", 409);
@@ -2887,6 +3009,7 @@ export function createEngine({
     setPinterestBoard,
     createDraft,
     updateDraft,
+    scoreDraftPost,
     ownerEditDraft,
     schedulePost,
     cancelScheduledPost,

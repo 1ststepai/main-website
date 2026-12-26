@@ -388,7 +388,7 @@ test("MCP ergonomics: compact tools, upload_media, reconnect_url, idempotency, n
     const { server } = createSocialMcpServer({ engine });
     const names = Object.keys(server._registeredTools || {});
     assert.deepEqual(names.sort(), [...DEFAULT_MCP_TOOLS].sort());
-    assert.equal(names.length, 24);
+    assert.equal(names.length, 25);
     assert.equal(names.includes("upsert_profile"), true);
     assert.equal(names.includes("stage_media"), false);
     assert.equal(names.includes("create_upload_url"), false);
@@ -420,9 +420,8 @@ test("MCP ergonomics: compact tools, upload_media, reconnect_url, idempotency, n
     assert.deepEqual(autos.brands.sort(), ["acme", "beta"]);
 
     const first = await engine.createDraft({ profile_id: "acme", platform: "instagram", caption: "Retry me", privacy_status: "private" });
-    const second = await engine.createDraft({ profile_id: "acme", platform: "instagram", caption: "Retry me" });
+    await assert.rejects(() => engine.createDraft({ profile_id: "acme", platform: "instagram", caption: "Retry me" }), { code: "duplicate_post" });
     assert.equal(first.post.privacy_status, "public");
-    assert.equal(second.post.id, first.post.id);
 
     const formatted = formatToolError(Object.assign(new Error("Post not found."), { code: "not_found" }));
     const payload = JSON.parse(formatted.content[0].text);
