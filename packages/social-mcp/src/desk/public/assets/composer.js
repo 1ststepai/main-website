@@ -323,6 +323,11 @@
       }
       const hints = form.querySelector("[data-score-hints]");
       if (hints) hints.innerHTML = (score.improvements || []).map((line) => `<li>${line}</li>`).join("") || "<li>This draft is in good shape.</li>";
+      const subs = form.querySelector("[data-score-subs]");
+      if (subs) {
+        const titleScore = score.title_score ?? score.subscores?.title;
+        subs.textContent = `Title ${titleScore ?? "—"}${score.thumbnail_score != null ? ` · Thumbnail ${score.thumbnail_score}` : ""}`;
+      }
       const next = form.querySelector("[data-next-slot]");
       if (next) next.textContent = score.subscores?.timing?.recommended_next_slot || "";
       const tagSuggest = form.querySelector("[data-youtube-tag-suggest]");

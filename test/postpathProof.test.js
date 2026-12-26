@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { POSTPATH_HOST_REWRITES, config } from "../middleware.js";
-import { checkedAgo, ledgerRows, liveStatus, withClientRef } from "../postpath/proof.js";
+import { cardTitle, checkedAgo, ledgerRows, liveStatus, publishedMeta, withClientRef } from "../postpath/proof.js";
 
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 const NOW = Date.parse("2026-12-25T12:00:00Z");
@@ -52,11 +52,15 @@ test("before the check loads, no page claims a result", async () => {
   const home = await source("postpath/index.html");
   for (const html of [proof, home]) {
     assert.match(html, /data-mcp-strip/);
-    assert.match(html, /Our own account — real posts drafted in AI, approved in 1 tap, and published via PostPath/);
+    assert.match(html, /Real posts from our own account/);
     assert.doesNotMatch(html, /Verified live|Checked \d/);
   }
   assert.match(proof, /Live ledger unlocks automatically once 3\+ PostPath posts have completed the full AI-draft → 1-tap-approve → publish trail\./);
   assert.match(proof, /data-ledger-locked hidden/);
   assert.match(home, /data-ledger="preview" hidden/);
+  assert.match(home, /ledger-cards/);
+  assert.equal(cardTitle("Upload a short neighborhood espresso note for Saturday service founders", 60), "Upload a short neighborhood espresso note for Saturday…");
+  assert.doesNotMatch(cardTitle("Upload a short neighborhood espresso note for Saturday service founders", 60), /founder|service f/);
+  assert.equal(publishedMeta({ published_at: "2026-12-26T15:00:00.000Z" }).includes("1-tap approved"), true);
   assert.ok(home.indexOf("data-mcp-strip") > home.indexOf('id="try-demo"') && home.indexOf("data-mcp-strip") < home.indexOf('id="demo-video-stage"'));
 });

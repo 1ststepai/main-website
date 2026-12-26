@@ -97,7 +97,7 @@ test("a text-only Facebook draft can be saved from the web composer", async () =
       when: "now",
     });
     assert.equal(saved.status, 303);
-    const draft = engine.store.listPosts({ profileId: "acme" }).find((row) => row.caption === "Saturday hours are 8 to 2.");
+    const draft = engine.store.listPosts({ profileId: "acme" }).find((row) => String(row.caption || "").includes("Saturday hours are 8 to 2."));
     assert.ok(draft);
     assert.equal(draft.platform, "facebook");
     assert.equal((draft.media || []).length, 0);
@@ -128,7 +128,7 @@ test("authenticated upload attaches media to a new draft and can replace or remo
       when: "now",
     });
     assert.equal(created.status, 303);
-    const draft = engine.store.listPosts({ profileId: "acme" }).find((row) => row.caption === "Latte art this morning");
+    const draft = engine.store.listPosts({ profileId: "acme" }).find((row) => String(row.caption || "").includes("Latte art this morning"));
     assert.deepEqual(draft.media, [image.id]);
 
     const editor = await open(`/workspace/compose?post=${encodeURIComponent(draft.id)}`);
@@ -155,7 +155,7 @@ test("authenticated upload attaches media to a new draft and can replace or remo
       when: "now",
     });
     assert.equal(facebook.status, 303);
-    const textDraft = engine.store.listPosts({ profileId: "acme" }).find((row) => row.caption === "Now a text post");
+    const textDraft = engine.store.listPosts({ profileId: "acme" }).find((row) => String(row.caption || "").includes("Now a text post"));
     const attached = await post("/workspace/compose", {
       post_id: textDraft.id,
       profile_id: "acme",

@@ -578,6 +578,14 @@ function scoreYouTube(post, ctx) {
   };
 }
 
+export function isVideoPost(post = {}) {
+  if ((post.platform || "") === "youtube") return true;
+  const hasMedia = Boolean(post.media?.length || post.media_path || post.media_url);
+  if (!hasMedia) return false;
+  if (String(post.media_content_type || "").startsWith("video/")) return true;
+  return /\.(mp4|mov|webm)(?:$|[?#])/i.test(String(post.media_url || post.media_path || ""));
+}
+
 function visualScore(ctx, { needCover = false, ideal = [] } = {}) {
   const image = ctx.visual;
   const improvements = [];
@@ -631,7 +639,7 @@ function scoreFacebook(post, ctx) {
   const first = caption.split(/\n/)[0] || caption;
   let hook = first.length >= 40 && first.length <= 180 ? 90 : first.length ? 55 : 20;
   if (caption.length > 500) hook -= 15;
-  const visual = ctx.hasMedia || post.link_url ? 88 : 40;
+  const visual = ctx.hasMedia || post.link_url ? 88 : 78;
   const bait = /\b(like if|share if|comment yes|tag a friend)\b/i.test(caption);
   const engage = bait ? 30 : /\b(comment|tell|what|how)\b/i.test(caption) ? 88 : 60;
   const tags = hashtags(caption);
@@ -640,7 +648,7 @@ function scoreFacebook(post, ctx) {
   const total = clamp(hook * 0.3 + visual * 0.35 + engage * 0.15 + hash * 0.1 + timing.total * 0.1);
   const improvements = [];
   if (hook < 80) improvements.push("Open with 1–2 punchy lines between 40 and 180 characters.");
-  if (!ctx.hasMedia && !post.link_url) improvements.push("Attach a photo, video, or clean link.");
+  if (!ctx.hasMedia && !post.link_url) improvements.push("A photo, video, or clean link can lift reach, and a text-only post is still valid.");
   if (bait) improvements.push("Drop engagement-bait phrasing.");
   if (tags.length > 3) improvements.push("Keep Facebook to 0–3 hashtags.");
   if (timing.total < 100 && timing.band !== "unscheduled") improvements.push(`Move this post to ${timing.recommended_window}.`);
@@ -653,7 +661,7 @@ function scoreLinkedIn(post, ctx) {
   let structure = caption.length >= 300 && caption.length <= 1500 ? 80 : caption.length >= 120 ? 55 : 25;
   if (/\n/.test(caption) || /^[-*•]/m.test(caption)) structure += 15;
   if (/[?]/.test(caption)) structure += 5;
-  const visual = ctx.hasMedia || post.link_url ? 86 : 58;
+  const visual = ctx.hasMedia || post.link_url ? 86 : 80;
   const tags = hashtags(caption);
   const hash = tags.length >= 3 && tags.length <= 5 ? 100 : tags.length ? 55 : 25;
   const timing = ctx.timing;
@@ -756,7 +764,133 @@ export function scoreDraft(post, { brand = {}, memory = {}, thumbnailBytes = nul
             : platform === "pinterest"
               ? scorePinterest(post, ctx)
               : pack(platform, 70, {}, []);
+  if (!isVideoPost(post)) return scored;
   return { ...scored, thumbnail_score: thumbnailScore.total, thumbnail: thumbnailScore };
+}
+
+const POLISH_FLOOR = 85;
+
+function captionOf(post) {
+  return String(post.caption || post.description || "");
+}
+
+function writeCaption(post, text) {
+  const next = { ...post, caption: text };
+  if (post.platform === "youtube" || post.platform === "pinterest") next.description = text;
+  return next;
+}
+
+function polishHashtags(post) {
+  const platform = post.platform;
+  const text = captionOf(post);
+  const tags = hashtags(text);
+  let want = null;
+  if (platform === "instagram" || platform === "linkedin") {
+    if (tags.length >= 3 && tags.length <= 5) return post;
+    want = 4;
+  } else if (platform === "facebook") {
+    if (tags.length <= 3) return post;
+    want = 3;
+  } else if (platform === "tiktok") {
+    if (tags.length >= 3 && tags.length <= 6) return post;
+    want = 4;
+  } else {
+    return post;
+  }
+  const kept = tags.slice(0, want);
+  const seed = words(`${post.title || ""} ${text}`).slice(0, 6);
+  while (kept.length < Math.min(want, platform === "facebook" ? 3 : 3) && seed.length) {
+    const next = seed.shift();
+    if (next && !kept.includes(next)) kept.push(next);
+  }
+  const stripped = text.replace(/#[\p{L}\p{N}_]{2,40}/gu, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const line = kept.map((tag) => `#${tag}`).join(" ");
+  return writeCaption(post, line ? `${stripped}\n\n${line}` : stripped);
+}
+
+function polishHook(post) {
+  const platform = post.platform;
+  const text = captionOf(post).trim();
+  if (!text) return post;
+  const first = text.split(/\n/)[0] || text;
+  if (platform === "facebook" && first.length < 40) {
+    let opener = first;
+    while (opener.length < 40) opener = `${opener}${opener.endsWith("?") ? " Tell us what you think." : " — what should we do next?"}`;
+    const rest = text.slice(first.length).trim();
+    return writeCaption(post, rest ? `${opener}\n${rest}` : opener);
+  }
+  if ((platform === "linkedin" || platform === "instagram" || platform === "tiktok") && !/[?]/.test(text.slice(0, 180)) && !/\d/.test(text.slice(0, 180))) {
+    const hooked = `${text}${text.endsWith("?") ? "" : " What would you add?"}`;
+    return writeCaption(post, hooked);
+  }
+  return post;
+}
+
+function polishStructure(post) {
+  const text = captionOf(post).trim();
+  if (!text) return post;
+  if (post.platform === "linkedin" && text.length < 300) {
+    const extra = " The useful part is the next step: name the owner, the handoff, and the follow-up so the work does not stall.";
+    if (!text.includes("next step")) return writeCaption(post, `${text}\n\n${extra.trim()}`);
+  }
+  if ((post.platform === "facebook" || post.platform === "instagram" || post.platform === "linkedin") && !/\n/.test(text) && !/[?]/.test(text)) {
+    return writeCaption(post, `${text}\n\nWhat should we do next?`);
+  }
+  return post;
+}
+
+function polishTiming(post, { brand = {}, now = Date.now() } = {}) {
+  if (!post.scheduled_at) return post;
+  const timing = scoreTiming({
+    platform: post.platform,
+    format: postFormat(post),
+    scheduledAt: post.scheduled_at,
+    now,
+    timeZone: brand.timezone || DEFAULT_TIMEZONE,
+  });
+  if (timing.band === "peak") return post;
+  return {
+    ...post,
+    scheduled_at: nextBestSlotIso({
+      platform: post.platform,
+      format: postFormat(post),
+      now: Math.max(now, Date.parse(post.scheduled_at) || now),
+      timeZone: brand.timezone || DEFAULT_TIMEZONE,
+    }),
+  };
+}
+
+/**
+ * Up to 3 deterministic passes that fix hook, hashtags, structure, and timing.
+ * Media problems stay flagged when the draft is still under 85.
+ */
+export function autoPolishDraft(post, { brand = {}, memory = {}, thumbnailBytes = null, mediaBytes = null, now = Date.now(), publishNow = false } = {}) {
+  let draft = { ...post, tags: Array.isArray(post.tags) ? [...post.tags] : post.tags };
+  const ctx = { brand, memory, thumbnailBytes, mediaBytes, now, publishNow };
+  let score = scoreDraft(draft, ctx);
+  const passes = [];
+  for (let pass = 0; pass < 3 && score.total < POLISH_FLOOR; pass += 1) {
+    const before = score.total;
+    draft = polishHook(draft);
+    draft = polishHashtags(draft);
+    draft = polishStructure(draft);
+    draft = polishTiming(draft, { brand, now });
+    score = scoreDraft(draft, ctx);
+    passes.push({ pass: pass + 1, before, after: score.total });
+    if (score.total <= before) break;
+  }
+  const remaining = score.total < POLISH_FLOOR ? [...(score.improvements || [])] : [];
+  if (score.total < POLISH_FLOOR && !draft.media?.length && !draft.media_path && !draft.media_url && draft.platform !== "facebook" && draft.platform !== "linkedin") {
+    remaining.unshift("Attach the photo or video this network needs.");
+  }
+  return {
+    post: draft,
+    score,
+    polished: passes.some((row) => row.after > row.before),
+    passes,
+    remaining,
+    floor: POLISH_FLOOR,
+  };
 }
 
 export function qualityHoldReason(score) {

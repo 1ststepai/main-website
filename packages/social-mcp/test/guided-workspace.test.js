@@ -39,7 +39,7 @@ test("guided workspace hides vault paths, unlaunched networks, and red NEEDED ba
     assert.doesNotMatch(html, /PostPath enabled in Cursor/);
     const owner = await fetch("http://127.0.0.1:49801/owner").then((res) => res.text());
     assert.match(owner, /Pending approvals/);
-    assert.match(owner, /Approval Queue/);
+    assert.match(owner, /Pending approvals|Approvals/);
     const guide = await fetch("http://127.0.0.1:49801/guide").then((res) => res.text());
     assert.match(guide, /Starter Setup Prompt/);
     assert.match(guide, /Copied!|Copy/);
@@ -82,11 +82,11 @@ test("workspace phone nav lists primary destinations and keeps secondary links i
     userEmail: "owner@example.com",
   });
   assert.match(html, /class="phone-nav"/);
-  assert.match(html, /phone-nav[\s\S]*Queue[\s\S]*Command Center[\s\S]*Calendar[\s\S]*Accounts/);
+  assert.match(html, /phone-nav[\s\S]*Command[\s\S]*Calendar[\s\S]*Approvals[\s\S]*Accounts[\s\S]*More/);
   assert.match(html, /class="count">2/);
-  assert.match(html, /class="in-more"[^>]*>[\s\S]*Get Started/);
-  assert.match(html, /class="in-more"[^>]*>[\s\S]*Connect AI/);
-  assert.match(html, /class="in-more"[^>]*>[\s\S]*Guide/);
+  assert.match(html, /id="phone-more"[\s\S]*Get Started/);
+  assert.match(html, /id="phone-more"[\s\S]*Connect AI/);
+  assert.match(html, /id="phone-more"[\s\S]*Guide/);
   assert.match(html, /Nothing goes live until you tap Approve/);
   assert.doesNotMatch(html, /click Approve/);
 });

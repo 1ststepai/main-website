@@ -351,36 +351,57 @@ const TABS = {
   accounts: ["/?tab=accounts", "Accounts", "accounts"],
   socials: ["/?tab=socials", "Socials", "socials"],
   ai: ["/?tab=ai", "Connect AI", "ai"],
-  queue: ["/owner", "Approval Queue", "queue"],
+  queue: ["/owner", "Approvals", "queue"],
   calendar: ["/?tab=calendar", "Calendar", "calendar"],
   billing: ["/?tab=billing", "Billing", "billing"],
   settings: ["/?tab=settings", "Settings", "tune"],
+  team: ["/?tab=team", "Team", "team"],
   guide: ["/guide", "Guide", "guide"],
 };
+
+export const TAB_ALIASES = {
+  channels: "socials",
+  "get-started": "start",
+  "connect-ai": "ai",
+  approvals: "queue",
+};
+
+export function resolveWorkspaceTab(tab) {
+  const asked = String(tab || "");
+  return TAB_ALIASES[asked] || asked;
+}
 
 function withBrand(href, brandId) {
   return brandId ? `${href}${href.includes("?") ? "&" : "?"}brand=${encodeURIComponent(brandId)}` : href;
 }
 
-function navTabs(access, { showSettings, commandCenter }) {
-  if (!access.manage) return [access.commandCenter && commandCenter && "command-center", "queue", "calendar", access.connectAi && "ai", "guide"].filter(Boolean);
-  // It leads the menu for people who have it. For everyone else it follows the everyday tabs.
-  const order = Object.keys(TABS).filter((id) => id !== "command-center" && (id !== "settings" || showSettings));
-  order.splice(commandCenter ? 0 : order.indexOf("queue") + 1, 0, "command-center");
-  return order;
+function tabIsCurrent(tab, id) {
+  return tab === id || (id === "settings" && tab === "team") || (id === "accounts" && tab === "socials");
 }
 
-/** Primary destinations for the sticky phone bar. Secondary destinations live in the account menu. */
+/** Everyday destinations. Setup tabs live in the More menu so the bar stays at five items. */
+function primaryNavTabs(access, { commandCenter }) {
+  if (!access.manage) {
+    return [access.commandCenter && commandCenter && "command-center", "calendar", "queue", access.connectAi && "ai"].filter(Boolean);
+  }
+  return ["command-center", "calendar", "queue", "accounts", access.connectAi && "ai"].filter(Boolean);
+}
+
+function moreNavTabs(access, { showSettings }) {
+  if (!access.manage) return [access.connectAi && "ai", "guide"].filter(Boolean);
+  return ["start", "socials", "billing", showSettings && "settings", "guide"].filter(Boolean);
+}
+
 function phoneNavTabs(access, { commandCenter }) {
   if (!access.manage) {
-    return ["queue", access.commandCenter && commandCenter && "command-center", "calendar", access.connectAi ? "ai" : "guide"].filter(Boolean);
+    return [access.commandCenter && commandCenter && "command-center", "calendar", "queue"].filter(Boolean);
   }
-  return ["queue", "command-center", "calendar", "accounts"];
+  return ["command-center", "calendar", "queue", "accounts"];
 }
 
 const PHONE_LABELS = {
-  queue: "Queue",
-  "command-center": "Command Center",
+  queue: "Approvals",
+  "command-center": "Command",
   calendar: "Calendar",
   accounts: "Accounts",
   socials: "Socials",
@@ -388,26 +409,78 @@ const PHONE_LABELS = {
   guide: "Guide",
 };
 
+const MORE_TABS = new Set(["start", "socials", "billing", "settings", "team", "guide", "ai"]);
+
 function navLink(id, { tab, brandId = "", pendingCount = 0, label = TABS[id][1] } = {}) {
-  const [href, , glyph] = TABS[id];
+  const [href, full, glyph] = TABS[id];
   const count = id === "queue" && pendingCount ? `<span class="count">${pendingCount}<span class="sr-only"> waiting</span></span>` : "";
-  const current = tab === id || (id === "settings" && tab === "team");
+  const current = tabIsCurrent(tab, id);
   const to = id === "guide" || id === "command-center" ? href : withBrand(href, brandId);
-  return `<a href="${to}"${current ? ' aria-current="page"' : ""}${label !== TABS[id][1] ? ` aria-label="${esc(TABS[id][1])}"` : ""}>${icon(glyph)}<span class="label">${esc(label)}</span>${count}</a>`;
+  const aria = label !== full ? ` aria-label="${esc(full)}"` : id === "queue" ? ` aria-label="Approvals"` : "";
+  return `<a href="${to}"${current ? ' aria-current="page"' : ""}${aria}>${icon(glyph)}<span class="label">${esc(label)}</span>${count}</a>`;
 }
 
-function workspaceNav(tab, { access = OWNER_ACCESS, showSettings = false, pendingCount = 0, brandId = "", commandCenter = false } = {}) {
-  const order = navTabs(access, { showSettings, commandCenter });
+function moreLink(id, { tab, brandId = "" } = {}) {
+  const [href, label, glyph] = TABS[id];
+  const current = tabIsCurrent(tab, id);
+  const to = id === "guide" || id === "command-center" ? href : withBrand(href, brandId);
+  return `<a href="${to}"${current ? ' aria-current="page"' : ""}>${icon(glyph)}${esc(label)}${current ? icon("check") : ""}</a>`;
+}
+
+function workspaceNav(tab, { access = OWNER_ACCESS, pendingCount = 0, brandId = "", commandCenter = false } = {}) {
+  const order = primaryNavTabs(access, { commandCenter });
   return `<nav class="nav" aria-label="Workspace">
-${order.map((id) => navLink(id, { tab, brandId, pendingCount })).join("\n")}
+${order.map((id) => navLink(id, { tab, brandId, pendingCount, label: id === "command-center" ? "Command Center" : TABS[id][1] })).join("\n")}
 </nav>`;
 }
 
+function workspaceMoreMenu(tab, { access = OWNER_ACCESS, showSettings = false, brandId = "" } = {}) {
+  const items = moreNavTabs(access, { showSettings });
+  if (!items.length) return "";
+  const current = items.some((id) => tabIsCurrent(tab, id));
+  return `<details class="menu more-menu desk-only">
+<summary aria-label="Workspace menu" aria-haspopup="true" aria-expanded="false"${current ? ' data-current="true"' : ""}>${icon("more")}<span class="sr-only">More</span></summary>
+<div class="pop right" role="menu">
+${items.map((id) => moreLink(id, { tab, brandId })).join("\n")}
+</div></details>`;
+}
+
+function phoneMoreSheet(tab, { access = OWNER_ACCESS, showSettings = false, showTeam = false, brandId = "", profiles = [], selected = null, manage = true, theme = "dark", userEmail = "" } = {}) {
+  const items = access.manage
+    ? ["start", "socials", "ai", "billing", showSettings && "settings", showTeam && "team", "guide"].filter(Boolean)
+    : [access.connectAi && "ai", "guide"].filter(Boolean);
+  const current = items.some((id) => tabIsCurrent(tab, id)) || MORE_TABS.has(tab);
+  return `<details class="menu phone-more" id="phone-more">
+<summary aria-label="More" aria-haspopup="true" aria-expanded="false"${current ? ' aria-current="page"' : ""}>${icon("more")}<span class="label">More</span></summary>
+<div class="sheet" role="dialog" aria-label="More">
+<p class="sheet-handle" aria-hidden="true"></p>
+${manage && profiles.length ? `<div class="sheet-brand">${brandSwitcher({ profiles, selected, tab, allBrands: tab === "command-center" || tab === "calendar" || tab === "accounts", manage })}</div>` : ""}
+<nav class="sheet-nav" aria-label="More destinations">
+${items.map((id) => moreLink(id, { tab, brandId })).join("\n")}
+</nav>
+<hr>
+${userEmail ? `<div class="who">Signed in as <span class="account">${esc(userEmail)}</span></div>` : ""}
+<div class="who theme-label">Theme</div>
+${themeToggle({ current: theme, id: "phone-theme" })}
+<form method="post" action="/workspace/logout"><button class="signout" type="submit">${icon("signout")}Sign out</button></form>
+</div></details>`;
+}
+
 /** Kept outside `.shell` so `position: fixed` is not trapped by the shell backdrop-filter. */
-function phoneNav(tab, { access = OWNER_ACCESS, pendingCount = 0, brandId = "", commandCenter = false } = {}) {
+function phoneNav(tab, opts = {}) {
+  const { access = OWNER_ACCESS, pendingCount = 0, brandId = "", commandCenter = false } = opts;
   const phone = phoneNavTabs(access, { commandCenter });
   return `<nav class="phone-nav" aria-label="Primary">
 ${phone.map((id) => navLink(id, { tab, brandId, pendingCount, label: PHONE_LABELS[id] || TABS[id][1] })).join("\n")}
+${phoneMoreSheet(tab, opts)}
+</nav>`;
+}
+
+function accountsSocialsSwitch(tab, brandId = "") {
+  if (tab !== "accounts" && tab !== "socials") return "";
+  return `<nav class="seg account-seg" aria-label="Accounts and Socials">
+<a href="${withBrand("/?tab=accounts", brandId)}"${tab === "accounts" ? ' aria-current="page"' : ""}>Accounts</a>
+<a href="${withBrand("/?tab=socials", brandId)}"${tab === "socials" ? ' aria-current="page"' : ""}>Socials</a>
 </nav>`;
 }
 
@@ -445,15 +518,8 @@ function workspaceSwitch(workspaces) {
     .join("")}<hr>`;
 }
 
-function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER_ACCESS, brandId = "", theme = "dark" }) {
-  // Phone hides the wide tab strip, so secondary destinations live here. Desktop keeps them in .nav.
-  const more = [
-    access.manage ? `<a class="in-more" href="${withBrand("/?tab=start", brandId)}">${icon("start")}Get Started</a>` : "",
-    access.manage ? `<a class="in-more" href="${withBrand("/?tab=socials", brandId)}">${icon("socials")}Socials</a>` : "",
-    access.connectAi ? `<a class="in-more" href="${withBrand("/?tab=ai", brandId)}">${icon("ai")}Connect AI</a>` : "",
-    `<a class="in-more" href="/guide">${icon("guide")}Guide</a>`,
-  ].filter(Boolean).join("\n");
-  return `<details class="menu me">
+function accountMenu({ userEmail, showSettings, showTeam = false, access = OWNER_ACCESS, theme = "dark" }) {
+  return `<details class="menu me desk-only">
 <summary aria-label="Account${userEmail ? `: ${esc(userEmail)}` : ""}"><span class="mono lg avatar">${initial(userEmail || "P")}</span><span class="name">${esc(userEmail ? userEmail.split("@")[0] : "Account")}</span>${icon("chevron")}</summary>
 <div class="pop right">
 ${userEmail ? `<div class="who">Signed in as <span class="account" title="Signed in as">${esc(userEmail)}</span></div><hr>` : ""}
@@ -461,7 +527,6 @@ ${workspaceSwitch(access.workspaces)}
 <div class="who theme-label">Theme</div>
 ${themeToggle({ current: theme, id: "account-theme" })}
 <hr>
-${more}${more ? "<hr class=\"in-more\">" : ""}
 ${access.manage ? `${showSettings ? `<a href="/?tab=settings">${icon("settings")}Settings</a>` : ""}
 ${showTeam ? `<a href="/?tab=team">${icon("team")}Team</a>` : ""}
 <a href="/?tab=billing">${icon("billing")}Billing</a>` : ""}
@@ -854,7 +919,7 @@ function reviewFacts(item, profile) {
     item.connected === false && !item.sample_only ? `<li class="warn">${icon("alert")}${esc(network)} is not connected for ${esc(brand)}</li>` : "",
     item.publishing_on === false && !item.sample_only ? `<li class="warn">${icon("alert")}Publishing is currently off for ${esc(brand)}. Approving turns it on.</li>` : "",
     item.platform === "youtube" ? `<li>${icon("eye")}YouTube visibility: ${esc(item.privacy_status || "private")}</li>` : "",
-    score ? `<li><span class="score-pill" data-bracket="${esc(score.bracket || "")}">${esc(String(score.total))} / 100</span>${score.thumbnail_score != null ? ` · Thumbnail ${esc(String(score.thumbnail_score))}` : ""}${item.hold_reason ? ` · ${esc(item.hold_reason)}` : ""}</li>` : "",
+    score ? `<li><span class="score-pill" data-bracket="${esc(score.bracket || "")}">${esc(String(score.total))} / 100</span>${item.platform === "youtube" || String(item.media_content_type || "").startsWith("video/") ? (score.thumbnail_score != null ? ` · Thumbnail ${esc(String(score.thumbnail_score))}` : "") : ""}${item.hold_reason ? ` · ${esc(item.hold_reason)}` : ""}</li>` : "",
     item.cover_url ? `<li><img class="cover-preview" src="${esc(item.cover_url)}" alt="Video cover" /></li>` : "",
   ].join("");
   return facts ? `<ul class="facts">${facts}</ul>` : "";
@@ -1423,8 +1488,6 @@ function paymentBanner({ paused, graceEndsAt }) {
   return `<section class="pay-banner" role="alert" aria-label="Payment problem">${icon("alert")}<div class="who"><strong>Your last payment did not go through</strong><p>${text}</p></div><a class="btn yes" href="/billing/portal">Update payment</a></section>`;
 }
 
-const TAB_ALIASES = { channels: "socials" };
-
 export function workspacePage({
   tab = "start",
   profiles = [],
@@ -1467,7 +1530,8 @@ export function workspacePage({
   compose = "",
   mcpConsentAt = "",
 } = {}) {
-  const wanted = TAB_ALIASES[tab] || (tab === "team" && !team ? "settings" : tab);
+  let wanted = resolveWorkspaceTab(tab) || tab;
+  if (wanted === "team" && !team) wanted = "settings";
   const appearance = normalizeTheme(theme);
   const currentTab = TABS[wanted] || wanted === "developer" || wanted === "team" || wanted === "compose" ? wanted : "start";
   const { manage } = access;
@@ -1506,9 +1570,9 @@ export function workspacePage({
   } else if (currentTab === "calendar") {
     body = calendar?.body || "";
   } else if (currentTab === "accounts") {
-    body = accountsHub?.body || "";
+    body = `${accountsSocialsSwitch("accounts", chosenBrandId)}${accountsHub?.body || ""}`;
   } else if (currentTab === "socials") {
-    body = `<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
+    body = `${accountsSocialsSwitch("socials", chosenBrandId)}<header class="page-head reveal"><div><h1>Socials</h1><p>${brand ? `Accounts that <strong>${esc(brandName(brand))}</strong> posts to.` : "Create a brand first. Then connect the accounts it posts to."}</p></div>${brand ? addBrandButton() : ""}</header>
 ${done === "brand" ? savedNote("Brand deleted.") : ""}
 ${brand ? brandCard(brand, { connections, posts, pendingItems, memoryOf, memoryDone }) : ""}
 <section class="stack reveal" style="--i:2">${brand ? socialCards(connections, { setupBlocked, brand, brandCount, linkedin, pinterest, tiktok, boardsOf }) : `<div class="panel">${firstBrandForm()}</div>`}</section>
@@ -1552,9 +1616,9 @@ ${guideBlocks({ networks: profiles.length ? "" : networksNote({ linkedin, pinter
   return htmlShell(
     `${label} · PostPath workspace`,
     `<a class="skip" href="#main">Skip to content</a>
-<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span>${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}">${icon("plus")}+ New Post</a>` : ""}<span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, brandId: chosenBrandId, theme: appearance })}</div>
-${workspaceNav(currentTab, { access, showSettings, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
-${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}
+<header class="shell"><div class="shell-in"><div class="top">${brandLockup("/")}${brandSwitcher({ profiles, selected: brand, tab: currentTab, allBrands: acrossBrands, manage })}${manage && profiles.length ? statusLink(live, chosenBrandId) : ""}<span class="spacer"></span>${canCompose && profiles.length ? `<a class="btn yes compose-launch" href="/workspace/compose${chosenBrandId ? `?brand=${encodeURIComponent(chosenBrandId)}` : ""}"><span class="desk-only">${icon("plus")}+ New Post</span><span class="phone-only">${icon("plus")}Post</span></a>` : ""}<span class="plan">${esc(manage ? planLabel(trial) : access.roleLabel)}</span>${workspaceMoreMenu(currentTab, { access, showSettings, brandId: chosenBrandId })}${accountMenu({ userEmail: access.member ? access.email : userEmail, showSettings, showTeam: Boolean(team), access, theme: appearance })}<button type="button" class="phone-menu phone-only" data-phone-more aria-controls="phone-more" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div>
+${workspaceNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled) })}</div></header>
+${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), showSettings, showTeam: Boolean(team), profiles, selected: brand, manage, theme: appearance, userEmail: access.member ? access.email : userEmail })}
 <main class="wrap" id="main"><div class="stack">
 ${paymentDue && manage ? paymentBanner(paymentDue) : ""}
 ${upgraded && manage ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}

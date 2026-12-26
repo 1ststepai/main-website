@@ -8,6 +8,14 @@
 - **Affected systems:** `/course/` HTML, `lib/course/startDates.js`, course signup and local-adapter tests. Library page, pricing, consent, payment, GHL field mapping, and remaining date-vote UX stay unchanged.
 - **Rollback:** Revert this branch; production `/course/` remains the previous deployment until a separately approved release.
 
+## 2026-12-26: PostPath workspace nav, schedule spacing, scorer floor, and proof cards
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-nav-redesign-ba0c`. No merge and no public deploy.
+- **Decision:** The desk header keeps every existing `?tab=` route and alias. Desktop primary nav is Command Center, Calendar, Approvals, Accounts, and Connect AI, with Get Started, Socials, Billing, and Settings in a More menu. Mobile uses a compact top bar and a 5-item bottom bar. Same-brand same-platform posts keep minimum gaps and flag near-duplicate captions. Thumbnail scores show only on video posts. `autoPolishDraft()` can lift fixable drafts to 85 without silently rewriting saved captions. The public Run on PostPath ledger uses compact proof cards and a detail modal.
+- **Why:** The 9-tab desk bar clipped on desktop, stacked posts could collide, text posts were scored as missing YouTube thumbnails, and the proof ledger was too noisy.
+- **Affected systems:** `packages/social-mcp` desk UI, draft scheduling, quality scorer, `postpath/` proof ledger.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath video covers, quality scores, and posting cadence
 
 - **Owner / status:** Evan approved the full pipeline. Local implementation on `cursor/youtube-cover-studio-score-9ece`. No merge and no public deploy.
