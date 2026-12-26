@@ -805,6 +805,7 @@ test("PostPath meta descriptions stay within 140 to 155 characters and og:site_n
     "postpath/index.html",
     "postpath/pricing/index.html",
     "postpath/guide/index.html",
+    "postpath/help/index.html",
     "postpath/docs/index.html",
     "postpath/developers/index.html",
     "postpath/roadmap/index.html",

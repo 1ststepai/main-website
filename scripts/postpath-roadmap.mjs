@@ -508,6 +508,7 @@ export function renderRoadmapPage(data) {
         <a href="/postpath/" data-home-link>Home</a>
         <a href="/postpath/about/" data-about-link>About</a>
         <a href="/postpath/guide/" data-guide-link>Guide</a>
+        <a href="/postpath/help/" data-help-link>Help</a>
         <a href="/postpath/pricing/" data-pricing-link>Pricing</a>
         <a href="/postpath/roadmap/" data-roadmap-link>Roadmap</a>
         <a href="/postpath/developers/" data-dev-link>For developers</a>

@@ -6,6 +6,7 @@
 - **Source:** `postpath/index.html`
 - **About:** `postpath/about/index.html` (`/about` on `postpath.dev`, `/postpath/about/` on preview)
 - **Pricing:** `postpath/pricing/index.html` (`/pricing` on `postpath.dev`, `/postpath/pricing/` on preview)
+- **Help:** `postpath/help/index.html` (`/help` on `postpath.dev`, `/postpath/help/` on preview). Articles live in `postpath/help-articles.json`.
 - **Developer specs:** `postpath/developers/index.html` (`/developers` on `postpath.dev`, `/postpath/developers/` on preview)
 - **Brand board:** `public/assets/postpath/postpath-brand-board.png` (visual source of truth)
 

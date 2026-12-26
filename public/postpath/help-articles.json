@@ -1,0 +1,233 @@
+{
+  "product": "PostPath",
+  "canonical": "https://postpath.dev/help",
+  "updated": "2026-12-26",
+  "description": "Search PostPath help for connecting Instagram, approving drafts, fixing failed posts, scheduling, AI credits, and billing. Plain-English answers.",
+  "categories": [
+    { "id": "getting-started", "label": "Getting Started" },
+    { "id": "connecting-accounts", "label": "Connecting Accounts" },
+    { "id": "approval-queue", "label": "Approval Queue" },
+    { "id": "scheduling", "label": "Scheduling" },
+    { "id": "troubleshooting", "label": "Troubleshooting" },
+    { "id": "billing", "label": "AI Credits & Billing" },
+    { "id": "platform-specs", "label": "Platform Specs" }
+  ],
+  "chips": [
+    { "label": "Instagram", "query": "instagram" },
+    { "label": "Approve", "query": "approve" },
+    { "label": "Failed post", "query": "failed" },
+    { "label": "YouTube", "query": "youtube" },
+    { "label": "TikTok", "query": "tiktok" },
+    { "label": "Credits", "query": "credits" }
+  ],
+  "articles": [
+    {
+      "id": "first-brand",
+      "category": "getting-started",
+      "title": "How do I add my first brand?",
+      "keywords": ["brand", "getting started", "workspace", "setup", "first brand"],
+      "summary": "A brand is one business. Add the name, then connect that business’s accounts.",
+      "answer": "A brand is one business or client. Posts, accounts, and Brand Memory stay with that brand and never mix with another.\n\n1. Open your PostPath workspace and sign in with Google or an email link.\n2. Add a brand and type the business name.\n3. Connect Facebook, Instagram, YouTube, or TikTok for that brand.\n4. Ask your AI for a draft, or write one in the workspace. Nothing goes live until you tap Approve.\n\nFree includes 1 brand. Starter includes 3. Growth includes 15. Agency includes 50. Start free with 1 brand. No credit card is required."
+    },
+    {
+      "id": "brand-memory",
+      "category": "getting-started",
+      "title": "What is Brand Memory?",
+      "keywords": ["brand memory", "voice", "rules", "approvals", "results"],
+      "summary": "Brand Memory keeps the rules you write, what you approve, and how Facebook and Instagram posts did.",
+      "answer": "Brand Memory is the notebook for one brand. It keeps the rules you write, the drafts you approve or send back, and how Facebook and Instagram posts performed.\n\nYour connected AI can read Brand Memory before it writes, so the next draft sounds more like that business. YouTube results stay in your PostPath workspace. Outside AI apps cannot read YouTube data through PostPath.\n\nWrite the rules in plain language: words to use, words to avoid, offers you run, and anything a client must never see. You can change those rules anytime."
+    },
+    {
+      "id": "connect-ai",
+      "category": "getting-started",
+      "title": "How do I connect my AI app?",
+      "keywords": ["claude", "chatgpt", "grok", "cursor", "gemini", "connect ai", "mcp"],
+      "summary": "Copy one PostPath link into Claude, ChatGPT, Grok, Cursor, or Gemini. No API keys needed.",
+      "answer": "You can keep using the AI app you already have. PostPath does not ask for API keys for this path.\n\n1. Sign in to PostPath with the same Google account or email you will use in the AI app.\n2. Copy https://mcp.postpath.dev/mcp.\n3. Add that link in Claude, ChatGPT, Grok, Cursor, or Gemini. The beginner guide lists the two steps for each app.\n4. Paste the starter prompt. Your AI writes a draft. You tap Approve.\n\nYouTube stays in your PostPath workspace. Outside apps cannot draft or publish YouTube. The step-by-step app notes are on the Guide page."
+    },
+    {
+      "id": "built-in-credits",
+      "category": "getting-started",
+      "title": "Can I use PostPath without connecting an AI app?",
+      "keywords": ["built-in credits", "composer", "no ai app", "hosted credits", "write in postpath"],
+      "summary": "Yes. Write in the PostPath workspace. Built-in AI credits start on paid plans. Free includes 0 hosted credits.",
+      "answer": "Yes. You can write and approve posts in the PostPath workspace without connecting Claude, ChatGPT, or another AI app.\n\nHosted AI credits pay for PostPath’s built-in writing and images. Free includes 0 hosted AI credits. Starter includes 100 credits a month. Growth includes 500. Agency includes 1,500. A draft uses 1 credit. An image uses 5 credits.\n\nOn Free, you can still write the post yourself, or connect an AI app you already pay for. You can also save Your Own AI Key under Advanced, or buy a $15 pack of 250 credits. Connecting an outside AI app does not spend hosted credits."
+    },
+    {
+      "id": "connect-instagram",
+      "category": "connecting-accounts",
+      "title": "How do I connect Instagram?",
+      "keywords": ["instagram", "professional", "business", "creator", "facebook page", "meta", "connect instagram"],
+      "summary": "Switch Instagram to a Professional account, link it to a Facebook Page, then connect it in PostPath.",
+      "answer": "This is the most common Meta setup snag. PostPath can post to an Instagram business or creator account that is linked to a Facebook Page. A personal Instagram account will not connect.\n\n1. In the Instagram app, open your profile, then Menu, then Settings.\n2. Open Account type and tools, then Switch to professional account.\n3. Choose Business or Creator. Either one works for PostPath.\n4. When Instagram asks, connect that account to the Facebook Page for the same business. You need to be an admin of that Page.\n5. In PostPath, open the brand, tap Connect Instagram or Connect Meta, sign in, and pick the Page and Instagram account.\n\nPostPath never asks for your Instagram password. Meta and YouTube access for new workspaces is limited until platform review finishes. If Instagram does not appear, confirm the Professional switch and the Page link, then try Connect again."
+    },
+    {
+      "id": "connect-facebook",
+      "category": "connecting-accounts",
+      "title": "How do I connect a Facebook Page?",
+      "keywords": ["facebook", "page", "meta", "connect facebook"],
+      "summary": "PostPath posts to Facebook Pages you manage. A personal profile is not a Page.",
+      "answer": "PostPath publishes to Facebook Pages, not to a personal Facebook profile.\n\n1. Confirm you are an admin of the Page.\n2. In PostPath, open the brand and tap Connect Facebook.\n3. Sign in with Facebook and choose the Page for that brand.\n4. Repeat for each brand. Brand A never posts to Brand B.\n\nPostPath never asks for your Facebook password. Meta access for new workspaces is limited until platform review finishes. If the Page is missing, check that you picked the right Facebook login and that you still manage the Page."
+    },
+    {
+      "id": "connect-youtube",
+      "category": "connecting-accounts",
+      "title": "How do I connect YouTube?",
+      "keywords": ["youtube", "google", "web only", "human approval", "workspace"],
+      "summary": "Connect YouTube in the PostPath workspace. You approve every upload yourself. Outside AI apps cannot publish YouTube.",
+      "answer": "YouTube is live in your PostPath workspace. Connect the channel there, prepare the video, and approve every upload yourself.\n\n1. Open the brand in your PostPath workspace.\n2. Tap Connect YouTube and sign in with the Google account that owns the channel.\n3. Add the video, title, and description.\n4. Review the draft and tap Approve. Auto-post is never available for YouTube.\n\nOutside AI apps and developers cannot access YouTube data or publishing controls through PostPath. YouTube access for new workspaces is limited until platform review finishes. PostPath lets you connect your YouTube channel, prepare and approve videos, schedule approved uploads, and see views, likes, and comment counts. These features are available only in your PostPath workspace."
+    },
+    {
+      "id": "tiktok-availability",
+      "category": "connecting-accounts",
+      "title": "Can I post to TikTok right now?",
+      "keywords": ["tiktok", "drafts to inbox", "direct post", "audit", "availability"],
+      "summary": "TikTok Drafts to Inbox is live. Public Direct Post is waiting on TikTok’s final audit.",
+      "answer": "TikTok Drafts to Inbox is live now. Public Direct Post is waiting on TikTok’s final audit.\n\nWhen you approve a TikTok draft, PostPath can send it to your TikTok inbox as a draft. You finish and post it in TikTok. That is Drafts to Inbox.\n\nDirect Post would publish without that last TikTok step. It stays off until TikTok finishes the audit. X and Threads are not available yet."
+    },
+    {
+      "id": "linkedin-availability",
+      "category": "connecting-accounts",
+      "title": "Can I post to LinkedIn right now?",
+      "keywords": ["linkedin", "personal profile", "company pages", "coming soon", "in review"],
+      "summary": "LinkedIn is coming soon. Personal profiles are ready, and Company Pages are in review.",
+      "answer": "LinkedIn is coming soon. Personal profiles are ready, and Company Pages are in review. LinkedIn is not open for everyday posting yet.\n\nWhen LinkedIn opens, personal-profile posts from PostPath can include text and one JPG, PNG, or GIF image, or a link preview. Video and multiple images are not supported on that path. Company Pages stay in review until LinkedIn finishes that access.\n\nUntil LinkedIn opens for your workspace, keep LinkedIn drafts in PostPath or post them yourself."
+    },
+    {
+      "id": "pinterest-availability",
+      "category": "connecting-accounts",
+      "title": "Can I post to Pinterest right now?",
+      "keywords": ["pinterest", "trial access", "coming soon", "pins"],
+      "summary": "Pinterest is coming soon, waiting on Pinterest Trial Access approval.",
+      "answer": "Pinterest is coming soon, waiting on Pinterest Trial Access approval. Pinterest is not open yet.\n\nWhen Pinterest opens, a Pin from PostPath needs an image. Uploaded JPG or PNG files are the supported path. Video Pins are not supported yet. A Pin description can be up to 800 characters.\n\nUntil Trial Access is approved, keep Pinterest drafts in PostPath or post them yourself."
+    },
+    {
+      "id": "one-tap-approve",
+      "category": "approval-queue",
+      "title": "How does 1-tap Approve work?",
+      "keywords": ["approve", "approval queue", "inbox", "1-tap", "save and approve"],
+      "summary": "Drafts wait in the Approval Queue. You check the post, then tap Approve. Nothing goes live before that.",
+      "answer": "Every new brand starts in review. Drafts wait in the Approval Queue until a person says yes.\n\n1. Open the draft.\n2. Check the brand, the words, the image or video, and the time. Times show in your own time zone.\n3. Change anything that is off, then tap Save & Approve, or tap Approve if it already looks right.\n\nYour AI cannot approve its own posts. Auto-post stays off until you turn it on for one brand, and it is never available for YouTube."
+    },
+    {
+      "id": "quality-score",
+      "category": "approval-queue",
+      "title": "What is the Quality Score?",
+      "keywords": ["quality score", "85", "score", "polish", "0-100"],
+      "summary": "Each draft gets a 0–100 Quality Score. PostPath treats 85+ as the bar before a draft is ready.",
+      "answer": "PostPath scores each draft from 0 to 100. The score looks at the words, the image or video, and Brand Memory. It is a guide, not a promise of reach.\n\nThe bar is 85+. If a draft scores under 85, PostPath can polish it and show what still needs work. You still review the post and tap Approve. A high score never publishes a post by itself.\n\nIf the score looks low, add a clearer opening line, attach the right image or video, and check that the post matches the brand rules."
+    },
+    {
+      "id": "reject-draft",
+      "category": "approval-queue",
+      "title": "How do I reject a draft or send it back to my AI?",
+      "keywords": ["reject", "send back", "revision", "ask for a change", "decline"],
+      "summary": "Reject a draft, or send it back with a note so your AI can revise it. Nothing goes live from a rejection.",
+      "answer": "If a draft is wrong, do not approve it.\n\n1. Open the draft in the Approval Queue.\n2. Reject it, or ask for a change and write what should be different.\n3. Your AI can read that note and save a new draft for your approval.\n\nYou can also edit the words or time yourself and then approve. A rejected draft does not publish. Brand Memory keeps the last 50 approvals and rejections so later drafts can follow what you already decided."
+    },
+    {
+      "id": "client-approval-links",
+      "category": "approval-queue",
+      "title": "How do Client Approval Links work?",
+      "keywords": ["client approval", "no login", "growth", "agency", "white label"],
+      "summary": "On Growth and Agency, send a private link. The client can Approve or ask for a change with no PostPath login.",
+      "answer": "Client Approval Links are included on Growth and Agency. Free and Starter do not include them.\n\n1. Open the draft.\n2. Make a private client link.\n3. Send that link to your client. They tap Approve or ask for a change. They do not need a PostPath account.\n\nIf they approve, the post goes out at its set time, or right away if it has no time. On Agency, you can hide the PostPath logo on the client page in Settings, then Team."
+    },
+    {
+      "id": "brand-timezone",
+      "category": "scheduling",
+      "title": "How do I set a brand time zone?",
+      "keywords": ["timezone", "time zone", "schedule", "local time"],
+      "summary": "Each brand has a time zone. Schedule in that brand’s local time so posts go out when customers are awake.",
+      "answer": "Open the brand settings and set the time zone for that business. If you leave it blank, PostPath uses America/New_York.\n\nWhen you pick a day and time, PostPath shows times in your own time zone in the workspace. The brand time zone still decides when the post is due for that business.\n\nIf you run brands in different cities, set each brand separately. A New York cafe and a Los Angeles studio should not share one clock."
+    },
+    {
+      "id": "platform-spacing",
+      "category": "scheduling",
+      "title": "How far apart should posts be?",
+      "keywords": ["spacing", "cadence", "gap", "best practices", "calendar"],
+      "summary": "Leave a gap between posts on the same brand and network. PostPath already keeps a minimum gap.",
+      "answer": "Give each network room to breathe. PostPath keeps a minimum gap between active posts on the same brand and platform: about 4 hours on Facebook, Instagram, and TikTok, 12 hours on YouTube, 18 hours on LinkedIn, and 2 hours on Pinterest.\n\nA steady week is easier to approve than a pile of posts at once. A practical starting point is a few Instagram posts a week, regular Facebook posts, and fewer YouTube uploads. Use the calendar to see what is already lined up.\n\nLinkedIn and Pinterest are not live for everyday posting yet. Spacing advice for those networks applies when they open."
+    },
+    {
+      "id": "handling-bursts",
+      "category": "scheduling",
+      "title": "What if I have a burst of posts?",
+      "keywords": ["burst", "too many posts", "rate limit", "slow down", "fair use"],
+      "summary": "Spread a burst across days. Paid plans have daily safety limits, and each network has its own limits.",
+      "answer": "A burst is a pile of posts that all want to go out at once. Spread them across the week instead of stacking them on one hour.\n\n1. Open the calendar and look at that brand.\n2. Move extra posts to later slots that respect the platform gap.\n3. Approve only what should go out.\n\nFree includes up to 5 publishes per day. Paid plans have daily fair-use safety limits: 75 on Starter, 375 on Growth, and 1,250 on Agency, subject to each social platform’s own limits. If a network asks PostPath to slow down, wait and send the post again later."
+    },
+    {
+      "id": "csv-evergreen",
+      "category": "scheduling",
+      "title": "Can I import a CSV or reuse posts from the Evergreen Vault?",
+      "keywords": ["csv", "spreadsheet", "evergreen", "vault", "bulk", "recycle"],
+      "summary": "CSV import and the Evergreen Vault are shipping next. Check the roadmap before you plan a month from a spreadsheet.",
+      "answer": "CSV import and the Evergreen Vault are shipping next. They are not a live public feature yet. Check the roadmap before you plan a month of posts from a spreadsheet.\n\nWhen they ship, a CSV will let you bring in many drafts at once, and the Evergreen Vault will keep proven posts so you can reuse them later. Imported drafts will still wait for your approval.\n\nUntil then, create drafts one at a time in the workspace or with your connected AI, then approve them from the queue."
+    },
+    {
+      "id": "instagram-missing-media",
+      "category": "troubleshooting",
+      "title": "Why did Instagram fail for missing media?",
+      "keywords": ["instagram", "missing media", "image", "video", "failed post", "carousel"],
+      "summary": "Instagram cannot publish a post with no image or video. Add the media, then send it again.",
+      "answer": "Instagram needs an image or video. A caption alone will fail.\n\n1. Open the failed post.\n2. Add a JPG, PNG, WebP, GIF, or a supported video.\n3. For a carousel, use 2 to 10 images.\n4. Save the post and send it again.\n\nIf the file is the wrong type, replace it. Facebook can publish text-only posts. Instagram cannot."
+    },
+    {
+      "id": "reconnect-oauth",
+      "category": "troubleshooting",
+      "title": "What if a network sign-in expired?",
+      "keywords": ["reconnect", "expired", "oauth", "token", "sign in again", "needs reconnect"],
+      "summary": "If Facebook, Instagram, YouTube, or TikTok asks you to sign in again, tap Reconnect. Then retry the post.",
+      "answer": "Networks expire saved sign-ins. When that happens, PostPath marks the account Needs Reconnect and holds the post.\n\n1. Open the failed post or the Accounts list.\n2. Tap Reconnect for that network. For Facebook and Instagram, the button may say Reconnect Meta. For YouTube, it may say Reconnect Google.\n3. Sign in on the network’s own screen. PostPath never asks for the social password.\n4. Retry the post.\n\nOne reconnect can restore every brand that uses that same Meta or Google login."
+    },
+    {
+      "id": "delivery-uncertain",
+      "category": "troubleshooting",
+      "title": "What does Delivery uncertain mean?",
+      "keywords": ["delivery uncertain", "check on the platform", "retry", "did it post"],
+      "summary": "PostPath is not sure the network accepted the post. Check the platform before you retry.",
+      "answer": "Delivery uncertain means PostPath sent the post, then lost a clear yes or no from the network. The post may already be live.\n\n1. Open the network and look for the post.\n2. If it is live, leave it. Do not send it again.\n3. If it is not live, use Check on the platform in PostPath, then decide whether to retry.\n\nRetrying too soon can create a duplicate. Wait until you have looked at the live Page, account, or channel."
+    },
+    {
+      "id": "tiktok-awaiting-approval",
+      "category": "troubleshooting",
+      "title": "Why is my TikTok post awaiting approval?",
+      "keywords": ["tiktok", "awaiting approval", "inbox", "drafts to inbox", "direct post"],
+      "summary": "TikTok Drafts to Inbox waits for you to finish the post in TikTok. Direct Post is not live yet.",
+      "answer": "If TikTok says the post is awaiting approval, open the TikTok app and check your inbox. Drafts to Inbox is live now. PostPath can send the draft there. You finish the last step in TikTok.\n\nPublic Direct Post is waiting on TikTok’s final audit. PostPath will not publish a public TikTok post until that audit is done. If a recovery card says TikTok isn’t live yet, keep the post in Drafts or copy the text and post it yourself.\n\nThis is not the same as your PostPath Approval Queue. You still tap Approve in PostPath first. TikTok may then wait for you again in the TikTok inbox."
+    },
+    {
+      "id": "plans-and-credits",
+      "category": "billing",
+      "title": "What do the plans and AI credits include?",
+      "keywords": ["free", "starter", "growth", "agency", "pricing", "credits", "29", "89", "199"],
+      "summary": "Free is $0 with 1 brand. Starter $29, Growth $89, Agency $199. Hosted credits start on paid plans.",
+      "answer": "Free is $0 for 1 brand, 1 seat, and 0 hosted AI credits. Starter is $29 a month for up to 3 brands, 2 seats, and 100 credits. Growth is $89 a month for up to 15 client brands, 10 seats, and 500 credits. Agency is $199 a month for up to 50 client brands, unlimited seats, and 1,500 credits.\n\nMonthly credits reset at the start of each month and do not roll over. A built-in draft uses 1 credit. A built-in image uses 5 credits. Connecting Claude, ChatGPT, Grok, Cursor, or Gemini does not spend hosted credits.\n\nGrowth and Agency include client approval links with no PostPath login. Paid plans use live Stripe billing. See the Pricing page for the current plan cards."
+    },
+    {
+      "id": "credit-topups",
+      "category": "billing",
+      "title": "How do $15 credit top-ups work?",
+      "keywords": ["top-up", "top up", "15", "250 credits", "pack"],
+      "summary": "Optional $15 packs add 250 AI credits. They do not renew on their own.",
+      "answer": "If you run out of monthly credits, you can buy an optional $15 pack of 250 AI credits.\n\nA top-up is a one-time purchase. It does not renew automatically. Top-up credits are used after monthly credits. They are non-refundable once used. If a provider request fails, PostPath refunds the credits for that request.\n\nTop-ups add credits only. They do not change your plan, brand limit, or seats."
+    },
+    {
+      "id": "byok-advanced",
+      "category": "billing",
+      "title": "Can I use my own AI key?",
+      "keywords": ["byok", "own ai key", "advanced", "api key", "openai", "anthropic"],
+      "summary": "Yes. Under Advanced, save Your Own AI Key. Those requests do not spend hosted credits.",
+      "answer": "Yes. Open Settings, then Advanced, and save Your Own AI Key if you already pay an AI provider. PostPath stores the key encrypted and uses it only to send your requests to that provider. That provider’s terms and billing apply to you.\n\nRequests that use your own key spend 0 hosted credits. You can remove the key anytime. Connecting Claude, ChatGPT, Grok, Cursor, or Gemini is a separate path and also does not spend hosted credits.\n\nYou stay responsible for reviewing and approving every draft, including drafts written with your own key."
+    },
+    {
+      "id": "platform-formatting-specs",
+      "category": "platform-specs",
+      "title": "Platform Formatting & Specs",
+      "keywords": ["specs", "caption length", "instagram", "facebook", "linkedin", "youtube", "tiktok", "pinterest", "image", "video", "aspect"],
+      "summary": "Caption limits, media rules, and current availability for Instagram, Facebook, LinkedIn, YouTube, TikTok, and Pinterest.",
+      "answer": "Use these PostPath limits when you write. Availability is listed with each network so a spec is never mistaken for a live launch.\n\n- Instagram: live for business or creator accounts linked to a Facebook Page. Caption up to 2,200 characters. Needs an image or video. Carousels take 2 to 10 items. A square 1:1 image is a safe default. Reels use a tall 9:16 video.\n- Facebook: live for Pages. Caption up to 2,200 characters. Text-only posts are allowed. A post with media needs a public https media link or an uploaded file.\n- LinkedIn: coming soon. Personal profiles are ready, and Company Pages are in review. When it opens, text can be up to 3,000 characters. A personal-profile post can have one JPG, PNG, or GIF image, or a link preview, not both. Video and multiple images are not supported on that path.\n- YouTube: live in the PostPath workspace only. You approve every upload yourself. Title up to 100 characters. Description up to 5,000 characters. A video file is required. Long-form is usually 16:9. Shorts are usually 9:16. Outside AI apps cannot publish YouTube.\n- TikTok: Drafts to Inbox is live now. Public Direct Post is waiting on TikTok’s final audit. Caption up to 2,200 characters. A video file is required. Tall 9:16 video is the usual fit.\n- Pinterest: coming soon, waiting on Pinterest Trial Access approval. Description up to 800 characters. A Pin needs one image. Uploaded JPG or PNG is the supported path. Video Pins are not supported yet.\n\nAccepted uploads in PostPath are JPEG, PNG, WebP, GIF, MP4, QuickTime, and WebM, with the network exceptions above. X and Threads are not available yet."
+    }
+  ]
+}
