@@ -229,6 +229,7 @@ const graphOk = () => {
 async function duePost(engine, caption) {
   const { post } = await engine.createDraft({ profile_id: "acme", platform: "facebook", caption, media_url: "https://cdn.example.com/a.jpg" });
   await engine.ownerDecide({ post_id: post.id, decision: "approve" });
+  engine.store.savePost({ ...engine.store.getPost(post.id), cadence_override: true });
   await engine.queueApprovedPost({ post_id: post.id });
   return post.id;
 }

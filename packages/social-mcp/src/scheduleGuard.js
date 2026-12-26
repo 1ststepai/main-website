@@ -2,8 +2,15 @@
  * Keep same-brand, same-platform posts from stacking on top of each other, and flag repeat captions.
  * Peak windows come from the format-aware timing bands in qualityScorer.js.
  */
-import { DEFAULT_TIMEZONE, nextBestSlotIso, postFormat } from "./qualityScorer.js";
+import { DEFAULT_TIMEZONE } from "./qualityScorer.js";
 import { postedText } from "./postView.js";
+import {
+  brandCadenceRules,
+  cadenceBlockReason,
+  cadenceSiblings,
+  nextOpenCadenceSlot,
+  slotIsOpen,
+} from "./brandCadence.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -11,63 +18,30 @@ export const DUPLICATE_WINDOW_MS = 14 * DAY_MS;
 
 /** Minimum hours between two active posts on the same brand and platform. */
 export const MIN_GAP_HOURS = Object.freeze({
-  facebook: 4,
-  instagram: 4,
+  facebook: 6,
+  instagram: 6,
   tiktok: 4,
   linkedin: 18,
-  youtube: 12,
+  youtube: 18,
   pinterest: 2,
+  x: 2,
 });
 
-const ACTIVE_STATUSES = new Set(["scheduled", "publishing", "draft"]);
-
-export function minGapHours(platform) {
-  return MIN_GAP_HOURS[platform] || 4;
+export function minGapHours(platform, profile = {}) {
+  return brandCadenceRules(profile, platform).min_gap_hours;
 }
 
 function stampOf(post) {
   return Date.parse(post.published_at || post.scheduled_at || post.updated_at || post.created_at || "") || 0;
 }
 
-function occupiesSlot(post) {
-  if (!post?.scheduled_at || post.sample_only) return false;
-  if (post.status === "publishing") return true;
-  return ACTIVE_STATUSES.has(post.status);
-}
-
 export function siblingSlots(posts, { profileId, platform, excludeId = "" } = {}) {
-  return (posts || []).filter(
-    (post) =>
-      post.profile_id === profileId &&
-      post.platform === platform &&
-      post.id !== excludeId &&
-      occupiesSlot(post),
-  );
-}
-
-function collides(at, others, gapMs) {
-  return others.some((post) => Math.abs(at - Date.parse(post.scheduled_at)) < gapMs);
-}
-
-function nextOpenPeak({ platform, format, from, others, gapMs, now, timeZone }) {
-  let cursor = Math.max(from, now);
-  for (let step = 0; step < 24 * 21; step += 1) {
-    const peak = nextBestSlotIso({ platform, format, now: cursor, timeZone });
-    const at = Date.parse(peak);
-    if (Number.isFinite(at) && at > now && at >= from && !collides(at, others, gapMs)) return new Date(at).toISOString();
-    cursor = Number.isFinite(at) ? at : cursor + HOUR_MS;
-  }
-  let fallback = Math.max(from, now) + gapMs;
-  for (let step = 0; step < 48; step += 1) {
-    if (!collides(fallback, others, gapMs) && fallback > now) return new Date(fallback).toISOString();
-    fallback += gapMs;
-  }
-  return new Date(Math.max(from, now) + gapMs).toISOString();
+  return cadenceSiblings(posts, { profileId, platform, excludeId });
 }
 
 /**
- * If `scheduledAt` sits inside the platform gap of another active post, move it forward to the next
- * open peak window. Unchanged times return `{ scheduled_at, schedule_adjusted: null }`.
+ * If `scheduledAt` breaks the brand's daily cap or minimum gap, move it to the next open cadence slot.
+ * Unchanged times return `{ scheduled_at, schedule_adjusted: null }`.
  */
 export function spaceScheduledAt({
   posts = [],
@@ -77,32 +51,38 @@ export function spaceScheduledAt({
   scheduledAt,
   excludeId = "",
   now = Date.now(),
+  allowOverride = false,
 } = {}) {
   if (!scheduledAt) return { scheduled_at: null, schedule_adjusted: null };
   const requested = Date.parse(scheduledAt);
   if (!Number.isFinite(requested)) return { scheduled_at: scheduledAt, schedule_adjusted: null };
-  const hours = minGapHours(platform);
-  const gapMs = hours * HOUR_MS;
-  const others = siblingSlots(posts, { profileId: profile.id, platform, excludeId });
-  if (!collides(requested, others, gapMs)) {
+  if (allowOverride) {
     return { scheduled_at: new Date(requested).toISOString(), schedule_adjusted: null };
   }
-  const adjusted = nextOpenPeak({
+  const rules = brandCadenceRules(profile, platform);
+  const hours = rules.min_gap_hours;
+  const others = siblingSlots(posts, { profileId: profile.id, platform, excludeId });
+  const timeZone = profile.timezone || DEFAULT_TIMEZONE;
+  if (slotIsOpen({ at: requested, others, rules, timeZone })) {
+    return { scheduled_at: new Date(requested).toISOString(), schedule_adjusted: null };
+  }
+  const adjusted = nextOpenCadenceSlot({
+    posts,
+    profile,
     platform,
-    format: format || postFormat({ platform }),
     from: requested,
-    others,
-    gapMs,
+    excludeId,
     now,
-    timeZone: profile.timezone || DEFAULT_TIMEZONE,
   });
+  const reason = cadenceBlockReason({ at: requested, others, rules, timeZone }) || `Moved later so this ${platform} post follows this brand's cadence.`;
   return {
     scheduled_at: adjusted,
     schedule_adjusted: {
       original_scheduled_at: new Date(requested).toISOString(),
       adjusted_scheduled_at: adjusted,
       min_gap_hours: hours,
-      reason: `Moved later so this ${platform} post stays at least ${hours} hours from another post on the same brand.`,
+      max_per_day: rules.max_per_day,
+      reason,
     },
   };
 }

@@ -101,7 +101,7 @@ test("fillCadenceFromEvergreen skips unconnected networks and respects spacing",
     const post = engine.store.getPost(facebook.post_id);
     assert.equal(post.status, "draft");
     assert.ok(post.scheduled_at);
-    assert.equal(minGapHours("facebook"), 4);
+    assert.equal(minGapHours("facebook"), 6);
     const again = await engine.fillCadenceFromEvergreen({ brand_id: "acme" });
     assert.equal(again.filled.length, 0);
   });

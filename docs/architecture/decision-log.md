@@ -1,5 +1,13 @@
 # Architecture Decision Log
 
+## 2026-12-26: PostPath smart cadence, queue re-spacing, and connected-AI escalation
+
+- **Owner / status:** Requested by Evan. Local implementation on `cursor/smart-cadence-respace-a671`. No merge and no public deploy.
+- **Decision:** Each brand gets platform cadence defaults (Instagram/Facebook 2 per day and 6 hours apart, LinkedIn/YouTube 1 per day and 18 hours apart, TikTok 2 per day and 4 hours apart, Pinterest/X 4 per day and 2 hours apart). Approvals and schedules auto-slot into the next open window unless `allow_cadence_override` is set. The Re-space Queue button and workspace banner appear only when a scheduled queue actually conflicts. If a conflict sits unresolved for 60 minutes, PostPath emits `queue_cadence_conflict` when a workspace webhook is configured and surfaces a `respace_queue` action in MCP `status`.
+- **Why:** Batch approval and same-hour scheduling could flood a feed. The queue UI should stay quiet until a real spacing problem exists, and a connected AI should be able to fix a stale conflict.
+- **Affected systems:** `packages/social-mcp` cadence, schedule guard, queue, calendar, brand settings, MCP tools, and workspace webhooks.
+- **Rollback:** Revert the PR commits.
+
 ## 2026-12-26: PostPath send-back, duplicate checks, and draft fix hints
 
 - **Owner / status:** Requested by Evan. Local implementation on `cursor/postpath-reject-dedupe-stats-2db3`. No merge and no public deploy.

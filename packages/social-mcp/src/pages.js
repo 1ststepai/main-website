@@ -20,6 +20,7 @@ import { SIGNUP_CLOSED_COPY } from "./userAuth.js";
 import { mcpDataSharingCopy, SIGN_IN_AGREEMENT } from "./complianceFlags.js";
 import { ROLE_COPY, TEAM_ROLES, plainWorkspaceName, roleLabel } from "./team.js";
 import { normalizeTheme, themeColorFor } from "./theme.js";
+import { CADENCE_PLATFORMS, publicCadenceSettings } from "./brandCadence.js";
 
 /** What the page may offer. The server decides this again for every request, so a hidden button is never the only guard. */
 const OWNER_ACCESS = Object.freeze({ role: "owner", roleLabel: "Owner", manage: true, approve: true, connectAi: true, commandCenter: true, member: false, email: "", workspaces: [] });
@@ -1172,13 +1173,31 @@ function savedNote(text) {
 }
 
 /** Everything already going out, for the brands that have something lined up. */
-function scheduledOverview({ profiles, posts, pendingItems, approve = false }) {
+function brandHasCadenceConflict(cadenceQueue, profileId) {
+  return Boolean(cadenceQueue?.brands?.some((row) => row.profile_id === profileId && row.conflict));
+}
+
+function respaceQueueForm(profileId, { returnTo = "/owner" } = {}) {
+  return `<form method="post" action="/workspace/queue/respace"><input type="hidden" name="profile_id" value="${esc(profileId)}" /><input type="hidden" name="return" value="${esc(returnTo)}" /><button class="btn no" type="submit">Re-space Queue</button></form>`;
+}
+
+function cadenceConflictBanner(cadenceQueue, { manage = true } = {}) {
+  if (!manage || !cadenceQueue?.conflict) return "";
+  const names = cadenceQueue.brands.map((row) => row.brand).join(", ");
+  const forms = cadenceQueue.brands.map((row) => respaceQueueForm(row.profile_id, { returnTo: "/owner" })).join("");
+  return `<section class="cadence-banner" role="status" data-cadence-conflict>
+<div><strong>Scheduled posts are bunched too tightly</strong><p>${esc(names)} ${cadenceQueue.brands.length === 1 ? "has" : "have"} posts closer than the brand cadence allows. Re-space the queue to open the gaps.</p></div>
+<div class="cadence-banner-actions">${forms}</div>
+</section>`;
+}
+
+function scheduledOverview({ profiles, posts, pendingItems, approve = false, cadenceQueue = null }) {
   const held = (profile) => (posts || []).some((post) => post.profile_id === profile.id && post.status === "on_hold" && !post.sample_only && !heldForPayment(post));
   const rows = (profiles || []).filter((profile) => held(profile) || upcomingPosts({ posts, pendingItems, profileId: profile.id }).length);
   if (!rows.length) return "";
   return `<section class="stack tight reveal" style="--i:1"><h2>Already scheduled</h2>
 <div class="lineups${rows.length === 1 ? " single" : ""}">${rows
-    .map((profile) => `<article class="lineup-card item"><div class="lineup-brand">${brandAvatar(profile, "lg")}<h3>${esc(brandName(profile))}</h3></div>${lineup({ posts, pendingItems, profileId: profile.id, limit: 2, approve })}</article>`)
+    .map((profile) => `<article class="lineup-card item"><div class="lineup-brand">${brandAvatar(profile, "lg")}<h3>${esc(brandName(profile))}</h3>${brandHasCadenceConflict(cadenceQueue, profile.id) ? respaceQueueForm(profile.id) : ""}</div>${lineup({ posts, pendingItems, profileId: profile.id, limit: 2, approve })}</article>`)
     .join("")}</div></section>`;
 }
 
@@ -1297,6 +1316,19 @@ ${
 ${learnedPanel(profile, memory)}</div></details>`;
 }
 
+function cadenceSettingsForm(profile) {
+  const settings = publicCadenceSettings(profile);
+  const rows = CADENCE_PLATFORMS.map((platform) => {
+    const row = settings[platform];
+    return `<label class="cadence-setting"><span>${esc(row.label)}</span><span>Max per day <input name="${esc(platform)}_max" type="number" min="1" max="24" value="${esc(String(row.max_per_day))}" /></span><span>Hours apart <input name="${esc(platform)}_gap" type="number" min="1" max="72" value="${esc(String(row.min_gap_hours))}" /></span></label>`;
+  }).join("");
+  return `<details class="setup" id="brand-cadence"><summary>${icon("calendar")}Posting cadence</summary>
+<p class="note">These defaults keep each network from flooding. Change them only if this brand needs a different pace. LinkedIn prefers weekdays.</p>
+<form method="post" action="/workspace/brand/cadence"><input type="hidden" name="profile_id" value="${esc(profile.id)}" />
+<div class="cadence-settings">${rows}</div>
+<button class="btn no" type="submit">Save cadence</button></form></details>`;
+}
+
 function brandCard(profile, { connections, posts, pendingItems, memoryOf, memoryDone }) {
   const live = liveNetworkState(brandScope(connections, profile));
   const accounts = live.connected ? `${live.connected} account${live.connected === 1 ? "" : "s"} connected` : "No accounts connected";
@@ -1307,6 +1339,7 @@ function brandCard(profile, { connections, posts, pendingItems, memoryOf, memory
 ${lineup({ posts, pendingItems, profileId: profile.id })}
 ${memory ? results(memory.performance, posts || []) : ""}
 ${brandMemory(profile, memory, { open: Object.hasOwn(MEMORY_DONE, memoryDone), done: Object.hasOwn(MEMORY_DONE, memoryDone) ? MEMORY_DONE[memoryDone] : "" })}
+${cadenceSettingsForm(profile)}
 <details class="setup"><summary>${icon("image")}Brand logo</summary>
 <form method="post" action="/workspace/brand/logo"><input type="hidden" name="profile_id" value="${esc(profile.id)}" />
 <label>Link to a logo image (optional) <input name="logo_url" type="url" inputmode="url" maxlength="2000" pattern="https://.*" placeholder="https://yourbrand.com/logo.png" value="${esc(profile.logo_url || "")}" /></label>
@@ -1587,10 +1620,21 @@ ${note ? `<p class="ok" role="status" data-viral-saved>${icon("check")}${esc(not
 </section>`;
 }
 
-function settingsPanel(notifications, saved, { team = false, theme = "dark", aiCredits = null, manage = true, sharePublicViralStats = false, done = "" } = {}) {
+function cadenceWorkspacePanel({ manage = true, webhookUrl = "", escalationMinutes = 60 } = {}) {
+  if (!manage) return "";
+  return `<section class="panel reveal" id="cadence-alerts"><h2>Queue spacing alerts</h2>
+<p class="note">If a scheduled queue stays bunched, PostPath can ping a webhook and the connected AI after this wait. Leave the webhook empty to keep alerts in PostPath and MCP status only.</p>
+<form method="post" action="/workspace/cadence-settings">
+<label>Minutes before escalating <input name="escalation_minutes" type="number" min="1" max="1440" value="${esc(String(escalationMinutes || 60))}" /></label>
+<label>Webhook URL (optional) <input name="webhook_url" type="url" inputmode="url" maxlength="2000" placeholder="https://example.com/postpath-cadence" value="${esc(webhookUrl)}" /></label>
+<div class="save-bar"><button class="btn yes" type="submit">Save spacing alerts</button></div>
+</form></section>`;
+}
+
+function settingsPanel(notifications, saved, { team = false, theme = "dark", aiCredits = null, manage = true, sharePublicViralStats = false, done = "", cadenceWebhookUrl = "", cadenceEscalationMinutes = 60 } = {}) {
   const title = `<header class="page-head reveal"><div><h1>Settings</h1><p>Appearance, AI credits, the live chart, and the emails this workspace sends you.</p></div>${team ? settingsNav("settings") : ""}</header>`;
   const head = (text) => `<header class="page-head reveal settings-sub"><div><h2>Email alerts</h2><p>${text}</p></div></header>`;
-  const appearance = `${title}${appearancePanel(theme)}${aiCreditsPanel(aiCredits, { manage })}${viralStatsPanel({ manage, sharePublicViralStats, saved, done })}`;
+  const appearance = `${title}${appearancePanel(theme)}${aiCreditsPanel(aiCredits, { manage })}${viralStatsPanel({ manage, sharePublicViralStats, saved, done })}${cadenceWorkspacePanel({ manage, webhookUrl: cadenceWebhookUrl, escalationMinutes: cadenceEscalationMinutes })}`;
   if (!notifications) {
     return `${appearance}${head("Email alerts need an email address on this workspace. Sign out, then sign in with Google or an email link.")}`;
   }
@@ -1766,6 +1810,10 @@ export function workspacePage({
   aiCredits = null,
   env = process.env,
   sharePublicViralStats = false,
+  cadenceQueue = null,
+  cadenceWebhookUrl = "",
+  cadenceEscalationMinutes = 60,
+  respaced = "",
 } = {}) {
   let wanted = resolveWorkspaceTab(tab) || tab;
   if (wanted === "team" && !team) wanted = "settings";
@@ -1824,9 +1872,10 @@ ${otherBrands(profiles, brand, { connections, posts, pendingItems, memoryOf })}`
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${saved ? savedNote(access.approve ? "Saved. The draft is still waiting for your approval." : "Saved. The draft is waiting for approval.") : ""}
 ${done === "post" ? savedNote("Post deleted.") : ""}
+${respaced ? savedNote(`Re-spaced ${esc(respaced)} queued post${respaced === "1" ? "" : "s"}.`) : ""}
 ${chosenBrandId ? `<p class="note">Showing drafts for ${esc(brandName(brand))}. <a href="/owner">Show every brand</a></p>` : ""}
 ${queueCards(queueItems, profiles, { ownerSignedIn, posts, access, waiting: clientLinks?.waiting, canSend: Boolean(clientLinks?.included), env })}
-${scheduledOverview({ profiles, posts, pendingItems: queueItems, approve: access.approve })}
+${scheduledOverview({ profiles, posts, pendingItems: queueItems, approve: access.approve, cadenceQueue })}
 ${needsRevisionList({ posts, profiles, access })}
 ${clientReplies(clientLinks?.replies, profiles)}
 ${postHistory({ posts, pendingItems, profiles, connections, paymentPaused: Boolean(paymentDue?.paused), manage: access.manage, approve: access.approve, env })}
@@ -1834,7 +1883,7 @@ ${!access.manage ? "" : `<details class="setup"><summary>${icon("tune")}Setup</s
   } else if (currentTab === "billing") {
     body = billingPanel(trial, { subscribed, aiCredits });
   } else if (currentTab === "settings") {
-    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team), theme: appearance, aiCredits, manage, sharePublicViralStats, done })}${googlePanel(google)}`;
+    body = `${Object.hasOwn(GOOGLE_DONE, done) ? savedNote(GOOGLE_DONE[done]) : ""}${settingsPanel(notifications, saved, { team: Boolean(team), theme: appearance, aiCredits, manage, sharePublicViralStats, done, cadenceWebhookUrl, cadenceEscalationMinutes })}${googlePanel(google)}`;
   } else if (currentTab === "team") {
     body = teamPanel(team, { done: teamDone, draft: teamDraft, atTopPlan: planLabel(trial) === "Agency" });
   } else if (currentTab === "developer") {
@@ -1863,6 +1912,7 @@ ${workspaceNav(currentTab, { access, pendingCount, brandId: chosenBrandId, comma
 ${phoneNav(currentTab, { access, pendingCount, brandId: chosenBrandId, commandCenter: Boolean(commandCenter?.entitled), showSettings, showTeam: Boolean(team), theme: appearance, userEmail: access.member ? access.email : userEmail, aiCredits, trial })}
 <main class="wrap" id="main"><div class="stack">
 ${paymentDue && manage ? paymentBanner(paymentDue) : ""}
+${cadenceConflictBanner(cadenceQueue, { manage })}
 ${upgraded && manage ? `<section class="panel"><div class="mark-ok">${icon("check")}</div><h1>You're upgraded</h1><p>Your plan is ready. Continue setup to connect socials and approve your first post.</p><a class="btn yes" href="/">Continue setup</a></section>` : ""}
 ${error && currentTab !== "queue" ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${pageBody}
