@@ -56,6 +56,9 @@ document.querySelectorAll("[data-pricing-link]").forEach((link) => {
 document.querySelectorAll("[data-guide-link]").forEach((link) => {
   link.setAttribute("href", postpathHost ? "/guide" : "/postpath/guide/");
 });
+document.querySelectorAll("[data-help-link]").forEach((link) => {
+  link.setAttribute("href", postpathHost ? "/help" : "/postpath/help/");
+});
 document.querySelectorAll("[data-proof-link]").forEach((link) => {
   link.setAttribute("href", postpathHost ? "/proof" : "/postpath/proof/");
 });
