@@ -47,9 +47,8 @@ function studioFor(engine, extra = {}) {
     engine,
     env: { POSTPATH_NO_BROWSER: "1" },
     tenantId: engine.tenantId,
-    spawnSyncImpl: extra.spawnSyncImpl || (() => ({ status: 0, stdout: "ffmpeg version test" })),
+    ffmpegProbe: extra.ffmpegProbe || (() => ({ available: true, bin: "ffmpeg", version: "FFmpeg ready" })),
     spawnImpl: extra.spawnImpl || mockSpawn().spawnImpl,
-    ffmpegBin: "ffmpeg",
   });
 }
 
@@ -154,6 +153,7 @@ test("broadcast lifecycle moves draft to live to ended and records health", asyn
     const live = studio.startBroadcast(draft.id, {});
     assert.equal(live.status, "live");
     assert.equal(calls.length, 1);
+    assert.equal(calls[0].bin, "ffmpeg");
     studio.writeChunk(draft.id, Buffer.alloc(2048, 7));
     const health = studio.healthOf(draft.id);
     assert.equal(health.status, "live");
@@ -176,7 +176,7 @@ test("missing FFmpeg degrades with a clear install message", () => {
   try {
     engine.upsertProfile({ id: "acme", name: "Acme Coffee" });
     const studio = studioFor(engine, {
-      spawnSyncImpl: () => ({ status: 1, stdout: "" }),
+      ffmpegProbe: () => ({ available: false, bin: "ffmpeg", version: "", message: FFMPEG_MISSING_MESSAGE }),
     });
     const draft = studio.createBroadcast({ brand_id: "acme", title: "No encoder" });
     const live = studio.startBroadcast(draft.id, {});

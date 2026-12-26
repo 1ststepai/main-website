@@ -4,9 +4,9 @@
  *
  * Stream keys stay encrypted at rest. Public rows only ever show the last four characters.
  */
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { accessSync, constants, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { decryptJson, encryptJson } from "./crypto.js";
 import { mcpError } from "./errors.js";
 import { livePlatforms } from "./livePlatforms.js";
@@ -235,25 +235,34 @@ export function buildFfmpegTeeCommand({
   return args;
 }
 
-export function safeFfmpegBin(bin = "ffmpeg") {
-  const value = String(bin || "ffmpeg").trim();
-  if (value === "ffmpeg") return "ffmpeg";
-  if (/^\/[A-Za-z0-9._/-]+\/ffmpeg$/.test(value) && !value.includes("..")) return value;
-  return "ffmpeg";
+/** Live Studio always launches the PATH `ffmpeg` binary. Callers cannot choose the executable. */
+export const FFMPEG_COMMAND = "ffmpeg";
+
+export function safeFfmpegBin() {
+  return FFMPEG_COMMAND;
 }
 
-export function detectFfmpeg(bin = "ffmpeg", spawnSyncImpl = spawnSync) {
-  const safeBin = safeFfmpegBin(bin);
-  try {
-    const result = spawnSyncImpl(safeBin, ["-version"], { encoding: "utf8", timeout: 4000 });
-    if (result?.status === 0) {
-      const line = String(result.stdout || result.stderr || "").split("\n")[0] || "ffmpeg";
-      return { available: true, bin: safeBin, version: line.slice(0, 120) };
+function ffmpegExecutableOnPath(pathValue = process.env.PATH || "") {
+  const names = process.platform === "win32" ? ["ffmpeg.exe", "ffmpeg.cmd", "ffmpeg"] : [FFMPEG_COMMAND];
+  for (const dir of String(pathValue).split(delimiter)) {
+    if (!dir || dir.includes("\0")) continue;
+    for (const name of names) {
+      try {
+        accessSync(join(dir, name), constants.X_OK);
+        return true;
+      } catch {
+        // Keep looking through PATH. A missing binary is a normal laptop and test state.
+      }
     }
-  } catch {
-    // Missing binary is a normal test and laptop state.
   }
-  return { available: false, bin: safeBin, version: "", message: FFMPEG_MISSING_MESSAGE };
+  return false;
+}
+
+export function detectFfmpeg() {
+  if (ffmpegExecutableOnPath()) {
+    return { available: true, bin: FFMPEG_COMMAND, version: "FFmpeg ready" };
+  }
+  return { available: false, bin: FFMPEG_COMMAND, version: "", message: FFMPEG_MISSING_MESSAGE };
 }
 
 export function brandAccentColor(profile, memory) {
@@ -333,16 +342,15 @@ export function createLiveStudio({
   now = () => Date.now(),
   tenantId = "owner",
   spawnImpl = spawn,
-  spawnSyncImpl = spawnSync,
-  ffmpegBin = env.POSTPATH_FFMPEG_BIN || "ffmpeg",
+  ffmpegProbe = null,
 } = {}) {
-  ffmpegBin = safeFfmpegBin(ffmpegBin);
   if (!store?.sqlite) throw mcpError("live_store_missing", "Live Studio needs the PostPath SQLite store.", 500);
   createLiveStudioTables(store.sqlite);
   const sqlite = store.sqlite;
   const sessions = new Map();
   const chatSockets = new Map();
-  let ffmpegInfo = detectFfmpeg(ffmpegBin, spawnSyncImpl);
+  const readFfmpeg = () => (typeof ffmpegProbe === "function" ? ffmpegProbe() : detectFfmpeg());
+  let ffmpegInfo = readFfmpeg();
 
   const stamp = () => new Date(now()).toISOString();
   const workspaceId = () => String(tenantId || engine?.tenantId || "owner");
@@ -769,7 +777,7 @@ export function createLiveStudio({
   }
 
   function startRelay(session, destinations, recordingPath, inputFormat) {
-    ffmpegInfo = detectFfmpeg(ffmpegBin, spawnSyncImpl);
+    ffmpegInfo = readFfmpeg();
     if (!ffmpegInfo.available) {
       session.lastError = FFMPEG_MISSING_MESSAGE;
       session.destinations = destinations.map((dest) => ({
@@ -789,7 +797,7 @@ export function createLiveStudio({
       })),
       recordingPath,
     });
-    const proc = spawnImpl(ffmpegBin, args, { stdio: ["pipe", "ignore", "pipe"] });
+    const proc = spawnImpl(FFMPEG_COMMAND, args, { stdio: ["pipe", "ignore", "pipe"], shell: false });
     session.relay = proc;
     attachProcess(session, proc, "relay");
     session.destinations = destinations.map((dest) => ({
@@ -919,11 +927,12 @@ export function createLiveStudio({
   }
 
   async function extractCover(recordingPath, destPath) {
-    ffmpegInfo = detectFfmpeg(ffmpegBin, spawnSyncImpl);
+    ffmpegInfo = readFfmpeg();
     if (!ffmpegInfo.available || !recordingPath || !existsSync(recordingPath)) return null;
     await new Promise((resolve) => {
-      const proc = spawnImpl(ffmpegBin, ["-y", "-ss", "1", "-i", recordingPath, "-frames:v", "1", destPath], {
+      const proc = spawnImpl(FFMPEG_COMMAND, ["-y", "-ss", "1", "-i", recordingPath, "-frames:v", "1", destPath], {
         stdio: ["ignore", "ignore", "ignore"],
+        shell: false,
       });
       const timer = setTimeout(() => {
         killProcess(proc);
@@ -1202,7 +1211,7 @@ export function createLiveStudio({
 
   return {
     ffmpegStatus: () => {
-      ffmpegInfo = detectFfmpeg(ffmpegBin, spawnSyncImpl);
+      ffmpegInfo = readFfmpeg();
       return ffmpegInfo;
     },
     listDestinations,
